@@ -9,11 +9,14 @@ on:
       - 'tools/game_pack.py'
       - 'tools/tuantuan_series.py'
       - 'tools/tuantuan_pilot_card.py'
+      - 'tools/learning_course_sd.py'
       - 'tools/learning_live_animal_sounds.py'
       - 'tests/test_v4_kpb2.py'
       - 'tests/test_v4_game_pack.py'
       - 'tests/cpp/test_kpb2_open_book.cc'
       - 'tests/cpp/test_tuantuan_pilot_card.cc'
+      - 'firmware/components/kid_app/include/**'
+      - 'firmware/components/kid_app/src/**'
       - 'curriculum/**'
       - 'tests/test_learning_content_*.py'
       - '.github/workflows/learning-content-pipeline.yml'
@@ -26,11 +29,14 @@ on:
       - 'tools/game_pack.py'
       - 'tools/tuantuan_series.py'
       - 'tools/tuantuan_pilot_card.py'
+      - 'tools/learning_course_sd.py'
       - 'tools/learning_live_animal_sounds.py'
       - 'tests/test_v4_kpb2.py'
       - 'tests/test_v4_game_pack.py'
       - 'tests/cpp/test_kpb2_open_book.cc'
       - 'tests/cpp/test_tuantuan_pilot_card.cc'
+      - 'firmware/components/kid_app/include/**'
+      - 'firmware/components/kid_app/src/**'
       - 'curriculum/**'
       - 'tests/test_learning_content_*.py'
       - '.github/workflows/learning-content-pipeline.yml'
@@ -79,7 +85,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Ifirmware/components/kid_app/include \
             tests/cpp/test_tuantuan_pilot_card.cc \
             "$cpp/game_course_loader.cc" "$cpp/game_pack_reader.cc" "$cpp/mini_game.cc" \
-            "$cpp/content_pack_reader.cc" "$cpp/sound_pack_file_port.cc" \
+            "$cpp/content_pack_reader.cc" "$cpp/book_reader.cc" \
             "$cpp/story_pack_file_port.cc" "$cpp/sound_pack_reader.cc" "$cpp/scene_model.cc" \
             "$cpp/icon_choice.cc" -o "$RUNNER_TEMP/pilot-card-test"
           cp -R "$RUNNER_TEMP/pilot-card" "$RUNNER_TEMP/pilot-card-run"

@@ -1,4 +1,8 @@
 // Run against a disposable copy of the synthetic pilot TF tree.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include "kid_app/book_reader.h"
 #include "kid_app/content_pack_reader.h"
 #include "kid_app/game_course_loader.h"
 #include "kid_app/story_pack_file_port.h"
@@ -46,8 +50,9 @@ void CheckAnimalGame(GamePackReader& pack) {
         const uint32_t now = 1100 + turn * 5000;
         const uint8_t answer = session.Current().correct;
         if (turn == 0) {
-            if (session.View().highlight == answer)
+            if (session.View().highlight == answer) {
                 session.Input(GameInput::Down, now);
+            }
             assert(!session.Input(GameInput::Press, now + 100).right);
             assert(session.View().feedback == GameFeedback::TryAgain);
         }
@@ -59,6 +64,27 @@ void CheckAnimalGame(GamePackReader& pack) {
         session.Tick(now + 350 + GameSession::kRightMs);
     }
     assert(session.Result().end == GameEnd::Completed && session.Result().correct == 3);
+}
+
+void CheckBookBranch(const BookOutline& outline, bool choose_dog) {
+    BookReader reader;
+    constexpr uint32_t start = 100;
+    reader.Open(&outline, start, BookMissing::None);
+    assert(reader.View().page == 1);
+    reader.OnShown(reader.View(), start);
+    assert(reader.OnInput(InputKind::DialDown, start).publish && reader.View().page == 2);
+    reader.OnShown(reader.View(), start);
+    assert(reader.OnInput(InputKind::DialDown, start).publish && reader.Asking());
+    if (choose_dog) {
+        assert(reader.OnInput(InputKind::DialDown, start).publish);
+    }
+    const BookStep choice = reader.OnInput(InputKind::DialPress, start);
+    assert(choice.answer == BookAnswer::Choice && choice.chosen == (choose_dog ? 1 : 0));
+    constexpr uint32_t after_reaction = start + 3100;
+    assert(reader.Tick(after_reaction).publish && reader.View().page == (choose_dog ? 5 : 3));
+    assert(reader.OnInput(InputKind::DialDown, after_reaction).publish);
+    assert(reader.View().page == (choose_dog ? 6 : 4));
+    assert(reader.OnInput(InputKind::DialDown, after_reaction).publish && reader.View().page == 7);
 }
 }  // namespace
 
@@ -100,9 +126,10 @@ int main(int argc, char** argv) {
     assert(file.OpenBook(book_root.c_str(), "rainy_post_office"));
     ContentPackReader book;
     assert(book.Open(file) && book.Branching() && book.PageCount() == 9);
-    ContentQuestion branch;
-    assert(book.Question(2, 0, &branch) && branch.IsBranch());
-    assert(branch.options[0].goto_page == 3 && branch.options[1].goto_page == 5);
+    BookOutline outline;
+    assert(BuildBookOutline(book, &outline));
+    CheckBookBranch(outline, false);
+    CheckBookBranch(outline, true);
     std::cout << "PASS: two course boots, no hot swap, CRC fallback, 12 audio reads, "
                  "three dial rounds and two book branches\n";
 }

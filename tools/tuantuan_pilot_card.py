@@ -57,8 +57,10 @@ def build_card(output: Path) -> dict:
                            .read_text(encoding="utf-8"))
         story["title"] = "联调测试·雨天邮局"
         book_source = tuantuan_series.build_source(story, root / "book", "tone", approve=True)
-        book = story_pack.make_pack(book_source, card / "books/rainy_post_office.kpb", reviewed=True)
-        report["books"] = [{"name": "rainy_post_office.kpb", "sha256": book["sha256"]}]
+        book_path = card / "books/rainy_post_office.kpb"
+        book = story_pack.make_pack(book_source, book_path, reviewed=True)
+        write_json(book_path.with_suffix(".manifest.json"), {**book, "placeholder": True})
+        report["books"] = [{"name": book_path.name, "sha256": book["sha256"], "placeholder": True}]
         write_json(card / "card-report.json", report)
         (card / "仅供台架测试.txt").write_text(
             "所有书和题包都使用测试音调，仅检查读取和交互。请用专用测试 TF 卡。\n"

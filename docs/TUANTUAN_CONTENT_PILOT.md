@@ -1,12 +1,14 @@
 # 团团首批内容制作
 
-首批有两本书、一套 12 题的游戏和 24 条互动语音台本。所有内容均处于草稿阶段。
+目前有三本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
 | 《团团的雨天邮局》 | `curriculum/stories/tuantuan/specials/rainy_post_office.story.json` | KPB2 v3，内容 ID 1011 |
 | 《小猫，快回来！》 | `curriculum/pilots/come_back_cat.zh_draft.json` | KPB2，有声线性绘本 |
+| 《数数动物》 | `curriculum/pilots/counting_animals.media.json` | KPB2，有声线性绘本 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
+| 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
 
 ## 生成供成人审看的草稿
