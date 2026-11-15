@@ -56,6 +56,11 @@ def build_preview(output: Path) -> dict:
         )
         if len(doc["pages"]) != len(source["pages"]):
             raise ContentError("Counting Animals: source page alignment changed")
+        for number, media in enumerate(source["pages"], start=2):
+            for kind, extension in (("image", "jpg"), ("audio", "mp3")):
+                suffix = f"/{number:02d}.{extension}"
+                if not all(media[kind][key].endswith(suffix) for key in ("path", "url")):
+                    raise ContentError(f"Counting Animals: {kind} out of sequence on page {number - 1}")
         doc["source"]["creators"]["narration"] = [source["reader"]]
         mapping = {}
         for page, media in zip(doc["pages"], source["pages"]):

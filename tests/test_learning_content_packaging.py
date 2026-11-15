@@ -10,6 +10,7 @@ import struct
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
 from PIL import Image
@@ -20,6 +21,7 @@ from content_pipeline.review_packet import make_review_packet
 from content_pipeline.review_templates import make_review_template
 from content_pipeline.schema import ContentError, write_json
 from tools import kpb2
+from tools import learning_live_counting_animals
 
 SHA = "b" * 40
 BOOK = """---
@@ -173,6 +175,24 @@ class Packaging(unittest.TestCase):
         manifest = json.loads((self.root / "book.manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["credits"]["creators"]["narration"], ["Test Narrator"])
         self.assertIn("audio_transcoded", manifest["credits"]["modified"])
+
+    def test_counting_animals_rejects_swapped_narration(self):
+        source = json.loads(learning_live_counting_animals.SOURCE.read_text(encoding="utf-8"))
+        first, second = source["pages"][:2]
+        first["audio"], second["audio"] = second["audio"], first["audio"]
+        manifest = self.root / "swapped.json"
+        write_json(manifest, source)
+        markdown = ("# Counting Animals\n\n" + "\n\n".join("##\nPage " + str(n) for n in range(8)) +
+                    "\n\n##\n* License: CC-BY\n* Text: Writer\n"
+                    "* Illustration: Illustrator\n* Language: zh\n").encode("utf-8")
+        output = self.root / "output"
+        with patch.object(learning_live_counting_animals, "SOURCE", manifest), \
+                patch.object(learning_live_counting_animals, "_ffmpeg_binary", return_value="ffmpeg"), \
+                patch.object(learning_live_counting_animals, "fetch_pinned", return_value=markdown) as fetch:
+            with self.assertRaisesRegex(ContentError, "audio out of sequence on page 1"):
+                learning_live_counting_animals.build_preview(output)
+            fetch.assert_called_once_with(source["text"])
+        self.assertFalse(output.exists())
 
     def test_modified_epaper_preview_rejected(self):
         candidate = stage_book(self.lcir, self.map_file, self.stage)
