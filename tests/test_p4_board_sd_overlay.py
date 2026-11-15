@@ -67,6 +67,7 @@ class WaveshareSdOverlayTests(unittest.TestCase):
         self.assertEqual(append[0], "CONFIG_USE_WECHAT_MESSAGE_STYLE=n")  # upstream kept first
         self.assertIn("CONFIG_FATFS_LFN_HEAP=y", append)
         self.assertIn("CONFIG_FATFS_MAX_LFN=255", append)
+        self.assertIn("CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y", append)
         self.assertIn('CONFIG_OTA_URL="http://192.168.1.110:8780/xiaozhi/ota/"', append)
         self.assertIn('CONFIG_KID_PET_SERVER_ORIGIN="https://pet.birdshao.cn:8443"', append)
         self.assertEqual(patched["builds"][0]["name"], "esp32-s3-epaper-3.97")
@@ -85,6 +86,11 @@ class WaveshareSdOverlayTests(unittest.TestCase):
         cmake=(ROOT/"firmware/components/kid_app/CMakeLists.txt").read_text()
         for name in ("waveshare_story_sd.cc","fatfs","sdmmc","esp_driver_sdmmc"):
             self.assertIn(name,cmake)
+
+    def test_usb_updater_starts_after_boot_selection_and_shares_the_sd_mount(self):
+        self.assertIn("LoadGamePack();  // V4-06: same card, same task\n"
+                      "        kid_app::StartUsbSdUpdate(sound_sd_.load() == kSoundSdMounted);",
+                      BOARD_WORKER)
 
 if __name__=="__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 #include "kid_app/game_course_loader.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 
@@ -47,6 +48,13 @@ GameCourseLoader::Choice GameCourseLoader::ReadActive(
     if (n <= 0 || static_cast<size_t>(n) >= sizeof(file_name))
         return Choice::Invalid;
     FILE* input = std::fopen(file_name, "rb");
+    if (!input && errno == ENOENT) {
+        // The USB writer moves the previous selection here before publishing
+        // the new one. Recover it if power was lost between the two renames.
+        const int backup = std::snprintf(file_name, sizeof(file_name), "%s/active.bak", root);
+        if (backup > 0 && static_cast<size_t>(backup) < sizeof(file_name))
+            input = std::fopen(file_name, "rb");
+    }
     if (!input) return Choice::Missing;
     // A valid line is max 17 bytes (15 ASCII + CRLF); reading 32 detects
     // oversized or multi-line config without any dynamic allocation.

@@ -1,0 +1,257 @@
+#include "kid_app/sd_update.h"
+
+#include "kid_app/content_pack_reader.h"
+#include "kid_app/game_course_loader.h"
+#include "kid_app/story_pack_file_port.h"
+
+#include <cerrno>
+#include <charconv>
+#include <memory>
+#include <new>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#endif
+
+namespace kid_app {
+namespace {
+
+constexpr char kBackup[] = "active.bak";
+constexpr char kStageName[] = "payload";
+
+std::string_view Next(std::string_view& line) {
+    const auto end = line.find(' ');
+    const auto token = line.substr(0, end);
+    line = end == line.npos ? std::string_view{} : line.substr(end + 1);
+    return token;
+}
+
+bool Number(std::string_view word, uint32_t& result, int base = 10) {
+    if (word.empty()) return false;
+    const auto parsed = std::from_chars(word.data(), word.data() + word.size(), result, base);
+    return parsed.ec == std::errc{} && parsed.ptr == word.data() + word.size();
+}
+
+bool BookId(std::string_view id) {
+    if (id.size() < 3 || id.size() > 63) return false;
+    for (size_t i = 0; i < id.size(); ++i) {
+        const char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              (i > 0 && (c == '-' || c == '_')))) return false;
+    }
+    return true;
+}
+
+bool Directory(const char* path) {
+#ifdef _WIN32
+    if (::mkdir(path) == 0) return true;
+#else
+    if (::mkdir(path, 0755) == 0) return true;
+#endif
+    struct stat info {};
+    return errno == EEXIST && ::stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
+
+bool Missing(const char* path) {
+    struct stat info {};
+    return ::stat(path, &info) != 0 && errno == ENOENT;
+}
+
+bool RemoveIfPresent(const char* path) {
+    return std::remove(path) == 0 || errno == ENOENT;
+}
+
+bool Sync(FILE* file) {
+    if (std::fflush(file) != 0) return false;
+#ifdef _WIN32
+    return ::_commit(::fileno(file)) == 0;
+#else
+    return ::fsync(::fileno(file)) == 0;
+#endif
+}
+
+uint32_t Crc(uint32_t crc, const uint8_t* data, size_t bytes) {
+    crc = ~crc;
+    for (size_t i = 0; i < bytes; ++i) {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+    }
+    return ~crc;
+}
+
+bool CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
+    FILE* file = std::fopen(path, "rb");
+    if (!file) return false;
+    uint8_t chunk[1024];
+    uint32_t crc = 0, remaining = size;
+    while (remaining > 0) {
+        const size_t requested = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
+        const size_t read = std::fread(chunk, 1, requested, file);
+        if (read != requested) break;
+        crc = Crc(crc, chunk, read);
+        remaining -= static_cast<uint32_t>(read);
+    }
+    const bool matches = remaining == 0 && crc == expected_crc &&
+                         std::fgetc(file) == EOF && !std::ferror(file);
+    return std::fclose(file) == 0 && matches;
+}
+
+int Hex(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+}  // namespace
+
+void SdUpdate::Cancel() {
+    if (file_) std::fclose(file_);
+    file_ = nullptr;
+    if (temporary_[0]) std::remove(temporary_);
+    temporary_[0] = '\0';
+}
+
+bool SdUpdate::ValidPackage(const char* directory, const char* id, bool book) const {
+    if (book) {
+        StoryPackFilePort file;
+        auto reader = std::unique_ptr<ContentPackReader>(new (std::nothrow) ContentPackReader);
+        return reader && file.OpenBook(directory, id) && reader->Open(file);
+    }
+    SoundPackFilePort file;
+    auto reader = std::unique_ptr<GamePackReader>(new (std::nothrow) GamePackReader);
+    return reader && file.Open(directory, id, "kpg") && reader->Open(file);
+}
+
+const char* SdUpdate::Begin(std::string_view type, std::string_view id, uint32_t size, uint32_t crc) {
+    if (file_) return "ERR busy";
+    if (!root_) return "ERR no_sd";
+    book_ = type == "book";
+    char game[GameCourseLoader::kNameBytes];
+    if (!BookId(id) || (!book_ && (type != "game" ||
+        !GameCourseLoader::ParsePackId(id.data(), id.size(), game))))
+        return "ERR name";
+    if (size == 0 || size > (book_ ? ContentPackReader::kMaxBytes : GamePackReader::kMaxBytes))
+        return "ERR size";
+
+    // Only paths constructed from a validated basename and a fixed extension reach FatFs.
+    char directory[192];
+    std::snprintf(directory, sizeof(directory), "%s/%s", root_, book_ ? "books" : "games");
+    std::snprintf(stage_, sizeof(stage_), "%s/_tupstage", root_);
+    const char* extension = book_ ? "kpb" : "kpg";
+    std::snprintf(target_, sizeof(target_), "%s/%.*s.%s", directory,
+                  static_cast<int>(id.size()), id.data(), extension);
+    if (!Directory(directory) || !Directory(stage_)) return "ERR io";
+    if (!Missing(target_)) return "ERR exists";
+    std::snprintf(temporary_, sizeof(temporary_), "%s/%s.%s", stage_, kStageName, extension);
+    file_ = std::fopen(temporary_, "wb");
+    if (!file_) {
+        temporary_[0] = '\0';
+        return "ERR io";
+    }
+    expected_size_ = size;
+    expected_crc_ = crc;
+    received_ = crc_ = 0;
+    return "OK BEGIN";
+}
+
+const char* SdUpdate::Finish() {
+    if (!file_) return "ERR idle";
+    if (received_ != expected_size_ || crc_ != expected_crc_) {
+        Cancel();
+        return "ERR checksum";
+    }
+    const bool synced = Sync(file_);
+    const bool closed = std::fclose(file_) == 0;
+    file_ = nullptr;
+    const char* result = "ERR io";
+    if (synced && closed) {
+        if (!CheckWrittenFile(temporary_, expected_size_, expected_crc_)) result = "ERR readback";
+        else if (!ValidPackage(stage_, kStageName, book_)) result = "ERR package";
+        else if (!Missing(target_)) result = "ERR exists";
+        else if (std::rename(temporary_, target_) == 0) {
+            temporary_[0] = '\0';
+            result = "OK END";
+        }
+    }
+    Cancel();
+    return result;
+}
+
+const char* SdUpdate::Select(std::string_view id) {
+    if (file_) return "ERR busy";
+    if (!root_) return "ERR no_sd";
+    char game[GameCourseLoader::kNameBytes];
+    if (!BookId(id) || !GameCourseLoader::ParsePackId(id.data(), id.size(), game)) return "ERR name";
+    char directory[192];
+    std::snprintf(directory, sizeof(directory), "%s/games", root_);
+    if (!ValidPackage(directory, game, false)) return "ERR package";
+    char active[224], next[224], backup[224];
+    std::snprintf(active, sizeof(active), "%s/active.txt", directory);
+    std::snprintf(next, sizeof(next), "%s/active.tmp", directory);
+    std::snprintf(backup, sizeof(backup), "%s/%s", directory, kBackup);
+    FILE* file = std::fopen(next, "wb");
+    if (!file) return "ERR io";
+    const bool saved = std::fprintf(file, "%s\n", game) > 0 && Sync(file);
+    const bool closed = std::fclose(file) == 0;
+    if (saved && closed &&
+        (Missing(active) || (RemoveIfPresent(backup) && std::rename(active, backup) == 0))) {
+        if (std::rename(next, active) == 0) {
+            RemoveIfPresent(backup);
+            return "OK SELECT";
+        }
+        if (Missing(active) && !Missing(backup)) std::rename(backup, active);
+    }
+    RemoveIfPresent(next);
+    return "ERR io";
+}
+
+void SdUpdate::Handle(std::string_view line, char (&reply)[80]) {
+    reply[0] = '\0';
+    if (Next(line) != "TUP1") return;
+    const auto command = Next(line);
+    const char* result = "ERR syntax";
+    if (command == "HELLO" && line.empty()) result = root_ ? "OK HELLO" : "ERR no_sd";
+    else if (command == "CANCEL" && line.empty()) {
+        Cancel();
+        result = "OK CANCEL";
+    } else if (command == "BEGIN") {
+        const auto type = Next(line);
+        const auto id = Next(line);
+        uint32_t size = 0, crc = 0;
+        if (Number(Next(line), size) && line.size() == 8 && Number(line, crc, 16))
+            result = Begin(type, id, size, crc);
+    } else if (command == "END" && line.empty()) result = Finish();
+    else if (command == "SELECT") result = Select(line);
+    else if (command == "DATA") {
+        uint32_t offset = 0;
+        if (!file_) result = "ERR idle";
+        else if (!Number(Next(line), offset) || offset != received_) result = "ERR offset";
+        else if (!line.empty() && line.size() % 2 == 0 && line.size() <= 2 * kChunkBytes &&
+                 line.size() / 2 <= expected_size_ - received_) {
+            uint8_t decoded[kChunkBytes];
+            const size_t size = line.size() / 2;
+            for (size_t i = 0; i < size; ++i) {
+                const int high = Hex(line[2 * i]), low = Hex(line[2 * i + 1]);
+                if (high < 0 || low < 0) {
+                    std::snprintf(reply, sizeof(reply), "TUP1 ERR syntax\n");
+                    return;
+                }
+                decoded[i] = static_cast<uint8_t>((high << 4) | low);
+            }
+            if (std::fwrite(decoded, 1, size, file_) == size) {
+                crc_ = Crc(crc_, decoded, size);
+                received_ += static_cast<uint32_t>(size);
+                std::snprintf(reply, sizeof(reply), "TUP1 OK DATA %u\n", static_cast<unsigned>(received_));
+                return;
+            }
+            Cancel();
+            result = "ERR io";
+        }
+    }
+    std::snprintf(reply, sizeof(reply), "TUP1 %s\n", result);
+}
+
+}  // namespace kid_app

@@ -1987,6 +1987,7 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(sound_pack_.Revision()),
                  static_cast<unsigned>(NowMs() - started_ms));
         LoadGamePack();  // V4-06: same card, same task
+        kid_app::StartUsbSdUpdate(sound_sd_.load() == kSoundSdMounted);
     }
 
     // Any task. Never asleep (good night only while falling asleep) or
@@ -5829,6 +5830,7 @@ def patch_board(text: str) -> str:
         '#include <esp_timer.h>\n'
         '#include <freertos/queue.h>\n'
         '#include "kid_app/waveshare_story_sd.h"\n'
+        '#include "kid_app/sd_update.h"\n'
         '#include "kid_app/freertos_story_pcm_worker.h"\n'
         '#include "kid_app/book_reader.h"\n'
         '#include "kid_app/book_shelf.h"\n'
@@ -5973,6 +5975,7 @@ def patch_power_save_timer(text: str) -> str:
 # pack failed on the board ("Approved story .kpb absent") while the reader
 # placeholder hid it. Same setting as Waveshare's own SD example.
 SD_LONG_FILENAMES = ("CONFIG_FATFS_LFN_HEAP=y", "CONFIG_FATFS_MAX_LFN=255")
+USB_UPDATE_CONSOLE = "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y"
 
 # Build-time default OTA URL: our self-hosted pet server (CT 108). A runtime
 # value saved in NVS (Wi-Fi config portal, advanced options) still overrides it.
@@ -6024,7 +6027,7 @@ def patch_board_config(text: str, wake_word: "str | None" = None) -> str:
     if len(builds) != 1:
         raise RuntimeError(f"Expected one board build in config.json, found {len(builds)}")
     append = builds[0].setdefault("sdkconfig_append", [])
-    for line in (*SD_LONG_FILENAMES, PET_OTA_URL, PET_SERVER_ORIGIN,
+    for line in (*SD_LONG_FILENAMES, USB_UPDATE_CONSOLE, PET_OTA_URL, PET_SERVER_ORIGIN,
                  *WAKE_WORD_PROFILES[resolve_wake_word(wake_word)]):
         key = line.split("=", 1)[0]
         if any(item.split("=", 1)[0] == key for item in append):
