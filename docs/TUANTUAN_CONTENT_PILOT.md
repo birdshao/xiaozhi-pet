@@ -1,0 +1,41 @@
+# 团团首批内容制作
+
+首批有两本书、一套 12 题的游戏和 24 条互动语音台本。所有内容均处于草稿阶段。
+
+| 内容 | 输入 | 设备格式 |
+|---|---|---|
+| 《团团的雨天邮局》 | `curriculum/stories/tuantuan/specials/rainy_post_office.story.json` | KPB2 v3，内容 ID 1011 |
+| 《小猫，快回来！》 | `curriculum/pilots/come_back_cat.zh_draft.json` | KPB2，有声线性绘本 |
+| 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
+| 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
+
+## 生成供成人审看的草稿
+
+在仓库根目录执行。在线样音使用 Edge TTS 与 ffmpeg。每次生成请选择新目录。
+
+```sh
+python -m pip install -r tools/story_pack_requirements.txt
+python -m pip install "edge-tts>=7.3,<8" "imageio-ffmpeg>=0.6,<1"
+
+python -m tools.tuantuan_series build --story curriculum/stories/tuantuan/specials/rainy_post_office.story.json --output research_content/pilot/books --tts edge
+python -m tools.learning_live_bookdash_pilot --narration edge --output-dir research_content/pilot/bookdash
+
+python -m content_pipeline.cli check-game --input curriculum/games/post_office_cards.lesson.json
+python -m content_pipeline.cli tts-game --input curriculum/games/post_office_cards.lesson.json --output-dir research_content/pilot/post_audio
+python -m content_pipeline.cli stage-game --input curriculum/games/post_office_cards.lesson.json --audio-map research_content/pilot/post_audio/audio_map.json --output-dir research_content/pilot/post_game
+python -m content_pipeline.cli make-game-review-packet --stage-dir research_content/pilot/post_game
+```
+
+《雨天邮局》有 9 页。第 2 页的两个选项分别到第 3 页和第 5 页，两条路都在第 7 页合流。重点看黑白下的圆卡、方卡和角色轮廓，试听两项分支选择。睡前自动读的路线经过第 3、4 页。照 [系列绘本审核](V8_STORY_REVIEW.md) 核完后再正式打包。
+
+《小猫，快回来！》在 `bookdash/staged/review/index.html` 提供原图转换、黑白和四灰预览及逐页样音。按 [Book Dash 试点流程](LEARNING_CAT_PILOT_LIVE.md) 留下来源与署名记录，并确认所用录音适用范围。
+
+《邮局卡片》在 `post_game/review/index.html` 显示 3 道形状匹配、5 道计数和 4 道大小比较。大小题同一形状的选项共用中性标签，对应不同大小图标。审核后可按 [KPG1 审核流程](LEARNING_MATH_REAL_VOICE_REVIEW.md) 构建，并可用 `games/default.kpg` 在现有固件上试用。
+
+## 回归
+
+```sh
+python -m unittest discover -s tests -p "test_learning_content_tuantuan_pilot.py" -v
+```
+
+回归用临时目录内的测试音调验证两种包。草稿中的图片和语音仍需人工检查，实体墨水屏、TF 卡和音量需要上板验证。

@@ -1,4 +1,4 @@
-"""Read-only, browser-based adult review for the 15-round preschool KPG1 lesson.
+"""Read-only, browser-based adult review for preschool KPG1 lessons.
 
 The visual symbols here are deliberately schematic and are NOT ESP32 screenshots.
 All audio references point to local staged WAVs; no network code, scoring,
@@ -15,6 +15,7 @@ from content_pipeline.audio_qc import analyze_wav
 from content_pipeline.game_packaging import _manifest, MAX_GAME_WAV
 from content_pipeline.schema import ContentError, canonical_json, write_json
 from content_pipeline.packaging import _hash, _asset, _sha_file
+from tools.game_pack import SIZED_ART
 
 GAME_ICONS = {
     "match_shape": "认形状", "count": "数数", "big_small": "比较大小",
@@ -26,6 +27,10 @@ def _schematic(art: str) -> str:
     first = '<svg viewBox="0 0 120 80" width="130" height="87" role="img" aria-label="' + escape(art, quote=True) + '" xmlns="http://www.w3.org/2000/svg">'
     last = '</svg>'
     stroke = 'stroke="#252525" stroke-width="3" fill="none"'
+    scale = 1
+    if art in SIZED_ART:
+        art, size = art.rsplit("_", 1)
+        scale = {"small": 0.6, "medium": 0.8, "large": 1}[size]
     if art == "circle":
         shape = f'<circle cx="60" cy="40" r="28" {stroke}/>'
     elif art == "square":
@@ -55,6 +60,8 @@ def _schematic(art: str) -> str:
         shape = '<text x="60" y="46" fill="#252525" font-size="22" text-anchor="middle">♫</text>'
     else:
         raise ContentError("review: unsupported GameArt for math lesson")
+    if scale != 1:
+        shape = f'<g transform="translate(60 40) scale({scale}) translate(-60 -40)">{shape}</g>'
     return first + shape + last
 
 

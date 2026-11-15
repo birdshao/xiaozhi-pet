@@ -7,6 +7,7 @@ on:
       - 'tools/kpb2.py'
       - 'tools/story_pack.py'
       - 'tools/game_pack.py'
+      - 'tools/tuantuan_series.py'
       - 'tests/test_v4_kpb2.py'
       - 'tests/test_v4_game_pack.py'
       - 'tests/cpp/test_kpb2_open_book.cc'
@@ -20,9 +21,11 @@ on:
       - 'tools/kpb2.py'
       - 'tools/story_pack.py'
       - 'tools/game_pack.py'
+      - 'tools/tuantuan_series.py'
       - 'tests/test_v4_kpb2.py'
       - 'tests/test_v4_game_pack.py'
       - 'tests/cpp/test_kpb2_open_book.cc'
+      - 'curriculum/**'
       - 'tests/test_learning_content_*.py'
       - '.github/workflows/learning-content-pipeline.yml'
   workflow_dispatch:
@@ -60,5 +63,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_learning_content_math_live.py' -v
           python -m unittest discover -s tests -p 'test_learning_content_three_course.py' -v
           python -m unittest discover -s tests -p 'test_learning_content_review_fixes.py' -v
+          python -m unittest discover -s tests -p 'test_learning_content_tuantuan_pilot.py' -v
           python -m unittest discover -s tests -p 'test_v4_kpb2.py' -v
           python -m unittest discover -s tests -p 'test_v4_game_pack.py' -v

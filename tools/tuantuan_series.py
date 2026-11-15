@@ -186,6 +186,70 @@ class Art:
                             x - s * 0.5 + k * s * 0.4 + s * 0.25, y - s * 0.05 - k * s * 0.15),
                            fill=255, outline=0, width=3)
 
+    def postbox(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .66, x + s, y + s * .66),
+                            s * .12, fill=235, outline=0, width=5)
+        d.rounded_rectangle((x - s * .59, y - s * .42, x + s * .59, y - s * .24),
+                            s * .06, fill=0)
+        d.rectangle((x - s * .35, y - s * .01, x + s * .35, y + s * .45),
+                    fill=255, outline=0, width=3)
+        d.line((x - s * .35, y, x, y + s * .24, x + s * .35, y), fill=0, width=3)
+
+    def round_card(self, x, y, s):
+        self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
+
+    def square_card(self, x, y, s):
+        self.d.rectangle((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
+
+    def raindrop(self, x, y, s):
+        self.d.polygon([(x, y - s), (x - s * .4, y), (x + s * .4, y)], fill=0)
+        self.d.ellipse((x - s * .4, y - s * .3, x + s * .4, y + s * .53), fill=0)
+
+    def pot(self, x, y, s):
+        d = self.d
+        d.polygon([(x - s, y), (x - s * .67, y + s), (x + s * .67, y + s),
+                   (x + s, y)], fill=170, outline=0, width=4)
+        d.ellipse((x - s, y - s * .22, x + s, y + s * .22), fill=235, outline=0, width=4)
+
+    def bird(self, x, y, s):
+        d = self.d
+        d.polygon([(x - s * .5, y + s * .1), (x - s, y - s * .2),
+                   (x - s * .55, y + s * .52)], fill=170, outline=0, width=2)
+        d.ellipse((x - s * .65, y - s * .3, x + s * .66, y + s * .65),
+                  fill=255, outline=0, width=3)
+        d.ellipse((x + s * .08, y - s * .67, x + s * .77, y + s * .05),
+                  fill=255, outline=0, width=3)
+        d.polygon([(x + s * .73, y - s * .37), (x + s, y - s * .23),
+                   (x + s * .73, y - s * .13)], fill=0)
+        d.ellipse((x + s * .47, y - s * .43, x + s * .57, y - s * .3), fill=0)
+        d.arc((x - s * .48, y - s * .05, x + s * .22, y + s * .44),
+              12, 169, fill=0, width=3)
+
+    def dog(self, x, y, s):
+        d = self.d
+        d.ellipse((x - s * .73, y - s * .65, x + s * .73, y + s * .72),
+                  fill=255, outline=0, width=3)
+        for direction in (-1, 1):
+            cx = x + direction * s * .67
+            d.ellipse((cx - s * .24, y - s * .48, cx + s * .24, y + s * .46),
+                      fill=85, outline=0, width=3)
+            cx = x + direction * s * .28
+            d.ellipse((cx - s * .07, y - s * .15, cx + s * .07, y + s * .02), fill=0)
+        d.ellipse((x - s * .16, y + s * .09, x + s * .16, y + s * .27), fill=0)
+        d.arc((x - s * .23, y + s * .16, x + s * .23, y + s * .48),
+              12, 168, fill=0, width=3)
+
+    def awning(self, x, y, s):
+        self.d.rectangle((x - s, y - s * .12, x + s, y + s * .12),
+                         fill=85, outline=0, width=4)
+        self.d.line((x - s * .85, y + s * .12, x - s * .85, H), fill=85, width=5)
+
+    def tile(self, x, y, s):
+        self.d.polygon([(x - s * .7, y - s * .25), (x + s * .7, y - s * .25),
+                        (x + s, y + s * .25), (x - s, y + s * .25)],
+                       fill=235, outline=0, width=3)
+
     # the cat -------------------------------------------------------
     def tuantuan(self, x, y, s, mood="happy", turn=0):
         """TuanTuan: a round white cat. (x, y) = head centre, s = head radius."""
@@ -229,19 +293,20 @@ class Art:
 
 
 PROP_NAMES = ("sun", "moon", "star", "cloud", "tree", "flower", "butterfly", "ball", "path",
-              "bunny", "duck", "fish", "doll", "window", "bed", "basin")
+              "bunny", "duck", "fish", "doll", "window", "bed", "basin", "postbox",
+              "round_card", "square_card", "raindrop", "pot", "bird", "dog", "awning", "tile")
 
 
 def render_page(art_spec: dict, target: Path) -> None:
     art = Art()
     art.background(art_spec["bg"])
-    for name, x, y, s in art_spec.get("props", []):
-        if name not in PROP_NAMES:
-            raise ValueError(f"unknown prop {name}")
-        getattr(art, name)(x, y, s)
-    cat = art_spec.get("cat")
-    if cat:
-        art.tuantuan(*cat)
+    for layer in ("props", "foreground"):
+        if layer == "foreground" and art_spec.get("cat"):
+            art.tuantuan(*art_spec["cat"])
+        for name, x, y, s in art_spec.get(layer, []):
+            if name not in PROP_NAMES:
+                raise ValueError(f"unknown prop {name}")
+            getattr(art, name)(x, y, s)
     art.save(target)
 
 
@@ -257,14 +322,11 @@ def render_icon(kind: str, target: Path, size: int = 96) -> None:
     elif kind == "right":
         d.polygon([(size - 14, c), (c, 16), (c, size - 16)], fill=0)
         d.rectangle((14, c - 10, c, c + 10), fill=0)
-    elif kind in ("ball", "doll"):
+    elif kind in ("ball", "doll", "bird", "dog"):
         art = Art()
         art.image = image
         art.d = d
-        if kind == "ball":
-            art.ball(c, c, 28)
-        else:
-            art.doll(c, c + 8, 28)
+        getattr(art, kind)(c, c + (8 if kind == "doll" else 0), 28 if kind in ("ball", "doll") else 39)
     else:
         raise ValueError(f"unknown icon {kind}")
     image.save(target, format="PNG")
@@ -308,17 +370,21 @@ def load_stories(directory: Path = STORY_DIR) -> list[dict]:
 
 def check_story(story: dict) -> None:
     """Script-level checks (the compiler and kpb2.parse repeat the hard ones)."""
+    book_id = story["book_id"]
+    if not isinstance(book_id, str) or not kpb2.BOOK_RE.fullmatch(book_id):
+        raise ValueError("invalid story book_id")
     pages = story["pages"]
-    if not 5 <= len(pages) <= 8:
-        raise ValueError(f"{story['book_id']}: a story has 5..8 pages")
+    if not 5 <= len(pages) <= kpb2.MAX_PAGES:
+        raise ValueError(f"{book_id}: a story has 5..{kpb2.MAX_PAGES} pages")
+    if not 5 <= len(story["title"]) <= 20:
+        raise ValueError("title length")
     for number, page in enumerate(pages, 1):
         if not page["text"].strip() or len(page["text"]) > 60:
-            raise ValueError(f"{story['book_id']} page {number}: text must be 1..60 characters")
-        if not 5 <= len(story["title"]) <= 20:
-            raise ValueError("title length")
-    series = story["series"]
-    kpb2.check_series(story["content_id"], (series["id"], series["index"], series["count"],
-                                            series["next_content_id"]))
+            raise ValueError(f"{book_id} page {number}: text must be 1..60 characters")
+    if "series" in story:
+        series = story["series"]
+        kpb2.check_series(story["content_id"], (series["id"], series["index"], series["count"],
+                                                series["next_content_id"]))
 
 
 def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Path:
@@ -360,7 +426,9 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
     book = {"schema_version": 2, "package_type": "book", "book_id": story["book_id"],
             "content_id": story["content_id"], "revision": 1, "title": story["title"],
             "reviewer": "待成人审核" if not approve else "CI 草稿（未审核）",
-            "approved": approve, "series": story["series"], "pages": pages}
+            "approved": approve, "pages": pages}
+    if "series" in story:
+        book["series"] = story["series"]
     (out / "book.json").write_text(json.dumps(book, ensure_ascii=False, indent=1),
                                    encoding="utf-8")
     status = {
@@ -400,11 +468,17 @@ def main() -> None:
     build = sub.add_parser("build")
     build.add_argument("--output", type=Path, required=True)
     build.add_argument("--tts", choices=("edge", "tone"), default="edge")
+    build.add_argument("--story", type=Path, help="Build a single standalone or series story source")
     pack = sub.add_parser("pack-draft")
     pack.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.cmd == "build":
-        for path in build_all(args.output, args.tts):
+        if args.story:
+            story = json.loads(args.story.read_text(encoding="utf-8"))
+            paths = [build_source(story, args.output / story["book_id"], args.tts)]
+        else:
+            paths = build_all(args.output, args.tts)
+        for path in paths:
             print("DRAFT_SOURCE", path)
     else:
         for result in pack_drafts(args.output):

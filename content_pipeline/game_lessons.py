@@ -16,6 +16,7 @@ from tools import game_pack
 SCHEMA = "GAMELESSON1"
 LESSON_UID = "preschool.shapes_and_numbers.v1"
 LESSON_ID = 20001
+POST_OFFICE = ("preschool.post_office_cards.v1", "post_office_cards", 20021, "邮局卡片")
 
 # Three individually approvable SD lessons for boot-time course selection.
 # Short pack basenames are intentionally FAT-compatible and never reused.
@@ -47,6 +48,10 @@ def _option(art: str) -> dict[str, str]:
         name = NUMBERS[int(art[4:])] + "圆点"
     elif art in BALL_NAMES:
         name = BALL_NAMES[art]
+    elif art in game_pack.SIZED_ART:
+        shape, _ = art.rsplit("_", 1)
+        # All sizes of a shape have the same label so playback cannot give away the answer.
+        name = "这张" + SHAPE_NAMES[shape] + "卡"
     else:
         raise ContentError("unknown option picture: " + str(art))
     return {"art": art, "label": name}
@@ -161,7 +166,7 @@ def validate_lesson(raw: Any) -> dict:
         if raw["lesson_uid"] == uid:
             unit_identity = (uid, game_id, number, title, kind)
             break
-    if identity != standard and (
+    if identity not in (standard, POST_OFFICE) and (
             unit_identity is None or identity != unit_identity[:4]):
         raise ContentError("lesson: unexpected identity")
     if type(raw["content_id"]) is not int or not 20000 <= raw["content_id"] < 40000:
@@ -217,15 +222,28 @@ def validate_lesson(raw: Any) -> dict:
                     item["answer"] != target or not set(pictures) <= set(SHAPES):
                 raise ContentError(f"{where}: incorrect shape question")
         elif kind == "count":
-            if target not in {str(i) for i in range(1, 6)} or \
-                    item["question_art"] != "blocks" + target or \
+            if target not in ("1", "2", "3", "4", "5"):
+                raise ContentError(f"{where}: incorrect counting question")
+            allowed_art = {"blocks" + target}
+            if identity == POST_OFFICE:
+                allowed_art.add("dots" + target)
+            if item["question_art"] not in allowed_art or \
                     item["answer"] != "dots" + target or \
                     any(not a.startswith("dots") for a in pictures):
                 raise ContentError(f"{where}: incorrect counting question")
         else:
-            if target not in ("big", "small") or item["question_art"] != "listen" or \
-                    item["answer"] != "ball_" + target or \
-                    set(pictures) != {"ball_big", "ball_small"} or len(pictures) != 2:
+            question_art = item["question_art"]
+            if identity == POST_OFFICE and question_art in SHAPES:
+                sizes = ("small", "large") if len(pictures) == 2 else game_pack.SIZED_NAMES
+                expected_pictures = {f"{question_art}_{size}" for size in sizes}
+                expected_answer = f"{question_art}_{'large' if target == 'big' else 'small'}"
+            else:
+                if question_art != "listen":
+                    raise ContentError(f"{where}: incorrect big/small question")
+                expected_pictures = {"ball_big", "ball_small"}
+                expected_answer = "ball_" + str(target)
+            if target not in ("big", "small") or item["answer"] != expected_answer or \
+                    set(pictures) != expected_pictures:
                 raise ContentError(f"{where}: incorrect big/small question")
             expected_target = "big" if ("大" in item["prompt"]) else "small"
             if ("大" in item["prompt"] and "小" in item["prompt"]) or \
