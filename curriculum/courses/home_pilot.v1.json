@@ -1,0 +1,20 @@
+{
+  "schema_version": "COURSE1",
+  "course_id": "preschool.home_pilot",
+  "title": "团团家庭样机",
+  "age_band": "3-5",
+  "units": [
+    {
+      "unit_id": "post_office",
+      "name": "邮局卡片",
+      "skill_id": "math.shapes_basic",
+      "items": [{"kind": "game", "content_id": 20021}]
+    },
+    {
+      "unit_id": "animal_listen",
+      "name": "听声找动物",
+      "skill_id": "science.animal_sounds",
+      "items": [{"kind": "game", "content_id": 20022}]
+    }
+  ]
+}

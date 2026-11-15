@@ -18,7 +18,13 @@ from content_pipeline.packaging import _hash, _asset, _sha_file
 from tools.game_pack import SIZED_ART
 
 GAME_ICONS = {
-    "match_shape": "认形状", "count": "数数", "big_small": "比较大小",
+    "match_shape": "认形状", "count": "数数", "big_small": "比较大小", "animal_sound": "听声找动物",
+}
+ANIMAL_DRAWINGS = {
+    "cat": '<path d="M32 36 L30 12 L52 28 Q60 25 68 28 L90 12 L88 36 Q103 69 60 71 Q17 69 32 36Z"/><path d="M33 51 L14 46 M33 57 L15 61 M87 51 L106 46 M87 57 L105 61"/><circle cx="47" cy="45" r="2"/><circle cx="73" cy="45" r="2"/>',
+    "dog": '<ellipse cx="60" cy="42" rx="26" ry="27"/><ellipse cx="31" cy="39" rx="11" ry="22"/><ellipse cx="89" cy="39" rx="11" ry="22"/><circle cx="49" cy="38" r="2"/><circle cx="71" cy="38" r="2"/><ellipse cx="60" cy="51" rx="7" ry="4"/>',
+    "bird": '<path d="M31 45 L12 35 L27 58 Q43 75 69 60 Q81 54 82 40 Q102 36 103 31 L89 26 Q83 13 71 18 Q62 20 59 35 Q43 34 31 45Z"/><path d="M39 44 Q53 62 68 45"/><circle cx="78" cy="27" r="2"/>',
+    "fish": '<ellipse cx="58" cy="40" rx="32" ry="20"/><path d="M84 35 L106 19 L105 60 L84 45 M50 23 Q63 39 50 58"/><circle cx="39" cy="37" r="2"/>',
 }
 
 
@@ -58,6 +64,8 @@ def _schematic(art: str) -> str:
         shape = f'<circle cx="60" cy="40" r="16" {stroke}/>'
     elif art == "listen":
         shape = '<text x="60" y="46" fill="#252525" font-size="22" text-anchor="middle">♫</text>'
+    elif art in ANIMAL_DRAWINGS:
+        shape = f'<g {stroke}>{ANIMAL_DRAWINGS[art]}</g>'
     else:
         raise ContentError("review: unsupported GameArt for math lesson")
     if scale != 1:
@@ -159,6 +167,14 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         for path, flags in sorted(warning_clips.items())) + '</ul>'
         if warning_clips else '')
     title = escape(lesson["title"])
+    recordings = lesson["source"].get("recordings", {})
+    credits = ""
+    if recordings:
+        credits = "<p>动物原声来源</p><ul>" + "".join(
+            '<li><a href="' + escape(record["source_page"], quote=True) + '">' +
+            escape(art) + "</a> · " + escape(record["author"]) + " · " +
+            escape(record["license"]) + "</li>" for art, record in sorted(recordings.items())
+        ) + "</ul>"
     html = (
         '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -180,7 +196,7 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         ' / ' + str(len(unique_quality)) +
         '（低音量、削波、长静音等指标只供参考，仍须逐句试听）。</p>'
         + warning_list +
-        '<p>候选哈希：<code>' + candidate["checked_hash"] + '</code></p></div>'
+        '<p>候选哈希：<code>' + candidate["checked_hash"] + '</code></p></div>' + credits
         + ''.join(pages) + '</body></html>')
     (output / "index.html").write_text(html, encoding="utf-8")
     report = {

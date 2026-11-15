@@ -58,3 +58,14 @@ python -m tools.learning_live_counting_animals --output-dir research_content/pil
 输出的 `staged/review/index.html` 可逐页试听，`staged/upstream-media.json` 记录上游图像与声音，`staged/review.template.json` 关联本次候选哈希。优先检查第 1–3 页能否分清可数对象。第 4–7 页插画较密，亲子活动侧重看图和听故事。人工核对每页、录音和许可后，沿用已有 `build-book` 流程。
 
 对《小猫，快回来！》和《邮局卡片》可运行 `content_pipeline.cli make-review-template`，选择相应的 `--kind book` 或 `--kind game` 并传入草稿目录。模板全为待审核，音源需要额外确认时会列出 `voice_terms_cleared`。原创《雨天邮局》沿用系列绘本的逐页试听和分支审核流程。
+
+## 《听声找动物》和台架回归
+
+```sh
+python -m tools.learning_live_animal_sounds --output-dir research_content/pilot/animal_sounds
+python -m tools.tuantuan_pilot_card --output-dir research_content/pilot/bench_card
+```
+
+《听声找动物》由猫、狗和麻雀三种真实录音出题，每种四题，小鱼只作图卡选项。录音来源、作者、许可、截取区间和原始 SHA-256 均在课程源文件内。中文提示和图卡名称使用待审样音。试听与答案在 `animal_sounds/staged/review/index.html`，候选签审模板与上一批使用同一流程。
+
+`bench_card` 是独立的测试卡目录，两个游戏和原创分支书都使用合成测试音调。新卡默认启动 `animal_listen.kpg`，没有有效的 `active.txt` 时读取 `default.kpg`。在一次性卡副本上运行 `tests/cpp/test_tuantuan_pilot_card.cc` 的测试程序。程序会更改选包并损坏测试文件的一个字节，验证下次启动切换、运行中保持原包、读音频、三轮答题、坏包回退和两个故事分支。构建和运行命令见 [学习内容 CI](../.github/workflows/learning-content-pipeline.yml)。

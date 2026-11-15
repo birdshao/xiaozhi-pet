@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import tempfile
@@ -9,6 +10,7 @@ from content_pipeline.game_review import make_game_review_packet
 from content_pipeline.schema import ContentError, write_json
 from tools import game_pack, kpb2, tuantuan_series
 from tools.story_pack import make_pack
+from tools.learning_live_animal_sounds import LESSON as ANIMAL_LESSON, scale_pcm
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,18 @@ class PilotBookTests(unittest.TestCase):
 
 
 class PilotGameTests(unittest.TestCase):
+    def test_animal_sound_draft_matches_recordings_to_answers(self):
+        lesson = validate_lesson(json.loads(ANIMAL_LESSON.read_text(encoding="utf-8")))
+        self.assertEqual(len(lesson["rounds"]), 12)
+        self.assertEqual({r["answer"] for r in lesson["rounds"]}, {"cat", "dog", "bird"})
+        self.assertEqual(len(audio_script(lesson)["clips"]), 7)
+        bad = copy.deepcopy(lesson)
+        bad["rounds"][0]["prompt"] = next(r["prompt"] for r in lesson["rounds"] if r["answer"] == "dog")
+        with self.assertRaisesRegex(ContentError, "animal call"):
+            validate_lesson(bad)
+        self.assertEqual(scale_pcm(b"\x00\x00\x00\x40\x00\xc0", 8192),
+                         b"\x00\x00\x00\x20\x00\xe0")
+
     def test_post_office_tones_round_trip_and_review(self):
         lesson = validate_lesson(json.loads(LESSON.read_text(encoding="utf-8")))
         self.assertEqual(len(lesson["rounds"]), 12)
