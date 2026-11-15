@@ -3,7 +3,7 @@
 A checklist always starts with every attestation false and reviewer blank.
 It cannot be directly passed to KPB2/KPG1 build. An adult must actually
 review all pages, recordings and answers and manually complete a separate
-copy with status='reviewed', a name and five true confirmations.
+copy with status='reviewed', a name and the applicable confirmations.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from content_pipeline.schema import ContentError, canonical_json, write_json
-from content_pipeline.packaging import _core_manifest, _hash
+from content_pipeline.packaging import VOICE_PROVENANCE_OPEN, _core_manifest, _hash
 from content_pipeline.game_packaging import _manifest
 
 BOOK_CHECKS = ("source_license", "illustrations", "text", "audio", "age_safety")
@@ -32,6 +32,9 @@ def make_review_template(stage_dir: Path, *, kind: str,
     attestations = {
         name: False for name in (BOOK_CHECKS if kind == "book" else GAME_CHECKS)
     }
+    attribution = json.loads((stage / "attribution.json").read_text(encoding="utf-8"))
+    if attribution.get("audio_provider") in VOICE_PROVENANCE_OPEN:
+        attestations["voice_terms_cleared"] = False
     template = {
         "status": "review_pending",
         "reviewer": "",

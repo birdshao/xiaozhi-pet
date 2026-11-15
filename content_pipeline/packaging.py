@@ -139,12 +139,15 @@ def credits_record(doc: dict) -> dict:
     else:
         terms = adaptation_terms(source["license_id"])
     creators = source["creators"]
+    roles = ("text", "illustration", "design", "translation")
+    if creators.get("narration"):
+        roles += ("narration",)
     modified = [{"translation": "translated"}.get(t["kind"], t["kind"])
-                for t in doc["transformations"]] + ["resized", "narrated"]
+                for t in doc["transformations"]] + [
+                    "resized", "audio_transcoded" if creators.get("narration") else "narrated"]
     return {
         "title": doc["title"], "locale": doc["locale"],
-        "creators": {k: list(creators.get(k, [])) for k in
-                     ("text", "illustration", "design", "translation")},
+        "creators": {role: list(creators.get(role, [])) for role in roles},
         "license_id": terms["license_id"], "license_url": terms["license_url"],
         "share_alike": terms["share_alike"],
         "source_provider": source["provider"],
@@ -170,20 +173,22 @@ def credits_parts(record: dict) -> list[str]:
     """Credit fields; the page image draws each on its own line(s)."""
     zh = record["locale"].lower().startswith("zh")
     names = record["creators"]
-    labels = ({"text": "文", "illustration": "图", "design": "设计", "translation": "译"}
+    labels = ({"text": "文", "illustration": "图", "design": "设计", "translation": "译",
+               "narration": "朗读"}
               if zh else {"text": "Text", "illustration": "Illustrations",
-                          "design": "Design", "translation": "Translation"})
+                          "design": "Design", "translation": "Translation", "narration": "Narration"})
     parts = [f"《{record['title']}》" if zh else record["title"]]
-    for key in ("text", "illustration", "design", "translation"):
-        if names[key]:
+    for key, label in labels.items():
+        if names.get(key):
             joined = ("、" if zh else ", ").join(names[key])
-            parts.append(f"{labels[key]}：{joined}" if zh else f"{labels[key]}: {joined}")
+            parts.append(f"{label}：{joined}" if zh else f"{label}: {joined}")
     licence = _license_name(record["license_id"])
     if record["share_alike"]:
         licence += "（相同方式共享）" if zh else " (ShareAlike)"
     if record["license_url"]:
         licence += " " + record["license_url"].removeprefix("https://").rstrip("/")
-    modified_zh = {"translated": "翻译", "resized": "缩放", "narrated": "配音"}
+    modified_zh = {"translated": "翻译", "resized": "缩放", "narrated": "配音",
+                   "audio_transcoded": "朗读转码"}
     if zh:
         parts.append(f"许可：{licence}")
         parts.append(f"来源：{_short_url(record)}")

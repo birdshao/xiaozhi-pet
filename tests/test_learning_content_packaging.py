@@ -158,8 +158,21 @@ class Packaging(unittest.TestCase):
         values = json.loads(template_file.read_text(encoding="utf-8"))
         self.assertEqual(values["status"], "review_pending")
         self.assertTrue(all(check is False for check in values["attestations"].values()))
+        self.assertIs(values["attestations"]["voice_terms_cleared"], False)
         with self.assertRaisesRegex(ContentError, "not approved"):
             build_reviewed_book(self.stage, template_file, self.root / "book.kpb")
+
+    def test_narrator_credit_visible_in_review_and_pack(self):
+        doc = json.loads(self.lcir.read_text(encoding="utf-8"))
+        doc["source"]["creators"]["narration"] = ["Test Narrator"]
+        write_json(self.lcir, doc)
+        candidate = stage_book(self.lcir, self.map_file, self.stage)
+        make_review_packet(self.stage)
+        self.assertIn("Test Narrator", (self.stage / "review/index.html").read_text(encoding="utf-8"))
+        build_reviewed_book(self.stage, self.review(candidate["checked_hash"]), self.root / "book.kpb")
+        manifest = json.loads((self.root / "book.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["credits"]["creators"]["narration"], ["Test Narrator"])
+        self.assertIn("audio_transcoded", manifest["credits"]["modified"])
 
     def test_modified_epaper_preview_rejected(self):
         candidate = stage_book(self.lcir, self.map_file, self.stage)

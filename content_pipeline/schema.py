@@ -137,13 +137,11 @@ def validate_document(doc: Any) -> dict:
         _string(s["license_hint"], "license_hint", 96)
     if type(s["attribution_required"]) is not bool:
         raise ContentError("attribution_required: must be bool")
-    # "design" (e.g. Book Dash's designer credit) is optional for older drafts.
-    if isinstance(s["creators"], dict) and "design" in s["creators"]:
-        creators = _keys(s["creators"], {"text", "illustration", "translation", "design"},
-                         "creators")
-    else:
-        creators = _keys(s["creators"], {"text", "illustration", "translation"},
-                         "creators")
+    creators = s["creators"]
+    required_roles = {"text", "illustration", "translation"}
+    if not isinstance(creators, dict) or not (
+            required_roles <= set(creators) <= required_roles | {"design", "narration"}):
+        raise ContentError("creators: missing or unknown keys")
     for key in creators:
         vals = creators[key]
         if not isinstance(vals, list) or len(vals) > 20:

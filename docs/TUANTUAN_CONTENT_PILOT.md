@@ -46,3 +46,15 @@ python -m unittest discover -s tests -p "test_learning_content_tuantuan_pilot.py
 ```
 
 回归用临时目录内的测试音调验证两种包。草稿中的图片和语音仍需人工检查，实体墨水屏、TF 卡和音量需要上板验证。
+
+## 第三本绘本《数数动物》
+
+```sh
+python -m tools.learning_live_counting_animals --output-dir research_content/pilot/counting_animals
+```
+
+工具按 [Storybooks Canada 普通话版](https://www.storybookscanada.ca/stories/zh/0327/) 的页序，使用正文和原声对应的 02–09 号文件。正文来自固定的 Global ASP 提交，插画来自固定的 GSN Imagebank 提交，八段原声来自该作品页引用的 MP3。每个上游文件均按 `curriculum/pilots/counting_animals.media.json` 核对 SHA-256。录音按现有格式转为 24 kHz 单声道 PCM16。来源标为 CC BY 3.0，朗读是 Zhuo Sun。
+
+输出的 `staged/review/index.html` 可逐页试听，`staged/upstream-media.json` 记录上游图像与声音，`staged/review.template.json` 关联本次候选哈希。优先检查第 1–3 页能否分清可数对象。第 4–7 页插画较密，亲子活动侧重看图和听故事。人工核对每页、录音和许可后，沿用已有 `build-book` 流程。
+
+对《小猫，快回来！》和《邮局卡片》可运行 `content_pipeline.cli make-review-template`，选择相应的 `--kind book` 或 `--kind game` 并传入草稿目录。模板全为待审核，音源需要额外确认时会列出 `voice_terms_cleared`。原创《雨天邮局》沿用系列绘本的逐页试听和分支审核流程。
