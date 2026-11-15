@@ -60,6 +60,7 @@ class PilotGameTests(unittest.TestCase):
             candidate = stage_game(LESSON, index, stage)
             make_game_review_packet(stage)
             review_page = (stage / "review/index.html").read_text(encoding="utf-8")
+            self.assertIn("邮局卡片 · 12 道题 · 待审核", review_page)
             self.assertIn('scale(0.6)', review_page)
             self.assertIn('scale(0.8)', review_page)
             review_file = root / "fixture-review.json"

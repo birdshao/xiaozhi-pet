@@ -87,13 +87,13 @@ class Art:
         self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=4)
         self.d.ellipse((x - s * 0.2, y - s * 1.1, x + s * 1.5, y + s * 0.7), fill=85)
 
-    def star(self, x, y, s):
+    def star(self, x, y, s, *, outline=170, width=1):
         pts = []
         for k in range(10):
             r = s if k % 2 == 0 else s * 0.45
             a = -math.pi / 2 + k * math.pi / 5
             pts.append((x + math.cos(a) * r, y + math.sin(a) * r))
-        self.d.polygon(pts, fill=255, outline=170)
+        self.d.polygon(pts, fill=255, outline=outline, width=width)
 
     def cloud(self, x, y, s):
         for dx, r in ((-s, 0.6), (0, 0.85), (s, 0.6)):
@@ -202,6 +202,9 @@ class Art:
     def square_card(self, x, y, s):
         self.d.rectangle((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
 
+    def stamp(self, x, y, s):
+        self.star(x, y, s, outline=0, width=5)
+
     def raindrop(self, x, y, s):
         self.d.polygon([(x, y - s), (x - s * .4, y), (x + s * .4, y)], fill=0)
         self.d.ellipse((x - s * .4, y - s * .3, x + s * .4, y + s * .53), fill=0)
@@ -294,7 +297,8 @@ class Art:
 
 PROP_NAMES = ("sun", "moon", "star", "cloud", "tree", "flower", "butterfly", "ball", "path",
               "bunny", "duck", "fish", "doll", "window", "bed", "basin", "postbox",
-              "round_card", "square_card", "raindrop", "pot", "bird", "dog", "awning", "tile")
+              "round_card", "square_card", "stamp", "raindrop", "pot", "bird", "dog", "awning",
+              "tile")
 
 
 def render_page(art_spec: dict, target: Path) -> None:
@@ -371,7 +375,7 @@ def load_stories(directory: Path = STORY_DIR) -> list[dict]:
 def check_story(story: dict) -> None:
     """Script-level checks (the compiler and kpb2.parse repeat the hard ones)."""
     book_id = story["book_id"]
-    if not isinstance(book_id, str) or not kpb2.BOOK_RE.fullmatch(book_id):
+    if not isinstance(book_id, str) or len(book_id) > 63 or not kpb2.BOOK_RE.fullmatch(book_id):
         raise ValueError("invalid story book_id")
     pages = story["pages"]
     if not 5 <= len(pages) <= kpb2.MAX_PAGES:

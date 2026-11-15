@@ -28,9 +28,16 @@ python -m content_pipeline.cli make-game-review-packet --stage-dir research_cont
 
 《雨天邮局》有 9 页。第 2 页的两个选项分别到第 3 页和第 5 页，两条路都在第 7 页合流。重点看黑白下的圆卡、方卡和角色轮廓，试听两项分支选择。睡前自动读的路线经过第 3、4 页。照 [系列绘本审核](V8_STORY_REVIEW.md) 核完后再正式打包。
 
-《小猫，快回来！》在 `bookdash/staged/review/index.html` 提供原图转换、黑白和四灰预览及逐页样音。按 [Book Dash 试点流程](LEARNING_CAT_PILOT_LIVE.md) 留下来源与署名记录，并确认所用录音适用范围。
+《小猫，快回来！》在 `bookdash/staged/review/index.html` 提供原图转换、黑白和四灰预览及逐页样音。正式分发前按 [Book Dash 复用指南](https://bookdash.org/re-using-the-book-dash-content/) 核对署名、可见标志、改编说明及单独的录音许可。制作步骤见 [Book Dash 试点流程](LEARNING_CAT_PILOT_LIVE.md)。
 
 《邮局卡片》在 `post_game/review/index.html` 显示 3 道形状匹配、5 道计数和 4 道大小比较。大小题同一形状的选项共用中性标签，对应不同大小图标。审核后可按 [KPG1 审核流程](LEARNING_MATH_REAL_VOICE_REVIEW.md) 构建，并可用 `games/default.kpg` 在现有固件上试用。
+
+六句优先试音选自台本的「照顾」第 1–2 句、「故事」第 2 句、「游戏」第 1–2 句和「返回与晚安」第 2 句。可先试听同一音色，然后制作 24 kHz 单声道 PCM16 草稿。以下以梳毛为例，转换命令使用系统 ffmpeg。
+
+```sh
+python -m edge_tts --voice zh-CN-XiaoxiaoNeural --text "梳完啦，毛顺顺的。" --write-media groom-draft.mp3
+ffmpeg -i groom-draft.mp3 -ac 1 -ar 24000 -c:a pcm_s16le groom-draft.wav
+```
 
 ## 回归
 

@@ -158,10 +158,11 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         '”：' + escape('、'.join(flags)) + '</li>'
         for path, flags in sorted(warning_clips.items())) + '</ul>'
         if warning_clips else '')
+    title = escape(lesson["title"])
     html = (
         '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>NOT APPROVED - preschool math game</title>'
+        f'<title>{title} · 待审核</title>'
         '<style>body{font:16px/1.6 system-ui,sans-serif;max-width:1050px;margin:24px auto;padding:0 14px}'
         'section{border-top:2px solid #ccc;margin-top:24px;padding-top:16px}.hint{color:#555}'
         '.warning{padding:16px;background:#eee;border:2px solid #444}'
@@ -169,7 +170,7 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         '.options{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}'
         '.option{border:1px solid #aaa;padding:10px;min-width:170px;flex:1}'
         '.option audio{width:100%;max-width:240px}strong{display:block}</style></head><body>'
-        '<h1>数学启蒙 · 15 道题 · 待审核</h1><div class="warning">'
+        f'<h1>{title} · {len(rows)} 道题 · 待审核</h1><div class="warning">'
         '<strong>NOT APPROVED / 未审核</strong>'
         '<p>本页面是成人用审核界面：正确答案会直接显示，请勿当成孩子的游戏界面。</p>'
         '<p>插图仅是原创矢量示意，并非固件内置 GameArt 的实际像素，必须另做实机验证。</p>'
