@@ -1,6 +1,6 @@
 # 团团首批内容制作
 
-目前有八本书、三套各 12 题的游戏、一套亲子翻牌活动和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有八本书、三套各 12 题的游戏、一套亲子翻牌活动和 24 条已配样音的互动语音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
@@ -16,7 +16,7 @@
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 《看图数一数》 | `curriculum/games/picture_count.lesson.json` | KPG1，内容 ID 20023 |
-| 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
+| 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 六场景逐句试听，审核后映射到语音槽 |
 
 ## 生成供成人审看的草稿
 
@@ -41,11 +41,12 @@ python -m content_pipeline.cli make-game-review-packet --stage-dir research_cont
 
 《邮局卡片》在 `post_game/review/index.html` 显示 3 道形状匹配、5 道计数和 4 道大小比较。大小题同一形状的选项共用中性标签，对应不同大小图标。审核后可按 [KPG1 审核流程](LEARNING_MATH_REAL_VOICE_REVIEW.md) 构建，并可用 `games/default.kpg` 在现有固件上试用。
 
-六句优先试音选自台本的「照顾」第 1–2 句、「故事」第 2 句、「游戏」第 1–2 句和「返回与晚安」第 2 句。可先试听同一音色，然后制作 24 kHz 单声道 PCM16 草稿。以下以梳毛为例，转换命令使用系统 ffmpeg。
+## 六场景互动语音
+
+问候、照顾、故事、游戏、亲子一起、返回与晚安各四句。按原稿顺序用 Windows 本地普通话语音生成 24 kHz 单声道 PCM16 草稿。每句对应独立音频与哈希，`开始审阅.html` 提供逐句试听。审核模板包含候选哈希、24 个逐句审核项和音源使用条件确认。后续接入设备时按触发场景核对语句，再映射到实际语音槽。
 
 ```sh
-python -m edge_tts --voice zh-CN-XiaoxiaoNeural --text "梳完啦，毛顺顺的。" --write-media groom-draft.mp3
-ffmpeg -i groom-draft.mp3 -ac 1 -ar 24000 -c:a pcm_s16le groom-draft.wav
+python -m tools.tuantuan_voice_review --output-dir research_content/pilot/interaction_voice --zip research_content/pilot/interaction_voice.zip
 ```
 
 ## 回归
