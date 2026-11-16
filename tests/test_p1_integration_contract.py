@@ -1472,9 +1472,14 @@ class DisplayOverlayTest(unittest.TestCase):
         lookup = self._body(patched, 'kid_app::GamePackReader* GamePackNow(kid_app::PilotCourse course)')
         self.assertIn('game_courses_.Pack()', lookup)
         self.assertIn('pilot_courses_.Pack(course)', lookup)
+        self.assertIn('course == kid_app::PilotCourse::Builtin) return nullptr;', lookup)
         self.assertLess(loader.index('pilot_courses_.LoadAtBoot('),
                         loader.index('pilot_courses_available_.store(available)'))
         self.assertIn('request.game_course = course;', self._body(patched, 'void PostGameClip('))
+        self.assertIn('void PostGameClip(uint16_t clip, kid_app::PilotCourse course = '
+                      'kid_app::PilotCourse::Builtin)', patched)
+        self.assertIn('quiz_course_ = kid_app::PilotCourse::Builtin;',
+                      self._body(patched, 'void StartPlayGame('))
         self.assertIn('PostGameClip(out.clip, course);', start)
         self.assertIn('PostGameClip(out.clip, quiz_course_);', self._body(patched, 'void ApplyGameOutput('))
         # Self-test "game" step fixes the next seed.

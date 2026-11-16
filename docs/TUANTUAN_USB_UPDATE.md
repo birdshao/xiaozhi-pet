@@ -15,6 +15,17 @@ python -m tools.tuantuan_usb_update --port COM10 upload card/books/rainy_post_of
 
 示例是台架包。真实内容走各自已有的审核和打包流程。`probe` 可确认固件支持上传且 TF 卡已挂载。绘本上传成功后可重新打开书架检查。`--activate` 将游戏设为下次启动使用，正常重启后在串口检查 `PET_GAME_PACK`。如果同名文件已存在，可用 `--id animal_v2` 或其他新版本名安装，已有文件继续保留。可用 `select animal_listen` 恢复选用仍保存在卡里的旧题包。
 
+## 批量安装三套试点课程
+
+用当前候选的成人审核文件分别构建 `post_office.kpg`、`animal_listen.kpg` 和 `picture_count.kpg`。每份 KPG 旁保留构建时生成的同名 `.manifest.json`。在仓库根目录执行以下命令。
+
+```powershell
+python -m tools.tuantuan_usb_update batch --dry-run releases/post_office.kpg releases/animal_listen.kpg releases/picture_count.kpg
+python -m tools.tuantuan_usb_update --port COM10 batch releases/post_office.kpg releases/animal_listen.kpg releases/picture_count.kpg
+```
+
+本地预检核对 KPG1、内容 ID、SHA-256 和审核清单，可以离线运行。批量安装需要支持 `TUP1 CHECK` 的固件。电脑会先核对 TF 卡上的三个目标。已有同名文件的尺寸和 CRC32 相符时跳过，发现冲突会在写入前停止。遇到断线可以在重新连接后再执行同一命令，板端会清理未完成的暂存，已发布的包会重新核对。安装完成后正常重启，在游戏的双卡片入口选择课程。常规问答的启动设置仍由 `select` 管理。
+
 ## 写入与恢复
 
 - 电脑按块发送，板子检查偏移、总长度和整包 CRC32。收到完整数据后先同步至 TF 卡，再回读校验 CRC32 并用固件原有的 KPG1 或 KPB 读取器验证格式。

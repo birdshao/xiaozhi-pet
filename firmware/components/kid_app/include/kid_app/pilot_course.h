@@ -4,7 +4,7 @@
 
 namespace kid_app {
 
-enum class PilotCourse : uint8_t { Boot, PostOffice, AnimalSounds, PictureCount };
+enum class PilotCourse : uint8_t { Boot, PostOffice, AnimalSounds, PictureCount, Builtin };
 constexpr uint8_t kPilotCourseCount = 3;
 
 constexpr uint8_t PilotCourseBit(PilotCourse course) {

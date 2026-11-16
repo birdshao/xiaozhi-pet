@@ -25,6 +25,7 @@ public:
 private:
     bool ValidPackage(const char* directory, const char* id, bool book) const;
     const char* Begin(std::string_view type, std::string_view id, uint32_t size, uint32_t crc);
+    const char* CheckGame(std::string_view type, std::string_view id, uint32_t size, uint32_t crc) const;
     const char* Finish();
     const char* Select(std::string_view id);
 

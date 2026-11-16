@@ -3,19 +3,86 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
+import hashlib
+from io import BytesIO
+import json
 from pathlib import Path
 import re
 import sys
 import time
+from typing import BinaryIO, Iterator
 import zlib
+
+if __package__:
+    from . import game_pack
+else:
+    import game_pack
 
 
 CHUNK_BYTES = 512
 PREFIX = b"TUP1 "
+PILOT_COURSES = {
+    "post_office": (20021, "post_office_cards"),
+    "animal_listen": (20022, "animal_listen"),
+    "picture_count": (20023, "picture_count"),
+}
 
 
 class UpdateError(RuntimeError):
     pass
+
+
+class BoardRejected(UpdateError):
+    def __init__(self, command: str, code: str):
+        self.code = code
+        detail = code
+        if code == "exists":
+            detail += " (use --id with a new versioned name; the existing file was preserved)"
+        super().__init__(f"board rejected {command}: {detail}")
+
+
+@dataclass(frozen=True)
+class PilotPackage:
+    name: str
+    payload: bytes
+    crc: int
+
+
+def prepare_pilot_batch(paths: list[Path]) -> tuple[PilotPackage, ...]:
+    """Check the release artifacts and retain the exact bytes to be sent."""
+    by_name = {path.stem: path for path in paths if path.suffix == ".kpg"}
+    if len(paths) != len(PILOT_COURSES) or by_name.keys() != PILOT_COURSES.keys():
+        raise UpdateError("batch needs post_office.kpg, animal_listen.kpg and picture_count.kpg")
+    packages = []
+    for name, (content_id, game_id) in PILOT_COURSES.items():
+        path = by_name[name]
+        try:
+            with path.open("rb") as source:
+                payload = source.read(game_pack.MAX_BYTES + 1)
+            parsed = game_pack.parse(payload)
+            manifest = json.loads(path.with_suffix(".manifest.json").read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            raise UpdateError(f"{path}: {exc}") from exc
+        if parsed["content_id"] != content_id:
+            raise UpdateError(f"{path}: expected KPG1 content ID {content_id}")
+        expected = {
+            "format": "KPG1", "version": game_pack.VERSION, "package_type": "game",
+            "game_id": game_id, "content_id": content_id, "revision": parsed["revision"],
+            "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+            "sd_path": f"/games/{path.name}",
+        }
+        if not isinstance(manifest, dict) or any(manifest.get(k) != v for k, v in expected.items()):
+            raise UpdateError(f"{path}: release manifest does not match the KPG1")
+        if manifest.get("placeholder") is not False or manifest.get("reviewed") is not True:
+            raise UpdateError(f"{path}: batch requires a reviewed release; placeholder packs are refused")
+        reviewer = manifest.get("reviewer")
+        checked_hash = manifest.get("checked_hash")
+        if not isinstance(reviewer, str) or not 1 <= len(reviewer.strip()) <= 40 or \
+                not isinstance(checked_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", checked_hash):
+            raise UpdateError(f"{path}: release manifest needs a reviewer and candidate checked_hash")
+        packages.append(PilotPackage(name, payload, zlib.crc32(payload)))
+    return tuple(packages)
 
 
 def checked_id(value: str, max_length: int) -> str:
@@ -52,12 +119,26 @@ class UsbUpdater:
             if response == expected:
                 return
             if response.startswith("ERR "):
-                detail = response[4:]
-                if detail == "exists":
-                    detail += " (use --id with a new versioned name; the existing file was preserved)"
-                raise UpdateError(f"board rejected {command.split()[0]}: {detail}")
+                raise BoardRejected(command.split()[0], response[4:])
             raise UpdateError(f"unexpected board reply: {response!r}")
         raise UpdateError(f"no reply to {command.split()[0]}; check the port and USB-update firmware")
+
+    def _transfer(self, kind: str, name: str, source: BinaryIO, size: int, crc: int) -> None:
+        self.request(f"BEGIN {kind} {name} {size} {crc:08x}", "OK BEGIN")
+        try:
+            offset = 0
+            for block in iter(lambda: source.read(CHUNK_BYTES), b""):
+                end = offset + len(block)
+                self.request(f"DATA {offset} {block.hex()}", f"OK DATA {end}")
+                offset = end
+            self.request("END", "OK END", timeout=60)
+        except (UpdateError, OSError, KeyboardInterrupt):
+            # The board also drops abandoned transfers after 15 seconds.
+            try:
+                self.request("CANCEL", "OK CANCEL", timeout=1)
+            except (UpdateError, OSError):
+                pass
+            raise
 
     def upload(self, path: Path, package_id: str | None = None, *, activate: bool = False) -> str:
         extension = path.suffix.lower()
@@ -82,21 +163,7 @@ class UsbUpdater:
                 crc = zlib.crc32(block, crc)
             source.seek(0)
             self.request("HELLO", "OK HELLO")
-            self.request(f"BEGIN {kind} {name} {size} {crc:08x}", "OK BEGIN")
-            try:
-                offset = 0
-                for block in iter(lambda: source.read(CHUNK_BYTES), b""):
-                    end = offset + len(block)
-                    self.request(f"DATA {offset} {block.hex()}", f"OK DATA {end}")
-                    offset = end
-                self.request("END", "OK END", timeout=60)
-            except (UpdateError, OSError, KeyboardInterrupt):
-                # The board also drops abandoned transfers after 15 seconds.
-                try:
-                    self.request("CANCEL", "OK CANCEL", timeout=1)
-                except (UpdateError, OSError):
-                    pass
-                raise
+            self._transfer(kind, name, source, size, crc)
         if activate:
             self.select(name)
         return name
@@ -104,10 +171,38 @@ class UsbUpdater:
     def select(self, package_id: str) -> None:
         self.request(f"SELECT {checked_id(package_id, 15)}", "OK SELECT", timeout=60)
 
+    def _course_installed(self, course: PilotPackage) -> bool:
+        try:
+            self.request(f"CHECK game {course.name} {len(course.payload)} {course.crc:08x}",
+                         "OK CHECK", timeout=60)
+        except BoardRejected as exc:
+            if exc.code == "missing":
+                return False
+            if exc.code == "mismatch":
+                raise UpdateError(f"existing {course.name}.kpg differs; it was preserved") from exc
+            if exc.code == "syntax":
+                raise UpdateError("firmware needs TUP1 CHECK support for batch installation") from exc
+            raise
+        return True
+
+    def install_courses(self, packages: tuple[PilotPackage, ...]) -> Iterator[tuple[str, str]]:
+        self.request("HELLO", "OK HELLO")
+        # Complete the read-only checks for every target before any writes.
+        installed = [self._course_installed(course) for course in packages]
+        for course, already_present in zip(packages, installed):
+            if already_present:
+                yield course.name, "Already installed"
+                continue
+            self._transfer("game", course.name, BytesIO(course.payload),
+                           len(course.payload), course.crc)
+            if not self._course_installed(course):
+                raise UpdateError(f"uploaded {course.name}.kpg is missing after transfer")
+            yield course.name, "Installed"
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", required=True, help="e.g. COM10 or /dev/ttyACM0")
+    parser.add_argument("--port", help="e.g. COM10 or /dev/ttyACM0")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("probe", help="check that the firmware and TF card are ready")
     upload = sub.add_parser("upload", help="install a package under a new filename")
@@ -116,7 +211,26 @@ def main(argv: list[str] | None = None) -> int:
     upload.add_argument("--activate", action="store_true", help="select this game for the next boot")
     select = sub.add_parser("select", help="select an installed game for the next boot")
     select.add_argument("id")
+    batch = sub.add_parser("batch", help="check or install all three reviewed pilot courses")
+    batch.add_argument("packages", type=Path, nargs=3, metavar="KPG")
+    batch.add_argument("--dry-run", action="store_true", help="check files without opening a port")
     args = parser.parse_args(argv)
+    if not args.port and not (args.command == "batch" and args.dry_run):
+        parser.error("--port is required for USB operations")
+    packages = ()
+    if args.command == "batch":
+        try:
+            packages = prepare_pilot_batch(args.packages)
+        except UpdateError as exc:
+            print(f"Batch preflight failed: {exc}", file=sys.stderr)
+            return 1
+        if args.dry_run:
+            for course in packages:
+                content_id, _ = PILOT_COURSES[course.name]
+                print(f"{course.name}.kpg: content ID {content_id}, {len(course.payload)} bytes, "
+                      f"CRC32 {course.crc:08x}")
+            print("Local checks passed. Re-run with --port to check and install on the board.")
+            return 0
     try:
         import serial
     except ImportError:
@@ -134,6 +248,10 @@ def main(argv: list[str] | None = None) -> int:
                 package_id = updater.upload(args.package, args.id, activate=args.activate)
                 activation = "; selected for next boot" if args.activate else ""
                 print(f"Installed {package_id}{args.package.suffix.lower()}{activation}.")
+            elif args.command == "batch":
+                for name, status in updater.install_courses(packages):
+                    print(f"{status}: {name}.kpg", flush=True)
+                print("Restart the board normally to refresh the course menu.")
             else:
                 updater.request("HELLO", "OK HELLO")
                 if args.command == "select":

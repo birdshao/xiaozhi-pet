@@ -3672,12 +3672,13 @@ BOARD_WORKER = r'''
     kid_app::GameCourseLoader game_courses_;
     kid_app::PilotCourseBank pilot_courses_;
     std::atomic<uint8_t> pilot_courses_available_{0};
-    kid_app::PilotCourse quiz_course_ = kid_app::PilotCourse::Boot;  // pet_input
+    kid_app::PilotCourse quiz_course_ = kid_app::PilotCourse::Builtin;  // pet_input
     static constexpr uint8_t kGamePackPending = 0, kGamePackNone = 1, kGamePackReady = 2;
     std::atomic<uint8_t> game_pack_state_{kGamePackPending};
 
     bool GameActive() const { return game_active_.load(); }
     kid_app::GamePackReader* GamePackNow(kid_app::PilotCourse course) {
+        if (course == kid_app::PilotCourse::Builtin) return nullptr;
         if (course != kid_app::PilotCourse::Boot) {
             return (pilot_courses_available_.load() & kid_app::PilotCourseBit(course))
                 ? pilot_courses_.Pack(course) : nullptr;
@@ -3729,7 +3730,7 @@ BOARD_WORKER = r'''
         return false;
     }
 
-    void PostGameClip(uint16_t clip, kid_app::PilotCourse course = kid_app::PilotCourse::Boot) {
+    void PostGameClip(uint16_t clip, kid_app::PilotCourse course = kid_app::PilotCourse::Builtin) {
         if (!clip || !pet_mode_.load() || sleep_active_.load() || ParentMenuOpen()) return;
         kid_app::PromptRequest request{};
         request.game = clip;
@@ -4065,7 +4066,7 @@ BOARD_WORKER = r'''
             }
             {
                 SceneStateLock lock(scene_state_mutex_);
-                quiz_course_ = kid_app::PilotCourse::Boot;
+                quiz_course_ = kid_app::PilotCourse::Builtin;
                 game_mode_ = GameMode::Quiz;
                 PublishGameSceneLocked();
             }

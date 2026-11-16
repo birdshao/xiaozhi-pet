@@ -73,9 +73,11 @@ bool Sync(FILE* file) {
 #endif
 }
 
-bool CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
+enum class FileCheck { Match, Mismatch, Io };
+
+FileCheck CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
     FILE* file = std::fopen(path, "rb");
-    if (!file) return false;
+    if (!file) return FileCheck::Io;
     uint8_t chunk[1024];
     uint32_t crc = 0, remaining = size;
     while (remaining > 0) {
@@ -85,9 +87,10 @@ bool CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
         crc = content_crc32::Update(chunk, read, crc);
         remaining -= static_cast<uint32_t>(read);
     }
-    const bool matches = remaining == 0 && crc == expected_crc &&
-                         std::fgetc(file) == EOF && !std::ferror(file);
-    return std::fclose(file) == 0 && matches;
+    const bool matches = remaining == 0 && crc == expected_crc && std::fgetc(file) == EOF;
+    const bool failed = std::ferror(file) != 0;
+    if (std::fclose(file) != 0 || failed) return FileCheck::Io;
+    return matches ? FileCheck::Match : FileCheck::Mismatch;
 }
 
 int Hex(char c) {
@@ -159,7 +162,8 @@ const char* SdUpdate::Finish() {
     file_ = nullptr;
     const char* result = "ERR io";
     if (synced && closed) {
-        if (!CheckWrittenFile(temporary_, expected_size_, expected_crc_)) result = "ERR readback";
+        if (CheckWrittenFile(temporary_, expected_size_, expected_crc_) != FileCheck::Match)
+            result = "ERR readback";
         else if (!ValidPackage(stage_, kStageName, book_)) result = "ERR package";
         else if (!Missing(target_)) result = "ERR exists";
         else if (std::rename(temporary_, target_) == 0) {
@@ -169,6 +173,29 @@ const char* SdUpdate::Finish() {
     }
     Cancel();
     return result;
+}
+
+const char* SdUpdate::CheckGame(
+        std::string_view type, std::string_view id, uint32_t size, uint32_t crc) const {
+    if (file_) return "ERR busy";
+    if (!root_) return "ERR no_sd";
+    char game[GameCourseLoader::kNameBytes];
+    if (type != "game" || !BookId(id) ||
+        !GameCourseLoader::ParsePackId(id.data(), id.size(), game)) return "ERR name";
+    if (size == 0 || size > GamePackReader::kMaxBytes) return "ERR size";
+
+    char path[224];
+    std::snprintf(path, sizeof(path), "%s/games/%s.kpg", root_, game);
+    struct stat info {};
+    if (::stat(path, &info) != 0) return errno == ENOENT ? "ERR missing" : "ERR io";
+    if (!S_ISREG(info.st_mode) || info.st_size != static_cast<decltype(info.st_size)>(size))
+        return "ERR mismatch";
+    switch (CheckWrittenFile(path, size, crc)) {
+        case FileCheck::Match: return "OK CHECK";
+        case FileCheck::Mismatch: return "ERR mismatch";
+        case FileCheck::Io: return "ERR io";
+    }
+    return "ERR io";
 }
 
 const char* SdUpdate::Select(std::string_view id) {
@@ -208,12 +235,12 @@ void SdUpdate::Handle(std::string_view line, char (&reply)[80]) {
     else if (command == "CANCEL" && line.empty()) {
         Cancel();
         result = "OK CANCEL";
-    } else if (command == "BEGIN") {
+    } else if (command == "BEGIN" || command == "CHECK") {
         const auto type = Next(line);
         const auto id = Next(line);
         uint32_t size = 0, crc = 0;
         if (Number(Next(line), size) && line.size() == 8 && Number(line, crc, 16))
-            result = Begin(type, id, size, crc);
+            result = command == "BEGIN" ? Begin(type, id, size, crc) : CheckGame(type, id, size, crc);
     } else if (command == "END" && line.empty()) result = Finish();
     else if (command == "SELECT") result = Select(line);
     else if (command == "DATA") {
