@@ -84,7 +84,8 @@ class WaveshareSdOverlayTests(unittest.TestCase):
 
     def test_main_component_lists_sd_deps_and_source(self):
         cmake=(ROOT/"firmware/components/kid_app/CMakeLists.txt").read_text()
-        for name in ("waveshare_story_sd.cc","fatfs","sdmmc","esp_driver_sdmmc"):
+        for name in ("waveshare_story_sd.cc", "usb_sd_update.cc", "fatfs", "sdmmc",
+                     "esp_driver_sdmmc", "esp_driver_usb_serial_jtag", "vfs"):
             self.assertIn(name,cmake)
 
     def test_usb_updater_starts_after_boot_selection_and_shares_the_sd_mount(self):

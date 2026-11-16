@@ -42,6 +42,7 @@ idf_component_register(
     EMBED_FILES "assets/prompts/prompt_chat.wav" "assets/prompts/prompt_story.wav"
                 "assets/prompts/prompt_game.wav" "assets/prompts/prompt_feed.wav"
                 "assets/prompts/prompt_sleep.wav"
-    PRIV_REQUIRES nvs_flash freertos esp_timer esp_http_client mbedtls cjson fatfs sdmmc esp_driver_sdmmc esp_driver_usb_serial_jtag
+    PRIV_REQUIRES nvs_flash freertos esp_timer esp_http_client mbedtls cjson fatfs sdmmc
+                  esp_driver_sdmmc esp_driver_usb_serial_jtag vfs
 )
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
