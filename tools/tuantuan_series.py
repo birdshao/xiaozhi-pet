@@ -6,6 +6,7 @@
 1. 插画：用 Pillow 画 800x480 的简笔插图（草稿，需要插画师/家长润色）；
 2. 朗读：`--tts edge` 走现有流水线 content_pipeline.speech 的 Edge TTS 草稿
    （需要 edge-tts 和 ffmpeg，晓晓 zh-CN-XiaoxiaoNeural，见 docs/LEARNING_REAL_ASSETS_TTS.md）；
+   `--tts windows-sapi` 用已安装的 Windows 普通话语音；
    `--tts tone` 只生成轻柔的占位音（测试用，不是朗读）；
 3. 写出 book.json 和 DRAFT_STATUS.json。**默认 approved 全为 false**：成人逐页、
    逐题、逐段录音审核后手工改成 true，再 `python -m tools.story_pack pack --reviewed`。
@@ -196,6 +197,39 @@ class Art:
                     fill=255, outline=0, width=3)
         d.line((x - s * .35, y, x, y + s * .24, x + s * .35, y), fill=0, width=3)
 
+    def night_window(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .72, x + s, y + s * .72),
+                            radius=14, fill=85, outline=0, width=5)
+        self.moon(x + s * .38, y - s * .05, s * .35)
+        self.star(x - s * .55, y - s * .30, s * .12)
+        self.star(x - s * .18, y + s * .26, s * .09)
+        d.line((x - s * 1.12, y + s * .75, x + s * 1.12, y + s * .75), fill=0, width=6)
+
+    def folded_towel(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .42, x + s, y + s * .42),
+                            radius=8, fill=255, outline=0, width=4)
+        d.line((x - s * .77, y + s * .18, x + s * .77, y + s * .18), fill=85, width=4)
+
+    def toy_basket(self, x, y, s):
+        d = self.d
+        d.arc((x - s * .75, y - s * .85, x + s * .75, y + s * .50), 175, 365, fill=0, width=5)
+        d.rounded_rectangle((x - s, y - s * .2, x + s, y + s * .60),
+                            radius=9, fill=255, outline=0, width=4)
+        for offset in (-.55, 0, .55):
+            d.line((x + s * offset, y + s * .05, x + s * offset, y + s * .40),
+                   fill=85, width=4)
+
+    def bed_cover(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .69),
+                            radius=17, fill=255, outline=0, width=5)
+        d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .02),
+                            radius=8, fill=85, outline=0, width=4)
+        for offset in (-.72, 0, .72):
+            self.star(x + s * offset, y + s * .34, s * .12, outline=85, width=3)
+
     def round_card(self, x, y, s):
         self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
 
@@ -298,7 +332,7 @@ class Art:
 PROP_NAMES = ("sun", "moon", "star", "cloud", "tree", "flower", "butterfly", "ball", "path",
               "bunny", "duck", "fish", "doll", "window", "bed", "basin", "postbox",
               "round_card", "square_card", "stamp", "raindrop", "pot", "bird", "dog", "awning",
-              "tile")
+              "tile", "night_window", "folded_towel", "toy_basket", "bed_cover")
 
 
 def render_page(art_spec: dict, target: Path) -> None:
@@ -355,13 +389,20 @@ def tone(text: str, target: Path) -> None:
         wf.writeframes(bytes(pcm))
 
 
-def speak(text: str, target: Path, backend: str, max_seconds: int) -> None:
+def speak(text: str, target: Path, backend: str, max_seconds: int, *, slow: bool = False) -> None:
     if backend == "tone":
         tone(text, target)
         return
     from content_pipeline import speech
 
-    speech._generate(text, target, VOICE, synthesize=None, replace=True, max_seconds=max_seconds)
+    if backend == "windows-sapi":
+        from functools import partial
+
+        synthesize = partial(speech._windows_sapi_backend, rate=-2 if slow else 0)
+        voice = speech.WINDOWS_MANDARIN_VOICE
+    else:
+        synthesize, voice = None, VOICE
+    speech._generate(text, target, voice, synthesize=synthesize, replace=True, max_seconds=max_seconds)
 
 
 # ------------------------------------------------------------- the sources
@@ -388,6 +429,10 @@ def check_story(story: dict) -> None:
     for number, page in enumerate(pages, 1):
         if not page["text"].strip() or len(page["text"]) > 60:
             raise ValueError(f"{book_id} page {number}: text must be 1..60 characters")
+        if "narration" in page:
+            from content_pipeline.bedtime_audio import check_cues
+
+            check_cues(page["text"], page["narration"])
     if "series" in story:
         series = story["series"]
         kpb2.check_series(story["content_id"], (series["id"], series["index"], series["count"],
@@ -398,10 +443,20 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
     check_story(story)
     out.mkdir(parents=True, exist_ok=True)
     pages = []
+    timing = {}
     icons: dict[str, str] = {}
     for number, page in enumerate(story["pages"], 1):
         render_page(page["art"], out / f"page_{number:02d}.png")
-        speak(page["text"], out / f"page_{number:02d}.wav", tts, 60)
+        audio = out / f"page_{number:02d}.wav"
+        if "narration" in page:
+            from content_pipeline.bedtime_audio import render_cues
+
+            timing[str(number)] = render_cues(
+                page["text"], page["narration"], audio,
+                lambda text, line: speak(text, line, tts, 60, slow=True),
+            )
+        else:
+            speak(page["text"], audio, tts, 60)
         entry = {"number": number, "text": page["text"], "approved": approve,
                  "image": f"page_{number:02d}.png", "image_mode": "grey",
                  "audio": f"page_{number:02d}.wav"}
@@ -438,10 +493,19 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
         book["series"] = story["series"]
     (out / "book.json").write_text(json.dumps(book, ensure_ascii=False, indent=1),
                                    encoding="utf-8")
+    audio_source = "tone_placeholder" if tts == "tone" else f"edge_tts_draft:{VOICE}"
+    if tts == "windows-sapi":
+        from content_pipeline.speech import WINDOWS_MANDARIN_VOICE
+
+        audio_source = f"windows_sapi_draft:{WINDOWS_MANDARIN_VOICE}"
+    if timing:
+        from content_pipeline.schema import write_json
+
+        write_json(out / "NARRATION_TIMING.json", {"pages": timing})
     status = {
         "status": "draft", "needs_adult_review": True,
         "images": "procedural_draft_needs_illustrator_polish",
-        "audio": "tone_placeholder" if tts == "tone" else f"edge_tts_draft:{VOICE}",
+        "audio": audio_source,
         "approved_flags_set": approve,
         "next": "docs/V8_STORY_REVIEW.md 的清单逐项过完，再把 book.json 里的 approved 改成 true",
     }
@@ -474,7 +538,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     build = sub.add_parser("build")
     build.add_argument("--output", type=Path, required=True)
-    build.add_argument("--tts", choices=("edge", "tone"), default="edge")
+    build.add_argument("--tts", choices=("edge", "windows-sapi", "tone"), default="edge")
     build.add_argument("--story", type=Path, help="Build a single standalone or series story source")
     pack = sub.add_parser("pack-draft")
     pack.add_argument("--output", type=Path, required=True)

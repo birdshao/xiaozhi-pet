@@ -24,14 +24,16 @@ def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _book_candidate(stage: Path) -> tuple[dict, dict]:
+def _book_candidate(stage: Path, *, book_id: str = BOOK, content_id: int = 1011,
+                    extra_files: tuple[str, ...] = ()) -> tuple[dict, dict]:
     book = _read(stage / "book.json")
     status = _read(stage / "DRAFT_STATUS.json")
-    if (book.get("book_id"), book.get("content_id")) != (BOOK, 1011) or book.get("approved") is not False:
-        raise ContentError("expected the unapproved Rainy Post Office book")
+    if (book.get("book_id"), book.get("content_id")) != (book_id, content_id) or book.get("approved") is not False:
+        raise ContentError(f"expected the unapproved {book_id} book")
     if status.get("status") != "draft" or status.get("approved_flags_set") is not False:
         raise ContentError("book source must retain its unapproved draft status")
     paths = {"book.json": MAX_IMAGE_INPUT, "DRAFT_STATUS.json": MAX_IMAGE_INPUT}
+    paths.update(dict.fromkeys(extra_files, MAX_IMAGE_INPUT))
     for page in book["pages"]:
         if page.get("approved") is not False:
             raise ContentError("book page already marked approved")
@@ -44,7 +46,7 @@ def _book_candidate(stage: Path) -> tuple[dict, dict]:
             for option in question["options"]:
                 paths[option["icon"]] = MAX_IMAGE_INPUT
                 paths[option["audio"]] = MAX_WAV_INPUT
-    candidate = {"kind": "rainy_post_office_book", "voice_source": status["audio"],
+    candidate = {"kind": f"{book_id}_book", "voice_source": status["audio"],
                  "files": {name: _sha_file(_asset(stage, name, max_size=limit), limit)
                            for name, limit in sorted(paths.items())}}
     candidate["checked_hash"] = _hash(canonical_json(candidate))

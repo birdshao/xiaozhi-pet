@@ -74,7 +74,10 @@ def _edge_backend(text: str, output: Path, voice: str) -> None:
         shutil.copyfile(wav, output)
 
 
-def _windows_sapi_backend(text: str, output: Path, voice: str) -> None:
+WINDOWS_MANDARIN_VOICE = "Microsoft Huihui Desktop"
+
+
+def _windows_sapi_backend(text: str, output: Path, voice: str, *, rate: int = 0) -> None:
     """Use an installed Mandarin voice through Windows System.Speech."""
     script = """
 $ErrorActionPreference = 'Stop'
@@ -85,6 +88,7 @@ $synth = [System.Speech.Synthesis.SpeechSynthesizer]::new()
 try {
     $synth.SelectVoice($request.voice)
     if ($synth.Voice.Culture.Name -ne 'zh-CN') { throw 'Mandarin voice required' }
+    $synth.Rate = [int]$request.rate
     $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(
         24000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,
         [System.Speech.AudioFormat.AudioChannel]::Mono)
@@ -97,7 +101,8 @@ try {
     try:
         subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-            input=json.dumps({"text": text, "output": str(output.resolve()), "voice": voice}),
+            input=json.dumps({"text": text, "output": str(output.resolve()), "voice": voice,
+                              "rate": rate}),
             encoding="utf-8", capture_output=True, check=True, timeout=30,
         )
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:

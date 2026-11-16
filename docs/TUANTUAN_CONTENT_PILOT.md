@@ -1,6 +1,6 @@
 # 团团首批内容制作
 
-目前有六本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有七本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
@@ -10,6 +10,7 @@
 | 《动物怎么睡？》 | `curriculum/pilots/animal_sleep.edition.json` | KPB2，有声线性绘本，内容 ID 1302 |
 | 《我的小花园》 | `curriculum/pilots/little_garden.edition.json` | KPB2，无字绘本配中文导读，内容 ID 1303 |
 | 《坏脾气云》 | `curriculum/pilots/grumpy_cloud.edition.json` | KPB2，情绪共读，内容 ID 1304 |
+| 《团团睡觉啦》 | `curriculum/stories/tuantuan/tuantuan_sleep.story.json` | KPB2，团团系列第 3 本，内容 ID 1003 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
@@ -94,6 +95,24 @@ python -m tools.learning_live_grumpy_cloud --output-dir research_content/pilot/g
 ```
 
 如已缓存原图，可把清单中的 JPEG 和标志 SVG 以原文件名放在同一目录，并传入 `--source-dir`。打开 `开始审阅.html` 可逐页试听、对照角色表情，并查看三条共读提示。建议重点看第 5 页和第 12 页的眉毛与嘴角，以及第 13 页的结尾措辞。成人核对后沿用已有的 `build-book` 和 USB 写卡流程。 [Book Dash 原书](https://bookdash.org/books/grumpy-cloud/) · [复用指南](https://bookdash.org/re-using-the-book-dash-content/)
+
+## 第七本绘本《团团睡觉啦》
+
+保留团团系列第 3 本和线性六页。用 Windows 自带的普通话语音生成慢速短句，按脚本插入句间停顿、轻水滴和轻呼噜。第三页把收玩具写进正文，普通阅读另有娃娃和小球的喜好互动，两项都接到同一页。
+
+```sh
+python -m tools.tuantuan_series build --story curriculum/stories/tuantuan/tuantuan_sleep.story.json --output research_content/pilot/bedtime-source --tts windows-sapi
+python -m tools.tuantuan_bedtime prepare --book-dir research_content/pilot/bedtime-source/tuantuan_sleep --output-dir research_content/pilot/bedtime --zip research_content/pilot/bedtime.zip
+```
+
+打开 `开始审阅.html`，可按 2.5 秒页间停顿连听，或逐页试听，查看对应的睡前低对比、普通四灰和黑白回退预览。第三页单独试听题干和两项名称。页面内的停顿和两处声效均提供时间标记。
+
+成人完成审核并另存填写好的审核文件后，可构建正式绘本，再走免拔卡上传。
+
+```sh
+python -m tools.tuantuan_bedtime build --stage-dir research_content/pilot/bedtime --review path/to/adult-review.json --output-dir research_content/pilot/bedtime-release
+python -m tools.tuantuan_usb_update --port COM10 upload research_content/pilot/bedtime-release/tuantuan_sleep.kpb
+```
 
 ## 《听声找动物》和台架回归
 
