@@ -116,8 +116,13 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
         return 0;
     }
     StoryPackFilePort port;
-    // Pass 1: names and headers only (cheap), collected beyond the shelf size
-    // so that sorting, not directory order, decides which books are kept.
+    // Retain thumbnails by candidate until the shelf has been sorted. Each
+    // candidate's package is fully validated once while its file is open.
+    using Scratch = std::unique_ptr<uint8_t, decltype(&heap_caps_free)>;
+    Scratch scratch(static_cast<uint8_t*>(heap_caps_malloc(
+        ContentPackReader::kMonoBytes + BookShelf::kCollectMax * ShelfView::kThumbBytes,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
+    if (!scratch) ESP_LOGW(kTag, "SHELF_THUMB_NO_MEMORY");
     while (const dirent* entry = readdir(dir)) {
         ShelfBook book{};
         if (!ShelfBookId(entry->d_name, book.id)) continue;
@@ -134,7 +139,15 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
         book.entry.series_id = content->SeriesId();
         book.entry.series_index = content->SeriesIndex();
         book.series_count = static_cast<uint8_t>(content->SeriesCount());
-        if (!shelf->Add(book)) ESP_LOGW(kTag, "SHELF_SKIP_FULL id=%s", book.id);
+        const size_t index = shelf->Count();
+        if (!shelf->Add(book)) {
+            ESP_LOGW(kTag, "SHELF_SKIP_FULL id=%s", book.id);
+            continue;
+        }
+        if (scratch && content->ReadMono(1, scratch.get(), ContentPackReader::kMonoBytes)) {
+            uint8_t* thumb = scratch.get() + ContentPackReader::kMonoBytes + index * ShelfView::kThumbBytes;
+            if (DownsampleThumb(scratch.get(), thumb)) shelf->SetThumb(index, thumb);
+        }
     }
     closedir(dir);
     shelf->Sort();
@@ -142,31 +155,20 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
         ESP_LOGW(kTag, "SHELF_DROP id=%s (more than %u books)", shelf->At(i).id,
                  static_cast<unsigned>(BookShelf::kMaxBooks));
     shelf->Truncate(BookShelf::kMaxBooks);
-    // Pass 2: thumbnails of the kept books.
-    auto* page = static_cast<uint8_t*>(
-        heap_caps_malloc(ContentPackReader::kMonoBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!page) {
-        ESP_LOGW(kTag, "SHELF_SCAN_NO_MEMORY");
-        return shelf->Count();
-    }
+    // Move retained results into the board-owned thumbnail pool.
     for (size_t i = 0; i < shelf->Count(); ++i) {
-        if (late()) {
-            ESP_LOGW(kTag, "SHELF_THUMB_TIMEOUT done=%u", static_cast<unsigned>(i));
-            break;
-        }
-        uint8_t* slot = thumb_pool + i * ShelfView::kThumbBytes;
-        if (port.OpenBook(kBooks, shelf->At(i).id) && content->Open(port) &&
-            content->ReadMono(1, page, ContentPackReader::kMonoBytes) &&
-            DownsampleThumb(page, slot))
-            shelf->SetThumb(i, slot);
         const ShelfBook& book = shelf->At(i);
+        if (scratch && book.thumb) {
+            uint8_t* slot = thumb_pool + i * ShelfView::kThumbBytes;
+            std::memcpy(slot, book.thumb, ShelfView::kThumbBytes);
+            shelf->SetThumb(i, slot);
+        }
         ESP_LOGI(kTag, "SHELF_BOOK id=%s content=%u series=%u:%u/%u thumb=%d", book.id,
                  static_cast<unsigned>(book.entry.content_id),
                  static_cast<unsigned>(book.entry.series_id),
                  static_cast<unsigned>(book.entry.series_index),
                  static_cast<unsigned>(book.series_count), book.thumb ? 1 : 0);
     }
-    heap_caps_free(page);
     return shelf->Count();
 }
 

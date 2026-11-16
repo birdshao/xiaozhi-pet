@@ -3,6 +3,7 @@
 #include "kid_app/content_pack_reader.h"
 #include "kid_app/game_course_loader.h"
 #include "kid_app/story_pack_file_port.h"
+#include "content_crc32.h"
 
 #include <cerrno>
 #include <charconv>
@@ -72,16 +73,6 @@ bool Sync(FILE* file) {
 #endif
 }
 
-uint32_t Crc(uint32_t crc, const uint8_t* data, size_t bytes) {
-    crc = ~crc;
-    for (size_t i = 0; i < bytes; ++i) {
-        crc ^= data[i];
-        for (int bit = 0; bit < 8; ++bit)
-            crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
-    }
-    return ~crc;
-}
-
 bool CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
     FILE* file = std::fopen(path, "rb");
     if (!file) return false;
@@ -91,7 +82,7 @@ bool CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
         const size_t requested = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
         const size_t read = std::fread(chunk, 1, requested, file);
         if (read != requested) break;
-        crc = Crc(crc, chunk, read);
+        crc = content_crc32::Update(chunk, read, crc);
         remaining -= static_cast<uint32_t>(read);
     }
     const bool matches = remaining == 0 && crc == expected_crc &&
@@ -242,7 +233,7 @@ void SdUpdate::Handle(std::string_view line, char (&reply)[80]) {
                 decoded[i] = static_cast<uint8_t>((high << 4) | low);
             }
             if (std::fwrite(decoded, 1, size, file_) == size) {
-                crc_ = Crc(crc_, decoded, size);
+                crc_ = content_crc32::Update(decoded, size, crc_);
                 received_ += static_cast<uint32_t>(size);
                 std::snprintf(reply, sizeof(reply), "TUP1 OK DATA %u\n", static_cast<unsigned>(received_));
                 return;
