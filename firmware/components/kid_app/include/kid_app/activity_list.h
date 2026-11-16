@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kid_app/game_view.h"
+#include "kid_app/pilot_course.h"
 #include "kid_app/sound_view.h"
 
 #include <cstddef>
@@ -39,7 +40,7 @@ enum class GameChoice : uint8_t {
     Classify = 26, Shadow = 27, LeftRight = 28, Clock = 29, Weather = 30,
     // V8 sound (session 3, sound_view.h): ids 31..34, pictures SoundArt 701..705.
     Parrot = 31, Songs = 32, ToothBrush = 33, HandWash = 34,
-    // Other sessions: append here (35, 36, ...).
+    PostOffice = 35, AnimalSounds = 36, PictureCount = 37,
 };
 
 enum class ActivityGroup : uint8_t { Play, Care };
@@ -49,7 +50,7 @@ enum class ActivityNeeds : uint8_t { None, Motion, Mic };
 // listed on (Care rows: None). Today is the virtual first page, the games
 // recommend picks (activity_recommend.h): no row belongs to it. Album is a
 // page of one: its card opens the sticker album directly.
-enum class ActivityCategory : uint8_t { None, Today, Brain, Move, Sound, Album };
+enum class ActivityCategory : uint8_t { None, Today, Brain, Move, Sound, Album, Courses };
 
 constexpr const char* ActivityCategoryName(ActivityCategory c) {
     switch (c) {
@@ -58,6 +59,7 @@ constexpr const char* ActivityCategoryName(ActivityCategory c) {
         case ActivityCategory::Move: return "move";
         case ActivityCategory::Sound: return "sound";
         case ActivityCategory::Album: return "album";
+        case ActivityCategory::Courses: return "courses";
         case ActivityCategory::None: break;
     }
     return "none";
@@ -65,15 +67,17 @@ constexpr const char* ActivityCategoryName(ActivityCategory c) {
 
 // Category card pictures (V9 1A, block 200..299 was free): drawn by
 // menu_draw.inc next to the other game pictures.
-enum class MenuArt : uint16_t { Today = 201, Brain = 202, Move = 203, Sound = 204 };
-constexpr bool MenuArtValid(uint16_t id) { return id >= 201 && id <= 204; }
+enum class MenuArt : uint16_t {
+    Today = 201, Brain = 202, Move = 203, Sound = 204, Courses = 205, Envelope = 206,
+};
+constexpr bool MenuArtValid(uint16_t id) { return id >= 201 && id <= 206; }
 
 // Picture id ranges (one per session, docs/V8_CARE_AND_GROWTH.md §5):
 //   1..99 GameArt (KPG1 catalogue)   101..199 MicArt (V4-08)
 //   401..513 (block 400..599) and 0x2000..0x3FFF PlayArt (session 2, game_view.h)
 //   601..660 (block 600..699) CareArt (session 1, below)
 //   701.. (block 700..799) session 3 (sound)   801.. (block 800..899) session 4
-//   201..204 MenuArt (V9 1A, below)   205..399 free; 0x4000.. never: tone clip ids (GameArtTone)
+//   201..206 MenuArt (V9 1A)   207..399 free; 0x4000.. never: tone clip ids (GameArtTone)
 //   0x4C15..0x4C27 (0x4C00 + game id 21..39, 30 unused): spoken game rule clips
 //   (game_rules.h, V9 1E); 0x4000..0x4BFF stay tones
 // V8 care pictures (append-only, drawn by SceneComposer next to GameArt).
@@ -160,6 +164,12 @@ constexpr Activity kActivities[] = {
      ActivityNeeds::Mic, "parrot", ActivityCategory::Sound},
     {GameChoice::Songs, ActivityGroup::Play, static_cast<uint16_t>(SoundArt::Song),
      ActivityNeeds::None, "songs", ActivityCategory::Sound},
+    {GameChoice::PostOffice, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::Envelope),
+     ActivityNeeds::None, "post_office", ActivityCategory::Courses},
+    {GameChoice::AnimalSounds, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Dog),
+     ActivityNeeds::None, "animal_listen", ActivityCategory::Courses},
+    {GameChoice::PictureCount, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Dots3),
+     ActivityNeeds::None, "picture_count", ActivityCategory::Courses},
     // ---- other sessions: append Play rows above this line ----
     {GameChoice::Feed, ActivityGroup::Care, static_cast<uint16_t>(CareArt::Fish),
      ActivityNeeds::None, "feed"},
@@ -236,7 +246,7 @@ constexpr bool ActivityTableValid() {
         const Activity& a = kActivities[i];
         if (a.id == GameChoice::None || !a.name || !a.art) return false;
         if (!GameArtIsOption(a.art) && !MicArtValid(a.art) && !CareArtValid(a.art) &&
-            !PlayArtValid(a.art) && !SoundArtValid(a.art))
+            !PlayArtValid(a.art) && !SoundArtValid(a.art) && !MenuArtValid(a.art))
             return false;
         // V9: Play rows sit on a real page, Care rows on none.
         if ((a.group == ActivityGroup::Care) != (a.category == ActivityCategory::None))
@@ -249,5 +259,14 @@ constexpr bool ActivityTableValid() {
 }
 static_assert(ActivityTableValid(),
               "activity table: unique ids, known art, categories, >= 3 cards a menu");
+
+constexpr PilotCourse PilotCourseOf(GameChoice choice) {
+    switch (choice) {
+        case GameChoice::PostOffice: return PilotCourse::PostOffice;
+        case GameChoice::AnimalSounds: return PilotCourse::AnimalSounds;
+        case GameChoice::PictureCount: return PilotCourse::PictureCount;
+        default: return PilotCourse::Boot;
+    }
+}
 
 }  // namespace kid_app

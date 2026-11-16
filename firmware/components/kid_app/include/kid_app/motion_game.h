@@ -149,6 +149,7 @@ public:
     // as its page. Empty (all None, the default) hides that card. Survives
     // Start; a stale pick is the board's to refresh before opening.
     void SetRecommendation(const std::array<GameChoice, kPickCount>& pick) { pick_ = pick; }
+    void SetCourseAvailability(uint8_t available) { courses_available_ = available; }
 
     // Play group: opens level one, highlight on top card `start` (0-based;
     // the first card is today's pick when there is one). Care group: opens
@@ -183,10 +184,13 @@ private:
     GameChoice ChoiceAt(uint8_t i) const;  // level Games: the game; Top: None (a page)
     ActivityCategory TopCategoryAt(uint8_t i) const;
     uint8_t TopIndexOf(ActivityCategory page) const;
+    const Activity* PageActivityAt(ActivityCategory page, uint8_t index) const;
+    bool ActivityAvailable(const Activity& activity) const;
     void OpenPage(ActivityCategory page, uint8_t index);
     bool HasPick() const;
 
     std::array<GameChoice, kPickCount> pick_{};
+    uint8_t courses_available_ = 0;
     uint8_t index_ = 0;  // 0-based card in the current list
     ActivityGroup group_ = ActivityGroup::Play;
     MenuLevel level_ = MenuLevel::Top;

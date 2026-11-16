@@ -1,4 +1,4 @@
-// V9 1A: the four category cards of the play menu (MenuArt, activity_list.h).
+// V9 1A: the play menu category cards (MenuArt, activity_list.h).
 // Included by scene_model.cc inside its anonymous namespace (it uses the
 // file's drawing primitives); not a translation unit of its own. Same
 // (cx, cy, r) square as the other game pictures: no text, no bitmaps.
@@ -37,5 +37,25 @@ void MenuArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             for (int k = 1; k <= 2; ++k)  // sound waves
                 Arc(f, cx + p(22), cy - p(8), p(26 + 24 * k), p(26 + 24 * k), -45, 45, w);
             break;
+        case MenuArt::Courses: {
+            const int width = p(142), height = p(124);
+            const int left = cx - p(81), top = cy - p(43);
+            FillRect(f, left + p(18), top - p(35), width, height);
+            FillRect(f, left + p(18) + w, top - p(35) + w, width - 2 * w, height - 2 * w, false);
+            FillRect(f, left, top, width, height);
+            FillRect(f, left + w, top + w, width - 2 * w, height - 2 * w, false);
+            for (int line = 0; line < 3; ++line)
+                FillRect(f, left + p(22), top + p(29 + line * 26), p(92 - line * 13), w);
+            break;
+        }
+        case MenuArt::Envelope: {
+            const int width = p(168), height = p(110);
+            const int left = cx - width / 2, top = cy - height / 2;
+            FillRect(f, left, top, width, height);
+            FillRect(f, left + w, top + w, width - 2 * w, height - 2 * w, false);
+            Stroke(f, left + w, top + w, cx, cy + p(11), w);
+            Stroke(f, left + width - w, top + w, cx, cy + p(11), w);
+            break;
+        }
     }
 }

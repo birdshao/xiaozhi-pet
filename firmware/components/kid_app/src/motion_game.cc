@@ -221,7 +221,7 @@ GameView MotionGameSession::View() const {
 namespace {
 // Level one, in card order (today's pick first, when there is one).
 constexpr ActivityCategory kTopPages[] = {ActivityCategory::Today, ActivityCategory::Brain,
-                                          ActivityCategory::Move, ActivityCategory::Sound,
+                                          ActivityCategory::Courses, ActivityCategory::Move, ActivityCategory::Sound,
                                           ActivityCategory::Album};
 constexpr uint8_t kTopPageCount = sizeof(kTopPages) / sizeof(kTopPages[0]);
 
@@ -231,6 +231,7 @@ uint16_t PageArt(ActivityCategory page) {
         case ActivityCategory::Brain: return static_cast<uint16_t>(MenuArt::Brain);
         case ActivityCategory::Move: return static_cast<uint16_t>(MenuArt::Move);
         case ActivityCategory::Sound: return static_cast<uint16_t>(MenuArt::Sound);
+        case ActivityCategory::Courses: return static_cast<uint16_t>(MenuArt::Courses);
         case ActivityCategory::Album: {
             const Activity* a = ActivityInCategory(ActivityCategory::Album, 0);
             return a ? a->art : 0;
@@ -247,11 +248,26 @@ bool GameMenu::HasPick() const {
     return false;
 }
 
+bool GameMenu::ActivityAvailable(const Activity& activity) const {
+    if (activity.category != ActivityCategory::Courses) return true;
+    return (courses_available_ & PilotCourseBit(PilotCourseOf(activity.id))) != 0;
+}
+
+const Activity* GameMenu::PageActivityAt(ActivityCategory page, uint8_t index) const {
+    if (page != ActivityCategory::Courses) return ActivityInCategory(page, index);
+    for (const Activity& row : kActivities) {
+        if (row.category != page || !ActivityAvailable(row)) continue;
+        if (index == 0) return &row;
+        --index;
+    }
+    return nullptr;
+}
+
 ActivityCategory GameMenu::TopCategoryAt(uint8_t i) const {
     for (uint8_t k = 0; k < kTopPageCount; ++k) {
         const ActivityCategory page = kTopPages[k];
         if (page == ActivityCategory::Today && !HasPick()) continue;
-        if (page != ActivityCategory::Today && ActivityCountIn(page) == 0) continue;
+        if (page != ActivityCategory::Today && !PageActivityAt(page, 0)) continue;
         if (i == 0) return page;
         --i;
     }
@@ -277,6 +293,11 @@ uint8_t GameMenu::Count() const {
             if (c != GameChoice::None && FindActivity(c)) ++n;
         return n;
     }
+    if (page_ == ActivityCategory::Courses) {
+        uint8_t n = 0;
+        while (PageActivityAt(page_, n)) ++n;
+        return n;
+    }
     return static_cast<uint8_t>(ActivityCountIn(page_));
 }
 
@@ -299,7 +320,7 @@ GameChoice GameMenu::ChoiceAt(uint8_t i) const {
         }
         return GameChoice::None;
     }
-    const Activity* a = ActivityInCategory(page_, i);
+    const Activity* a = PageActivityAt(page_, i);
     return a ? a->id : GameChoice::None;
 }
 
@@ -339,7 +360,7 @@ GameMenuOutput GameMenu::StartOn(uint32_t now_ms, GameChoice game) {
     const Activity* row = FindActivity(game);
     group_ = ActivityGroup::Play;
     end_ = GameEnd::None;
-    if (!row || row->group != ActivityGroup::Play) {
+    if (!row || row->group != ActivityGroup::Play || !ActivityAvailable(*row)) {
         active_ = false;
         end_ = GameEnd::Home;
         out.finished = true;
@@ -352,7 +373,7 @@ GameMenuOutput GameMenu::StartOn(uint32_t now_ms, GameChoice game) {
         index_ = TopIndexOf(ActivityCategory::Album);
     } else {
         uint8_t at = 0;
-        while (ActivityInCategory(row->category, at) != row) ++at;
+        while (PageActivityAt(row->category, at) != row) ++at;
         OpenPage(row->category, at);
     }
     last_input_ms_ = now_ms;

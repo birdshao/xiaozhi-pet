@@ -1,9 +1,11 @@
 #pragma once
 
 #include "kid_app/game_pack_reader.h"
+#include "kid_app/pilot_course.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 namespace kid_app {
 
@@ -41,8 +43,9 @@ public:
     size_t Clips() const { return pack_.ClipCount(); }
 
 private:
+    friend class PilotCourseBank;
     Choice ReadActive(const char* root, char (&wanted)[kNameBytes]) const;
-    bool TryOpen(const char* root, const char* id);
+    bool TryOpen(const char* root, const char* id, uint16_t expected_id = 0);
 
     SoundPackFilePort file_;
     GamePackReader pack_;
@@ -50,6 +53,20 @@ private:
     Choice choice_ = Choice::Missing;
     Result result_ = Result::NotStarted;
     char loaded_name_[kNameBytes] = "builtin";
+};
+
+// Open once before publishing the availability mask to other tasks. Each
+// available course owns or borrows a reader that stays open for this boot.
+class PilotCourseBank {
+public:
+    uint8_t LoadAtBoot(const char* games_directory, GameCourseLoader& boot);
+    GamePackReader* Pack(PilotCourse course) const;
+
+private:
+    std::unique_ptr<GameCourseLoader> owned_[kPilotCourseCount];
+    GamePackReader* packs_[kPilotCourseCount]{};
+    uint8_t available_ = 0;
+    bool started_ = false;
 };
 
 const char* GameCourseResultName(GameCourseLoader::Result result);

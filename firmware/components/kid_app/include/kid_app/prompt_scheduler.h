@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kid_app/pilot_course.h"
+
 #include <array>
 #include <cstdint>
 
@@ -10,6 +12,7 @@ struct PromptRequest {
     uint32_t token = 0;  // increasing; a newer token supersedes older audio
     uint8_t phrase = 0;  // V5-04: 1 + PhraseContext = a pet line, 0 = option name
     uint16_t game = 0;   // V4-06: a mini-game clip id (mini_game.h), 0 = none
+    PilotCourse game_course = PilotCourse::Boot;  // clip ids are local to each pack
     // V8: reviewed care lines (care_phrases.h ids) played in order after
     // whatever else this request plays (or alone). The player re-posts the
     // rest after each line, so any newer request still interrupts them.

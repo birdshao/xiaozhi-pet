@@ -2140,7 +2140,8 @@ BOARD_WORKER = r'''
             }
             kid_app::SoundClip clip;
             kid_app::GameClip game_clip;
-            if (game     ? !kid_app::LoadGameClip(GamePackNow(), request.game, &game_clip)
+            if (game     ? !kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,
+                                                &game_clip)
                 : rule_recorded ? false  // already loaded into rule_clip
                 : care   ? !sound_bank_.LoadCareLine(request.care[0], &clip)
                 : phrase ? !sound_bank_.LoadPhrase(phrase_id, &clip)
@@ -3668,21 +3669,26 @@ BOARD_WORKER = r'''
     uint8_t game_round_logged_ = 0;            // pet_input
     std::atomic<uint32_t> game_seed_{0};       // self-test "game" step, 0 = random
     std::atomic<uint32_t> game_tokens_{0};
-    // Owns the one boot-selected KPG1 file/reader throughout this boot;
-    // never swaps it while the game/audio workers share the same pointer.
     kid_app::GameCourseLoader game_courses_;
+    kid_app::PilotCourseBank pilot_courses_;
+    std::atomic<uint8_t> pilot_courses_available_{0};
+    kid_app::PilotCourse quiz_course_ = kid_app::PilotCourse::Boot;  // pet_input
     static constexpr uint8_t kGamePackPending = 0, kGamePackNone = 1, kGamePackReady = 2;
     std::atomic<uint8_t> game_pack_state_{kGamePackPending};
 
     bool GameActive() const { return game_active_.load(); }
-    kid_app::GamePackReader* GamePackNow() {
+    kid_app::GamePackReader* GamePackNow(kid_app::PilotCourse course) {
+        if (course != kid_app::PilotCourse::Boot) {
+            return (pilot_courses_available_.load() & kid_app::PilotCourseBit(course))
+                ? pilot_courses_.Pack(course) : nullptr;
+        }
         return game_pack_state_.load() == kGamePackReady ? game_courses_.Pack() : nullptr;
     }
 
     // pet_prompt, once at boot after the sound pack. Parent-owned TF file
     // /games/active.txt selects which preinstalled KPG1 to open; malformed,
     // missing or invalid content falls back to default.kpg, then builtin.
-    // No runtime hot switch: GameClip and GameSession share this reader.
+    // The optional course menu uses separate, immutable readers.
     void LoadGamePack() {
         const uint32_t started_ms = NowMs();
         const char* state = "no_sd";
@@ -3701,6 +3707,13 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(game_courses_.ContentId()),
                  static_cast<unsigned>(game_courses_.Pack() ? game_courses_.Pack()->Revision() : 0),
                  static_cast<unsigned>(NowMs() - started_ms));
+        if (sound_sd_.load() == kSoundSdMounted) {
+            const uint32_t pilot_started_ms = NowMs();
+            const uint8_t available = pilot_courses_.LoadAtBoot("/sdcard/games", game_courses_);
+            pilot_courses_available_.store(available);
+            ESP_LOGI(TAG, "PET_PILOT_COURSES mask=%u ms=%u", static_cast<unsigned>(available),
+                     static_cast<unsigned>(NowMs() - pilot_started_ms));
+        }
     }
 
     // pet_input. Quiet hours are for sleeping, a low battery for charging:
@@ -3716,10 +3729,11 @@ BOARD_WORKER = r'''
         return false;
     }
 
-    void PostGameClip(uint16_t clip) {
+    void PostGameClip(uint16_t clip, kid_app::PilotCourse course = kid_app::PilotCourse::Boot) {
         if (!clip || !pet_mode_.load() || sleep_active_.load() || ParentMenuOpen()) return;
         kid_app::PromptRequest request{};
         request.game = clip;
+        request.game_course = course;
         request.token = game_tokens_.fetch_add(1) + 1;
         PostPrompt(request);
     }
@@ -3810,6 +3824,7 @@ BOARD_WORKER = r'''
     // Opens the play menu's first level (the pages); `start` is the top card.
     void OpenGameMenu(uint8_t start) {
         RefreshGamePick();
+        game_menu_.SetCourseAvailability(pilot_courses_available_.load());
         const auto out = game_menu_.Start(NowMs(), start);
         if (!ShowGameMenu(out)) return;
         ESP_LOGI(TAG, "PET_GAME_MENU highlight=%u", static_cast<unsigned>(start));
@@ -3820,6 +3835,7 @@ BOARD_WORKER = r'''
     // game's own page with the highlight on its card.
     void OpenGameMenuOn(kid_app::GameChoice game) {
         RefreshGamePick();
+        game_menu_.SetCourseAvailability(pilot_courses_available_.load());
         const auto out = game_menu_.StartOn(NowMs(), game);
         if (!ShowGameMenu(out)) return;
         ESP_LOGI(TAG, "PET_GAME_MENU reopen=%s", kid_app::GameChoiceName(game));
@@ -3834,8 +3850,9 @@ BOARD_WORKER = r'''
         }
         if (out.chosen != kid_app::GameChoice::None) {
             ESP_LOGI(TAG, "PET_GAME_CHOICE game=%s", kid_app::GameChoiceName(out.chosen));
-            if (out.chosen == kid_app::GameChoice::Quiz) {
-                StartQuiz();
+            const kid_app::PilotCourse course = kid_app::PilotCourseOf(out.chosen);
+            if (out.chosen == kid_app::GameChoice::Quiz || course != kid_app::PilotCourse::Boot) {
+                StartQuiz(course);
             } else if (out.chosen == kid_app::GameChoice::Candle ||
                        out.chosen == kid_app::GameChoice::Clap) {  // V4-08
                 StartMicGame(out.chosen == kid_app::GameChoice::Candle
@@ -4048,6 +4065,7 @@ BOARD_WORKER = r'''
             }
             {
                 SceneStateLock lock(scene_state_mutex_);
+                quiz_course_ = kid_app::PilotCourse::Boot;
                 game_mode_ = GameMode::Quiz;
                 PublishGameSceneLocked();
             }
@@ -4085,8 +4103,12 @@ BOARD_WORKER = r'''
     }
 
     // pet_input, after the menu choice (scene_state_mutex_ released).
-    void StartQuiz() {
-        kid_app::GamePackReader* pack = GamePackNow();
+    void StartQuiz(kid_app::PilotCourse course) {
+        kid_app::GamePackReader* pack = GamePackNow(course);
+        if (!pack && course != kid_app::PilotCourse::Boot) {
+            EndGame("course_unavailable");
+            return;
+        }
         const kid_app::GameRound* pool = pack ? pack->Rounds() : kid_app::BuiltinGameRounds();
         const size_t count = pack ? pack->RoundCount() : kid_app::BuiltinGameRoundCount();
         const uint16_t id = pack ? pack->ContentId() : kid_app::kBuiltinGameId;
@@ -4102,6 +4124,7 @@ BOARD_WORKER = r'''
         {
             SceneStateLock lock(scene_state_mutex_);
             game_active_.store(true);
+            quiz_course_ = course;
             game_mode_ = GameMode::Quiz;
             pet_mailbox_.game_only.store(true);
             {
@@ -4114,11 +4137,11 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(id), static_cast<unsigned>(seed),
                  static_cast<unsigned>(game_.Result().rounds));
         LogGameRound();
-        PostGameClip(out.clip);
+        PostGameClip(out.clip, course);
     }
 
     void ApplyGameOutput(const kid_app::GameOutput& out) {
-        PostGameClip(out.clip);
+        PostGameClip(out.clip, quiz_course_);
         if (out.finished) {
             EndGame(kid_app::GameEndName(game_.Result().end));
             return;

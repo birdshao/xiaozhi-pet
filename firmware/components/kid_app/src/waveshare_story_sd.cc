@@ -185,7 +185,9 @@ bool WaveshareStorySd::Initialize(const char* book_id) {
         esp_vfs_fat_sdmmc_mount_config_t config{};
         config.format_if_mount_failed = false;
         // Book + narration + sound pack + game pack, plus the USB staging file.
-        config.max_files = 5;
+        // The boot quiz and three pilot readers may all stay open. Preserve
+        // the original allowance for the KPS, bookshelf and USB staging.
+        config.max_files = 8;
         config.allocation_unit_size = 16 * 1024;
         sdmmc_host_t host = SDMMC_HOST_DEFAULT();
         host.max_freq_khz = SDMMC_FREQ_DEFAULT; // conservative 20 MHz

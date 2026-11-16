@@ -1422,7 +1422,7 @@ class DisplayOverlayTest(unittest.TestCase):
                         handle.index('HandleGameInput(event.kind)'))
         self.assertLess(handle.index('OpenParentMenu();'), handle.index('HandleGameInput(event.kind)'))
         self.assertLess(handle.index('if (game_requested_)'), handle.index('pet_service_.PostLocal('))
-        start = self._body(patched, 'void StartQuiz()')
+        start = self._body(patched, 'void StartQuiz(kid_app::PilotCourse course)')
         self.assertIn('kid_app::BuiltinGameRounds()', start)  # works without a TF card
         self.assertIn('game_seed_.exchange(0)', start)
         self.assertIn('pet_mailbox_.game_only.store(true)', start)
@@ -1457,7 +1457,7 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('!GameActive()', battery[battery.index('const bool allowed'):])
         # Game sounds share the one prompt player and its volume rules.
         player = self._body(patched, 'void PromptTaskLoop()')
-        self.assertIn('kid_app::LoadGameClip(GamePackNow(), request.game, &game_clip)', player)
+        self.assertIn('kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,', player)
         self.assertIn('game_clip.Copy(offset, chunk, 480)', player)
         self.assertIn('0x47414D45u', player)
         self.assertEqual(patched.count('kid_app::ScalePcm(chunk, n, PromptVolumePct())'), 1)
@@ -1469,7 +1469,14 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('game_courses_.Selection()', loader)
         self.assertNotIn('game_file_.Open(', loader)
         self.assertNotIn('game_pack_.Open(', loader)
-        self.assertIn('game_courses_.Pack()', self._body(patched, 'kid_app::GamePackReader* GamePackNow()'))
+        lookup = self._body(patched, 'kid_app::GamePackReader* GamePackNow(kid_app::PilotCourse course)')
+        self.assertIn('game_courses_.Pack()', lookup)
+        self.assertIn('pilot_courses_.Pack(course)', lookup)
+        self.assertLess(loader.index('pilot_courses_.LoadAtBoot('),
+                        loader.index('pilot_courses_available_.store(available)'))
+        self.assertIn('request.game_course = course;', self._body(patched, 'void PostGameClip('))
+        self.assertIn('PostGameClip(out.clip, course);', start)
+        self.assertIn('PostGameClip(out.clip, quiz_course_);', self._body(patched, 'void ApplyGameOutput('))
         # Self-test "game" step fixes the next seed.
         run = self._body(patched, 'void MaybeRunSelfTest()')
         self.assertIn('case kid_app::SelfTestOp::Game:', run)
@@ -1640,7 +1647,8 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('pet_mailbox_.game_only.store(true)', menu)
         self.assertNotIn('pet_service_', menu)
         choice = self._body(patched, 'void HandleMenuOutput(const kid_app::GameMenuOutput& out)')
-        self.assertIn('StartQuiz();', choice)
+        self.assertIn('PilotCourseOf(out.chosen)', choice)
+        self.assertIn('StartQuiz(course);', choice)
         self.assertIn('StartMotion(', choice)
         # Parents switching motion off keeps the child in the menu.
         self.assertIn('!motion_enabled_.load()', choice)
