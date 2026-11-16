@@ -14,7 +14,8 @@ from content_pipeline.bookdash_preview import write_review_zip
 from content_pipeline.packaging import _write_epaper_previews
 from content_pipeline.schema import ContentError, write_json
 from tools.story_pack import make_pack
-from tools.tuantuan_post_office import BOOK_ATTESTATIONS, _book_candidate, _copy_files, _html, _read
+from tools.tuantuan_post_office import (
+    BOOK_ATTESTATIONS, _book_candidate, _copy_files, _html, _read, _reviewed_book_manifest)
 
 
 BOOK = "tuantuan_sleep"
@@ -126,26 +127,13 @@ def build(stage: Path, review_file: Path, output: Path) -> dict:
     if output.exists():
         raise ContentError("use a new bedtime release directory")
     book, verified = candidate(stage)
-    review = _read(review_file)
-    name = review.get("reviewer", "")
-    if (verified != _read(stage / "candidate.json") or review.get("status") != "reviewed"
-            or review.get("checked_hash") != verified["checked_hash"]
-            or not isinstance(name, str) or not 1 <= len(name.strip()) <= 40
-            or review.get("attestations") != dict.fromkeys(BOOK_ATTESTATIONS, True)):
-        raise ContentError("bedtime book requires a complete adult review of the current candidate")
-    if verified["voice_source"] == "tone_placeholder":
-        raise ContentError("bedtime test tones cannot be packaged as reviewed")
+    book = _reviewed_book_manifest(stage, review_file, book, verified)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
         source, compiled = Path(tmp) / "source", Path(tmp) / "release"
         _copy_files(stage, source, verified["files"])
         if candidate(source)[1] != verified:
             raise ContentError("bedtime assets changed while copying")
-        book.update(approved=True, reviewer=name.strip(), checked_hash=verified["checked_hash"])
-        for page in book["pages"]:
-            page["approved"] = True
-            for question in page.get("questions", []):
-                question["approved"] = True
         write_json(source / "book.json", book)
         result = make_pack(source / "book.json", compiled / f"{BOOK}.kpb", reviewed=True)
         compiled.rename(output)

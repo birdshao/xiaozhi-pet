@@ -1,6 +1,6 @@
 # 团团首批内容制作
 
-目前有七本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有八本书、两套各 12 题的游戏、一套亲子翻牌活动和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
@@ -11,6 +11,8 @@
 | 《我的小花园》 | `curriculum/pilots/little_garden.edition.json` | KPB2，无字绘本配中文导读，内容 ID 1303 |
 | 《坏脾气云》 | `curriculum/pilots/grumpy_cloud.edition.json` | KPB2，情绪共读，内容 ID 1304 |
 | 《团团睡觉啦》 | `curriculum/stories/tuantuan/tuantuan_sleep.story.json` | KPB2，团团系列第 3 本，内容 ID 1003 |
+| 《轮到谁推小车？》 | `curriculum/stories/tuantuan/specials/turn_taking_wagon.story.json` | KPB2 分支绘本，内容 ID 1012 |
+| 小车和叶子亲子翻牌 | `curriculum/games/turn_taking_wagon.activity.json` | 离线试玩，设备共玩使用内置四张翻牌 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
@@ -112,6 +114,23 @@ python -m tools.tuantuan_bedtime prepare --book-dir research_content/pilot/bedti
 ```sh
 python -m tools.tuantuan_bedtime build --stage-dir research_content/pilot/bedtime --review path/to/adult-review.json --output-dir research_content/pilot/bedtime-release
 python -m tools.tuantuan_usb_update --port COM10 upload research_content/pilot/bedtime-release/tuantuan_sleep.kpb
+```
+
+## 第八本绘本《轮到谁推小车？》
+
+在第 2 页选择「先邀请」或「停一下」。分别走第 3–4 页和第 5–6 页，第 7 页合流。最后团团推到树下，小狗推到叶子旁，两人把车停好。睡前自动读沿用固件的第一个选项。正文、两项选路和三条共玩样音均使用 Windows 自带的普通话。
+
+```sh
+python -m tools.tuantuan_turn_taking prepare --output-dir research_content/pilot/turn_taking --zip research_content/pilot/turn_taking.zip
+```
+
+解压后打开 `index.html`。绘本可按两条路线逐页试听。离线试玩用两对小车和叶子卡，孩子先翻，每轮翻两张后换人，支持鼠标与键盘。板上从现有游戏菜单进入「记忆翻牌（4 张）」，拿拨轮轮流玩，牌面由固件抽取内置图案。
+
+成人填写与候选哈希对应的绘本审核文件后，可生成设备版。
+
+```sh
+python -m tools.tuantuan_turn_taking build --stage-dir research_content/pilot/turn_taking --review path/to/adult-review.json --output-dir research_content/pilot/turn_taking-release
+python -m tools.tuantuan_usb_update --port COM10 upload research_content/pilot/turn_taking-release/turn_taking_wagon.kpb
 ```
 
 ## 《听声找动物》和台架回归

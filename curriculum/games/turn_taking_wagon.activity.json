@@ -1,0 +1,11 @@
+{
+  "title": "小车和叶子 · 亲子翻牌",
+  "age_band": "3-5",
+  "board_game": "Memory4",
+  "cards": {"wagon": "小车", "leaf": "叶子"},
+  "phrases": [
+    {"id": "invite", "label": "邀请一起玩", "text": "你愿意和我一起翻牌吗？你先翻两张吧。"},
+    {"id": "take_turn", "label": "交给下一位", "text": "等这两张牌停好，下一回合换我来。"},
+    {"id": "finish", "label": "一起收尾", "text": "两对都找齐啦。今天玩到这里，谢谢你和我一起玩。"}
+  ]
+}

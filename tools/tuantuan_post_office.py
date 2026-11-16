@@ -78,7 +78,7 @@ def _copy_game(source: Path, target: Path, candidate: dict) -> None:
         raise ContentError("game assets changed while copying")
 
 
-def _book_page(stage: Path, book: dict) -> None:
+def _book_page(stage: Path, book: dict, *, show_icons: bool = False) -> None:
     def audio(name: str, label: str) -> str:
         return f'<p>{escape(label)}</p><audio controls preload="none" src="{escape(name, quote=True)}"></audio>'
 
@@ -93,12 +93,40 @@ def _book_page(stage: Path, book: dict) -> None:
             content += audio(question["prompt_audio"], question["prompt"])
             for option in question["options"]:
                 jump = option["goto"]
-                content += f'<a href="#p{jump}">查看第 {jump} 页</a>'
+                if show_icons:
+                    content += f'<img style="width:96px" src="{escape(option["icon"], quote=True)}" alt="{escape(option["label"], quote=True)}">'
+                    content += f'<a href="#p{jump}">{escape(option["label"])} · 第 {jump} 页</a>'
+                else:
+                    content += f'<a href="#p{jump}">查看第 {jump} 页</a>'
                 content += audio(option["audio"], option["label"])
+        if show_icons and not page.get("questions"):
+            following = page.get("next", number + 1)
+            if type(following) is int and following <= len(book["pages"]):
+                content += f'<p><a href="#p{following}">继续到第 {following} 页</a></p>'
+            elif following == "end":
+                content += '<p><a href="../index.html#activity-title">一起玩亲子翻牌</a></p>'
         sections.append(f'<section id="p{number}"><h2>第 {number} 页</h2><div>{figures}</div>{content}</section>')
     _html(stage / "index.html", book["title"],
           '<p><a href="../index.html">回到主题审阅</a> · <a href="review.template.json">绘本审核模板</a></p>'
           + "".join(sections))
+
+
+def _reviewed_book_manifest(stage: Path, review_file: Path, book: dict, candidate: dict) -> dict:
+    review = _read(review_file)
+    name = review.get("reviewer", "")
+    if (candidate != _read(stage / "candidate.json") or review.get("status") != "reviewed"
+            or review.get("checked_hash") != candidate["checked_hash"]
+            or not isinstance(name, str) or not 1 <= len(name.strip()) <= 40
+            or review.get("attestations") != dict.fromkeys(BOOK_ATTESTATIONS, True)):
+        raise ContentError("book requires a complete adult review of the current candidate")
+    if candidate["voice_source"] == "tone_placeholder":
+        raise ContentError("book test tones cannot be packaged as reviewed")
+    book.update(approved=True, reviewer=name.strip(), checked_hash=candidate["checked_hash"])
+    for page in book["pages"]:
+        page["approved"] = True
+        for question in page.get("questions", []):
+            question["approved"] = True
+    return book
 
 
 def _html(path: Path, title: str, content: str) -> None:
@@ -144,15 +172,7 @@ def build(stage: Path, book_review: Path, game_review: Path, output: Path) -> di
         raise ContentError("use a new theme output directory")
     book_stage, game_stage = stage / "book", stage / "game"
     book, candidate = _book_candidate(book_stage)
-    review = _read(book_review)
-    name = review.get("reviewer", "")
-    if (candidate != _read(book_stage / "candidate.json") or review.get("status") != "reviewed"
-            or review.get("checked_hash") != candidate["checked_hash"]
-            or not isinstance(name, str) or not 1 <= len(name.strip()) <= 40
-            or review.get("attestations") != dict.fromkeys(BOOK_ATTESTATIONS, True)):
-        raise ContentError("book requires a complete adult review of the current candidate")
-    if candidate["voice_source"] == "tone_placeholder":
-        raise ContentError("book test tones cannot be packaged as the reviewed theme")
+    book = _reviewed_book_manifest(book_stage, book_review, book, candidate)
     game_candidate = _game_candidate(game_stage)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as work:
@@ -161,11 +181,6 @@ def build(stage: Path, book_review: Path, game_review: Path, output: Path) -> di
         _copy_files(book_stage, source, candidate["files"])
         if _book_candidate(source)[1] != candidate:
             raise ContentError("book assets changed while copying")
-        book.update(approved=True, reviewer=name.strip(), checked_hash=candidate["checked_hash"])
-        for page in book["pages"]:
-            page["approved"] = True
-            for question in page.get("questions", []):
-                question["approved"] = True
         write_json(source / "book.json", book)
         game_source = root / "game"
         _copy_game(game_stage, game_source, game_candidate)

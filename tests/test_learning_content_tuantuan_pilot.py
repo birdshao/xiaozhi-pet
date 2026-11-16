@@ -8,7 +8,7 @@ from content_pipeline.game_lessons import audio_map, audio_script, validate_less
 from content_pipeline.game_packaging import build_reviewed_game, stage_game
 from content_pipeline.game_review import make_game_review_packet
 from content_pipeline.schema import ContentError, write_json
-from tools import game_pack, kpb2, tuantuan_series
+from tools import game_pack, kpb2, tuantuan_series, tuantuan_turn_taking
 from tools.story_pack import make_pack
 from tools.learning_live_animal_sounds import LESSON as ANIMAL_LESSON, scale_pcm
 
@@ -19,6 +19,42 @@ LESSON = ROOT / "curriculum/games/post_office_cards.lesson.json"
 
 
 class PilotBookTests(unittest.TestCase):
+    def test_turn_taking_theme_stages_both_routes_and_two_pairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "theme"
+            report = tuantuan_turn_taking.prepare(target, tts="tone")
+            self.assertEqual((report["story_pages"], report["activity_clips"], report["board_game"]),
+                             (9, 3, "Memory4"))
+            book_stage = target / "book"
+            review = book_stage / "review.template.json"
+            with self.assertRaisesRegex(ContentError, "complete adult review"):
+                tuantuan_turn_taking.build(target, review, root / "release")
+            book = json.loads((book_stage / "book.json").read_text(encoding="utf-8"))
+            self.assertFalse(book["approved"])
+            option_links = [option["goto"] for option in book["pages"][1]["questions"][0]["options"]]
+            self.assertEqual(option_links, [3, 5])
+            for branch in option_links:
+                self.assertEqual(book["pages"][branch]["next"], 7)
+            self.assertEqual(book["pages"][-1]["next"], "end")
+            html = (target / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(html.count('<button type="button"><span'), 4)
+            self.assertEqual({f.stem for f in (target / "cards").iterdir()}, {"wagon", "leaf"})
+
+            # Compile only the synthetic test assets through the real reader format.
+            book.update(approved=True, reviewer="CI synthetic fixture")
+            for page in book["pages"]:
+                page["approved"] = True
+                for item in page.get("questions", []):
+                    item["approved"] = True
+            source = book_stage / "fixture.json"
+            write_json(source, book)
+            fixture = root / "fixture.kpb"
+            make_pack(source, fixture, reviewed=True)
+            parsed = kpb2.parse(fixture.read_bytes())
+            self.assertTrue(parsed["branching"])
+            self.assertEqual(parsed["content_id"], 1012)
+
     def test_post_office_draft_and_branching_book(self):
         story = json.loads(STORY.read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as directory:

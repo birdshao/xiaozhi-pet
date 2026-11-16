@@ -36,6 +36,7 @@ STORY_DIR = ROOT / "curriculum" / "stories" / "tuantuan"
 VOICE = "zh-CN-XiaoxiaoNeural"
 RATE = 24000
 W, H = 800, 480
+ICON_SIZE = 96
 
 # ------------------------------------------------------------ the pictures
 
@@ -230,6 +231,60 @@ class Art:
         for offset in (-.72, 0, .72):
             self.star(x + s * offset, y + s * .34, s * .12, outline=85, width=3)
 
+    def wagon(self, x, y, s):
+        d = self.d
+        d.line((x - s * .82, y - s * .64, x - s * .60, y + s * .10), fill=0, width=5)
+        d.line((x - s * 1.04, y - s * .64, x - s * .64, y - s * .64), fill=0, width=5)
+        d.rounded_rectangle((x - s * .83, y - s * .13, x + s, y + s * .42),
+                            radius=s * .13, fill=255, outline=0, width=4)
+        d.line((x - s * .64, y + s * .13, x + s * .80, y + s * .13), fill=85, width=4)
+        for offset in (-.48, .59):
+            cx = x + s * offset
+            d.ellipse((cx - s * .21, y + s * .29, cx + s * .21, y + s * .71),
+                      fill=0, outline=255, width=2)
+            d.ellipse((cx - s * .072, y + s * .42, cx + s * .072, y + s * .56), fill=255)
+
+    def leaf(self, x, y, s):
+        d = self.d
+        d.polygon(((x - s, y + s * .66), (x - s * .85, y - s * .05),
+                   (x - s * .38, y - s * .63), (x + s, y - s * .86),
+                   (x + s * .71, y + s * .17), (x + s * .20, y + s * .59)),
+                  fill=255, outline=0, width=4)
+        d.line((x - s, y + s * .66, x + s * .66, y - s * .59), fill=0, width=4)
+        d.line((x - s * .05, y - s * .05, x - s * .12, y - s * .43), fill=0, width=3)
+
+    def pup(self, x, y, s):
+        self.d.ellipse((x - s * .69, y + s * .38, x + s * .69, y + s * 1.66),
+                       fill=255, outline=0, width=5)
+        self.d.arc((x + s * .38, y + s * .47, x + s * 1.20, y + s * 1.39),
+                   320, 100, fill=0, width=6)
+        self.d.line((x - s * .42, y + s * .77, x + s * .42, y + s * .77), fill=85, width=5)
+        self.dog(x, y, s)
+
+    def paw_right(self, x, y, s):
+        self._reach(x, y, s, 1)
+
+    def paw_left(self, x, y, s):
+        self._reach(x, y, s, -1)
+
+    def _reach(self, x, y, s, direction):
+        d = self.d
+        d.line((x - direction * s * .71, y + s * .26,
+                x + direction * s * .53, y - s * .18), fill=0, width=6)
+        end = x + direction * s * .60
+        d.ellipse((end - s * .20, y - s * .36, end + s * .20, y + s * .03),
+                  fill=255, outline=0, width=4)
+
+    def speech_bubble(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .58, x + s, y + s * .48),
+                            radius=14, fill=255, outline=0, width=4)
+        d.polygon(((x - s * .46, y + s * .43), (x - s * .55, y + s * .75),
+                   (x - s * .08, y + s * .43)), fill=255, outline=0, width=3)
+        for offset in (-.43, 0, .43):
+            dot = x + offset * s
+            d.ellipse((dot - 4, y - 5, dot + 4, y + 3), fill=0)
+
     def round_card(self, x, y, s):
         self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
 
@@ -332,7 +387,8 @@ class Art:
 PROP_NAMES = ("sun", "moon", "star", "cloud", "tree", "flower", "butterfly", "ball", "path",
               "bunny", "duck", "fish", "doll", "window", "bed", "basin", "postbox",
               "round_card", "square_card", "stamp", "raindrop", "pot", "bird", "dog", "awning",
-              "tile", "night_window", "folded_towel", "toy_basket", "bed_cover")
+              "tile", "night_window", "folded_towel", "toy_basket", "bed_cover",
+              "wagon", "leaf", "pup", "paw_right", "paw_left", "speech_bubble")
 
 
 def render_page(art_spec: dict, target: Path) -> None:
@@ -348,7 +404,7 @@ def render_page(art_spec: dict, target: Path) -> None:
     art.save(target)
 
 
-def render_icon(kind: str, target: Path, size: int = 96) -> None:
+def render_icon(kind: str, target: Path, size: int = ICON_SIZE) -> None:
     image_mod, draw_mod = _pil()
     image = image_mod.new("L", (size, size), 255)
     d = draw_mod.Draw(image)
@@ -360,11 +416,21 @@ def render_icon(kind: str, target: Path, size: int = 96) -> None:
     elif kind == "right":
         d.polygon([(size - 14, c), (c, 16), (c, size - 16)], fill=0)
         d.rectangle((14, c - 10, c, c + 10), fill=0)
-    elif kind in ("ball", "doll", "bird", "dog"):
+    elif kind == "invite":
+        d.rounded_rectangle((17, 22, size - 17, size - 32), radius=10, outline=0, width=5)
+        d.line((35, size - 31, 31, size - 19, 50, size - 31), fill=0, width=4)
+        for delta in (-14, 0, 14):
+            d.ellipse((c + delta - 3, c - 9, c + delta + 3, c - 3), fill=0)
+    elif kind == "pause":
+        for delta in (-11, 11):
+            d.rounded_rectangle((c + delta - 5, 22, c + delta + 5, size - 22),
+                                radius=4, fill=0)
+    elif kind in ("ball", "doll", "bird", "dog", "wagon", "leaf"):
         art = Art()
         art.image = image
         art.d = d
-        getattr(art, kind)(c, c + (8 if kind == "doll" else 0), 28 if kind in ("ball", "doll") else 39)
+        radius = 28 if kind in ("ball", "doll") else 35 if kind in ("wagon", "leaf") else 39
+        getattr(art, kind)(c, c + (8 if kind == "doll" else 0), radius)
     else:
         raise ValueError(f"unknown icon {kind}")
     image.save(target, format="PNG")
@@ -433,6 +499,9 @@ def check_story(story: dict) -> None:
             from content_pipeline.bedtime_audio import check_cues
 
             check_cues(page["text"], page["narration"])
+        if "question" in page:
+            for option in page["question"]["options"]:
+                kpb2._check_box(option["x"], option["y"], ICON_SIZE, ICON_SIZE)
     if "series" in story:
         series = story["series"]
         kpb2.check_series(story["content_id"], (series["id"], series["index"], series["count"],
