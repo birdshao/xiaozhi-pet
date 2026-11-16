@@ -28,7 +28,7 @@ python -m content_pipeline.cli stage-game --input curriculum/games/post_office_c
 python -m content_pipeline.cli make-game-review-packet --stage-dir research_content/pilot/post_game
 ```
 
-《雨天邮局》有 9 页。第 2 页的两个选项分别到第 3 页和第 5 页，两条路都在第 7 页合流。重点看黑白下的圆卡、方卡和角色轮廓，试听两项分支选择。睡前自动读的路线经过第 3、4 页。照 [系列绘本审核](V8_STORY_REVIEW.md) 核完后再正式打包。
+《雨天邮局》有 9 页。第 2 页的两个选项分别到第 3 页和第 5 页，两条路都在第 7 页合流。重点看黑白下的圆卡、方卡和角色轮廓，试听两项分支选择。睡前自动读的路线经过第 3、4 页。按本页的主题审阅流程完成审核和打包。
 
 《小猫，快回来！》在 `bookdash/staged/review/index.html` 提供原图转换、黑白和四灰预览及逐页样音。正式分发前按 [Book Dash 复用指南](https://bookdash.org/re-using-the-book-dash-content/) 核对署名、可见标志、改编说明及单独的录音许可。制作步骤见 [Book Dash 试点流程](LEARNING_CAT_PILOT_LIVE.md)。
 
@@ -71,3 +71,23 @@ python -m tools.tuantuan_pilot_card --output-dir research_content/pilot/bench_ca
 《听声找动物》由猫、狗和麻雀三种真实录音出题，每种四题，小鱼只作图卡选项。录音来源、作者、许可、截取区间和原始 SHA-256 均在课程源文件内。中文提示和图卡名称使用待审样音。试听与答案在 `animal_sounds/staged/review/index.html`，候选签审模板与上一批使用同一流程。
 
 `bench_card` 是独立的测试卡目录，两个游戏和原创分支书都使用合成测试音调。新卡默认启动 `animal_listen.kpg`，没有有效的 `active.txt` 时读取 `default.kpg`。在一次性卡副本上运行 `tests/cpp/test_tuantuan_pilot_card.cc` 的测试程序。程序会更改选包并损坏测试文件的一个字节，验证下次启动切换、运行中保持原包、读音频、三轮答题、坏包回退和两个故事分支。构建和运行命令见 [学习内容 CI](../.github/workflows/learning-content-pipeline.yml)。
+
+## 雨天邮局主题审阅与上板
+
+完成本页前面的样音生成和游戏 staging 后，用一个目录交付两个内容的试听页。每次使用新目录。
+
+```sh
+python -m tools.tuantuan_post_office prepare --book-dir research_content/pilot/books/rainy_post_office --game-dir research_content/pilot/post_game --output-dir research_content/pilot/post_office_theme
+```
+
+打开 `post_office_theme/index.html`。成人分别查看绘本和游戏，再把两个 `review.template.json` 另存为独立审核文件。确认所有适用项和配音使用条件后，填写审核人，将 `status` 改为 `reviewed` 并将通过的项改为 `true`。提交后有修改时重新生成候选和审核记录。正式构建同时核验两个文件的候选哈希，并沿用固件现有的 KPB2 和 KPG1 格式。
+
+```sh
+python -m tools.tuantuan_post_office build --stage-dir research_content/pilot/post_office_theme --book-review path/to/book-review.json --game-review path/to/game-review.json --output-dir research_content/pilot/post_office_release
+python -m tools.tuantuan_usb_update --port COM10 probe
+python -m tools.tuantuan_usb_update --port COM10 upload research_content/pilot/post_office_release/books/rainy_post_office.kpb
+python -m tools.tuantuan_usb_update --port COM10 upload research_content/pilot/post_office_release/games/post_office.kpg
+python -m tools.tuantuan_usb_update --port COM10 select post_office
+```
+
+重启后检查串口 `PET_GAME_PACK` 的 `id=20021` 及书架是否读到正式绘本。拨轮中键进入故事，在第 2 页分别试选小鸟和小狗，确认两条路线走到同一结尾。进入游戏玩完一局，再试答错与退出。在串口和实际画面确认题包和绘本后，断网复测同样入口、播放和操作。卡上已有的台架测试书会显示「联调测试·雨天邮局」。

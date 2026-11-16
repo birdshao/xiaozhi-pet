@@ -28,21 +28,25 @@ void SetActive(const fs::path& games, const char* name) {
     assert(file.good());
 }
 
+void CheckGamePcm(GamePackReader& pack, uint16_t id, GameClip::Source expected) {
+    GameClip clip;
+    assert(LoadGameClip(&pack, id, &clip));
+    assert(clip.source == expected && clip.samples > 0);
+    std::array<int16_t, 128> samples{};
+    size_t offset = 0;
+    while (offset < clip.samples) {
+        const size_t copied = clip.Copy(offset, samples.data(), samples.size());
+        assert(copied > 0 && copied <= clip.samples - offset);
+        offset += copied;
+    }
+}
+
 void CheckAnimalGame(GamePackReader& pack) {
     assert(pack.ContentId() == 20022 && pack.RoundCount() == 12 && pack.ClipCount() == 7);
     for (size_t i = 0; i < pack.RoundCount(); ++i) {
         const GameRound& round = pack.Rounds()[i];
         assert(round.kind == GameKind::AnimalSound && GameRoundValid(round));
-        GameClip clip;
-        assert(LoadGameClip(&pack, round.prompt_clip, &clip));
-        assert(clip.source == GameClip::Source::Pack);
-        int16_t buf[128]{};
-        size_t read = 0;
-        while (read < clip.samples) {
-            const size_t part = clip.Copy(read, buf, 128);
-            assert(part > 0);
-            read += part;
-        }
+        CheckGamePcm(pack, round.prompt_clip, GameClip::Source::Pack);
     }
     GameSession session;
     GameOutput output;
@@ -59,7 +63,8 @@ void CheckAnimalGame(GamePackReader& pack) {
         }
         for (uint8_t step = 0; session.View().highlight != answer; ++step) {
             assert(step < session.Current().option_count);
-            session.Input(GameInput::Down, now + 200 + step);
+            const auto direction = session.View().highlight < answer ? GameInput::Down : GameInput::Up;
+            session.Input(direction, now + 200 + step);
         }
         assert(session.Input(GameInput::Press, now + 350).right);
         session.Tick(now + 350 + GameSession::kRightMs);
@@ -67,15 +72,87 @@ void CheckAnimalGame(GamePackReader& pack) {
     assert(session.Result().end == GameEnd::Completed && session.Result().correct == 3);
 }
 
+void CheckPostOfficeTopic(GamePackReader& pack, GameKind kind, uint8_t expected_rounds) {
+    // Exercise every question despite the normal session's round limit.
+    std::array<GameRound, GameSession::kMaxRounds> topic{};
+    uint8_t count = 0;
+    for (size_t i = 0; i < pack.RoundCount(); ++i) {
+        const GameRound& round = pack.Rounds()[i];
+        if (round.kind != kind) continue;
+        assert(count < topic.size());
+        topic[count++] = round;
+        CheckGamePcm(pack, round.prompt_clip, GameClip::Source::Pack);
+        for (uint8_t option = 0; option < round.option_count; ++option) {
+            CheckGamePcm(pack, round.option_clip[option], GameClip::Source::Pack);
+        }
+    }
+    assert(count == expected_rounds);
+
+    GameSession session;
+    GameOutput output;
+    constexpr uint32_t start = 1000;
+    assert(session.Start(topic.data(), count, pack.ContentId(), 42, count, start, &output));
+    for (uint8_t turn = 0; turn < count; ++turn) {
+        const uint32_t now = start + 100 + turn * 5000;
+        const GameRound& round = session.Current();
+        assert(round.kind == kind && output.redraw && output.clip == round.prompt_clip);
+        if (turn == 0) {
+            const auto beyond_first = session.Input(GameInput::Up, now);
+            assert(!beyond_first.redraw && beyond_first.clip == 0);
+            if (session.View().highlight == round.correct) {
+                const auto moved = session.Input(GameInput::Down, now);
+                assert(moved.redraw && moved.clip == round.option_clip[session.View().highlight]);
+            }
+            const auto wrong = session.Input(GameInput::Press, now + 100);
+            assert(wrong.redraw && !wrong.right && wrong.clip == kGameClipTryAgain);
+            assert(session.View().feedback == GameFeedback::TryAgain);
+        }
+        for (uint8_t step = 0; session.View().highlight != round.correct; ++step) {
+            assert(step < round.option_count);
+            const auto direction = session.View().highlight < round.correct ? GameInput::Down : GameInput::Up;
+            const auto moved = session.Input(direction, now + 200 + step);
+            assert(moved.redraw && moved.clip == round.option_clip[session.View().highlight]);
+        }
+        const auto right = session.Input(GameInput::Press, now + 350);
+        assert(right.redraw && right.right && right.clip == kGameClipRight);
+        assert(session.View().feedback == GameFeedback::Right);
+        output = session.Tick(now + 350 + GameSession::kRightMs);
+    }
+    assert(output.finished && output.clip == kGameClipBye && !session.Active());
+    assert(session.Result().end == GameEnd::Completed && session.Result().played == count &&
+           session.Result().correct == count);
+}
+
+void CheckPostOfficeGame(GamePackReader& pack) {
+    assert(pack.ContentId() == 20021 && pack.RoundCount() == 12);
+    CheckPostOfficeTopic(pack, GameKind::MatchShape, 3);
+    CheckPostOfficeTopic(pack, GameKind::Count, 5);
+    CheckPostOfficeTopic(pack, GameKind::BigSmall, 4);
+    // The synthetic fixture has no recorded session lines. Exercise the
+    // firmware's local fallback for both feedback and the closing cue.
+    for (const uint16_t id : {kGameClipRight, kGameClipTryAgain, kGameClipBye}) {
+        CheckGamePcm(pack, id, GameClip::Source::Tone);
+    }
+
+    GameSession session;
+    GameOutput output;
+    assert(session.Start(pack.Rounds(), pack.RoundCount(), pack.ContentId(),
+                         42, GameSession::kDefaultRounds, 1000, &output));
+    output = session.Input(GameInput::Long, 1100);
+    assert(output.finished && output.clip == kGameClipBye && !session.Active());
+    assert(session.Result().end == GameEnd::Home && session.Result().played == 0);
+}
+
 void CheckBookBranch(const BookOutline& outline, bool choose_dog) {
     BookReader reader;
     constexpr uint32_t start = 100;
     reader.Open(&outline, start, BookMissing::None);
     assert(reader.View().page == 1);
-    reader.OnShown(reader.View(), start);
+    assert(reader.OnShown(reader.View(), start).clip.kind == BookClipKind::Page);
     assert(reader.OnInput(InputKind::DialDown, start).publish && reader.View().page == 2);
     reader.OnShown(reader.View(), start);
     assert(reader.OnInput(InputKind::DialDown, start).publish && reader.Asking());
+    assert(reader.OnShown(reader.View(), start).clip.kind == BookClipKind::Prompt);
     if (choose_dog) {
         assert(reader.OnInput(InputKind::DialDown, start).publish);
     }
@@ -86,6 +163,13 @@ void CheckBookBranch(const BookOutline& outline, bool choose_dog) {
     assert(reader.OnInput(InputKind::DialDown, after_reaction).publish);
     assert(reader.View().page == (choose_dog ? 6 : 4));
     assert(reader.OnInput(InputKind::DialDown, after_reaction).publish && reader.View().page == 7);
+    for (const uint16_t page : {8, 9}) {
+        assert(reader.OnInput(InputKind::DialDown, after_reaction).publish && reader.View().page == page);
+        assert(reader.OnShown(reader.View(), after_reaction).clip.kind == BookClipKind::Page);
+    }
+    const auto finished = reader.OnInput(InputKind::DialDown, after_reaction);
+    assert(finished.publish && finished.memory.kind == BookMemoryKind::Finished);
+    assert(reader.OnInput(InputKind::DialLong, after_reaction).home);
 }
 }  // namespace
 
@@ -106,6 +190,7 @@ int main(int argc, char** argv) {
     {
         GameCourseLoader next_boot;
         assert(next_boot.LoadAtBoot(root.c_str()) && next_boot.ContentId() == 20021);
+        CheckPostOfficeGame(*next_boot.Pack());
     }
     SetActive(games, "animal_listen");
     {
@@ -142,6 +227,6 @@ int main(int argc, char** argv) {
     assert(BuildBookOutline(book, &outline));
     CheckBookBranch(outline, false);
     CheckBookBranch(outline, true);
-    std::cout << "PASS: two course boots, no hot swap, CRC fallback, 12 audio reads, "
-                 "three dial rounds and two book branches\n";
+    std::cout << "PASS: course reboot and CRC fallback, all 12 postal questions with TF audio, "
+                 "game retry/home, 12 animal prompts, and both book routes to the ending\n";
 }

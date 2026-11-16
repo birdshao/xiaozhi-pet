@@ -8,6 +8,7 @@ on:
       - 'tools/story_pack.py'
       - 'tools/game_pack.py'
       - 'tools/tuantuan_series.py'
+      - 'tools/tuantuan_post_office.py'
       - 'tools/tuantuan_pilot_card.py'
       - 'tools/learning_course_sd.py'
       - 'tools/learning_live_animal_sounds.py'
@@ -31,6 +32,7 @@ on:
       - 'tools/story_pack.py'
       - 'tools/game_pack.py'
       - 'tools/tuantuan_series.py'
+      - 'tools/tuantuan_post_office.py'
       - 'tools/tuantuan_pilot_card.py'
       - 'tools/learning_course_sd.py'
       - 'tools/learning_live_animal_sounds.py'
@@ -82,6 +84,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_learning_content_three_course.py' -v
           python -m unittest discover -s tests -p 'test_learning_content_review_fixes.py' -v
           python -m unittest discover -s tests -p 'test_learning_content_tuantuan_pilot.py' -v
+          python -m unittest discover -s tests -p 'test_learning_content_post_office_release.py' -v
           python -m unittest discover -s tests -p 'test_v4_kpb2.py' -v
           python -m unittest discover -s tests -p 'test_v4_game_pack.py' -v
       - name: Exercise synthetic pilot card with the firmware readers

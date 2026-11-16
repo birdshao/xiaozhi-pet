@@ -382,6 +382,9 @@ def check_story(story: dict) -> None:
         raise ValueError(f"{book_id}: a story has 5..{kpb2.MAX_PAGES} pages")
     if not 5 <= len(story["title"]) <= 20:
         raise ValueError("title length")
+    revision = story.get("revision", 1)
+    if type(revision) is not int or not 1 <= revision <= 65535:
+        raise ValueError(f"{book_id}: invalid revision")
     for number, page in enumerate(pages, 1):
         if not page["text"].strip() or len(page["text"]) > 60:
             raise ValueError(f"{book_id} page {number}: text must be 1..60 characters")
@@ -428,7 +431,7 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
             entry["questions"] = [q]
         pages.append(entry)
     book = {"schema_version": 2, "package_type": "book", "book_id": story["book_id"],
-            "content_id": story["content_id"], "revision": 1, "title": story["title"],
+            "content_id": story["content_id"], "revision": story.get("revision", 1), "title": story["title"],
             "reviewer": "待成人审核" if not approve else "CI 草稿（未审核）",
             "approved": approve, "pages": pages}
     if "series" in story:
