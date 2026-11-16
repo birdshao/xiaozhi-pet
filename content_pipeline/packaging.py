@@ -140,8 +140,7 @@ def credits_record(doc: dict) -> dict:
         terms = adaptation_terms(source["license_id"])
     creators = source["creators"]
     roles = ("text", "illustration", "design", "translation")
-    if creators.get("narration"):
-        roles += ("narration",)
+    roles += tuple(role for role in ("editing", "narration", "publisher") if creators.get(role))
     modified = [{"translation": "translated"}.get(t["kind"], t["kind"])
                 for t in doc["transformations"]] + [
                     "resized", "audio_transcoded" if creators.get("narration") else "narrated"]
@@ -159,6 +158,8 @@ def credits_record(doc: dict) -> dict:
 def _short_url(record: dict) -> str:
     """Source URL without scheme; a full pinned git SHA is shortened (GitHub resolves it)."""
     url = record["source_url"].removeprefix("https://")
+    if record["source_provider"] == "bookdash-pdf":
+        return url
     short = record["source_ref"][:7]
     url = url.replace(record["source_ref"], short)
     return url if short in url else f"{url} ({short})"
@@ -174,9 +175,13 @@ def credits_parts(record: dict) -> list[str]:
     zh = record["locale"].lower().startswith("zh")
     names = record["creators"]
     labels = ({"text": "文", "illustration": "图", "design": "设计", "translation": "译",
-               "narration": "朗读"}
+               "editing": "编辑", "narration": "朗读", "publisher": "原版出版"}
               if zh else {"text": "Text", "illustration": "Illustrations",
-                          "design": "Design", "translation": "Translation", "narration": "Narration"})
+                          "design": "Design", "translation": "Translation", "editing": "Editing",
+                          "narration": "Narration", "publisher": "Originally published by"})
+    if names.get("editing") and names["editing"] == names["text"]:
+        labels["text"] += "、编辑" if zh else " and editing"
+        labels.pop("editing")
     parts = [f"《{record['title']}》" if zh else record["title"]]
     for key, label in labels.items():
         if names.get(key):

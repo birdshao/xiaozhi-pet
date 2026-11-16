@@ -1,12 +1,13 @@
 # 团团首批内容制作
 
-目前有三本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有四本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
 | 《团团的雨天邮局》 | `curriculum/stories/tuantuan/specials/rainy_post_office.story.json` | KPB2 v3，内容 ID 1011 |
 | 《小猫，快回来！》 | `curriculum/pilots/come_back_cat.zh_draft.json` | KPB2，有声线性绘本 |
 | 《数数动物》 | `curriculum/pilots/counting_animals.media.json` | KPB2，有声线性绘本 |
+| 《动物怎么睡？》 | `curriculum/pilots/animal_sleep.edition.json` | KPB2，有声线性绘本，内容 ID 1302 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
@@ -60,6 +61,17 @@ python -m tools.learning_live_counting_animals --output-dir research_content/pil
 输出的 `staged/review/index.html` 可逐页试听，`staged/upstream-media.json` 记录上游图像与声音，`staged/review.template.json` 关联本次候选哈希。优先检查第 1–3 页能否分清可数对象。第 4–7 页插画较密，亲子活动侧重看图和听故事。人工核对每页、录音和许可后，沿用已有 `build-book` 流程。
 
 对《小猫，快回来！》和《邮局卡片》可运行 `content_pipeline.cli make-review-template`，选择相应的 `--kind book` 或 `--kind game` 并传入草稿目录。模板全为待审核，音源需要额外确认时会列出 `voice_terms_cleared`。原创《雨天邮局》沿用系列绘本的逐页试听和分支审核流程。
+
+## 第四本绘本《动物怎么睡？》
+
+从 `curriculum/pilots/animal_sleep.edition.json` 的 `download_url` 取得原版电子书镜像，保存在本地。工具先比对完整 PDF 的 SHA-256，再提取封面和十二个故事跨页的无字插画，同时保留 Book Dash 标志。制作使用 PyMuPDF 以及本页前面的 Pillow、Edge TTS 和 ffmpeg。
+
+```sh
+python -m pip install PyMuPDF
+python -m tools.learning_live_animal_sleep --source-pdf path/to/how-do-you-sleep.pdf --output-dir research_content/pilot/animal_sleep --zip research_content/pilot/animal_sleep.zip
+```
+
+从输出目录的 `开始审阅.html` 打开三条睡前共读提示和逐页预览。13 段中文旁白覆盖封面和正文，最后一页显示原书署名。成人逐页核对文字、图像、发音及音源条款，完成对应候选哈希的审核记录后可沿用现有 `build-book` 与 USB 写卡流程。 [Book Dash 原书](https://bookdash.org/books/how-do-you-sleep/) · [复用指南](https://bookdash.org/re-using-the-book-dash-content/)
 
 ## 《听声找动物》和台架回归
 

@@ -4,6 +4,7 @@ All example images/audio here are synthetic local test fixtures, NOT child conte
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import struct
@@ -19,7 +20,8 @@ from content_pipeline.adapters import import_bookdash
 from content_pipeline.packaging import build_reviewed_book, stage_book
 from content_pipeline.review_packet import make_review_packet
 from content_pipeline.review_templates import make_review_template
-from content_pipeline.schema import ContentError, write_json
+from content_pipeline.schema import ContentError, validate_document, write_json
+from tools import learning_live_animal_sleep
 from tools import kpb2
 from tools import learning_live_counting_animals
 
@@ -143,6 +145,26 @@ class Packaging(unittest.TestCase):
             out.write(b"tamper")
         with self.assertRaisesRegex(ContentError, "changed"):
             make_review_packet(self.stage)
+
+    def test_pdf_edition_binds_source_and_carries_publisher_credits(self):
+        edition = json.loads(learning_live_animal_sleep.EDITION_FILE.read_text(encoding="utf-8"))
+        source = b"PDF bytes fixture"
+        edition["source_sha256"] = hashlib.sha256(source).hexdigest()
+        edition["pages"] = edition["pages"][:2]
+        doc = learning_live_animal_sleep.book_draft(edition, source)
+        write_json(self.lcir, validate_document(doc))
+        stage_book(self.lcir, self.map_file, self.stage)
+        book = json.loads((self.stage / "book.json").read_text(encoding="utf-8"))
+        self.assertIn("文、编辑：Diane Awerbuck", book["pages"][-1]["text"])
+        self.assertIn("原版出版：Book Dash", book["pages"][-1]["text"])
+        self.assertIn("bookdash.org/books/how-do-you-sleep/", book["pages"][-1]["text"])
+
+        doc["transformations"][0]["source_digest"] = "a" * 64
+        with self.assertRaisesRegex(ContentError, "does not match pinned edition PDF"):
+            validate_document(doc)
+        doc["source"]["source_ref"] = "a" * 64
+        with self.assertRaisesRegex(ContentError, "pinned edition PDF is missing"):
+            validate_document(doc)
 
     def test_modified_stage_rejected(self):
         candidate = stage_book(self.lcir, self.map_file, self.stage)
