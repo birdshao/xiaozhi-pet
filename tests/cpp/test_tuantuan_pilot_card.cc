@@ -7,6 +7,7 @@
 #include "kid_app/game_course_loader.h"
 #include "kid_app/story_pack_file_port.h"
 
+#include <array>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -122,8 +123,19 @@ int main(int argc, char** argv) {
     assert(fallback.ContentId() == 20021);
 
     const std::string book_root = DevicePath(card / "books");
-    StoryPackFilePort file;
+    std::array<uint8_t, 32 * 1024> read_ahead{};
+    StoryPackFilePort file(read_ahead.data(), read_ahead.size());
     assert(file.OpenBook(book_root.c_str(), "rainy_post_office"));
+    StoryPackFilePort direct;
+    assert(direct.OpenBook(book_root.c_str(), "rainy_post_office"));
+    const uint32_t offsets[] = {0, 16, 32751, 32775, static_cast<uint32_t>(file.Size() - 64)};
+    for (uint32_t offset : offsets) {
+        std::array<uint8_t, 64> cached{}, baseline{};
+        assert(file.ReadAt(offset, cached.data(), cached.size()));
+        assert(direct.ReadAt(offset, baseline.data(), baseline.size()));
+        assert(cached == baseline);
+    }
+    direct.Close();
     ContentPackReader book;
     assert(book.Open(file) && book.Branching() && book.PageCount() == 9);
     BookOutline outline;

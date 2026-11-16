@@ -1,5 +1,6 @@
 #include "kid_app/story_pack_file_port.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -47,13 +48,30 @@ void StoryPackFilePort::Close() {
     if (file_) std::fclose(file_);
     file_=nullptr;
     size_=0;
+    cached_bytes_ = 0;
 }
 
 bool StoryPackFilePort::ReadAt(uint32_t offset, void* out, size_t count) {
-    if (!file_ || !out || count==0 ||
-        uint64_t(offset)+count>size_ ||
+    if (!file_ || !out || count == 0 || offset > size_ || count > size_ - offset ||
         offset>static_cast<uint32_t>(std::numeric_limits<long>::max()))
         return false;
+    if (!read_ahead_ || count >= capacity_) return ReadDirect(offset, out, count);
+
+    const uint32_t block = static_cast<uint32_t>(offset - offset % capacity_);
+    const size_t in_block = offset - block;
+    if (count > capacity_ - in_block) return ReadDirect(offset, out, count);
+    if (cached_bytes_ == 0 || block != cached_offset_) {
+        const size_t bytes = static_cast<size_t>(std::min<uint64_t>(capacity_, size_ - block));
+        cached_bytes_ = 0;
+        if (!ReadDirect(block, read_ahead_, bytes)) return false;
+        cached_offset_ = block;
+        cached_bytes_ = bytes;
+    }
+    std::memcpy(out, read_ahead_ + in_block, count);
+    return true;
+}
+
+bool StoryPackFilePort::ReadDirect(uint32_t offset, void* out, size_t count) {
     return std::fseek(file_,static_cast<long>(offset),SEEK_SET)==0 &&
            std::fread(out,1,count,file_)==count;
 }

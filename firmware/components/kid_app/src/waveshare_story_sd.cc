@@ -115,14 +115,19 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
         ESP_LOGW(kTag, "SHELF_SCAN_NO_MEMORY");
         return 0;
     }
-    StoryPackFilePort port;
     // Retain thumbnails by candidate until the shelf has been sorted. Each
     // candidate's package is fully validated once while its file is open.
     using Scratch = std::unique_ptr<uint8_t, decltype(&heap_caps_free)>;
+    constexpr size_t kReadAheadBytes = 32 * 1024;
     Scratch scratch(static_cast<uint8_t*>(heap_caps_malloc(
         ContentPackReader::kMonoBytes + BookShelf::kCollectMax * ShelfView::kThumbBytes,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
     if (!scratch) ESP_LOGW(kTag, "SHELF_THUMB_NO_MEMORY");
+    Scratch read_ahead(static_cast<uint8_t*>(heap_caps_malloc(
+        kReadAheadBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
+    // KPB validation requests 512-byte chunks. Read sequential sectors into
+    // one block per request to the card, with an unbuffered fallback.
+    StoryPackFilePort port(read_ahead.get(), kReadAheadBytes);
     while (const dirent* entry = readdir(dir)) {
         ShelfBook book{};
         if (!ShelfBookId(entry->d_name, book.id)) continue;
