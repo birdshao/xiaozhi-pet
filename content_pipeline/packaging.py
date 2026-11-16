@@ -159,7 +159,7 @@ def credits_record(doc: dict) -> dict:
 def _short_url(record: dict) -> str:
     """Source URL without scheme; a full pinned git SHA is shortened (GitHub resolves it)."""
     url = record["source_url"].removeprefix("https://")
-    if record["source_provider"] == "bookdash-pdf":
+    if record["source_provider"] in ("bookdash-pdf", "bookdash-images"):
         return url
     short = record["source_ref"][:7]
     url = url.replace(record["source_ref"], short)

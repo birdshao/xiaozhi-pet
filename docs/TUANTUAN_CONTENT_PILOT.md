@@ -1,6 +1,6 @@
 # 团团首批内容制作
 
-目前有五本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有六本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
@@ -9,6 +9,7 @@
 | 《数数动物》 | `curriculum/pilots/counting_animals.media.json` | KPB2，有声线性绘本 |
 | 《动物怎么睡？》 | `curriculum/pilots/animal_sleep.edition.json` | KPB2，有声线性绘本，内容 ID 1302 |
 | 《我的小花园》 | `curriculum/pilots/little_garden.edition.json` | KPB2，无字绘本配中文导读，内容 ID 1303 |
+| 《坏脾气云》 | `curriculum/pilots/grumpy_cloud.edition.json` | KPB2，情绪共读，内容 ID 1304 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
@@ -83,6 +84,16 @@ python -m tools.learning_live_little_garden --source-pdf path/to/my-little-garde
 ```
 
 输出的 `开始审阅.html` 包含共读提示及三图排序。逐页预览提供黑白、四灰和实际待审音频。正文通过原图的颜色通道差异增强灰度轮廓，重点查看第 7 页的种子与泥土、第 9 页的水滴，以及第 13 页的植物与背景。原书是无字绘本，LCIR1 记录的中文内容属于新增导读。成人核对后沿用已有的 `build-book` 和 USB 写卡流程。 [Book Dash 原书](https://bookdash.org/books/my-little-garden/) · [无字书共读资料](https://bookdash.org/book-dash-wordless-books/)
+
+## 第六本绘本《坏脾气云》
+
+工具从官方在线读本读取封面和十二幅故事跨页，逐一核对 `curriculum/pilots/grumpy_cloud.media.json` 中的 SHA-256，重排中文封面及正文，并在墨水屏转换前增强画面的灰度轮廓。封面保留 Book Dash 标志，署名页记录原书创作者和中文改编。封面和正文共 13 段样音由 Windows 自带的普通话语音 `Microsoft Huihui Desktop` 生成。
+
+```sh
+python -m tools.learning_live_grumpy_cloud --output-dir research_content/pilot/grumpy_cloud --zip research_content/pilot/grumpy_cloud.zip
+```
+
+如已缓存原图，可把清单中的 JPEG 和标志 SVG 以原文件名放在同一目录，并传入 `--source-dir`。打开 `开始审阅.html` 可逐页试听、对照角色表情，并查看三条共读提示。建议重点看第 5 页和第 12 页的眉毛与嘴角，以及第 13 页的结尾措辞。成人核对后沿用已有的 `build-book` 和 USB 写卡流程。 [Book Dash 原书](https://bookdash.org/books/grumpy-cloud/) · [复用指南](https://bookdash.org/re-using-the-book-dash-content/)
 
 ## 《听声找动物》和台架回归
 

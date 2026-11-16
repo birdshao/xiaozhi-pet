@@ -1,4 +1,4 @@
-"""Shared staging for narrated Book Dash PDF editions."""
+"""Shared staging for narrated Book Dash picture books."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +11,20 @@ from content_pipeline.schema import ContentError, write_json
 from content_pipeline.speech import narrate_book
 
 
-def stage_pdf_book(edition: dict, doc: dict, work: Path) -> tuple[Path, dict]:
+def enhance_epaper_illustration(artwork):
+    """Preserve coloured edges that otherwise disappear at four grey levels."""
+    from PIL import Image, ImageChops, ImageFilter, ImageOps
+
+    edges = Image.new("L", artwork.size)
+    for channel in artwork.filter(ImageFilter.GaussianBlur(0.4)).split():
+        detail = ImageChops.difference(channel, channel.filter(ImageFilter.GaussianBlur(1.6)))
+        edges = ImageChops.lighter(edges, detail)
+    visible_edges = edges.point(lambda value: min(100, max(0, (value - 3) * 4)))
+    grey = ImageOps.autocontrast(ImageOps.grayscale(artwork), cutoff=0.6)
+    return ImageChops.subtract(grey, visible_edges)
+
+
+def stage_bookdash_preview(edition: dict, doc: dict, work: Path) -> tuple[Path, dict]:
     assets = work / "assets"
     lcir = work / "draft.json"
     write_json(lcir, doc)

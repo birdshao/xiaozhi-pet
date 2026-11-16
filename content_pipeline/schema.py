@@ -125,14 +125,15 @@ def validate_document(doc: Any) -> dict:
                              "source_ref", "license_id", "license_hint",
                              "creators", "source_files", "attribution_required"},
               "source")
-    if s["provider"] not in ("global-asp", "bookdash", "bookdash-pdf"):
+    if s["provider"] not in ("global-asp", "bookdash", "bookdash-pdf", "bookdash-images"):
         raise ContentError("source.provider: unsupported")
     safe_relpath(s["source_item_id"], "source_item_id")
     _url(s["source_url"], "source_url")
     is_pdf = s["provider"] == "bookdash-pdf"
-    ref_pattern = HASH if is_pdf else REF
+    snapshot_kind = {"bookdash-pdf": "edition PDF", "bookdash-images": "image manifest"}.get(s["provider"])
+    ref_pattern = HASH if snapshot_kind else REF
     if not isinstance(s["source_ref"], str) or not ref_pattern.fullmatch(s["source_ref"]):
-        expected = "PDF SHA-256" if is_pdf else "40-digit git SHA"
+        expected = f"{snapshot_kind} SHA-256" if snapshot_kind else "40-digit git SHA"
         raise ContentError(f"source_ref: expected pinned {expected}")
     if not isinstance(s["license_id"], str) or not LICENSE.fullmatch(s["license_id"]):
         raise ContentError("license_id: unknown or exact approved SPDX-like ID")
@@ -160,8 +161,8 @@ def validate_document(doc: Any) -> dict:
         safe_relpath(f["path"], "source_file.path")
         if not isinstance(f["sha256"], str) or not HASH.fullmatch(f["sha256"]):
             raise ContentError("source_file.sha256: invalid")
-    if is_pdf and {"path": s["source_item_id"], "sha256": s["source_ref"]} not in files:
-        raise ContentError("source_files: pinned edition PDF is missing")
+    if snapshot_kind and {"path": s["source_item_id"], "sha256": s["source_ref"]} not in files:
+        raise ContentError(f"source_files: pinned {snapshot_kind} is missing")
 
     transformations = d["transformations"]
     if not isinstance(transformations, list) or len(transformations) > 1:
@@ -170,7 +171,7 @@ def validate_document(doc: Any) -> dict:
         _keys(change, {"kind", "source_locale", "target_locale",
                        "source_digest", "method", "notes"}, "transformation")
         translation = (change["kind"] == "translation" and change["source_locale"] == "en"
-                       and s["provider"] in ("bookdash", "bookdash-pdf"))
+                       and (s["provider"] == "bookdash" or snapshot_kind))
         guidance = (change["kind"] == "reading_guidance" and change["source_locale"] == "zxx"
                     and is_pdf and creators.get("reading_guidance"))
         if not (translation or guidance) or \
@@ -179,8 +180,8 @@ def validate_document(doc: Any) -> dict:
                 not isinstance(change["source_digest"], str) or \
                 not HASH.fullmatch(change["source_digest"]):
             raise ContentError("transformation: unsupported or unpinned adaptation")
-        if is_pdf and change["source_digest"] != s["source_ref"]:
-            raise ContentError("transformation: does not match pinned edition PDF")
+        if snapshot_kind and change["source_digest"] != s["source_ref"]:
+            raise ContentError(f"transformation: does not match pinned {snapshot_kind}")
         _string(change["notes"], "transformation.notes", 300)
     pages = d["pages"]
     if not isinstance(pages, list) or not 1 <= len(pages) <= 32:

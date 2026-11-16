@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from content_pipeline.adapters.common import make_book_draft
-from content_pipeline.bookdash_pdf import stage_pdf_book, write_review_zip
+from content_pipeline.bookdash_preview import stage_bookdash_preview, write_review_zip
 from content_pipeline.packaging import HEIGHT, WIDTH, _credits_font
 from content_pipeline.schema import ContentError
 
@@ -153,7 +153,7 @@ def build_preview(source: Path, output: Path) -> dict:
                 })
                 image = f"page_{number:02d}.png"
                 render_page(artwork, page, logo, assets / image)
-        staged, report = stage_pdf_book(edition, doc, root)
+        staged, report = stage_bookdash_preview(edition, doc, root)
         write_guide(edition, staged)
         staged.rename(output)
     return report

@@ -17,7 +17,7 @@ import wave
 from PIL import Image
 
 from content_pipeline.adapters import import_bookdash
-from content_pipeline.bookdash_pdf import stage_pdf_book
+from content_pipeline.bookdash_preview import stage_bookdash_preview
 from content_pipeline.packaging import build_reviewed_book, stage_book
 from content_pipeline.review_packet import make_review_packet
 from content_pipeline.review_templates import make_review_template
@@ -25,6 +25,7 @@ from content_pipeline.schema import ContentError, validate_document, write_json
 from tools import kpb2
 from tools import learning_live_animal_sleep
 from tools import learning_live_counting_animals
+from tools import learning_live_grumpy_cloud
 from tools import learning_live_little_garden
 
 SHA = "b" * 40
@@ -174,13 +175,14 @@ class Packaging(unittest.TestCase):
         edition["source_sha256"] = hashlib.sha256(source).hexdigest()
         edition["pages"] = edition["pages"][:2]
         doc = learning_live_little_garden.book_draft(edition, source)
-        for number in (1, 2):
-            image = self.assets / f"image_{number}.png"
-            image.rename(self.assets / f"page_{number:02d}.png")
+        (self.assets / "image_1.png").rename(self.assets / "page_01.png")
+        with patch.object(learning_live_little_garden, "render_pdf_page",
+                          return_value=Image.new("RGB", (800, 400), "darkgreen")):
+            learning_live_little_garden.render_spread(None, self.assets / "page_02.png")
 
         with patch("content_pipeline.speech._windows_sapi_backend",
                    side_effect=lambda text, output, voice: write_tone(output)) as synthesize:
-            staged, report = stage_pdf_book(edition, doc, self.root)
+            staged, report = stage_bookdash_preview(edition, doc, self.root)
         self.assertEqual(synthesize.call_count, 2)
         self.assertEqual(report["narration_clips"], 2)
         attribution = json.loads((staged / "attribution.json").read_text(encoding="utf-8"))
@@ -195,6 +197,31 @@ class Packaging(unittest.TestCase):
         doc["transformations"][0]["source_locale"] = "en"
         with self.assertRaisesRegex(ContentError, "unsupported or unpinned adaptation"):
             validate_document(doc)
+
+    def test_image_edition_checks_source_bytes_and_binds_translation(self):
+        tool = learning_live_grumpy_cloud
+        edition = json.loads(tool.EDITION_FILE.read_text(encoding="utf-8"))
+        media = json.loads(tool.MEDIA_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(set(media), {tool.LOGO} | {
+            tool.image_path(page["source_page"]) for page in edition["pages"]
+        })
+        doc = validate_document(tool.book_draft(edition, media))
+        digest = doc["source"]["source_ref"]
+        self.assertEqual(doc["transformations"][0]["source_digest"], digest)
+        self.assertIn({"path": tool.image_path(0), "sha256": media[tool.image_path(0)]},
+                      doc["source"]["source_files"])
+        doc["transformations"][0]["source_digest"] = "a" * 64
+        with self.assertRaisesRegex(ContentError, "does not match pinned image manifest"):
+            validate_document(doc)
+
+        original = b"illustration fixture"
+        file = self.root / Path(tool.image_path(0)).name
+        file.write_bytes(original)
+        pinned = hashlib.sha256(original).hexdigest()
+        self.assertEqual(tool.read_media(tool.image_path(0), pinned, self.root), original)
+        file.write_bytes(b"changed illustration")
+        with self.assertRaisesRegex(ContentError, "source digest changed"):
+            tool.read_media(tool.image_path(0), pinned, self.root)
 
     def test_modified_stage_rejected(self):
         candidate = stage_book(self.lcir, self.map_file, self.stage)

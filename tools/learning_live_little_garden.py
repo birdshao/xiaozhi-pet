@@ -10,7 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from content_pipeline.adapters.common import make_book_draft
-from content_pipeline.bookdash_pdf import stage_pdf_book, write_review_zip
+from content_pipeline.bookdash_preview import (
+    enhance_epaper_illustration, stage_bookdash_preview, write_review_zip)
 from content_pipeline.packaging import HEIGHT, WIDTH, _credits_font
 from content_pipeline.schema import ContentError
 
@@ -64,18 +65,10 @@ def render_cover(pdf, output: Path) -> None:
 
 
 def render_spread(page, output: Path) -> None:
-    from PIL import Image, ImageChops, ImageFilter, ImageOps
+    from PIL import Image, ImageOps
 
     artwork = render_pdf_page(page, width=WIDTH)
-    # Similar greys can hide boundaries between differently coloured objects.
-    # Preserve strong boundaries from each RGB channel before KPB2 quantization.
-    edges = Image.new("L", artwork.size)
-    for channel in artwork.filter(ImageFilter.GaussianBlur(0.4)).split():
-        detail = ImageChops.difference(channel, channel.filter(ImageFilter.GaussianBlur(1.6)))
-        edges = ImageChops.lighter(edges, detail)
-    visible_edges = edges.point(lambda value: min(100, max(0, (value - 3) * 4)))
-    grey = ImageOps.autocontrast(ImageOps.grayscale(artwork), cutoff=0.6)
-    enhanced = ImageChops.subtract(grey, visible_edges)
+    enhanced = enhance_epaper_illustration(artwork)
     frame = ImageOps.pad(enhanced, (WIDTH, HEIGHT), method=Image.Resampling.LANCZOS, color=255)
     frame.save(output)
 
@@ -148,7 +141,7 @@ def build_preview(source: Path, output: Path) -> dict:
                 if spread.get_text().strip():
                     raise ContentError(f"Little Garden: expected wordless PDF page {page['pdf_page']}")
                 render_spread(spread, assets / f"page_{number:02d}.png")
-        staged, report = stage_pdf_book(edition, doc, root)
+        staged, report = stage_bookdash_preview(edition, doc, root)
         write_guide(edition, staged)
         staged.rename(output)
     return report
