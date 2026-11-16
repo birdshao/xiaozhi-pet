@@ -1,0 +1,208 @@
+"""Verify the delivered Tuantuan review bundles and build their local index."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from html import escape
+import json
+from pathlib import Path, PurePosixPath
+import re
+from urllib.parse import quote
+from zipfile import ZipFile
+
+
+INDEX = "团团首批-审核与免拔卡总览.html"
+MERGED = "团团内容审阅包-v3"
+POST = "雨天邮局主题-逐页逐题审阅包"
+PLAY = "轮到谁推小车-绘本与亲子翻牌审阅包"
+
+
+@dataclass(frozen=True)
+class Entry:
+    title: str
+    kind: str
+    bundle: str
+    review_page: str
+    metadata: str
+    content_id: int | None = None
+    note: str = ""
+
+
+ENTRIES = (
+    Entry("团团的雨天邮局", "book", POST, "book/index.html", "book/book.json", 1011,
+          "按第 2 页的两项选择各读一遍，再试听读到合流时的过渡。"),
+    Entry("小猫，快回来！", "book", MERGED, "bookdash/review/index.html",
+          "bookdash/book.json", 1301, "核对 Book Dash 署名、改编说明和样音许可。"),
+    Entry("数数动物", "book", MERGED, "counting-animals/review/index.html",
+          "counting-animals/book.json", 18127, "试听普通话原声，并核对第 1–3 页的可数对象。"),
+    Entry("动物怎么睡？", "book", "动物怎么睡-睡前共读审阅包", "开始审阅.html",
+          "book.json", 1302, "试听各页旁白，检查署名页和睡前共读提示。"),
+    Entry("我的小花园", "book", "我的小花园-看图共读审阅包", "开始审阅.html",
+          "book.json", 1303, "检查种子、水滴和植物在不同灰度下的轮廓。"),
+    Entry("坏脾气云", "book", "坏脾气云-情绪共读审阅包", "开始审阅.html",
+          "book.json", 1304, "核对表情、情绪用词和结尾的共读提示。"),
+    Entry("团团睡觉啦", "book", "团团睡觉啦-睡前连听审阅包", "开始审阅.html",
+          "book.json", 1003, "连听一遍，重点看停顿、声效和普通阅读的第 3 页互动。"),
+    Entry("轮到谁推小车？", "book", PLAY, "book/index.html", "book/book.json", 1012,
+          "第 2 页可走两条路线，第 7 页合流。包内另有小车和叶子的离线试玩。"),
+    Entry("邮局卡片", "game", POST, "game/review/index.html", "game/game.json", 20021,
+          "试听题干和图卡名称，检查大小题的语音是否提前透露答案。"),
+    Entry("听声找动物", "game", MERGED, "animal-sounds/review/index.html",
+          "animal-sounds/game.json", 20022, "核对猫、狗、麻雀的原声、图卡和答案。"),
+    Entry("看图数一数", "game", "看图数一数-逐题审阅包", "开始审阅.html",
+          "game.json", 20023, "分组试听积木找圆点、圆点找积木、听数量找图。"),
+    Entry("团团互动语音", "voice", "团团互动语音-逐句审阅包", "开始审阅.html",
+          "audio.manifest.json", note="逐句检查读法、音量、音源使用条件和适用场景。"),
+)
+
+
+def check_bundle(root: Path, bundle: str) -> dict[str, bytes]:
+    """Read and CRC-check members and verify any published loose copy."""
+    archive_path = root / (bundle + ".zip")
+    loose = root / bundle
+    with ZipFile(archive_path) as archive:
+        files = {}
+        names = set()
+        for item in archive.infolist():
+            if item.is_dir():
+                continue
+            path = PurePosixPath(item.filename)
+            if path.is_absolute() or ".." in path.parts or "\\" in item.filename or item.filename in names:
+                raise ValueError(f"{archive_path}: invalid or repeated archive member {item.filename}")
+            names.add(item.filename)
+            data = archive.read(item)
+            if loose.is_dir() and (loose / item.filename).read_bytes() != data:
+                raise ValueError(f"{loose}: loose copy differs at {item.filename}")
+            if path.suffix in (".json", ".html"):
+                files[item.filename] = data
+    return files
+
+
+def inspect(root: Path) -> list[dict]:
+    bundles = {name: check_bundle(root, name) for name in dict.fromkeys(item.bundle for item in ENTRIES)}
+    rows = []
+    for item in ENTRIES:
+        files = bundles[item.bundle]
+        metadata_path = PurePosixPath(item.metadata)
+        template_path = str(metadata_path.with_name("review.template.json"))
+        metadata = json.loads(files[item.metadata])
+        template = json.loads(files[template_path])
+        if item.review_page not in files:
+            raise ValueError(f"{item.bundle}: missing review page for {item.title}")
+        checked_hash = template["checked_hash"]
+        if not re.fullmatch(r"[0-9a-f]{64}", checked_hash):
+            raise ValueError(f"{item.title}: malformed candidate fingerprint")
+        if item.kind == "voice":
+            candidate = metadata
+            count = len(metadata["clips"])
+            pending = (metadata["status"] == "review_pending"
+                       and template["voice_terms_cleared"] is False
+                       and len(template["clips"]) == count
+                       and all(clip["approved"] is False for clip in template["clips"]))
+            unit = "段"
+        else:
+            candidate = json.loads(files[str(metadata_path.with_name("candidate.json"))])
+            members = metadata["pages" if item.kind == "book" else "rounds"]
+            count = len(members)
+            if metadata["title"] != item.title or metadata["content_id"] != item.content_id:
+                raise ValueError(f"{item.title}: review identity mismatch")
+            checks = template["attestations"]
+            pending = (metadata["approved"] is False and bool(checks)
+                       and all(value is False for value in checks.values()))
+            unit = "页" if item.kind == "book" else "题"
+        if (not pending or template["reviewer"] != "" or template["status"] != "review_pending"
+                or candidate["checked_hash"] != checked_hash):
+            raise ValueError(f"{item.title}: expected a matching pending review template")
+        rows.append({"item": item, "count": count, "unit": unit,
+                     "hash": checked_hash, "template": template_path,
+                     "loose": (root / item.bundle).is_dir()})
+    return rows
+
+
+def link(path: str, label: str) -> str:
+    return f'<a href="{quote(path)}">{escape(label)}</a>'
+
+
+def card(row: dict) -> str:
+    item = row["item"]
+    archive = link(item.bundle + ".zip", "下载审阅 ZIP")
+    if row["loose"]:
+        actions = [
+            link(f"{item.bundle}/{item.review_page}", "打开审阅"),
+            link(f"{item.bundle}/{row['template']}", "审核模板"),
+            archive,
+        ]
+        if item.bundle == PLAY:
+            actions.insert(1, link(f"{item.bundle}/index.html", "亲子翻牌试玩"))
+    else:
+        actions = [link(item.bundle + ".zip", f"下载 {item.bundle}.zip")]
+    location = (
+        ""
+        if row["loose"]
+        else f"<p class=\"location\">解压后打开 <code>{escape(item.review_page)}</code></p>"
+             f"<p class=\"location\">审核模板 <code>{escape(row['template'])}</code></p>"
+    )
+    identity = f" · ID {item.content_id}" if item.content_id is not None else ""
+    return (
+        f"<article><h3>{escape(item.title)}</h3><p class=\"meta\">{row['count']} {row['unit']}"
+        f"{identity} · 待成人审核</p><p>{escape(item.note)}</p>"
+        f"<div class=\"actions\">{''.join(actions)}</div>{location}"
+        f"<details><summary>候选指纹</summary><code>{row['hash']}</code></details></article>"
+    )
+
+
+def build(root: Path) -> dict:
+    rows = inspect(root)
+    groups = []
+    for key, title in (("book", "绘本"), ("game", "题包"), ("voice", "互动语音")):
+        cards = [card(row) for row in rows if row["item"].kind == key]
+        groups.append(f'<section id="{key}"><h2>{title}</h2><div class="grid">{"".join(cards)}</div></section>')
+    markup = """<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>团团首批 · 审核与免拔卡总览</title><style>
+:root{color-scheme:light}body{font:16px/1.6 system-ui,sans-serif;margin:0;background:#f6f7ef;color:#20332b}
+main{max-width:1120px;margin:auto;padding:32px 18px 52px}h1,h2,h3{line-height:1.22;margin:.2em 0}
+h1{font-size:clamp(28px,5vw,46px)}h2{margin:26px 0 14px}h3{font-size:19px}
+p{margin:.55em 0}.nav,.actions{display:flex;flex-wrap:wrap;gap:9px 14px}.nav{margin:18px 0}
+a{color:#185b44}a:focus-visible,summary:focus-visible{outline:2px solid #976002;outline-offset:3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+article,.flow{background:#fff;border:1px solid #d7dfd2;border-radius:12px;padding:15px;min-width:0}
+.meta,.location,details{color:#405b4c;font-size:14px}details{margin-top:12px}
+code{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2e8;padding:12px;border-radius:7px}
+li{margin-bottom:8px}
+</style></head><body><main><header><h1>团团首批审核</h1>
+<p>8 本绘本、3 套题包和 24 条互动语音都可试听。包内审核模板均待成人填写。</p>
+<nav class="nav" aria-label="内容导航"><a href="#book">绘本</a><a href="#game">题包</a>
+<a href="#voice">互动语音</a><a href="#usb">免拔卡安装</a></nav></header>
+""" + "".join(groups) + """
+<section id="usb"><h2>审核完成后免拔卡安装</h2><div class="flow">
+<ol>
+<li>成人核对试听、画面、玩法和音源使用条件。按候选指纹另存填写好的审核文件，再运行对应的构建工具生成 <code>.kpb</code> 或 <code>.kpg</code>。互动语音通过后按触发场景映射至语音槽。</li>
+<li>设备保留 FAT32 TF 卡并使用带 USB 更新功能的固件。关闭占用同一串口的监视器，以实际端口替换示例里的 <code>COM10</code>。先探测，再上传对应的正式包。</li>
+</ol>
+<pre><code>python -m tools.tuantuan_usb_update --port COM10 probe
+python -m tools.tuantuan_usb_update --port COM10 upload path/to/reviewed-book.kpb
+python -m tools.tuantuan_usb_update --port COM10 upload path/to/picture_count.kpg
+python -m tools.tuantuan_usb_update --port COM10 select picture_count</code></pre>
+<p>如已存在同名文件，上传时用 <code>--id</code> 指定新名，选包时也用新名。保留旧题包以便重新选用。</p>
+<p>USB <code>select</code> 设置下次开机的常规问答包。带课程页的固件在重启后显示通过校验的试点课程，从游戏的双卡片图标进入。绘本上传后重新打开书架。正式内容待上板验收，选课后核对串口的 <code>PET_GAME_START</code> 与题包 ID，再检查墨水屏、拨轮和扬声器，最后断网复测。</p>
+</div></section></main></body></html>
+"""
+    (root / INDEX).write_text(markup, encoding="utf-8")
+    return {"index": str((root / INDEX).resolve()), "entries": len(rows),
+            "archives": len({item.bundle for item in ENTRIES}),
+            "direct_review_links": sum(row["loose"] for row in rows),
+            "pending_review_templates": len(rows)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--outputs", type=Path, required=True,
+                        help="Directory containing the existing review ZIPs")
+    args = parser.parse_args()
+    print(json.dumps(build(args.outputs), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

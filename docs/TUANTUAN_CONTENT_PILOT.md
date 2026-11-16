@@ -181,3 +181,28 @@ python -m tools.tuantuan_usb_update --port COM10 select post_office
 ```
 
 重启后检查串口 `PET_GAME_PACK` 的 `id=20021` 及书架是否读到正式绘本。拨轮中键进入故事，在第 2 页分别试选小鸟和小狗，确认两条路线走到同一结尾。进入游戏玩完一局，再试答错与退出。在串口和实际画面确认题包和绘本后，断网复测同样入口、播放和操作。卡上已有的台架测试书会显示「联调测试·雨天邮局」。
+
+## 在板上选试点课程
+
+通过 USB 安装经过审核的题包后正常重启。在团团首页转到游戏，进入双卡片图标的课程页。信封是《邮局卡片》，小狗是《听声找动物》，三个圆点是《看图数一数》。转动拨轮选卡，按下开始。回到游戏菜单可以直接玩另一门课。至少有一套通过开机校验，课程页才会出现。
+
+| 图卡 | TF 卡文件名 | 内容 ID |
+| --- | --- | --- |
+| 信封 | `post_office.kpg`，兼容试点早期的 `default.kpg` | 20021 |
+| 小狗 | `animal_listen.kpg` | 20022 |
+| 三圆点 | `picture_count.kpg` | 20023 |
+
+试点课程使用固定文件名和内容 ID。启动时打开各自的读取器并校验 CRC，单局结束后仍在队列里的反馈音频会按原课程播放。旧的脑力问答入口沿用 `active.txt`、默认包、内置题库的回退顺序。USB 的 `select` 只设置下次开机的常规问答包。新上传的试点包在重启后才进入课程页。
+
+串口 `PET_PILOT_COURSES mask=7` 代表三套齐全。位值 1、2、4 分别对应邮局、动物和数数。选课后核对 `PET_GAME_START` 的内容 ID，逐门试听题干、选项、重试和收尾，再检查书架与 USB 探测。对于台架测试，`tests/cpp/test_tuantuan_pilot_card.cc` 覆盖开机选包、坏包过滤、内容 ID 核验和跨课程的音频编号隔离。
+
+## 首批内容总览与互动语音
+
+已生成的审阅 ZIP 放在同一输出目录时，可以生成统一入口。页面会核对 ZIP、候选与对应的待填审核模板。
+
+```sh
+python -m tools.tuantuan_review_index --outputs /path/to/outputs
+python -m tools.tuantuan_voice_slots --markdown
+```
+
+互动语音的 [逐句路由草稿](../curriculum/voice/tuantuan_content_pilot.slots.json) 记录可复用的槽位、需补充的触发条件和亲子活动提示。游戏的重试及退场规则使用整包共享音频。需要区分做完一局、主动退出和超时的台词，应使用对应的独立触发条件。
