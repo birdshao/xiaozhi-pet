@@ -9,6 +9,10 @@
 namespace kid_app {
 namespace {
 
+// Keep room for KPB2's nested graph and segment checks and the FatFs/SDMMC
+// read stack. The previous 6 KiB stack overflowed during KPB2 validation.
+constexpr uint32_t kUsbUpdateStackBytes = 10 * 1024;
+
 void Run(void* mounted_root) {
     usb_serial_jtag_driver_config_t config{};
     config.rx_buffer_size = 2048;
@@ -44,14 +48,18 @@ void Run(void* mounted_root) {
             if (ch == '\n') {
                 if (!discard) {
                     if (used && line[used - 1] == '\r') --used;
+                    const std::string_view command(line, used);
                     char reply[80];
-                    update.Handle({line, used}, reply);
+                    update.Handle(command, reply);
                     if (reply[0]) {
                         // Start on a fresh line even if a console write had no LF.
                         char framed[81];
                         const int length = std::snprintf(framed, sizeof(framed), "\n%s", reply);
                         if (length > 0 && static_cast<size_t>(length) < sizeof(framed))
                             usb_serial_jtag_write_bytes(framed, length, pdMS_TO_TICKS(100));
+                        if (command == "TUP1 END")
+                            ESP_LOGI("kid_sd_usb", "PET_USB_UPDATE_END stack_free_bytes=%u",
+                                     static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
                     }
                 }
                 used = 0;
@@ -68,7 +76,8 @@ void Run(void* mounted_root) {
 
 void StartUsbSdUpdate(bool mounted) {
     static char root[] = "/sdcard";
-    if (xTaskCreate(&Run, "pet_sd_usb", 6144, mounted ? root : nullptr, 2, nullptr) != pdPASS)
+    if (xTaskCreate(&Run, "pet_sd_usb", kUsbUpdateStackBytes,
+                    mounted ? root : nullptr, 2, nullptr) != pdPASS)
         ESP_LOGW("kid_sd_usb", "USB update task unavailable");
 }
 
