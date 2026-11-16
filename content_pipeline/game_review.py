@@ -20,6 +20,12 @@ from tools.game_pack import SIZED_ART
 GAME_ICONS = {
     "match_shape": "认形状", "count": "数数", "big_small": "比较大小", "animal_sound": "听声找动物",
 }
+SESSION_CUES = {
+    "right": "答对任一道题",
+    "try_again": "答错且本题还能重试",
+    "reveal": "重试用完并显示答案",
+    "bye": "完成一局、主动退出或闲置超时",
+}
 ANIMAL_DRAWINGS = {
     "cat": '<path d="M32 36 L30 12 L52 28 Q60 25 68 28 L90 12 L88 36 Q103 69 60 71 Q17 69 32 36Z"/><path d="M33 51 L14 46 M33 57 L15 61 M87 51 L106 46 M87 57 L105 61"/><circle cx="47" cy="45" r="2"/><circle cx="73" cy="45" r="2"/>',
     "dog": '<ellipse cx="60" cy="42" rx="26" ry="27"/><ellipse cx="31" cy="39" rx="11" ry="22"/><ellipse cx="89" cy="39" rx="11" ry="22"/><circle cx="49" cy="38" r="2"/><circle cx="71" cy="38" r="2"/><ellipse cx="60" cy="51" rx="7" ry="4"/>',
@@ -89,6 +95,15 @@ def _validated(stage: Path) -> tuple[dict, dict, dict]:
     return candidate, lesson, game
 
 
+def _audio_metrics(stage: Path, rel: str, spoken: str) -> dict:
+    wav = _asset(stage, rel, max_size=MAX_GAME_WAV)
+    quality = analyze_wav(wav, max_seconds=10)
+    return {
+        "path": rel, "spoken_text": spoken, "duration_ms": quality["duration_ms"],
+        "sha256": _sha_file(wav, MAX_GAME_WAV), "quality": quality,
+    }
+
+
 def make_game_review_packet(stage_dir: Path) -> dict:
     """Prepare local HTML + duration/sha checks; never change approval state."""
     stage = Path(stage_dir)
@@ -99,7 +114,6 @@ def make_game_review_packet(stage_dir: Path) -> dict:
     is_test = attributes.get("audio_test_only") is True
     rows = []
     pages = []
-    unique_clips = set()
 
     for i, (source, item) in enumerate(zip(lesson["rounds"], game["rounds"]), 1):
         if source["kind"] != item["kind"] or source["answer"] != item["answer"] \
@@ -116,13 +130,7 @@ def make_game_review_packet(stage_dir: Path) -> dict:
             expected = f"clips/{audio_key(spoken)}.wav"
             if rel != expected:
                 raise ContentError(f"game review: round {i} has incorrect speech mapping")
-            wav = _asset(stage, rel, max_size=MAX_GAME_WAV)
-            quality = analyze_wav(wav, max_seconds=10)
-            metrics.append({"path": rel, "spoken_text": spoken,
-                            "duration_ms": quality["duration_ms"],
-                            "sha256": _sha_file(wav, MAX_GAME_WAV),
-                            "quality": quality})
-            unique_clips.add(rel)
+            metrics.append(_audio_metrics(stage, rel, spoken))
         rows.append({
             "round": i, "kind": source["kind"], "skill": source["skill"],
             "prompt": source["prompt"],
@@ -150,19 +158,29 @@ def make_game_review_packet(stage_dir: Path) -> dict:
             '</strong><audio controls preload="none" src="../' +
             escape(item["prompt_audio"], quote=True) + '"></audio></div></div>' +
             '<div class="options">' + ''.join(options) + '</div></section>')
-    unique_quality = {
-        clip["path"]: clip["quality"]
-        for row in rows for clip in row["audio"]
-    }
+    session_clips = []
+    for slot, rel in game.get("session_audio", {}).items():
+        spoken = attributes["session_audio"]["clips"][slot]["spoken_text"]
+        clip = _audio_metrics(stage, rel, spoken)
+        session_clips.append({**clip, "slot": slot, "trigger": SESSION_CUES[slot]})
+    session_html = ""
+    if session_clips:
+        session_html = ('<section id="session-audio"><h2>全局游戏反馈语音</h2>'
+                        '<p>同一题包的全部题目共用这些提示。请试听每句并核对播放场景。</p>' +
+                        ''.join('<article><h3>' + escape(clip["trigger"]) + '</h3><p>'
+                                + escape(clip["spoken_text"]) +
+                                '</p><audio controls preload="none" src="../'
+                                + escape(clip["path"], quote=True) + '"></audio></article>'
+                                for clip in session_clips) + '</section>')
+    all_clips = {clip["path"]: clip for row in rows for clip in row["audio"]}
+    all_clips.update((clip["path"], clip) for clip in session_clips)
     warning_clips = {
-        path: quality["warnings"]
-        for path, quality in unique_quality.items()
-        if quality["warnings"]
+        path: clip["quality"]["warnings"]
+        for path, clip in all_clips.items()
+        if clip["quality"]["warnings"]
     }
-    spoken_by_path = {clip["path"]: clip["spoken_text"]
-                      for row in rows for clip in row["audio"]}
     warning_list = ('<ul class="clipwarnings">' + ''.join(
-        '<li><code>' + escape(path) + '</code> “' + escape(spoken_by_path[path]) +
+        '<li><code>' + escape(path) + '</code> “' + escape(all_clips[path]["spoken_text"]) +
         '”：' + escape('、'.join(flags)) + '</li>'
         for path, flags in sorted(warning_clips.items())) + '</ul>'
         if warning_clips else '')
@@ -193,11 +211,11 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         '<p>' + ('这些音频是合成测试音调，不是真人/中文朗读。' if is_test else
                  '这些中文合成语音尚未经真人完整试听与审核。') + '</p>'
         '<p>声音技术警告片段：' + str(len(warning_clips)) +
-        ' / ' + str(len(unique_quality)) +
+        ' / ' + str(len(all_clips)) +
         '（低音量、削波、长静音等指标只供参考，仍须逐句试听）。</p>'
         + warning_list +
         '<p>候选哈希：<code>' + candidate["checked_hash"] + '</code></p></div>' + credits
-        + ''.join(pages) + '</body></html>')
+        + session_html + ''.join(pages) + '</body></html>')
     (output / "index.html").write_text(html, encoding="utf-8")
     report = {
         "schema_version": "GAMEREVIEW1",
@@ -206,13 +224,12 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         "content_id": lesson["content_id"],
         "checked_hash": candidate["checked_hash"],
         "rounds": rows,
-        "unique_audio_clips": len(unique_clips),
+        "unique_audio_clips": len(all_clips),
         "technical_warnings": warning_clips,
-        "total_audio_ms": sum({
-            clip["path"]: clip["duration_ms"]
-            for row in rows for clip in row["audio"]
-        }.values()),
+        "total_audio_ms": sum(clip["duration_ms"] for clip in all_clips.values()),
         "warning": "Illustrations are schematic, not device screenshots. NOT APPROVED.",
     }
+    if session_clips:
+        report["session_audio"] = session_clips
     write_json(output / "review-summary.json", report)
     return report

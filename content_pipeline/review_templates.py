@@ -12,7 +12,7 @@ from pathlib import Path
 
 from content_pipeline.schema import ContentError, canonical_json, write_json
 from content_pipeline.packaging import VOICE_PROVENANCE_OPEN, _core_manifest, _hash
-from content_pipeline.game_packaging import _manifest
+from content_pipeline.game_packaging import _manifest, requires_game_voice_terms
 
 BOOK_CHECKS = ("source_license", "illustrations", "text", "audio", "age_safety")
 GAME_CHECKS = ("educational_accuracy", "answer_uniqueness",
@@ -33,7 +33,9 @@ def make_review_template(stage_dir: Path, *, kind: str,
         name: False for name in (BOOK_CHECKS if kind == "book" else GAME_CHECKS)
     }
     attribution = json.loads((stage / "attribution.json").read_text(encoding="utf-8"))
-    if attribution.get("audio_provider") in VOICE_PROVENANCE_OPEN:
+    voice_terms_open = (attribution.get("audio_provider") in VOICE_PROVENANCE_OPEN
+                        if kind == "book" else requires_game_voice_terms(attribution))
+    if voice_terms_open:
         attestations["voice_terms_cleared"] = False
     template = {
         "status": "review_pending",

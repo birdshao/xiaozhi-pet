@@ -206,3 +206,15 @@ python -m tools.tuantuan_voice_slots --markdown
 ```
 
 互动语音的 [逐句路由草稿](../curriculum/voice/tuantuan_content_pilot.slots.json) 记录可复用的槽位、需补充的触发条件和亲子活动提示。游戏的重试及退场规则使用整包共享音频。需要区分做完一局、主动退出和超时的台词，应使用对应的独立触发条件。
+
+### 三套题包的反馈语音
+
+在「团团三门课-反馈语音审阅包」打开 `开始审阅.html`。保留原 36 道题及录音。《邮局卡片》有第 13 句重试提示，三套题包都有第 23 句退场语音。审核页分别写明播放条件。每门课的 `review.template.json` 与该课的新候选指纹绑定，原题包的审核文件不能用于加入语音后的版本。
+
+成人核对题目、反馈语音和音源使用条件后，为每门课另存审核文件。将下面示例中的课程名替换为 `post_office`、`animal_listen`、`picture_count` 分别构建。
+
+```sh
+python -m content_pipeline.cli build-game --stage-dir review-pack/post_office --review-file reviews/post_office.json --output releases/post_office.kpg
+```
+
+保持生成的 `.manifest.json` 与各自的 KPG 放在一起，然后按 [批量安装说明](TUANTUAN_USB_UPDATE.md) 预检和传输。独立制作其他题包时，`stage-game --session-audio` 接受 `GAMESESSION1` JSON，其中包含 `lesson_uid`、`status`、`provider` 和按槽命名的 `clips`。每个槽提供 `path`、`spoken_text` 与 `sha256`。相对路径从 JSON 所在目录解析。

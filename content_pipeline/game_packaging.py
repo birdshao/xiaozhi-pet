@@ -21,6 +21,62 @@ from tools import game_pack
 MAX_GAME_WAV = game_pack.MAX_CLIP_BYTES + 1024
 
 
+def _session_audio(value: object, lesson_uid: str) -> dict:
+    if not isinstance(value, dict) or set(value) != {
+            "schema_version", "lesson_uid", "status", "provider", "clips"} \
+            or value["schema_version"] != "GAMESESSION1" or value["lesson_uid"] != lesson_uid \
+            or value["status"] not in ("draft", "test_only") \
+            or value["provider"] not in (None, "recorded", "edge-tts", "windows-sapi"):
+        raise ContentError("game session audio: invalid schema, lesson, status or provider")
+    clips = value["clips"]
+    if not isinstance(clips, dict) or not clips or set(clips) - set(game_pack.SESSION_CLIPS):
+        raise ContentError("game session audio: expected one or more KPG1 session slots")
+    for slot, clip in clips.items():
+        if not isinstance(clip, dict) or set(clip) != {"path", "spoken_text", "sha256"}:
+            raise ContentError(f"game session audio {slot}: expected path, spoken_text and sha256")
+        text = clip["spoken_text"]
+        sha = clip["sha256"]
+        if not isinstance(clip["path"], str) or not isinstance(text, str) or \
+                not 1 <= len(text.strip()) <= 200 or not isinstance(sha, str) or \
+                not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise ContentError(f"game session audio {slot}: invalid path, spoken text or SHA-256")
+    return value
+
+
+def _session_paths(manifest: dict) -> dict[str, str]:
+    return {slot: f"clips/session-{slot}.wav" for slot in sorted(manifest["clips"])}
+
+
+def requires_game_voice_terms(attribution: dict) -> bool:
+    session = attribution.get("session_audio")
+    return attribution.get("audio_provider") in VOICE_PROVENANCE_OPEN or (
+        session is not None and session["provider"] in VOICE_PROVENANCE_OPEN
+    )
+
+
+def _attach_session_audio(stage_dir: Path, session_audio_file: Path, lesson_uid: str,
+                          game: dict, attribution: dict) -> None:
+    session_audio_file = Path(session_audio_file)
+    output_root = stage_dir.resolve()
+    session = _session_audio(json.loads(session_audio_file.read_text(encoding="utf-8")),
+                             lesson_uid)
+    paths = _session_paths(session)
+    for slot, rel in paths.items():
+        record = session["clips"][slot]
+        source = _asset(session_audio_file.parent, record["path"], max_size=MAX_GAME_WAV)
+        if source.is_relative_to(output_root):
+            raise ContentError("session audio source cannot be inside stage directory")
+        if _sha_file(source, MAX_GAME_WAV) != record["sha256"]:
+            raise ContentError(f"game session audio {slot}: source SHA-256 mismatch")
+        game_pack.read_wav(source, record["spoken_text"])
+        analyze_wav(source, max_seconds=10)
+        shutil.copyfile(source, stage_dir / rel)
+    game["session_audio"] = paths
+    attribution["session_audio"] = session
+    attribution["audio_test_only"] = (attribution.get("audio_test_only") is True or
+                                      session["status"] == "test_only")
+
+
 def _audio_map(mapping: object, required: set[str]) -> dict[str, str]:
     if not isinstance(mapping, dict) or set(mapping) != {"schema_version", "clips"} or \
             mapping["schema_version"] != 1 or not isinstance(mapping["clips"], dict):
@@ -72,10 +128,22 @@ def _manifest(stage_dir: Path) -> dict:
     required_files = {f"clips/{key}.wav" for key in expected}
     if used != required_files or len(game["rounds"]) != len(lesson["rounds"]):
         raise ContentError("game: staged clip/round mismatch")
+    session_hashes = {}
+    if "session_audio" in attr:
+        session = _session_audio(attr["session_audio"], lesson["lesson_uid"])
+        paths = _session_paths(session)
+        if game.get("session_audio") != paths:
+            raise ContentError("game: staged session slots differ from attribution")
+        session_hashes = {rel: session["clips"][slot]["sha256"] for slot, rel in paths.items()}
+        used.update(session_hashes)
+    elif "session_audio" in game:
+        raise ContentError("game: staged session audio needs source attribution")
     files = {}
     for rel in sorted(used):
         f = _asset(stage_dir, rel, max_size=MAX_GAME_WAV)
         files[rel] = _sha_file(f, MAX_GAME_WAV)
+        if rel in session_hashes and files[rel] != session_hashes[rel]:
+            raise ContentError(f"game: staged session audio changed at {rel}")
         game_pack.read_wav(f, rel)
         analyze_wav(f, max_seconds=10)
     return {
@@ -87,7 +155,8 @@ def _manifest(stage_dir: Path) -> dict:
     }
 
 
-def stage_game(lesson_file: Path, audio_map_file: Path, stage_dir: Path) -> dict:
+def stage_game(lesson_file: Path, audio_map_file: Path, stage_dir: Path,
+               *, session_audio_file: Path | None = None) -> dict:
     """Stage recorded WAVs and unapproved game.json. Never creates .kpg."""
     lesson_file, audio_map_file, stage_dir = map(
         Path, (lesson_file, audio_map_file, stage_dir))
@@ -159,16 +228,19 @@ def stage_game(lesson_file: Path, audio_map_file: Path, stage_dir: Path) -> dict
         "revision": lesson["revision"], "title": lesson["title"],
         "reviewer": "pending", "approved": False, "rounds": rounds,
     }
-    write_json(stage_dir / "lesson.json", lesson)
-    write_json(stage_dir / "game.json", game)
-    write_json(stage_dir / "attribution.json", {
+    attribution = {
         "lesson_uid": lesson["lesson_uid"], "source": lesson["source"],
         "audio_sources": provenance, "audio_test_only": audio_test_only,
         "audio_provider": audio_provider,
         "notice": (
             "Original game prompts and builtin artwork. WAV recordings and "
             "educational content must be reviewed by an adult."),
-    })
+    }
+    if session_audio_file is not None:
+        _attach_session_audio(stage_dir, session_audio_file, lesson["lesson_uid"], game, attribution)
+    write_json(stage_dir / "lesson.json", lesson)
+    write_json(stage_dir / "game.json", game)
+    write_json(stage_dir / "attribution.json", attribution)
     candidate = _manifest(stage_dir)
     candidate["checked_hash"] = _hash(canonical_json(candidate))
     write_json(stage_dir / "candidate.json", candidate)
@@ -208,11 +280,13 @@ def build_reviewed_game(stage_dir: Path, review_file: Path, output: Path,
             attests[item] is not True for item in attests):
         raise ContentError("review: five explicit checks required")
     attribution = json.loads((stage_dir / "attribution.json").read_text(encoding="utf-8"))
-    if not smoke_only and attribution.get("audio_provider") in VOICE_PROVENANCE_OPEN and \
+    session = attribution.get("session_audio")
+    if not smoke_only and requires_game_voice_terms(attribution) and \
             attests.get("voice_terms_cleared") is not True:
         raise ContentError(
             "review: attestations.voice_terms_cleared is required for this narration provider")
-    if attribution.get("audio_test_only") is True and not smoke_only:
+    if not smoke_only and (attribution.get("audio_test_only") is True or
+                           (session is not None and session["status"] == "test_only")):
         raise ContentError("game: synthetic test-only TTS requires smoke_only packaging")
     game = copy.deepcopy(json.loads((stage_dir / "game.json").read_text(encoding="utf-8")))
     game["approved"] = True

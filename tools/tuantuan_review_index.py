@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 import json
 from pathlib import Path, PurePosixPath
@@ -16,6 +16,8 @@ INDEX = "团团首批-审核与免拔卡总览.html"
 MERGED = "团团内容审阅包-v3"
 POST = "雨天邮局主题-逐页逐题审阅包"
 PLAY = "轮到谁推小车-绘本与亲子翻牌审阅包"
+COURSE_FEEDBACK = "团团三门课-反馈语音审阅包"
+COURSE_DIRS = {20021: "post_office", 20022: "animal_listen", 20023: "picture_count"}
 
 
 @dataclass(frozen=True)
@@ -80,9 +82,19 @@ def check_bundle(root: Path, bundle: str) -> dict[str, bytes]:
 
 
 def inspect(root: Path) -> list[dict]:
-    bundles = {name: check_bundle(root, name) for name in dict.fromkeys(item.bundle for item in ENTRIES)}
+    entries = ENTRIES
+    if (root / (COURSE_FEEDBACK + ".zip")).is_file():
+        entries = tuple(
+            replace(item, bundle=COURSE_FEEDBACK,
+                    review_page=f"{COURSE_DIRS[item.content_id]}/review/index.html",
+                    metadata=f"{COURSE_DIRS[item.content_id]}/game.json",
+                    note=item.note + " 请一并试听题目前的游戏反馈语音。")
+            if item.kind == "game" else item
+            for item in entries
+        )
+    bundles = {name: check_bundle(root, name) for name in dict.fromkeys(item.bundle for item in entries)}
     rows = []
-    for item in ENTRIES:
+    for item in entries:
         files = bundles[item.bundle]
         metadata_path = PurePosixPath(item.metadata)
         template_path = str(metadata_path.with_name("review.template.json"))
@@ -179,19 +191,19 @@ li{margin-bottom:8px}
 <section id="usb"><h2>审核完成后免拔卡安装</h2><div class="flow">
 <ol>
 <li>成人核对试听、画面、玩法和音源使用条件。按候选指纹另存填写好的审核文件，再运行对应的构建工具生成 <code>.kpb</code> 或 <code>.kpg</code>。互动语音通过后按触发场景映射至语音槽。</li>
-<li>设备保留 FAT32 TF 卡并使用带 USB 更新功能的固件。关闭占用同一串口的监视器，以实际端口替换示例里的 <code>COM10</code>。先探测，再上传对应的正式包。</li>
+<li>设备保留 FAT32 TF 卡并使用带批量安装功能的固件。关闭占用同一串口的监视器，以实际端口替换示例里的 <code>COM10</code>。将三份正式题包和各自的 <code>.manifest.json</code> 放在一起。</li>
 </ol>
 <pre><code>python -m tools.tuantuan_usb_update --port COM10 probe
 python -m tools.tuantuan_usb_update --port COM10 upload path/to/reviewed-book.kpb
-python -m tools.tuantuan_usb_update --port COM10 upload path/to/picture_count.kpg
-python -m tools.tuantuan_usb_update --port COM10 select picture_count</code></pre>
-<p>如已存在同名文件，上传时用 <code>--id</code> 指定新名，选包时也用新名。保留旧题包以便重新选用。</p>
+python -m tools.tuantuan_usb_update batch --dry-run releases/post_office.kpg releases/animal_listen.kpg releases/picture_count.kpg
+python -m tools.tuantuan_usb_update --port COM10 batch releases/post_office.kpg releases/animal_listen.kpg releases/picture_count.kpg</code></pre>
+<p>批量安装会核对卡上的三个目标，再写入缺少的题包。遇到同名异内容会保留原文件并停止。连接中断后可以重跑，已核对的包会跳过。</p>
 <p>USB <code>select</code> 设置下次开机的常规问答包。带课程页的固件在重启后显示通过校验的试点课程，从游戏的双卡片图标进入。绘本上传后重新打开书架。正式内容待上板验收，选课后核对串口的 <code>PET_GAME_START</code> 与题包 ID，再检查墨水屏、拨轮和扬声器，最后断网复测。</p>
 </div></section></main></body></html>
 """
     (root / INDEX).write_text(markup, encoding="utf-8")
     return {"index": str((root / INDEX).resolve()), "entries": len(rows),
-            "archives": len({item.bundle for item in ENTRIES}),
+            "archives": len({row["item"].bundle for row in rows}),
             "direct_review_links": sum(row["loose"] for row in rows),
             "pending_review_templates": len(rows)}
 
