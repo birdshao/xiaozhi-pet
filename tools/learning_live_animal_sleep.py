@@ -9,14 +9,11 @@ from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from content_pipeline.adapters.common import make_book_draft
-from content_pipeline.packaging import HEIGHT, WIDTH, _credits_font, stage_book
-from content_pipeline.review_packet import make_review_packet
-from content_pipeline.review_templates import make_review_template
-from content_pipeline.schema import ContentError, write_json
-from content_pipeline.speech import narrate_book
+from content_pipeline.bookdash_pdf import stage_pdf_book, write_review_zip
+from content_pipeline.packaging import HEIGHT, WIDTH, _credits_font
+from content_pipeline.schema import ContentError
 
 
 EDITION_FILE = Path(__file__).resolve().parents[1] / "curriculum/pilots/animal_sleep.edition.json"
@@ -142,8 +139,6 @@ def build_preview(source: Path, output: Path) -> dict:
         root = Path(temporary)
         assets = root / "assets"
         assets.mkdir()
-        lcir = root / "draft.json"
-        mapping = {}
         with pymupdf.open(stream=source_bytes, filetype="pdf") as pdf:
             if len(pdf) != edition["source_pdf_pages"]:
                 raise ContentError("Animal Sleep: source PDF page count changed")
@@ -158,27 +153,8 @@ def build_preview(source: Path, output: Path) -> dict:
                 })
                 image = f"page_{number:02d}.png"
                 render_page(artwork, page, logo, assets / image)
-                mapping[str(number)] = {"image": image, "audio": f"audio/page_{number:02d}.wav"}
-        write_json(lcir, doc)
-        audio = narrate_book(lcir, assets, voice=edition["voice"])
-        map_path = assets / "assets.json"
-        write_json(map_path, {"schema_version": 1, "pages": mapping})
-        staged = root / "staged"
-        candidate = stage_book(lcir, map_path, staged)
-        make_review_packet(staged)
-        make_review_template(staged, kind="book")
+        staged, report = stage_pdf_book(edition, doc, root)
         write_guide(edition, staged)
-        write_json(staged / "edition.json", edition)
-        write_json(staged / "audio.manifest.json", audio)
-        report = {
-            "status": "review_pending",
-            "content_id": edition["content_id"],
-            "checked_hash": candidate["checked_hash"],
-            "story_spreads": len(edition["pages"]) - 1,
-            "narration_clips": len(audio["audio"]),
-            "preview_frames": len(candidate["preview_files"]),
-        }
-        write_json(staged / "preview-report.json", report)
         staged.rename(output)
     return report
 
@@ -193,14 +169,7 @@ def main() -> None:
         raise ContentError("Animal Sleep: use a new ZIP destination")
     report = build_preview(args.source_pdf, args.output_dir)
     if args.zip:
-        files = sorted(file for file in args.output_dir.rglob("*") if file.is_file())
-        args.zip.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=args.zip.parent) as temporary:
-            candidate = Path(temporary) / args.zip.name
-            with ZipFile(candidate, "x", compression=ZIP_DEFLATED) as archive:
-                for file in files:
-                    archive.write(file, file.relative_to(args.output_dir).as_posix())
-            candidate.rename(args.zip)
+        write_review_zip(args.output_dir, args.zip)
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 

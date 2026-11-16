@@ -68,9 +68,12 @@ def make_review_packet(stage_dir: Path) -> dict:
     credits = (
         "Author(s): " + escape(", ".join(creators["text"])) + " | "
         "Illustrator(s): " + escape(", ".join(creators["illustration"])) + " | "
-        "Designer(s): " + escape(", ".join(creators.get("design", []))) + " | "
-        "Translation(s): " + escape(", ".join(creators["translation"]))
+        "Designer(s): " + escape(", ".join(creators.get("design", [])))
     )
+    if creators.get("reading_guidance"):
+        credits += " | 中文导读 " + escape("、".join(creators["reading_guidance"]))
+    else:
+        credits += " | Translation(s): " + escape(", ".join(creators["translation"]))
     if creators.get("narration"):
         credits += " | Narrated by: " + escape(", ".join(creators["narration"]))
     license_ = escape(details["source"]["license_id"])
@@ -99,6 +102,9 @@ def make_review_packet(stage_dir: Path) -> dict:
     for step in details["transformations"]:
         if step["kind"] == "translation":
             changes.insert(0, "AI 辅助中文草稿" if step["method"] == "ai_assisted_draft" else "中文改编草稿")
+        elif step["kind"] == "reading_guidance":
+            label = "AI 辅助中文导读" if step["method"] == "ai_assisted_draft" else "中文导读"
+            changes.insert(0, "无字绘本新增" + label)
     page = (
         '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'

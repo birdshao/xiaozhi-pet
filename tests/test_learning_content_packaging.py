@@ -17,13 +17,15 @@ import wave
 from PIL import Image
 
 from content_pipeline.adapters import import_bookdash
+from content_pipeline.bookdash_pdf import stage_pdf_book
 from content_pipeline.packaging import build_reviewed_book, stage_book
 from content_pipeline.review_packet import make_review_packet
 from content_pipeline.review_templates import make_review_template
 from content_pipeline.schema import ContentError, validate_document, write_json
-from tools import learning_live_animal_sleep
 from tools import kpb2
+from tools import learning_live_animal_sleep
 from tools import learning_live_counting_animals
+from tools import learning_live_little_garden
 
 SHA = "b" * 40
 BOOK = """---
@@ -164,6 +166,34 @@ class Packaging(unittest.TestCase):
             validate_document(doc)
         doc["source"]["source_ref"] = "a" * 64
         with self.assertRaisesRegex(ContentError, "pinned edition PDF is missing"):
+            validate_document(doc)
+
+    def test_wordless_pdf_stages_guidance_and_requires_offline_voice_attestation(self):
+        edition = json.loads(learning_live_little_garden.EDITION_FILE.read_text(encoding="utf-8"))
+        source = b"Wordless PDF bytes fixture"
+        edition["source_sha256"] = hashlib.sha256(source).hexdigest()
+        edition["pages"] = edition["pages"][:2]
+        doc = learning_live_little_garden.book_draft(edition, source)
+        for number in (1, 2):
+            image = self.assets / f"image_{number}.png"
+            image.rename(self.assets / f"page_{number:02d}.png")
+
+        with patch("content_pipeline.speech._windows_sapi_backend",
+                   side_effect=lambda text, output, voice: write_tone(output)) as synthesize:
+            staged, report = stage_pdf_book(edition, doc, self.root)
+        self.assertEqual(synthesize.call_count, 2)
+        self.assertEqual(report["narration_clips"], 2)
+        attribution = json.loads((staged / "attribution.json").read_text(encoding="utf-8"))
+        self.assertEqual(attribution["audio_provider"], "windows-sapi")
+        self.assertEqual(attribution["transformations"][0]["kind"], "reading_guidance")
+        book = json.loads((staged / "book.json").read_text(encoding="utf-8"))
+        self.assertIn("中文导读：酷团团内容项目", book["pages"][-1]["text"])
+        self.assertIn("新增导读", book["pages"][-1]["text"])
+        review = json.loads((staged / "review.template.json").read_text(encoding="utf-8"))
+        self.assertIs(review["attestations"]["voice_terms_cleared"], False)
+
+        doc["transformations"][0]["source_locale"] = "en"
+        with self.assertRaisesRegex(ContentError, "unsupported or unpinned adaptation"):
             validate_document(doc)
 
     def test_modified_stage_rejected(self):

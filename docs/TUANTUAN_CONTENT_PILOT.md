@@ -1,6 +1,6 @@
 # 团团首批内容制作
 
-目前有四本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有五本书、两套各 12 题的游戏和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
@@ -8,6 +8,7 @@
 | 《小猫，快回来！》 | `curriculum/pilots/come_back_cat.zh_draft.json` | KPB2，有声线性绘本 |
 | 《数数动物》 | `curriculum/pilots/counting_animals.media.json` | KPB2，有声线性绘本 |
 | 《动物怎么睡？》 | `curriculum/pilots/animal_sleep.edition.json` | KPB2，有声线性绘本，内容 ID 1302 |
+| 《我的小花园》 | `curriculum/pilots/little_garden.edition.json` | KPB2，无字绘本配中文导读，内容 ID 1303 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
@@ -72,6 +73,16 @@ python -m tools.learning_live_animal_sleep --source-pdf path/to/how-do-you-sleep
 ```
 
 从输出目录的 `开始审阅.html` 打开三条睡前共读提示和逐页预览。13 段中文旁白覆盖封面和正文，最后一页显示原书署名。成人逐页核对文字、图像、发音及音源条款，完成对应候选哈希的审核记录后可沿用现有 `build-book` 与 USB 写卡流程。 [Book Dash 原书](https://bookdash.org/books/how-do-you-sleep/) · [复用指南](https://bookdash.org/re-using-the-book-dash-content/)
+
+## 第五本绘本《我的小花园》
+
+从 `curriculum/pilots/little_garden.edition.json` 的 `download_url` 获取指定电子书镜像。工具核对整本 PDF 的 SHA-256，保留十二个无字故事跨页，在重排封面添加中文书名并保留 Book Dash 标志。封面和正文共 13 段导读使用 Windows 自带的普通话语音 `Microsoft Huihui Desktop`，语音生成可离线运行。
+
+```sh
+python -m tools.learning_live_little_garden --source-pdf path/to/my-little-garden.pdf --output-dir research_content/pilot/little_garden --zip research_content/pilot/little_garden.zip
+```
+
+输出的 `开始审阅.html` 包含共读提示及三图排序。逐页预览提供黑白、四灰和实际待审音频。正文通过原图的颜色通道差异增强灰度轮廓，重点查看第 7 页的种子与泥土、第 9 页的水滴，以及第 13 页的植物与背景。原书是无字绘本，LCIR1 记录的中文内容属于新增导读。成人核对后沿用已有的 `build-book` 和 USB 写卡流程。 [Book Dash 原书](https://bookdash.org/books/my-little-garden/) · [无字书共读资料](https://bookdash.org/book-dash-wordless-books/)
 
 ## 《听声找动物》和台架回归
 

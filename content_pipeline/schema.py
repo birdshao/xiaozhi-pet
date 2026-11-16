@@ -144,7 +144,7 @@ def validate_document(doc: Any) -> dict:
     required_roles = {"text", "illustration", "translation"}
     if not isinstance(creators, dict) or not (
             required_roles <= set(creators) <= required_roles | {
-                "design", "editing", "narration", "publisher"}):
+                "design", "editing", "narration", "publisher", "reading_guidance"}):
         raise ContentError("creators: missing or unknown keys")
     for key in creators:
         vals = creators[key]
@@ -165,20 +165,23 @@ def validate_document(doc: Any) -> dict:
 
     transformations = d["transformations"]
     if not isinstance(transformations, list) or len(transformations) > 1:
-        raise ContentError("transformations: only one explicit translation step is supported")
+        raise ContentError("transformations: only one explicit adaptation step is supported")
     for change in transformations:
         _keys(change, {"kind", "source_locale", "target_locale",
-                       "source_digest", "method", "notes"}, "translation")
-        if change["kind"] != "translation" or change["source_locale"] != "en" or \
+                       "source_digest", "method", "notes"}, "transformation")
+        translation = (change["kind"] == "translation" and change["source_locale"] == "en"
+                       and s["provider"] in ("bookdash", "bookdash-pdf"))
+        guidance = (change["kind"] == "reading_guidance" and change["source_locale"] == "zxx"
+                    and is_pdf and creators.get("reading_guidance"))
+        if not (translation or guidance) or \
                 change["target_locale"] != "zh-Hans" or d["locale"] != "zh-Hans" or \
-                s["provider"] not in ("bookdash", "bookdash-pdf") or \
                 change["method"] not in ("manual_draft", "ai_assisted_draft") or \
                 not isinstance(change["source_digest"], str) or \
                 not HASH.fullmatch(change["source_digest"]):
-            raise ContentError("translation: unsupported or unpinned transformation")
+            raise ContentError("transformation: unsupported or unpinned adaptation")
         if is_pdf and change["source_digest"] != s["source_ref"]:
-            raise ContentError("translation: does not match pinned edition PDF")
-        _string(change["notes"], "translation.notes", 300)
+            raise ContentError("transformation: does not match pinned edition PDF")
+        _string(change["notes"], "transformation.notes", 300)
     pages = d["pages"]
     if not isinstance(pages, list) or not 1 <= len(pages) <= 32:
         raise ContentError("pages: expected 1..32 (KPB2 bound)")

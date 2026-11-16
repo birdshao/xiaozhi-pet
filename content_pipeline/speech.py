@@ -74,6 +74,36 @@ def _edge_backend(text: str, output: Path, voice: str) -> None:
         shutil.copyfile(wav, output)
 
 
+def _windows_sapi_backend(text: str, output: Path, voice: str) -> None:
+    """Use an installed Mandarin voice through Windows System.Speech."""
+    script = """
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
+$request = [Console]::In.ReadToEnd() | ConvertFrom-Json
+Add-Type -AssemblyName System.Speech
+$synth = [System.Speech.Synthesis.SpeechSynthesizer]::new()
+try {
+    $synth.SelectVoice($request.voice)
+    if ($synth.Voice.Culture.Name -ne 'zh-CN') { throw 'Mandarin voice required' }
+    $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(
+        24000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,
+        [System.Speech.AudioFormat.AudioChannel]::Mono)
+    $synth.SetOutputToWaveFile($request.output, $format)
+    $synth.Speak([string]$request.text)
+} finally {
+    $synth.Dispose()
+}
+"""
+    try:
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            input=json.dumps({"text": text, "output": str(output.resolve()), "voice": voice}),
+            encoding="utf-8", capture_output=True, check=True, timeout=30,
+        )
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise ContentError(f"speech: Windows synthesis failed for installed voice {voice!r}") from exc
+
+
 def _validate_wav(path: Path, max_seconds: int) -> None:
     from tools import game_pack
     _asset(path.parent, path.name, max_size=MAX_WAV)
@@ -108,12 +138,21 @@ def _generate(text: str, target: Path, voice: str, *, synthesize: SpeechFn | Non
 
 def narrate_book(lcir_file: Path, output_dir: Path, *, voice: str,
                  synthesize: SpeechFn | None = None,
-                 test_only: bool = False, replace: bool = False) -> dict:
+                 test_only: bool = False, replace: bool = False,
+                 provider: str = "edge-tts") -> dict:
     """Create one per-page narration and an auditable byte manifest."""
     if synthesize is not None and not test_only:
         raise ContentError("speech: injected synthesis must be explicitly test_only")
     doc = validate_document(json.loads(Path(lcir_file).read_text(encoding="utf-8")))
-    _check_voice(doc["locale"], voice)
+    if provider == "edge-tts":
+        _check_voice(doc["locale"], voice)
+    elif provider == "windows-sapi":
+        if doc["locale"] != "zh-Hans" or not isinstance(voice, str) or not voice.strip():
+            raise ContentError("speech: Windows SAPI requires zh-Hans and an installed Mandarin voice name")
+        if synthesize is None:
+            synthesize = _windows_sapi_backend
+    else:
+        raise ContentError("speech: unsupported provider")
     base = Path(output_dir)
     manifest_path = base / "audio.manifest.json"
     if manifest_path.exists() and not replace:
@@ -134,7 +173,7 @@ def narrate_book(lcir_file: Path, output_dir: Path, *, voice: str,
     manifest = {
         "schema_version": "BOOKAUDIO1",
         "status": "test_only" if test_only else "draft",
-        "provider": "offline_synthetic_fixture" if test_only else "edge-tts",
+        "provider": "offline_synthetic_fixture" if test_only else provider,
         "voice": voice, "item_uid": doc["item_uid"],
         "content_digest": content_digest(doc), "audio": entries,
         "note": "Speech is unreviewed; verify age suitability, pronunciation and provider terms.",

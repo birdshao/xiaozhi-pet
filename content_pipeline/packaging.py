@@ -27,8 +27,8 @@ SAMPLE_RATE = 24000
 MAX_IMAGE_INPUT = 20 * 1024 * 1024
 MAX_WAV_INPUT = SAMPLE_RATE * 2 * 60 + 1024
 # Narration provenance that needs a voice_terms_cleared attestation: online TTS
-# or no audio.manifest.json at all (unknown origin fails closed).
-VOICE_PROVENANCE_OPEN = frozenset({None, "edge-tts"})
+# or offline TTS, or no audio.manifest.json at all (unknown origin fails closed).
+VOICE_PROVENANCE_OPEN = frozenset({None, "edge-tts", "windows-sapi"})
 BOOK_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{2,63}$")
 
 
@@ -140,7 +140,8 @@ def credits_record(doc: dict) -> dict:
         terms = adaptation_terms(source["license_id"])
     creators = source["creators"]
     roles = ("text", "illustration", "design", "translation")
-    roles += tuple(role for role in ("editing", "narration", "publisher") if creators.get(role))
+    roles += tuple(role for role in ("editing", "narration", "publisher", "reading_guidance")
+                   if creators.get(role))
     modified = [{"translation": "translated"}.get(t["kind"], t["kind"])
                 for t in doc["transformations"]] + [
                     "resized", "audio_transcoded" if creators.get("narration") else "narrated"]
@@ -175,10 +176,12 @@ def credits_parts(record: dict) -> list[str]:
     zh = record["locale"].lower().startswith("zh")
     names = record["creators"]
     labels = ({"text": "文", "illustration": "图", "design": "设计", "translation": "译",
-               "editing": "编辑", "narration": "朗读", "publisher": "原版出版"}
+               "editing": "编辑", "narration": "朗读", "publisher": "原版出版",
+               "reading_guidance": "中文导读"}
               if zh else {"text": "Text", "illustration": "Illustrations",
                           "design": "Design", "translation": "Translation", "editing": "Editing",
-                          "narration": "Narration", "publisher": "Originally published by"})
+                          "narration": "Narration", "publisher": "Originally published by",
+                          "reading_guidance": "Reading guidance"})
     if names.get("editing") and names["editing"] == names["text"]:
         labels["text"] += "、编辑" if zh else " and editing"
         labels.pop("editing")
@@ -192,7 +195,8 @@ def credits_parts(record: dict) -> list[str]:
         licence += "（相同方式共享）" if zh else " (ShareAlike)"
     if record["license_url"]:
         licence += " " + record["license_url"].removeprefix("https://").rstrip("/")
-    modified_zh = {"translated": "翻译", "resized": "缩放", "narrated": "配音",
+    modified_zh = {"translated": "翻译", "reading_guidance": "新增导读",
+                   "resized": "缩放", "narrated": "配音",
                    "audio_transcoded": "朗读转码"}
     if zh:
         parts.append(f"许可：{licence}")
@@ -267,11 +271,16 @@ def _credits_page_files(stage_dir: Path, number: int, parts: list[str], zh: bool
     lines: list[str | None] = []
     for part in parts:
         lines += _wrap(draw, part, font, WIDTH - 2 * 44, zh) + [None]  # None = field gap
-    used = sum(gap if line is None else line_height for line in lines[:-1])
-    if 32 + used > HEIGHT - 40:
+    fields = lines[:-1]
+    gaps = fields.count(None)
+    text_height = (len(fields) - gaps) * line_height
+    available = HEIGHT - 40 - 32
+    if gaps:
+        gap = max(4, min(gap, (available - text_height) // gaps))
+    if text_height + gaps * gap > available:
         raise ContentError("stage: credits text does not fit on one 800x480 page")
     y = 32
-    for line in lines[:-1]:
+    for line in fields:
         if line is None:
             y += gap
             continue
