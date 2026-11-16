@@ -202,8 +202,7 @@ def build_reviewed_game(stage_dir: Path, review_file: Path, output: Path,
     attests = review["attestations"]
     required = {"educational_accuracy", "answer_uniqueness", "audio",
                 "age_safety", "source"}
-    # voice_terms_cleared is optional, but mandatory unless the narration's
-    # provenance is a known non-service source (see VOICE_PROVENANCE_OPEN).
+    # Providers with unresolved voice terms require an explicit attestation.
     allowed = required | {"voice_terms_cleared"}
     if not isinstance(attests, dict) or not required <= set(attests) <= allowed or any(
             attests[item] is not True for item in attests):
@@ -212,8 +211,7 @@ def build_reviewed_game(stage_dir: Path, review_file: Path, output: Path,
     if not smoke_only and attribution.get("audio_provider") in VOICE_PROVENANCE_OPEN and \
             attests.get("voice_terms_cleared") is not True:
         raise ContentError(
-            "review: narration provider is edge-tts or unrecorded (no audio.manifest.json); "
-            "attestations.voice_terms_cleared is required")
+            "review: attestations.voice_terms_cleared is required for this narration provider")
     if attribution.get("audio_test_only") is True and not smoke_only:
         raise ContentError("game: synthetic test-only TTS requires smoke_only packaging")
     game = copy.deepcopy(json.loads((stage_dir / "game.json").read_text(encoding="utf-8")))

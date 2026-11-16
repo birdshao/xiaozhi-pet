@@ -30,7 +30,8 @@ def build_card(output: Path) -> dict:
         root = Path(temp)
         packages = []
         for pack_name, lesson_name in (("default", "post_office_cards"),
-                                       ("animal_listen", "animal_sounds")):
+                                       ("animal_listen", "animal_sounds"),
+                                       ("picture_count", "picture_count")):
             lesson = CURRICULUM / "games" / (lesson_name + ".lesson.json")
             audio = root / pack_name / "audio"
             stage = root / pack_name / "staged"

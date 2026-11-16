@@ -18,6 +18,7 @@ LESSON_UID = "preschool.shapes_and_numbers.v1"
 LESSON_ID = 20001
 POST_OFFICE = ("preschool.post_office_cards.v1", "post_office_cards", 20021, "邮局卡片")
 ANIMAL_SOUNDS = ("preschool.animal_sounds.v1", "animal_listen", 20022, "听声找动物")
+PICTURE_COUNT = ("preschool.picture_count.v1", "picture_count", 20023, "看图数一数")
 ANIMAL_NAMES = {"cat": "小猫", "dog": "小狗", "bird": "小鸟", "fish": "小鱼"}
 ANIMAL_PROMPTS = {art: f"【{name}叫声录音】听一听，是谁在叫？"
                   for art, name in ANIMAL_NAMES.items() if art != "fish"}
@@ -38,6 +39,11 @@ SHAPE_NAMES = {
     "star": "星星", "heart": "爱心"
 }
 NUMBERS = {1: "一个", 2: "两个", 3: "三个", 4: "四个", 5: "五个"}
+BLOCK_LABELS = {n: count.removesuffix("个") + "块积木" for n, count in NUMBERS.items()}
+PICTURE_COUNT_PROMPTS = {
+    "blocks": "数一数积木，选出一样多的圆点。",
+    "dots": "数一数圆点，选出一样多的积木。",
+}
 BALL_NAMES = {"ball_big": "大球", "ball_small": "小球"}
 KIND_SKILL = {"match_shape": "math.shapes_basic",
               "count": "math.count_1_5",
@@ -50,6 +56,8 @@ def _option(art: str) -> dict[str, str]:
         name = SHAPE_NAMES[art]
     elif art.startswith("dots") and art[4:].isdigit() and int(art[4:]) in NUMBERS:
         name = NUMBERS[int(art[4:])] + "圆点"
+    elif art.startswith("blocks") and art[6:].isdigit() and int(art[6:]) in BLOCK_LABELS:
+        name = BLOCK_LABELS[int(art[6:])]
     elif art in BALL_NAMES:
         name = BALL_NAMES[art]
     elif art in ANIMAL_NAMES:
@@ -61,6 +69,27 @@ def _option(art: str) -> dict[str, str]:
     else:
         raise ContentError("unknown option picture: " + str(art))
     return {"art": art, "label": name}
+
+
+def _validate_picture_count_round(item: dict, pictures: list[str], where: str) -> None:
+    target = item["target"]
+    question = item["question_art"]
+    if question == "blocks" + target:
+        answer_family, prompt = "dots", PICTURE_COUNT_PROMPTS["blocks"]
+    elif question == "dots" + target:
+        answer_family, prompt = "blocks", PICTURE_COUNT_PROMPTS["dots"]
+    elif question == "listen":
+        answer_family = item["answer"][:-1]
+        if answer_family not in ("dots", "blocks"):
+            raise ContentError(f"{where}: listening requires a count picture answer")
+        label = _option(answer_family + target)["label"]
+        prompt = f"听一听，找出{label}。"
+    else:
+        raise ContentError(f"{where}: question picture and target count disagree")
+    allowed = {answer_family + str(n) for n in NUMBERS}
+    if (not set(pictures) <= allowed or item["answer"] != answer_family + target
+            or item["prompt"] != prompt):
+        raise ContentError(f"{where}: counting prompt, pictures and answer disagree")
 
 
 def original_math_lesson() -> dict[str, Any]:
@@ -172,7 +201,7 @@ def validate_lesson(raw: Any) -> dict:
         if raw["lesson_uid"] == uid:
             unit_identity = (uid, game_id, number, title, kind)
             break
-    if identity not in (standard, POST_OFFICE, ANIMAL_SOUNDS) and (
+    if identity not in (standard, POST_OFFICE, ANIMAL_SOUNDS, PICTURE_COUNT) and (
             unit_identity is None or identity != unit_identity[:4]):
         raise ContentError("lesson: unexpected identity")
     if type(raw["content_id"]) is not int or not 20000 <= raw["content_id"] < 40000:
@@ -185,6 +214,7 @@ def validate_lesson(raw: Any) -> dict:
     source = raw["source"]
     fields = {"origin", "reference_url", "copied_assets", "notes"}
     animal_lesson = identity == ANIMAL_SOUNDS
+    picture_count_lesson = identity == PICTURE_COUNT
     if animal_lesson:
         fields.add("recordings")
     if not isinstance(source, dict) or set(source) != fields:
@@ -210,7 +240,7 @@ def validate_lesson(raw: Any) -> dict:
                 raise ContentError("lesson: invalid recording URL, digest, license or duration")
             _text(recording["author"], "recording author", 100)
     elif source["origin"] != "original-preschool-exercises" or \
-            source["reference_url"] != "https://github.com/KDE/gcompris" or \
+            source["reference_url"] != (None if picture_count_lesson else "https://github.com/KDE/gcompris") or \
             source["copied_assets"] is not False:
         raise ContentError("lesson: original content provenance required")
     _text(source["notes"], "source.notes", 300)
@@ -221,6 +251,8 @@ def validate_lesson(raw: Any) -> dict:
                           any(r.get("kind") != unit_identity[4] for r in rounds
                               if isinstance(r, dict))):
         raise ContentError("lesson: unit course requires five rounds of its own skill")
+    if picture_count_lesson and len(rounds) != 12:
+        raise ContentError("lesson: picture counting requires twelve rounds")
     for n, item in enumerate(rounds, 1):
         where = f"round {n}"
         if not isinstance(item, dict) or set(item) != {
@@ -232,6 +264,8 @@ def validate_lesson(raw: Any) -> dict:
             raise ContentError(f"{where}: unsupported kind/skill")
         if (kind == "animal_sound") != animal_lesson:
             raise ContentError(f"{where}: animal recording questions require the animal lesson")
+        if picture_count_lesson and kind != "count":
+            raise ContentError(f"{where}: picture counting requires a count round")
         _text(item["prompt"], f"{where} prompt", 100)
         arts = item["options"]
         if not isinstance(arts, list) or len(arts) not in (2, 3):
@@ -260,6 +294,9 @@ def validate_lesson(raw: Any) -> dict:
         elif kind == "count":
             if target not in ("1", "2", "3", "4", "5"):
                 raise ContentError(f"{where}: incorrect counting question")
+            if picture_count_lesson:
+                _validate_picture_count_round(item, pictures, where)
+                continue
             allowed_art = {"blocks" + target}
             if identity == POST_OFFICE:
                 allowed_art.add("dots" + target)

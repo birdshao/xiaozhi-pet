@@ -13,14 +13,18 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
 from content_pipeline.cli import main
 from content_pipeline.game_lessons import (audio_key, audio_map, audio_script,
                                            original_math_lesson, validate_lesson)
 from content_pipeline.game_packaging import build_reviewed_game, stage_game
+from content_pipeline.review_templates import GAME_CHECKS, make_review_template
 from content_pipeline.schema import ContentError, write_json
+from content_pipeline.speech import WINDOWS_MANDARIN_VOICE, narrate_game
 from tools import game_pack as gp
+from tools.learning_live_picture_count import LESSON as PICTURE_COUNT_LESSON
 
 
 class OriginalMath(unittest.TestCase):
@@ -75,6 +79,47 @@ class OriginalMath(unittest.TestCase):
         self._bad(lambda d: d["rounds"][10].update(prompt="哪个球更小？"), "size")
         self._bad(lambda d: d["rounds"][10].update(prompt="哪个球更大或更小？"),
                   "size")
+
+
+class PictureCounting(unittest.TestCase):
+    def test_three_formats_preserve_count_and_spoken_answer(self):
+        lesson = validate_lesson(json.loads(PICTURE_COUNT_LESSON.read_text(encoding="utf-8")))
+        forms = Counter(row["question_art"].rstrip("12345") for row in lesson["rounds"])
+        self.assertEqual(forms, {"blocks": 5, "dots": 4, "listen": 3})
+        self.assertEqual({row["target"] for row in lesson["rounds"][:5]}, set("12345"))
+        self.assertEqual(len(audio_script(lesson)["clips"]), 15)
+        for index, replacement in ((0, {"question_art": "blocks2"}),
+                                   (6, {"answer": "blocks2"}),
+                                   (10, {"prompt": "听一听，找出两块积木。"})):
+            invalid = copy.deepcopy(lesson)
+            invalid["rounds"][index].update(replacement)
+            with self.assertRaisesRegex(ContentError, "counting|count disagree"):
+                validate_lesson(invalid)
+
+    def test_offline_speech_retains_voice_terms_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            signal = gp.tone([420]) + b"\x03\x00"
+            untrimmed = signal + bytes(gp.RATE * 2)
+            with patch("content_pipeline.speech._windows_sapi_backend",
+                       side_effect=lambda text, file, voice: gp.write_wav(file, untrimmed)) as backend:
+                generated = narrate_game(PICTURE_COUNT_LESSON, root / "audio",
+                                         provider="windows-sapi", voice=WINDOWS_MANDARIN_VOICE)
+            self.assertEqual(backend.call_count, 15)
+            self.assertEqual(generated["provider"], "windows-sapi")
+            first = root / "audio" / generated["audio"][0]["path"]
+            self.assertEqual(gp.read_wav(first, "fixture"),
+                             signal + bytes(gp.RATE * 2 * 120 // 1000))
+            stage = root / "stage"
+            candidate = stage_game(PICTURE_COUNT_LESSON, root / "audio/audio_map.json", stage)
+            self.assertIn("voice_terms_cleared", make_review_template(
+                stage, kind="game")["required_checks"])
+            review = root / "fixture-review.json"
+            write_json(review, {"status": "reviewed", "reviewer": "CI fixture",
+                                "checked_hash": candidate["checked_hash"],
+                                "attestations": dict.fromkeys(GAME_CHECKS, True)})
+            with self.assertRaisesRegex(ContentError, "voice_terms_cleared"):
+                build_reviewed_game(stage, review, root / "picture_count.kpg")
 
 
 class GameStage(unittest.TestCase):

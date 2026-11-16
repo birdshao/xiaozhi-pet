@@ -15,6 +15,12 @@
       "name": "听声找动物",
       "skill_id": "science.animal_sounds",
       "items": [{"kind": "game", "content_id": 20022}]
+    },
+    {
+      "unit_id": "picture_count",
+      "name": "看图数一数",
+      "skill_id": "math.count_1_5",
+      "items": [{"kind": "game", "content_id": 20023}]
     }
   ]
 }

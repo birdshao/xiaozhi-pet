@@ -109,6 +109,20 @@ try {
         raise ContentError(f"speech: Windows synthesis failed for installed voice {voice!r}") from exc
 
 
+def _windows_sapi_game_clip(text: str, output: Path, voice: str) -> None:
+    """Keep a short game clip responsive while retaining every audible sample."""
+    from tools import game_pack
+
+    _windows_sapi_backend(text, output, voice)
+    pcm = game_pack.read_wav(output, text)
+    nonzero_bytes = len(pcm.rstrip(b"\0"))
+    # Restore alignment if the high byte of the last nonzero sample was zero.
+    voiced_bytes = ((nonzero_bytes + 1) // 2) * 2
+    tail_bytes = game_pack.RATE * 2 * 120 // 1000
+    if voiced_bytes and voiced_bytes + tail_bytes < len(pcm):
+        game_pack.write_wav(output, pcm[:voiced_bytes + tail_bytes])
+
+
 def _validate_wav(path: Path, max_seconds: int) -> None:
     from tools import game_pack
     _asset(path.parent, path.name, max_size=MAX_WAV)
@@ -141,6 +155,18 @@ def _generate(text: str, target: Path, voice: str, *, synthesize: SpeechFn | Non
     return _sha_file(target, MAX_WAV)
 
 
+def _speech_backend(locale: str, voice: str, provider: str,
+                    synthesize: SpeechFn | None) -> SpeechFn | None:
+    if provider == "edge-tts":
+        _check_voice(locale, voice)
+        return synthesize
+    if provider == "windows-sapi":
+        if locale != "zh-Hans" or not isinstance(voice, str) or not voice.strip():
+            raise ContentError("speech: Windows SAPI requires zh-Hans and an installed Mandarin voice name")
+        return _windows_sapi_backend if synthesize is None else synthesize
+    raise ContentError("speech: unsupported provider")
+
+
 def narrate_book(lcir_file: Path, output_dir: Path, *, voice: str,
                  synthesize: SpeechFn | None = None,
                  test_only: bool = False, replace: bool = False,
@@ -149,15 +175,7 @@ def narrate_book(lcir_file: Path, output_dir: Path, *, voice: str,
     if synthesize is not None and not test_only:
         raise ContentError("speech: injected synthesis must be explicitly test_only")
     doc = validate_document(json.loads(Path(lcir_file).read_text(encoding="utf-8")))
-    if provider == "edge-tts":
-        _check_voice(doc["locale"], voice)
-    elif provider == "windows-sapi":
-        if doc["locale"] != "zh-Hans" or not isinstance(voice, str) or not voice.strip():
-            raise ContentError("speech: Windows SAPI requires zh-Hans and an installed Mandarin voice name")
-        if synthesize is None:
-            synthesize = _windows_sapi_backend
-    else:
-        raise ContentError("speech: unsupported provider")
+    backend = _speech_backend(doc["locale"], voice, provider, synthesize)
     base = Path(output_dir)
     manifest_path = base / "audio.manifest.json"
     if manifest_path.exists() and not replace:
@@ -169,7 +187,7 @@ def narrate_book(lcir_file: Path, output_dir: Path, *, voice: str,
         if len(text) > 320:
             raise ContentError(f"speech: page {n} exceeds KPB2 320-char limit")
         rel = f"audio/page_{n:02d}.wav"
-        digest = _generate(text, base / rel, voice, synthesize=synthesize,
+        digest = _generate(text, base / rel, voice, synthesize=backend,
                            replace=replace, max_seconds=60)
         entries.append({
             "page": n, "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
@@ -189,12 +207,15 @@ def narrate_book(lcir_file: Path, output_dir: Path, *, voice: str,
 
 def narrate_game(lesson_file: Path, output_dir: Path, *, voice: str,
                  synthesize: SpeechFn | None = None,
-                 test_only: bool = False, replace: bool = False) -> dict:
+                 test_only: bool = False, replace: bool = False,
+                 provider: str = "edge-tts") -> dict:
     """Create de-duplicated WAVs and the existing stage_game audio_map.json."""
     if synthesize is not None and not test_only:
         raise ContentError("speech: injected synthesis must be explicitly test_only")
     lesson = validate_lesson(json.loads(Path(lesson_file).read_text(encoding="utf-8")))
-    _check_voice(lesson["locale"], voice)
+    backend = _speech_backend(lesson["locale"], voice, provider, synthesize)
+    if provider == "windows-sapi" and synthesize is None:
+        backend = _windows_sapi_game_clip
     script = audio_script(lesson)
     base = Path(output_dir)
     manifest_path = base / "audio.manifest.json"
@@ -204,13 +225,13 @@ def narrate_game(lesson_file: Path, output_dir: Path, *, voice: str,
     for clip_id, text in script["clips"].items():
         rel = f"clips/{clip_id}.wav"
         digest = _generate(text, base / rel, voice,
-                           synthesize=synthesize, replace=replace, max_seconds=10)
+                           synthesize=backend, replace=replace, max_seconds=10)
         entries.append({"clip_key": clip_id, "spoken_text": text,
                         "path": rel, "sha256": digest})
     manifest = {
         "schema_version": "GAMEAUDIO1",
         "status": "test_only" if test_only else "draft",
-        "provider": "offline_synthetic_fixture" if test_only else "edge-tts",
+        "provider": "offline_synthetic_fixture" if test_only else provider,
         "voice": voice, "lesson_uid": lesson["lesson_uid"],
         "lesson_sha256": hashlib.sha256(Path(lesson_file).read_bytes()).hexdigest(),
         "audio": entries,

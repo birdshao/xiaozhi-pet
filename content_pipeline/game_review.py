@@ -142,7 +142,7 @@ def make_game_review_packet(stage_dir: Path) -> dict:
                 ('<strong>✓ 正确选项（仅审核者可见）</strong>' if match else '') +
                 '</div>')
         pages.append(
-            '<section><h2>第 ' + str(i) + ' 题 · ' +
+            '<section id="round-' + str(i) + '"><h2>第 ' + str(i) + ' 题 · ' +
             escape(GAME_ICONS[source["kind"]]) + '</h2>' +
             '<div class="hint">教学目标：' + escape(source["skill"]) + '</div>'
             '<div class="question">' + _schematic(source["question_art"]) +
@@ -181,8 +181,8 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         f'<title>{title} · 待审核</title>'
         '<style>body{font:16px/1.6 system-ui,sans-serif;max-width:1050px;margin:24px auto;padding:0 14px}'
         'section{border-top:2px solid #ccc;margin-top:24px;padding-top:16px}.hint{color:#555}'
-        '.warning{padding:16px;background:#eee;border:2px solid #444}'
-        '.question{display:flex;gap:20px;align-items:center}.question audio{display:block;width:280px;max-width:100%}'
+        '.warning{padding:16px;background:#eee;border:2px solid #444;overflow-wrap:anywhere}'
+        '.question{display:flex;flex-wrap:wrap;gap:20px;align-items:center}.question audio{display:block;width:280px;max-width:100%}'
         '.options{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}'
         '.option{border:1px solid #aaa;padding:10px;min-width:170px;flex:1}'
         '.option audio{width:100%;max-width:240px}strong{display:block}</style></head><body>'

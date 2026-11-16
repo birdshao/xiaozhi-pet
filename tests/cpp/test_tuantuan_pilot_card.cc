@@ -143,6 +143,75 @@ void CheckPostOfficeGame(GamePackReader& pack) {
     assert(session.Result().end == GameEnd::Home && session.Result().played == 0);
 }
 
+uint16_t CountOf(uint16_t art, GameArt first) {
+    const auto base = static_cast<uint16_t>(first);
+    return art >= base && art < base + 5 ? art - base + 1 : 0;
+}
+
+void SaveCountingFrame(const fs::path& dir, size_t round_index, GameView view,
+                       const GameRound& round) {
+    if (dir.empty()) return;
+    // Show the authored option order. A real session shuffles that order.
+    view.options = round.option_art;
+    SceneModel scene{};
+    scene.kind = SceneKind::Game;
+    scene.game = view;
+    MonoFrame frame;
+    SceneComposer::Render(scene, frame);
+    std::ofstream out(dir / ("round-" + std::to_string(round_index + 1) + ".pbm"),
+                      std::ios::binary);
+    out << "P4\n" << MonoFrame::kWidth << " " << MonoFrame::kHeight << "\n";
+    for (const auto byte : frame.Data()) {
+        const auto inverted = static_cast<char>(~byte);
+        out.write(&inverted, 1);
+    }
+    assert(out.good());
+}
+
+void CheckPictureCountGame(GamePackReader& pack, const fs::path& frames) {
+    assert(pack.ContentId() == 20023 && pack.RoundCount() == 12 && pack.ClipCount() == 15);
+    constexpr std::array<uint16_t, 12> expected{1, 2, 3, 4, 5, 2, 3, 4, 5, 1, 3, 5};
+    if (!frames.empty()) fs::create_directories(frames);
+    for (size_t i = 0; i < expected.size(); ++i) {
+        const auto& round = pack.Rounds()[i];
+        assert(round.kind == GameKind::Count && GameRoundValid(round));
+        const uint16_t answer = round.option_art[round.correct];
+        if (i < 5) {
+            assert(CountOf(round.question_art, GameArt::Blocks1) == expected[i]);
+            assert(CountOf(answer, GameArt::Dots1) == expected[i]);
+        } else if (i < 9) {
+            assert(CountOf(round.question_art, GameArt::Dots1) == expected[i]);
+            assert(CountOf(answer, GameArt::Blocks1) == expected[i]);
+        } else {
+            assert(round.question_art == static_cast<uint16_t>(GameArt::Listen));
+            assert(CountOf(answer, i == 10 ? GameArt::Blocks1 : GameArt::Dots1) == expected[i]);
+        }
+        CheckGamePcm(pack, round.prompt_clip, GameClip::Source::Pack);
+        for (uint8_t option = 0; option < round.option_count; ++option) {
+            CheckGamePcm(pack, round.option_clip[option], GameClip::Source::Pack);
+        }
+        GameSession session;
+        GameOutput opened;
+        assert(session.Start(&round, 1, pack.ContentId(), static_cast<uint32_t>(42 + i),
+                             1, 1000, &opened));
+        assert(opened.clip == round.prompt_clip);
+        SaveCountingFrame(frames, i, session.View(), round);
+        if (session.View().highlight == session.Current().correct) {
+            assert(session.Input(GameInput::Down, 1100).redraw);
+        }
+        assert(session.Input(GameInput::Press, 1200).clip == kGameClipTryAgain);
+        while (session.View().highlight != session.Current().correct) {
+            const auto direction = session.View().highlight < session.Current().correct
+                ? GameInput::Down : GameInput::Up;
+            const auto moved = session.Input(direction, 1300);
+            assert(moved.redraw && moved.clip == session.Current().option_clip[session.View().highlight]);
+        }
+        assert(session.Input(GameInput::Press, 1400).right);
+        const auto finished = session.Tick(1400 + GameSession::kRightMs);
+        assert(finished.finished && session.Result().correct == 1);
+    }
+}
+
 void CheckBookBranch(const BookOutline& outline, bool choose_dog) {
     BookReader reader;
     constexpr uint32_t start = 100;
@@ -174,7 +243,7 @@ void CheckBookBranch(const BookOutline& outline, bool choose_dog) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
     const fs::path card = fs::absolute(argv[1]).lexically_normal();
     const fs::path games = card / "games";
     const std::string root = DevicePath(games);
@@ -191,6 +260,13 @@ int main(int argc, char** argv) {
         GameCourseLoader next_boot;
         assert(next_boot.LoadAtBoot(root.c_str()) && next_boot.ContentId() == 20021);
         CheckPostOfficeGame(*next_boot.Pack());
+    }
+    {
+        SetActive(games, "picture_count");
+        GameCourseLoader counting;
+        assert(counting.LoadAtBoot(root.c_str()) &&
+               counting.State() == GameCourseLoader::Result::Selected);
+        CheckPictureCountGame(*counting.Pack(), argc == 3 ? fs::path(argv[2]) : fs::path{});
     }
     SetActive(games, "animal_listen");
     {
@@ -228,5 +304,6 @@ int main(int argc, char** argv) {
     CheckBookBranch(outline, false);
     CheckBookBranch(outline, true);
     std::cout << "PASS: course reboot and CRC fallback, all 12 postal questions with TF audio, "
-                 "game retry/home, 12 animal prompts, and both book routes to the ending\n";
+                 "game retry/home, 12 animal prompts, all 12 look/listen counting rounds, "
+                 "and both book routes to the ending\n";
 }

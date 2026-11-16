@@ -1,6 +1,6 @@
 # 团团首批内容制作
 
-目前有八本书、两套各 12 题的游戏、一套亲子翻牌活动和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
+目前有八本书、三套各 12 题的游戏、一套亲子翻牌活动和 24 条互动语音台本，其中六句已配样音。内容均处于草稿阶段。
 
 | 内容 | 输入 | 设备格式 |
 |---|---|---|
@@ -15,6 +15,7 @@
 | 小车和叶子亲子翻牌 | `curriculum/games/turn_taking_wagon.activity.json` | 离线试玩，设备共玩使用内置四张翻牌 |
 | 《邮局卡片》 | `curriculum/games/post_office_cards.lesson.json` | KPG1，内容 ID 20021 |
 | 《听声找动物》 | `curriculum/games/animal_sounds.lesson.json` | KPG1，内容 ID 20022 |
+| 《看图数一数》 | `curriculum/games/picture_count.lesson.json` | KPG1，内容 ID 20023 |
 | 团团互动 | `curriculum/voice/tuantuan_content_pilot.draft.json` | 制作台本，逐句审核和映射到语音槽后接入 |
 
 ## 生成供成人审看的草稿
@@ -142,7 +143,23 @@ python -m tools.tuantuan_pilot_card --output-dir research_content/pilot/bench_ca
 
 《听声找动物》由猫、狗和麻雀三种真实录音出题，每种四题，小鱼只作图卡选项。录音来源、作者、许可、截取区间和原始 SHA-256 均在课程源文件内。中文提示和图卡名称使用待审样音。试听与答案在 `animal_sounds/staged/review/index.html`，候选签审模板与上一批使用同一流程。
 
-`bench_card` 是独立的测试卡目录，两个游戏和原创分支书都使用合成测试音调。新卡默认启动 `animal_listen.kpg`，没有有效的 `active.txt` 时读取 `default.kpg`。在一次性卡副本上运行 `tests/cpp/test_tuantuan_pilot_card.cc` 的测试程序。程序会更改选包并损坏测试文件的一个字节，验证下次启动切换、运行中保持原包、读音频、三轮答题、坏包回退和两个故事分支。构建和运行命令见 [学习内容 CI](../.github/workflows/learning-content-pipeline.yml)。
+`bench_card` 是独立的测试卡目录，三个游戏和原创分支书都使用合成测试音调。新卡默认启动 `animal_listen.kpg`，没有有效的 `active.txt` 时读取 `default.kpg`。在一次性卡副本上运行 `tests/cpp/test_tuantuan_pilot_card.cc` 的测试程序。程序会更改选包并损坏测试文件的一个字节，验证下次启动切换、运行中保持原包、读音频、答题、坏包回退和两个故事分支。构建和运行命令见 [学习内容 CI](../.github/workflows/learning-content-pipeline.yml)。
+
+## 第三套题包《看图数一数》
+
+第 1–5 题数积木并找圆点，覆盖 1–5。第 6–9 题数圆点并找积木。第 10–12 题用普通话读出数量和物件，请孩子找相应图卡。看图题的题干只说操作，听数题口播的数量与正确选项绑定校验。设备沿用现有的随机三题和选项打乱。
+
+```sh
+python -m tools.learning_live_picture_count --output-dir research_content/pilot/picture_count --zip research_content/pilot/picture_count.zip
+```
+
+打开 `开始审阅.html` 可分组逐题试听。支持用台架测试程序的第二个路径参数保存 12 张 `round-N.pbm`，然后重建审阅包时传入 `--frame-dir`，在包内查看固件在主机上渲染的单色画面。成人核对题目、合成语音和使用条件后，沿用现有发布命令。
+
+```sh
+python -m content_pipeline.cli build-game --stage-dir research_content/pilot/picture_count --review-file path/to/adult-review.json --output research_content/pilot/picture_count.kpg
+python -m tools.tuantuan_usb_update --port COM10 upload research_content/pilot/picture_count.kpg
+python -m tools.tuantuan_usb_update --port COM10 select picture_count
+```
 
 ## 雨天邮局主题审阅与上板
 
