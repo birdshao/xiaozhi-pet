@@ -18,6 +18,15 @@ POST = "雨天邮局主题-逐页逐题审阅包"
 PLAY = "轮到谁推小车-绘本与亲子翻牌审阅包"
 COURSE_FEEDBACK = "团团三门课-反馈语音审阅包"
 COURSE_DIRS = {20021: "post_office", 20022: "animal_listen", 20023: "picture_count"}
+PLAY_GUIDE = "团团六个现有玩法-亲子共玩.html"
+GAME_CHECK_LABELS = {
+    "educational_accuracy": "逐题核对知识与数量",
+    "answer_uniqueness": "确认每题只有一个正确答案",
+    "audio": "试听题干、选项和反馈语音",
+    "age_safety": "确认用词、画面和玩法适合幼儿",
+    "source": "核对录音、图标及所用素材的来源",
+    "voice_terms_cleared": "确认配音可用于预定的使用和分发方式",
+}
 
 
 @dataclass(frozen=True)
@@ -128,6 +137,7 @@ def inspect(root: Path) -> list[dict]:
             raise ValueError(f"{item.title}: expected a matching pending review template")
         rows.append({"item": item, "count": count, "unit": unit,
                      "hash": checked_hash, "template": template_path,
+                     "checks": list(template["attestations"]) if item.kind == "game" else [],
                      "loose": (root / item.bundle).is_dir()})
     return rows
 
@@ -164,8 +174,83 @@ def card(row: dict) -> str:
     )
 
 
+def course_review_forms(rows: list[dict]) -> str:
+    forms = []
+    for row in rows:
+        item = row["item"]
+        if item.kind != "game" or item.bundle != COURSE_FEEDBACK:
+            continue
+        course = COURSE_DIRS[item.content_id]
+        review = link(f"{item.bundle}/{item.review_page}", "打开本课试听") if row["loose"] else ""
+        checks = "".join(
+            f'<label><input type="checkbox" name="{escape(key, quote=True)}" required> '
+            f'{escape(GAME_CHECK_LABELS[key])}</label>'
+            for key in GAME_CHECK_LABELS if key in row["checks"]
+        )
+        if set(row["checks"]) != set(GAME_CHECK_LABELS):
+            raise ValueError(f"{item.title}: unexpected course review checklist")
+        forms.append(
+            f'<details class="review-form"><summary>{escape(item.title)}</summary>{review}'
+            f'<form data-course="{course}" data-fingerprint="{row["hash"]}">'
+            '<label>审核人 <input name="reviewer" autocomplete="off" required maxlength="40"></label>'
+            f'<fieldset><legend>完成后勾选每一项</legend>{checks}</fieldset>'
+            f'<button type="submit">下载 {course}.json</button>'
+            '<p class="review-status" role="status"></p></form></details>'
+        )
+    if not forms:
+        return ""
+    return (
+        '<section id="course-review"><h2>保存三套课程的审核记录</h2>'
+        '<div class="flow"><p>请完成逐题试听和检查。每门课填写审核人并勾选已核对的项目，'
+        '再下载该课的记录。把三份 JSON 存到同一个文件夹，方便一次构建。</p>'
+        '<noscript><p>浏览器脚本已停用，可以直接下载各课的审核模板并填写。</p></noscript>'
+        + "".join(forms) + '</div></section>'
+        r"""
+<script>
+for (const form of document.querySelectorAll("form[data-course]")) {
+  const reviewer = form.elements.namedItem("reviewer");
+  const status = form.querySelector(".review-status");
+  reviewer.addEventListener("input", () => reviewer.setCustomValidity(""));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    status.textContent = "";
+    const checks = [...form.querySelectorAll('input[type="checkbox"]')];
+    const name = reviewer.value.trim();
+    if (!name) {
+      reviewer.setCustomValidity("请输入审核人姓名。");
+      reviewer.reportValidity();
+      return;
+    }
+    if (!form.reportValidity() || checks.some((input) => !input.checked)) return;
+    const review = {
+      status: "reviewed",
+      reviewer: name,
+      checked_hash: form.dataset.fingerprint,
+      attestations: Object.fromEntries(checks.map((input) => [input.name, input.checked])),
+    };
+    const file = form.dataset.course + ".json";
+    const href = URL.createObjectURL(new Blob([JSON.stringify(review, null, 2) + "\n"],
+                                              {type: "application/json"}));
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = file;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+    status.textContent = "已生成 " + file + "，请查看浏览器下载。";
+  });
+}
+</script>
+"""
+    )
+
+
 def build(root: Path) -> dict:
     rows = inspect(root)
+    forms = course_review_forms(rows)
+    guide = link(PLAY_GUIDE, "六个亲子共玩") if (root / PLAY_GUIDE).is_file() else ""
+    form_link = '<a href="#course-review">填写课程审核</a>' if forms else ""
     groups = []
     for key, title in (("book", "绘本"), ("game", "题包"), ("voice", "互动语音")):
         cards = [card(row) for row in rows if row["item"].kind == key]
@@ -183,17 +268,23 @@ article,.flow{background:#fff;border:1px solid #d7dfd2;border-radius:12px;paddin
 .meta,.location,details{color:#405b4c;font-size:14px}details{margin-top:12px}
 code{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2e8;padding:12px;border-radius:7px}
 li{margin-bottom:8px}
+.review-form{font-size:16px;border-top:1px solid #d7dfd2;padding:10px 0}
+.review-form form{margin-top:12px}.review-form label{display:block;margin:.4em 0}
+.review-form input[name=reviewer]{font:inherit;width:min(100%,240px);box-sizing:border-box}
+.review-form fieldset{margin:12px 0;min-width:0;border:1px solid #d7dfd2}
+.review-form button{font:inherit;color:#fff;background:#185b44;border:0;border-radius:5px;padding:7px 12px}
 </style></head><body><main><header><h1>团团首批审核</h1>
 <p>8 本绘本、3 套题包和 24 条互动语音都可试听。包内审核模板均待成人填写。</p>
 <nav class="nav" aria-label="内容导航"><a href="#book">绘本</a><a href="#game">题包</a>
-<a href="#voice">互动语音</a><a href="#usb">免拔卡安装</a></nav></header>
-""" + "".join(groups) + """
+<a href="#voice">互动语音</a>""" + guide + form_link + """<a href="#usb">免拔卡安装</a></nav></header>
+""" + "".join(groups) + forms + """
 <section id="usb"><h2>审核完成后免拔卡安装</h2><div class="flow">
 <ol>
-<li>成人核对试听、画面、玩法和音源使用条件。按候选指纹另存填写好的审核文件，再运行对应的构建工具生成 <code>.kpb</code> 或 <code>.kpg</code>。互动语音通过后按触发场景映射至语音槽。</li>
+<li>成人核对试听、画面、玩法和音源使用条件。三套课程可一次构建。绘本沿用对应的单本打包流程。</li>
 <li>设备保留 FAT32 TF 卡并使用带批量安装功能的固件。关闭占用同一串口的监视器，以实际端口替换示例里的 <code>COM10</code>。将三份正式题包和各自的 <code>.manifest.json</code> 放在一起。</li>
 </ol>
-<pre><code>python -m tools.tuantuan_usb_update --port COM10 probe
+<pre><code>python -m tools.tuantuan_course_release --stage-dir review-pack --review-dir adult-reviews --output-dir releases
+python -m tools.tuantuan_usb_update --port COM10 probe
 python -m tools.tuantuan_usb_update --port COM10 upload path/to/reviewed-book.kpb
 python -m tools.tuantuan_usb_update batch --dry-run releases/post_office.kpg releases/animal_listen.kpg releases/picture_count.kpg
 python -m tools.tuantuan_usb_update --port COM10 batch releases/post_office.kpg releases/animal_listen.kpg releases/picture_count.kpg</code></pre>

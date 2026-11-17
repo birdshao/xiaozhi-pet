@@ -211,10 +211,22 @@ python -m tools.tuantuan_voice_slots --markdown
 
 在「团团三门课-反馈语音审阅包」打开 `开始审阅.html`。保留原 36 道题及录音。《邮局卡片》有第 13 句重试提示，三套题包都有第 23 句退场语音。审核页分别写明播放条件。每门课的 `review.template.json` 与该课的新候选指纹绑定，原题包的审核文件不能用于加入语音后的版本。
 
-成人核对题目、反馈语音和音源使用条件后，为每门课另存审核文件。将下面示例中的课程名替换为 `post_office`、`animal_listen`、`picture_count` 分别构建。
+成人核对题目、反馈语音和音源使用条件后，可在首批总览的「填写课程审核」逐课下载审核记录。把 `post_office.json`、`animal_listen.json` 和 `picture_count.json` 放在同一个审核记录目录。下面的命令校验三份审核和候选，全部通过后才生成正式题包目录。
 
 ```sh
-python -m content_pipeline.cli build-game --stage-dir review-pack/post_office --review-file reviews/post_office.json --output releases/post_office.kpg
+python -m tools.tuantuan_course_release --stage-dir review-pack --review-dir adult-reviews --output-dir releases
 ```
 
 保持生成的 `.manifest.json` 与各自的 KPG 放在一起，然后按 [批量安装说明](TUANTUAN_USB_UPDATE.md) 预检和传输。独立制作其他题包时，`stage-game --session-audio` 接受 `GAMESESSION1` JSON，其中包含 `lesson_uid`、`status`、`provider` 和按槽命名的 `clips`。每个槽提供 `path`、`spoken_text` 与 `sha256`。相对路径从 JSON 所在目录解析。
+
+第 14 句提到再玩一局，需要设备提供相应的结束页操作。第 15、16 句分别只适用于答对形状配对题、答对数量为三的看图题。现有答对停留时间约 2.5 秒，短于这两句草稿的录音，后续接线需验证能完整播完。
+
+### 六个亲子共玩
+
+亲子共玩卡适用于现有固件游戏菜单。每张卡提供入口图标、可照读的家长开场和一项桌边延伸。覆盖找一样、数一数、四张记忆翻牌、摇树掉果子、白天黑夜和天气穿衣。
+
+```sh
+python -m tools.tuantuan_play_guide --output /path/to/outputs/团团六个现有玩法-亲子共玩.html
+```
+
+总览会链接同目录中的共玩卡。
