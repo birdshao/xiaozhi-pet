@@ -23,6 +23,7 @@ COURSES = {
     "animal_listen": ("animal_sounds", 20022, {"bye": 23}),
     "picture_count": ("picture_count", 20023, {"bye": 23}),
 }
+COMPLETION_LINE = 14
 
 
 def _read(path: Path) -> dict:
@@ -32,7 +33,7 @@ def _read(path: Path) -> dict:
     return value
 
 
-def _voice_bundle(directory: Path) -> tuple[dict, dict[int, dict]]:
+def _voice_bundle(directory: Path, *, with_completion: bool) -> tuple[dict, dict[int, dict]]:
     rows, script_lines, _ = validate(DEFAULT_MANIFEST)
     manifest = _read(directory / "audio.manifest.json")
     fingerprint = manifest.get("checked_hash")
@@ -63,9 +64,12 @@ def _voice_bundle(directory: Path) -> tuple[dict, dict[int, dict]]:
             for target in route["targets"]:
                 ident = target["lesson"], target["content_id"]
                 game_routes.setdefault(ident, {})[route["clip"]] = row["number"]
-    if game_routes != {(lesson, ident): slots for lesson, ident, slots in COURSES.values()}:
+    expected_routes = {(lesson, ident): {**slots, "completed": COMPLETION_LINE}
+                       for lesson, ident, slots in COURSES.values()}
+    if game_routes != expected_routes:
         raise ContentError("Tuantuan course feedback routes changed")
-    return manifest, {record["number"]: record for record in clips if record["number"] in (13, 23)}
+    selected = (13, COMPLETION_LINE, 23) if with_completion else (13, 23)
+    return manifest, {record["number"]: record for record in clips if record["number"] in selected}
 
 
 def _candidate(directory: Path) -> dict:
@@ -77,6 +81,8 @@ def _candidate(directory: Path) -> dict:
 def _prepare_course(base: Path, target: Path, session_file: Path,
                     slug: str, provider: str, clips: dict[int, dict]) -> dict:
     lesson_name, content_id, assignments = COURSES[slug]
+    if COMPLETION_LINE in clips:
+        assignments = {**assignments, "completed": COMPLETION_LINE}
     lesson = _read(base / "lesson.json")
     if lesson != _read(ROOT / "curriculum/games" / f"{lesson_name}.lesson.json"):
         raise ContentError(f"{slug}: base lesson differs from the current source")
@@ -118,7 +124,7 @@ def _prepare_course(base: Path, target: Path, session_file: Path,
     }
 
 
-def _landing_page(target: Path, courses: list[dict]) -> None:
+def _landing_page(target: Path, courses: list[dict], *, with_completion: bool) -> None:
     entries = []
     for course in courses:
         slug, title = course["course"], escape(course["title"])
@@ -137,17 +143,20 @@ def _landing_page(target: Path, courses: list[dict]) -> None:
         'margin-top:18px}</style><h1>团团三门课 · 反馈语音审阅</h1>'
         '<p>请逐题试听，并核对反馈语音是否适合对应场景。'
         '《邮局卡片》加入重试提示，三门课都加入通用退场提示。</p>'
-        '<p>本批候选待成人审核。题目及原语音沿用现有草稿，'
+        + ('<p>三门课也加入完成一局的提示，在再玩与回家图卡打开时使用。'
+           '安装后需要支持课程结果页和完成语音槽的固件。</p>' if with_completion else '')
+        + '<p>本批候选待成人审核。题目及原语音沿用现有草稿，'
         '新增反馈语音已纳入各自的候选指纹。</p>'
         + "".join(entries) + '<p><a href="review-report.json">候选清单</a></p></html>',
         encoding="utf-8",
     )
 
 
-def build_preview(bases: dict[str, Path], voice: Path, output: Path) -> dict:
+def build_preview(bases: dict[str, Path], voice: Path, output: Path,
+                  *, with_completion: bool = False) -> dict:
     if output.exists():
         raise ContentError("course feedback review needs a new output directory")
-    manifest, clips = _voice_bundle(voice)
+    manifest, clips = _voice_bundle(voice, with_completion=with_completion)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temporary:
         temporary = Path(temporary)
@@ -166,7 +175,7 @@ def build_preview(bases: dict[str, Path], voice: Path, output: Path) -> dict:
             "unique_feedback_lines": len(clips), "courses": courses,
         }
         write_json(working / "review-report.json", report)
-        _landing_page(working, courses)
+        _landing_page(working, courses, with_completion=with_completion)
         working.rename(output)
     return report
 
@@ -179,12 +188,14 @@ def main() -> None:
     parser.add_argument("--voice", type=Path, required=True, help="Tuantuan voice audition directory")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--zip", type=Path)
+    parser.add_argument("--with-completion", action="store_true",
+                        help="include slot 6 for firmware with Replay/Home course results")
     args = parser.parse_args()
     if args.zip and (args.zip.exists() or args.zip.resolve().is_relative_to(args.output_dir.resolve())):
         parser.error("use a new ZIP destination outside the output directory")
     try:
         result = build_preview({slug: getattr(args, slug) for slug in COURSES},
-                               args.voice, args.output_dir)
+                               args.voice, args.output_dir, with_completion=args.with_completion)
         if args.zip:
             write_review_zip(args.output_dir, args.zip)
     except (ContentError, OSError, ValueError) as error:

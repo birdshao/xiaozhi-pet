@@ -224,7 +224,8 @@ class GameStage(unittest.TestCase):
         before = stage_game(self.lesson_path, self.audio_map_path, self.stage)
         session_file = self.root / "feedback.json"
         clips = {}
-        for slot, text, pitch in (("try_again", "再看一次。", 420), ("bye", "下回再玩。", 510)):
+        for slot, text, pitch in (("try_again", "再看一次。", 420), ("bye", "下回再玩。", 510),
+                                  ("completed", "这局结束啦。", 550)):
             recording = self.root / f"{slot}.wav"
             gp.write_wav(recording, gp.tone([pitch], note_s=0.1))
             clips[slot] = {
@@ -243,14 +244,15 @@ class GameStage(unittest.TestCase):
                                    "--output-dir", str(self.stage)]), 0)
         candidate = json.loads((self.stage / "candidate.json").read_text(encoding="utf-8"))
         self.assertNotEqual(before["checked_hash"], candidate["checked_hash"])
-        self.assertEqual(len(candidate["audio_files"]), len(before["audio_files"]) + 2)
+        self.assertEqual(len(candidate["audio_files"]), len(before["audio_files"]) + len(clips))
         for path, sha in before["audio_files"].items():
             self.assertEqual(candidate["audio_files"][path], sha)
         packet = make_game_review_packet(self.stage)
         self.assertEqual(packet["status"], "test_only")
         self.assertEqual({row["slot"] for row in packet["session_audio"]}, set(clips))
         html = (self.stage / "review/index.html").read_text(encoding="utf-8")
-        self.assertIn("完成一局、主动退出或闲置超时", html)
+        self.assertIn("试点课程中途退出或闲置超时", html)
+        self.assertIn("试点课程完成后显示再玩和回家图卡", html)
         self.assertIn("../clips/session-try_again.wav", html)
         template = make_review_template(self.stage, kind="game")
         self.assertIn("voice_terms_cleared", template["required_checks"])

@@ -111,7 +111,8 @@ def check_kpb(route: dict) -> list[str]:
 def check_kpg(route: dict) -> list[str]:
     clip, number, scope = route["clip"], route["id"], route["scope"]
     route_info = {"try_again": ("kGameClipTryAgain", "visual_rounds_only"),
-                  "bye": ("kGameClipBye", "all_spoken_game_ends")}
+                  "bye": ("kGameClipBye", "all_spoken_game_ends"),
+                  "completed": ("kGameClipCompleted", "named_course_result")}
     require(clip in route_info, f"unsupported KPG1 candidate: {clip}")
     symbol, expected_scope = route_info[clip]
     require(type(number) is int and SESSION_CLIPS[clip] == number and scope == expected_scope,
@@ -123,10 +124,22 @@ def check_kpg(route: dict) -> list[str]:
     if clip == "try_again":
         require("else if (++tries_ >= kMaxTries)" in session and "out.clip = kGameClipTryAgain" in session,
                 "game retry condition changed")
-    else:
+    elif clip == "bye":
         require("out->clip = kGameClipBye" in session and all(
             f"Finish(GameEnd::{end}," in session for end in ("Completed", "Home", "Idle")),
             "spoken game exit conditions changed")
+    else:
+        board = repo_text("scripts/p1_integrate.py")
+        complete = board.split("void ApplyGameOutput(", 1)[1].split("void ApplyQuizResult(", 1)[0]
+        require(all(anchor in complete for anchor in (
+            "out.finished && game_.Result().end == kid_app::GameEnd::Completed",
+            "kid_app::PilotCourseBit(quiz_course_)", "game_mode_ = GameMode::QuizResult",
+            "quiz_result_voice_pending_ = true")),
+            "spoken pilot course completion condition changed")
+        update = board.split("void UpdateQuizResult()", 1)[1].split("void HandleGameInput(", 1)[0]
+        require("quiz_result_shown_.load() == quiz_result_frame_" in update and
+                "PostGameClip(kid_app::kGameClipCompleted, quiz_course_)" in update,
+                "spoken pilot course result no longer waits for the display")
     ids = []
     for target in route["targets"]:
         game_id, content_id = target["game_id"], target["content_id"]

@@ -105,9 +105,10 @@
     {
       "number": 14,
       "scene": "游戏",
-      "status": "needs_trigger",
-      "evidence": [["firmware/components/kid_app/src/mini_game.cc", "Finish(GameEnd::Completed"], ["firmware/components/kid_app/src/mini_game.cc", "Finish(GameEnd::Home"], ["firmware/components/kid_app/src/mini_game.cc", "Finish(GameEnd::Idle"]],
-      "condition": "仅在 GameEnd::Completed 且结算页确实能继续或回家时播放。共享 bye 也用于主动退出和超时。"
+      "status": "existing_slot",
+      "route": {"format": "KPG1", "clip": "completed", "id": 6, "scope": "named_course_result", "targets": [{"lesson": "animal_sounds", "game_id": "animal_listen", "content_id": 20022}, {"lesson": "picture_count", "game_id": "picture_count", "content_id": 20023}, {"lesson": "post_office_cards", "game_id": "post_office_cards", "content_id": 20021}]},
+      "evidence": [["scripts/p1_integrate.py", "PostGameClip(kid_app::kGameClipCompleted, quiz_course_)"], ["scripts/p1_integrate.py", "case kid_app::QuizResultAction::Replay"], ["scripts/p1_integrate.py", "case kid_app::QuizResultAction::Home"]],
+      "condition": "仅在从课程菜单开始的试点课程完成并进入两张结果图卡时播放。按下再玩图卡重新开始同一课，回家图卡和长按都回首页。"
     },
     {
       "number": 15,
@@ -171,7 +172,7 @@
       "status": "existing_slot",
       "route": {"format": "KPG1", "clip": "bye", "id": 5, "scope": "all_spoken_game_ends", "targets": [{"lesson": "animal_sounds", "game_id": "animal_listen", "content_id": 20022}, {"lesson": "picture_count", "game_id": "picture_count", "content_id": 20023}, {"lesson": "post_office_cards", "game_id": "post_office_cards", "content_id": 20021}]},
       "evidence": [["firmware/components/kid_app/src/mini_game.cc", "out->clip = kGameClipBye"], ["firmware/components/kid_app/src/game_pack_reader.cc", "LoadGameClip"], ["tools/game_pack.py", "SESSION_CLIPS"]],
-      "condition": "可用于结束、主动离开和闲置超时；未声称通关，也不假设一定还有下一局。"
+      "condition": "用于主动离开和闲置超时，常规问答完成也可使用。板上试点课程结果页使用独立的完成槽。"
     },
     {
       "number": 24,

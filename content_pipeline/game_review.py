@@ -25,6 +25,7 @@ SESSION_CUES = {
     "try_again": "答错且本题还能重试",
     "reveal": "重试用完并显示答案",
     "bye": "完成一局、主动退出或闲置超时",
+    "completed": "试点课程完成后显示再玩和回家图卡",
 }
 ANIMAL_DRAWINGS = {
     "cat": '<path d="M32 36 L30 12 L52 28 Q60 25 68 28 L90 12 L88 36 Q103 69 60 71 Q17 69 32 36Z"/><path d="M33 51 L14 46 M33 57 L15 61 M87 51 L106 46 M87 57 L105 61"/><circle cx="47" cy="45" r="2"/><circle cx="73" cy="45" r="2"/>',
@@ -162,7 +163,10 @@ def make_game_review_packet(stage_dir: Path) -> dict:
     for slot, rel in game.get("session_audio", {}).items():
         spoken = attributes["session_audio"]["clips"][slot]["spoken_text"]
         clip = _audio_metrics(stage, rel, spoken)
-        session_clips.append({**clip, "slot": slot, "trigger": SESSION_CUES[slot]})
+        trigger = ("试点课程中途退出或闲置超时"
+                   if slot == "bye" and "completed" in game["session_audio"]
+                   else SESSION_CUES[slot])
+        session_clips.append({**clip, "slot": slot, "trigger": trigger})
     session_html = ""
     if session_clips:
         session_html = ('<section id="session-audio"><h2>全局游戏反馈语音</h2>'

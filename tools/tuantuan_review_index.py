@@ -17,6 +17,7 @@ MERGED = "团团内容审阅包-v3"
 POST = "雨天邮局主题-逐页逐题审阅包"
 PLAY = "轮到谁推小车-绘本与亲子翻牌审阅包"
 COURSE_FEEDBACK = "团团三门课-反馈语音审阅包"
+COURSE_RESULT_REVIEW = "团团三门课-结算语音审阅包"
 COURSE_DIRS = {20021: "post_office", 20022: "animal_listen", 20023: "picture_count"}
 PLAY_GUIDE = "团团六个现有玩法-亲子共玩.html"
 GAME_CHECK_LABELS = {
@@ -250,6 +251,8 @@ def build(root: Path) -> dict:
     rows = inspect(root)
     forms = course_review_forms(rows)
     guide = link(PLAY_GUIDE, "六个亲子共玩") if (root / PLAY_GUIDE).is_file() else ""
+    result_review = f"{COURSE_RESULT_REVIEW}/开始审阅.html"
+    result_link = link(result_review, "试听结算语音版") if (root / result_review).is_file() else ""
     form_link = '<a href="#course-review">填写课程审核</a>' if forms else ""
     groups = []
     for key, title in (("book", "绘本"), ("game", "题包"), ("voice", "互动语音")):
@@ -276,7 +279,7 @@ li{margin-bottom:8px}
 </style></head><body><main><header><h1>团团首批审核</h1>
 <p>8 本绘本、3 套题包和 24 条互动语音都可试听。包内审核模板均待成人填写。</p>
 <nav class="nav" aria-label="内容导航"><a href="#book">绘本</a><a href="#game">题包</a>
-<a href="#voice">互动语音</a>""" + guide + form_link + """<a href="#usb">免拔卡安装</a></nav></header>
+<a href="#voice">互动语音</a>""" + guide + form_link + result_link + """<a href="#usb">免拔卡安装</a></nav></header>
 """ + "".join(groups) + forms + """
 <section id="usb"><h2>审核完成后免拔卡安装</h2><div class="flow">
 <ol>
