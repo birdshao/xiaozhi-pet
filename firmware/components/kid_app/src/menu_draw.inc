@@ -1,4 +1,4 @@
-// V9 1A: the play menu category cards (MenuArt, activity_list.h).
+// Menu card pictures (MenuArt, activity_list.h).
 // Included by scene_model.cc inside its anonymous namespace (it uses the
 // file's drawing primitives); not a translation unit of its own. Same
 // (cx, cy, r) square as the other game pictures: no text, no bitmaps.
@@ -57,5 +57,15 @@ void MenuArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             Stroke(f, left + width - w, top + w, cx, cy + p(11), w);
             break;
         }
+        case MenuArt::Replay:
+            Arc(f, cx, cy, p(62), p(62), 35, 300, p(16));
+            FillTriangle(f, cx + p(24), cy - p(79), cx + p(69), cy - p(32),
+                         cx + p(18), cy - p(39));
+            break;
+        case MenuArt::Home:
+            FillTriangle(f, cx - p(81), cy, cx, cy - p(72), cx + p(81), cy);
+            FillRect(f, cx - p(56), cy - 1, 2 * p(56), p(65));
+            FillRect(f, cx - p(17), cy + p(21), 2 * p(17), p(47), false);
+            break;
     }
 }

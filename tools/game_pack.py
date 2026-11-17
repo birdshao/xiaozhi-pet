@@ -70,7 +70,7 @@ DEFAULT_PACK_ID = "default"
 KINDS = {"match_shape": 1, "count": 2, "animal_sound": 3, "big_small": 4,
          "english_word": 5}
 # Session lines (mini_game.h kGameClip*): a pack may record them.
-SESSION_CLIPS = {"right": 2, "try_again": 3, "reveal": 4, "bye": 5}
+SESSION_CLIPS = {"right": 2, "try_again": 3, "reveal": 4, "bye": 5, "completed": 6}
 # GameArt (game_view.h): append only, never renumber. "listen" is a
 # question picture only.
 ART = {"circle": 1, "square": 2, "triangle": 3, "star": 4, "heart": 5,
@@ -375,7 +375,7 @@ def make_pack(source: Path, output: Path, *, reviewed: bool, placeholder: bool =
                    "sha256": hashlib.sha256(pcm).hexdigest()}
                   for cid, pcm in sorted(game["clips"].items())],
         "session_lines_built_in": sorted(n for n, c in SESSION_CLIPS.items()
-                                         if c not in game["clips"]),
+                                         if n != "completed" and c not in game["clips"]),
     }
     if checked_hash is not None:
         manifest["checked_hash"] = checked_hash

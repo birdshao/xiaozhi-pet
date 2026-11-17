@@ -43,6 +43,7 @@ constexpr uint16_t kGameClipRight = 2;     // "you got it!"
 constexpr uint16_t kGameClipTryAgain = 3;  // "hmm, try another one"
 constexpr uint16_t kGameClipReveal = 4;    // "it's this one"
 constexpr uint16_t kGameClipBye = 5;       // "that was fun"
+constexpr uint16_t kGameClipCompleted = 6; // the course result offers replay or home
 constexpr uint16_t kGameSessionClipMax = 15;
 constexpr uint16_t kGameRoundClipMin = 16, kGameRoundClipMax = 999;
 constexpr uint16_t kGameToneBase = 0x4000;

@@ -1433,8 +1433,9 @@ class DisplayOverlayTest(unittest.TestCase):
         end = self._body(patched, 'void EndGame(const char* reason, bool publish_home = true)')
         self.assertIn('pet_mailbox_.game_only.store(false)', end)
         self.assertIn('last_pet_scene_.load()', end)
-        self.assertIn('GameCompletedMemoryEvent(', end)
-        self.assertIn('posted = RecordMemory(memory);', end)  # the #64 ledger path only
+        record = self._body(patched, 'void RecordGameEnd(')
+        self.assertIn('GameCompletedMemoryEvent(', record)
+        self.assertIn('posted = RecordMemory(memory);', record)  # the #64 ledger path only
         self.assertNotIn('pet_service_', end)
         # Every other owner of the screen or the speaker ends the game first.
         show = patched[patched.index('case kid_app::SleepAction::ShowSleepScene: {'):]
@@ -1494,6 +1495,32 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('\ngame 4242\n', scenario)
         self.assertIn('# expect commits 0', scenario)
         self.assertIn('# expect min:end=completed 1', scenario)
+
+    def test_pilot_quiz_result_waits_for_display_and_records_once(self):
+        patched = self._board()
+        apply = self._body(patched, 'void ApplyGameOutput(')
+        self.assertIn('out.finished && game_.Result().end == kid_app::GameEnd::Completed', apply)
+        self.assertIn('kid_app::PilotCourseBit(quiz_course_)', apply)
+        self.assertLess(apply.index('game_mode_ = GameMode::QuizResult'),
+                        apply.index('PublishGameSceneLocked();'))
+        self.assertLess(apply.index('RecordGameEnd(game_.Result(), "quiz", "completed")'),
+                        apply.index('PostGameClip(out.clip, quiz_course_)'))
+        view = self._body(patched, 'void PublishGameSceneLocked()')
+        self.assertIn('scene.game.result_frame = quiz_result_frame_', view)
+        draw = self._body(patched, 'bool DrawPetFrameLocked(')
+        self.assertIn('if (okay && scene.kind == kid_app::SceneKind::Game && scene.game.result_frame)', draw)
+        self.assertIn('quiz_result_shown_.store(scene.game.result_frame)', draw)
+        update = self._body(patched, 'void UpdateQuizResult()')
+        self.assertLess(update.index('quiz_result_shown_.load() == quiz_result_frame_'),
+                        update.index('PostGameClip(kid_app::kGameClipCompleted, quiz_course_)'))
+        choices = self._body(patched, 'void ApplyQuizResult(')
+        self.assertIn('StartQuiz(quiz_course_)', choices)
+        self.assertIn('EndGame("result_home")', choices)
+        self.assertIn('EndGame("result_idle")', choices)
+        end = self._body(patched, 'void EndGame(const char* reason, bool publish_home = true)')
+        self.assertIn('quiz_result_.Close();', end)
+        self.assertIn('StopPrompt();', end)
+        self.assertLess(end.index('if (closing_result)'), end.index('RecordGameEnd(result, mode, reason)'))
 
     def test_v8_mini_games_wiring(self):
         patched = self._board()
@@ -1697,7 +1724,7 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('motion_active_.store(false)', end)
         self.assertIn('motion_tilt_.store(false)', end)
         self.assertIn('game_mode_ = GameMode::None;', end)
-        self.assertIn('posted = RecordMemory(memory);', end)
+        self.assertIn('posted = RecordMemory(memory);', self._body(patched, 'void RecordGameEnd('))
         self.assertNotIn('pet_service_', end)
         # Nothing about motion games is stored or uploaded.
         for body in (menu, choice, start, update, end):

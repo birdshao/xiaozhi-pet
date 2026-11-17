@@ -65,19 +65,19 @@ constexpr const char* ActivityCategoryName(ActivityCategory c) {
     return "none";
 }
 
-// Category card pictures (V9 1A, block 200..299 was free): drawn by
-// menu_draw.inc next to the other game pictures.
+// Menu card pictures drawn by menu_draw.inc next to the other game pictures.
 enum class MenuArt : uint16_t {
     Today = 201, Brain = 202, Move = 203, Sound = 204, Courses = 205, Envelope = 206,
+    Replay = 207, Home = 208,
 };
-constexpr bool MenuArtValid(uint16_t id) { return id >= 201 && id <= 206; }
+constexpr bool MenuArtValid(uint16_t id) { return id >= 201 && id <= 208; }
 
 // Picture id ranges (one per session, docs/V8_CARE_AND_GROWTH.md §5):
 //   1..99 GameArt (KPG1 catalogue)   101..199 MicArt (V4-08)
 //   401..513 (block 400..599) and 0x2000..0x3FFF PlayArt (session 2, game_view.h)
 //   601..660 (block 600..699) CareArt (session 1, below)
 //   701.. (block 700..799) session 3 (sound)   801.. (block 800..899) session 4
-//   201..206 MenuArt (V9 1A)   207..399 free; 0x4000.. never: tone clip ids (GameArtTone)
+//   201..208 MenuArt   209..399 free; 0x4000.. never: tone clip ids (GameArtTone)
 //   0x4C15..0x4C27 (0x4C00 + game id 21..39, 30 unused): spoken game rule clips
 //   (game_rules.h, V9 1E); 0x4000..0x4BFF stay tones
 // V8 care pictures (append-only, drawn by SceneComposer next to GameArt).

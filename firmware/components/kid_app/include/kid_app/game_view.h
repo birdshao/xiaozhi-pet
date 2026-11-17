@@ -193,6 +193,7 @@ struct GameView {
     uint8_t goal = 0;    // maze: where the carrot is
     uint8_t count = 0;   // wooden man: seconds held still so far
     bool night = false;  // day and night: the moon is up
+    uint32_t result_frame = 0;  // board acknowledgement token for a course result
 
     // Changes drawn below kGameRailTop.
     bool RailDiffers(const GameView& o) const {
@@ -209,7 +210,9 @@ struct GameView {
                sound != o.sound || sa != o.sa || sb != o.sb || sc != o.sc || sd != o.sd ||
                count != o.count || night != o.night;
     }
-    bool operator==(const GameView& o) const { return !RailDiffers(o) && !QuestionDiffers(o); }
+    bool operator==(const GameView& o) const {
+        return result_frame == o.result_frame && !RailDiffers(o) && !QuestionDiffers(o);
+    }
     bool operator!=(const GameView& o) const { return !(*this == o); }
 };
 

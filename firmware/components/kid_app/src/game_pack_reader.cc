@@ -12,7 +12,7 @@ uint32_t U32(const uint8_t* d) {
 }
 uint32_t Align4(uint32_t v) { return (v + 3u) & ~3u; }
 
-bool SessionClip(uint16_t id) { return id >= kGameClipRight && id <= kGameClipBye; }
+bool SessionClip(uint16_t id) { return id >= kGameClipRight && id <= kGameClipCompleted; }
 bool RoundClip(uint16_t id) { return id >= kGameRoundClipMin && id <= kGameRoundClipMax; }
 
 bool ClipVerified(StoryPackFile& file, const SoundClipInfo& clip) {

@@ -439,6 +439,8 @@ BOARD_WORKER = r'''
                        : display_->ShowPetScene(scene);
         }
         refresh_planner_.Completed(scene, mode, okay);
+        if (okay && scene.kind == kid_app::SceneKind::Game && scene.game.result_frame)
+            quiz_result_shown_.store(scene.game.result_frame);
         if (okay && scene.kind == kid_app::SceneKind::Home) {
             status_shown_ = scene.status;
             look_shown_ = scene.look;  // V8
@@ -3632,8 +3634,12 @@ BOARD_WORKER = r'''
     // V4-07: the Game rail item first opens game_menu_ (quiz / tilt ball /
     // peekaboo); the quiz is game_, the other two are motion_. game_mode_
     // says which one owns the dial and the screen.
-    enum class GameMode : uint8_t { None, Menu, Quiz, Motion, Play, Care, Sound };
+    enum class GameMode : uint8_t { None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound };
     kid_app::GameMenu game_menu_;              // pet_input only
+    kid_app::QuizResultMenu quiz_result_;      // pet_input only
+    uint32_t quiz_result_frame_ = 0;           // pet_input only
+    bool quiz_result_voice_pending_ = false;  // pet_input only
+    std::atomic<uint32_t> quiz_result_shown_{0};  // kid_epd acknowledges the drawn frame
     kid_app::MotionGameSession motion_;        // pet_input only
     GameMode game_mode_ = GameMode::None;      // pet_input only
     uint8_t motion_round_logged_ = 0;          // pet_input
@@ -3750,11 +3756,13 @@ BOARD_WORKER = r'''
         }
         scene.kind = kid_app::SceneKind::Game;
         scene.game = game_mode_ == GameMode::Menu     ? game_menu_.View()
+                     : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
                      : game_mode_ == GameMode::Motion ? motion_.View()
                      : game_mode_ == GameMode::Play   ? play_.View()  // V8
                      : game_mode_ == GameMode::Sound  ? PublishableSoundView()  // V8 sound
                      : mic_session_                   ? mic_game_.View()  // V4-08
                                                       : game_.View();
+        if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
         pet_mailbox_.Publish(scene);
     }
 
@@ -4142,6 +4150,19 @@ BOARD_WORKER = r'''
     }
 
     void ApplyGameOutput(const kid_app::GameOutput& out) {
+        if (out.finished && game_.Result().end == kid_app::GameEnd::Completed &&
+            kid_app::PilotCourseBit(quiz_course_)) {
+            quiz_result_.Open(NowMs());
+            if (++quiz_result_frame_ == 0) ++quiz_result_frame_;
+            quiz_result_voice_pending_ = true;
+            {
+                SceneStateLock lock(scene_state_mutex_);
+                game_mode_ = GameMode::QuizResult;
+                PublishGameSceneLocked();
+            }
+            RecordGameEnd(game_.Result(), "quiz", "completed");
+            return;
+        }
         PostGameClip(out.clip, quiz_course_);
         if (out.finished) {
             EndGame(kid_app::GameEndName(game_.Result().end));
@@ -4151,6 +4172,44 @@ BOARD_WORKER = r'''
         if (game_.View().round != game_round_logged_) LogGameRound();
         SceneStateLock lock(scene_state_mutex_);
         if (game_active_.load()) PublishGameSceneLocked();
+    }
+
+    void ApplyQuizResult(kid_app::QuizResultAction action) {
+        switch (action) {
+            case kid_app::QuizResultAction::None:
+                break;
+            case kid_app::QuizResultAction::Redraw: {
+                SceneStateLock lock(scene_state_mutex_);
+                PublishGameSceneLocked();
+                break;
+            }
+            case kid_app::QuizResultAction::Replay:
+                if (GameStartAllowed()) {
+                    ESP_LOGI(TAG, "PET_QUIZ_RESULT choice=replay");
+                    StartQuiz(quiz_course_);
+                } else {
+                    EndGame("replay_refused");
+                }
+                break;
+            case kid_app::QuizResultAction::Home:
+                EndGame("result_home");
+                break;
+            case kid_app::QuizResultAction::Timeout:
+                EndGame("result_idle");
+                break;
+        }
+    }
+
+    void UpdateQuizResult() {
+        const auto action = quiz_result_.Tick(NowMs());
+        if (action != kid_app::QuizResultAction::None) {
+            ApplyQuizResult(action);
+            return;
+        }
+        if (quiz_result_voice_pending_ && quiz_result_shown_.load() == quiz_result_frame_) {
+            quiz_result_voice_pending_ = false;
+            PostGameClip(kid_app::kGameClipCompleted, quiz_course_);
+        }
     }
 
     // pet_input: the dial while a game runs. BOOT and PWR keep their own
@@ -4169,6 +4228,10 @@ BOARD_WORKER = r'''
             default: return;
         }
         if (game_mode_ == GameMode::Menu) HandleMenuOutput(game_menu_.Input(input, NowMs()));
+        else if (game_mode_ == GameMode::QuizResult) {
+            if (input == kid_app::GameInput::Long || quiz_result_shown_.load() == quiz_result_frame_)
+                ApplyQuizResult(quiz_result_.Input(input, NowMs()));
+        }
         else if (game_mode_ == GameMode::Motion) ApplyMotionOutput(motion_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::Play) ApplyPlayOutput(play_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::Care) ApplyCareOutput(care_.Input(input, NowMs()));
@@ -4222,6 +4285,9 @@ BOARD_WORKER = r'''
                 if (mic_session_) UpdateMicGame(state);  // V4-08
                 else ApplyGameOutput(game_.Tick(NowMs()));
                 break;
+            case GameMode::QuizResult:
+                UpdateQuizResult();
+                break;
             case GameMode::Motion: {
                 const uint8_t pending = motion_gesture_.exchange(0);
                 if (pending) {
@@ -4269,6 +4335,7 @@ BOARD_WORKER = r'''
     void EndGame(const char* reason, bool publish_home = true) {
         if (!game_active_.load()) return;
         DisarmMic();  // V4-08: the microphone is off as soon as a game ends, whatever the reason
+        const bool closing_result = game_mode_ == GameMode::QuizResult;
         // Interrupt is a no-op for a game that already finished by itself.
         kid_app::GameResult result{};
         const char* mode = "quiz";
@@ -4295,6 +4362,11 @@ BOARD_WORKER = r'''
             case GameMode::Sound:
                 StopSound();  // V8: wipes the parrot recording, stops songs
                 mode = "sound";
+                break;
+            case GameMode::QuizResult:
+                quiz_result_.Close();
+                quiz_result_voice_pending_ = false;
+                StopPrompt();
                 break;
             case GameMode::Quiz:
             case GameMode::None:
@@ -4324,6 +4396,14 @@ BOARD_WORKER = r'''
                 pet_mailbox_.Publish(WithVoiceFace(UnpackPetScene(last_pet_scene_.load())));
         }
         FinishCareFeed();  // V8: the meal the child chose, also if interrupted
+        if (closing_result) {
+            ESP_LOGI(TAG, "PET_QUIZ_RESULT exit=%s", reason);
+            return;  // the round outcome was recorded when the cards appeared
+        }
+        RecordGameEnd(result, mode, reason);
+    }
+
+    void RecordGameEnd(const kid_app::GameResult& result, const char* mode, const char* reason) {
         // ADR-012: only a finished game with a correct dial answer counts for
         // growth (GAME_COMPLETED, source Device, option = game id), through
         // the ledger like every other memory (RecordMemory). Id and day go
@@ -4585,8 +4665,12 @@ BOARD_WORKER = r'''
     uint32_t pending_relief_ms_ = 0;
     void PostPendingRelief() {
         if (!pending_relief_) return;
-        if (game_active_.load() || NowMs() - pending_relief_ms_ > 10000) {
+        if (NowMs() - pending_relief_ms_ > 10000) {
             pending_relief_ = 0;
+            return;
+        }
+        if (game_active_.load()) {
+            if (game_mode_ != GameMode::QuizResult) pending_relief_ = 0;
             return;
         }
         if (!prompt_queue_ || uxQueueMessagesWaiting(prompt_queue_)) return;
@@ -5839,6 +5923,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/game_pack_reader.h"\n'
         '#include "kid_app/game_course_loader.h"\n'
         '#include "kid_app/motion_game.h"\n'
+        '#include "kid_app/quiz_result_menu.h"\n'
         '#include "kid_app/play_game.h"\n'
         '#include "kid_app/play_content.h"\n'
         '#include "kid_app/activity_list.h"\n'
