@@ -1,0 +1,112 @@
+#include "kid_app/epd_window.h"
+
+#include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+using namespace kid_app;
+
+namespace {
+
+using Frame = std::array<uint8_t, MonoFrame::kSize>;
+
+void AssertWindow(const EpdWindow& window, int x_begin_byte, int x_end_byte,
+                  int y_begin, int y_end) {
+    assert(!window.Empty());
+    assert(window.x_begin_byte == x_begin_byte);
+    assert(window.x_end_byte == x_end_byte);
+    assert(window.y_begin == y_begin);
+    assert(window.y_end == y_end);
+    assert(window.RowBytes() == x_end_byte - x_begin_byte);
+    assert(window.PayloadBytes() == static_cast<size_t>(x_end_byte - x_begin_byte)
+                                       * (y_end - y_begin));
+}
+
+// Model the 0x01 address counter in pixel units as each byte is written.
+void ApplyWindow(Frame& image, const Ssd1677RamWindow& window,
+                 const std::vector<uint8_t>& payload) {
+    int x = window.x_start;
+    int y = window.y_start;
+    for (uint8_t value : payload) {
+        assert(y >= window.y_end);
+        const int row = MonoFrame::kHeight - 1 - y;
+        image[row * MonoFrame::kStride + x / 8] = value;
+        x += 8;
+        if (x > window.x_end) {
+            x = window.x_start;
+            --y;
+        }
+    }
+    assert(x == window.x_start && y == window.y_end - 1);
+}
+
+}  // namespace
+
+int main() {
+    constexpr auto full = ToSsd1677RamWindow(kFullEpdWindow);
+    static_assert(full.x_start == 0 && full.x_end == 799);
+    static_assert(full.y_start == 479 && full.y_end == 0);
+    static_assert(kFullEpdWindow.PayloadBytes() == MonoFrame::kSize);
+
+    Frame original{};
+    original.fill(0xff);
+    Frame next = original;
+    const auto unchanged = ChangedEpdWindow(original.data(), next.data());
+    assert(unchanged.Empty() && unchanged.PayloadBytes() == 0);
+    uint8_t untouched = 0x5a;
+    PackEpdWindow(next.data(), unchanged, &untouched);
+    assert(untouched == 0x5a);
+
+    next.front() = 0x7f;
+    const auto first = ChangedEpdWindow(original.data(), next.data());
+    AssertWindow(first, 0, 1, 0, 1);
+    const auto first_ram = ToSsd1677RamWindow(first);
+    assert(first_ram.x_start == 0 && first_ram.x_end == 7);
+    assert(first_ram.y_start == 479 && first_ram.y_end == 479);
+
+    next = original;
+    next.back() = 0xfe;
+    const auto last = ChangedEpdWindow(original.data(), next.data());
+    AssertWindow(last, 99, 100, 479, 480);
+    const auto last_ram = ToSsd1677RamWindow(last);
+    assert(last_ram.x_start == 792 && last_ram.x_end == 799);
+    assert(last_ram.y_start == 0 && last_ram.y_end == 0);
+
+    next = original;
+    next[123 * MonoFrame::kStride + 36] = 0xfe;
+    next[123 * MonoFrame::kStride + 37] = 0x7f;
+    const auto across_bytes = ChangedEpdWindow(original.data(), next.data());
+    AssertWindow(across_bytes, 36, 38, 123, 124);
+
+    // Two separated changes enclose a row with no changes. The packed
+    // transfer must include that row and retain its previous byte values.
+    original[82 * MonoFrame::kStride + 31] = 0xa6;
+    next = original;
+    next[81 * MonoFrame::kStride + 32] = 0x4e;
+    next[83 * MonoFrame::kStride + 30] = 0x19;
+    const auto window = ChangedEpdWindow(original.data(), next.data());
+    AssertWindow(window, 30, 33, 81, 84);
+    const auto ram = ToSsd1677RamWindow(window);
+    assert(ram.x_start == 240 && ram.x_end == 263);
+    assert(ram.y_start == 398 && ram.y_end == 396);
+    std::vector<uint8_t> payload(window.PayloadBytes());
+    PackEpdWindow(next.data(), window, payload.data());
+    const std::vector<uint8_t> expected{
+        0xff, 0xff, 0x4e,
+        0xff, 0xa6, 0xff,
+        0x19, 0xff, 0xff,
+    };
+    assert(payload == expected);
+
+    Frame panel = original;
+    ApplyWindow(panel, ram, payload);
+    assert(panel == next);
+    PackEpdWindow(original.data(), window, payload.data());
+    ApplyWindow(panel, ram, payload);
+    assert(panel == original);
+
+    std::cout << "PASS: SSD1677 window bounds, row order and old/new frame equivalence\n";
+}

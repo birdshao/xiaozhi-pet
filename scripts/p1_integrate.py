@@ -37,7 +37,7 @@ def patch_main_cmake(text: str) -> str:
 
 def patch_display_h(text: str) -> str:
     text = once(text, '#include "lcd_display.h"',
-        '#include "lcd_display.h"\n#include "kid_app/scene_model.h"\n#include "kid_app/story_pack_reader.h"',
+        '#include "lcd_display.h"\n#include "kid_app/epd_window.h"\n#include "kid_app/story_pack_reader.h"',
         "display header include")
     text = once(text, "    void EPD_Sleep();", """    void EPD_Sleep();
 
@@ -48,7 +48,19 @@ def patch_display_h(text: str) -> str:
     bool ShowPetSceneFast(const kid_app::SceneModel& scene);
     bool ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t page);\n    void ExitPetPreview();
 """, "display header public")
-    text = once(text, "    uint8_t* buffer = NULL;", "    uint8_t* buffer = NULL;\n    bool pet_preview_enabled_ = false; // LVGL lock protected", "display header state")
+    text = once(text, "    uint8_t* buffer = NULL;", """    uint8_t* buffer = NULL;
+    // LVGL lock protects the framebuffer and the controller RAM window.
+    bool pet_preview_enabled_ = false;
+    bool pet_home_base_valid_ = false;
+    bool pet_ram_needs_restore_ = false;
+    bool ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
+                           int64_t composed_us);
+    bool SetPetRamWindow(kid_app::Ssd1677RamWindow window);
+    bool SetPetRamCursor(uint16_t x, uint16_t y);
+    bool WritePetRegister(uint8_t reg, const uint8_t* data = nullptr, int len = 0);
+    bool WaitPetReady();
+    bool RestorePetRamWindow();
+""".rstrip(), "display header state")
     text = once(text, "    void ExitPetPreview();\n", """    // V4-05 picture book (48,000 B frames, MonoFrame layout; the caller
     // reads the card before): 1-bit full page, official 4-grey full page
     // (RAM 0x24/0x26 planes, then the 1-bit fallback as the partial base),
@@ -83,11 +95,157 @@ def patch_display_voice_h(text: str) -> str:
 
 
 DISPLAY_IMPL = r'''
+namespace {
+#ifdef CONFIG_KID_PET_EPD_WINDOW
+constexpr bool kPetHomeWindowEnabled = true;
+#else
+constexpr bool kPetHomeWindowEnabled = false;
+#endif
+constexpr int64_t kPetBusyTimeoutUs = 8'000'000;
+constexpr int64_t kPetBusyStartTimeoutUs = 40'000;
+// Reserve the full-frame path for changes that cover most of the screen.
+constexpr size_t kMaxPetWindowBytes = kid_app::MonoFrame::kSize * 3 / 4;
+
+void LogPetRefresh(const char* path, bool okay, const kid_app::EpdWindow& window,
+                   size_t payload_bytes, int64_t compose_us, int64_t lock_us,
+                   int64_t prepare_us, int64_t spi_us, int64_t busy_us) {
+    ESP_LOGI(TAG, "PET_DIAG_EPD_PHASE path=%s ok=%d x=%d y=%d w=%d h=%d bytes=%u "
+             "compose_us=%lld lock_us=%lld prepare_us=%lld spi_us=%lld busy_us=%lld",
+             path, okay, window.x_begin_byte * 8, window.y_begin, window.RowBytes() * 8,
+             window.y_end - window.y_begin, static_cast<unsigned>(payload_bytes),
+             compose_us, lock_us, prepare_us, spi_us, busy_us);
+}
+}  // namespace
+
+bool CustomEpdDisplay::WritePetRegister(uint8_t reg, const uint8_t* data, int len) {
+    spi_transaction_t transaction = {};
+    transaction.flags = SPI_TRANS_USE_TXDATA;
+    transaction.length = 8;
+    transaction.tx_data[0] = reg;
+    set_dc_0();
+    set_cs_0();
+    const auto error = spi_device_polling_transmit(spi, &transaction);
+    set_cs_1();
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "Pet ePaper command 0x%02x failed: %s", reg, esp_err_to_name(error));
+        return false;
+    }
+    return !len || writeBytes(data, len);
+}
+
+bool CustomEpdDisplay::SetPetRamWindow(kid_app::Ssd1677RamWindow window) {
+    const uint8_t x_range[] = {static_cast<uint8_t>(window.x_start),
+        static_cast<uint8_t>(window.x_start >> 8), static_cast<uint8_t>(window.x_end),
+        static_cast<uint8_t>(window.x_end >> 8)};
+    const uint8_t y_range[] = {static_cast<uint8_t>(window.y_start),
+        static_cast<uint8_t>(window.y_start >> 8), static_cast<uint8_t>(window.y_end),
+        static_cast<uint8_t>(window.y_end >> 8)};
+    return WritePetRegister(0x44, x_range, sizeof(x_range)) &&
+           WritePetRegister(0x45, y_range, sizeof(y_range));
+}
+
+bool CustomEpdDisplay::SetPetRamCursor(uint16_t x, uint16_t y) {
+    const uint8_t x_cursor[] = {static_cast<uint8_t>(x), static_cast<uint8_t>(x >> 8)};
+    const uint8_t y_cursor[] = {static_cast<uint8_t>(y), static_cast<uint8_t>(y >> 8)};
+    return WritePetRegister(0x4E, x_cursor, sizeof(x_cursor)) &&
+           WritePetRegister(0x4F, y_cursor, sizeof(y_cursor));
+}
+
+bool CustomEpdDisplay::WaitPetReady() {
+    const auto busy_pin = static_cast<gpio_num_t>(epd_spi_data.busy);
+    const int64_t activate_us = esp_timer_get_time();
+    // A completed SPI command alone does not prove that the panel refreshed.
+    while (gpio_get_level(busy_pin) == 0) {
+        if (esp_timer_get_time() - activate_us >= kPetBusyStartTimeoutUs) {
+            ESP_LOGE(TAG, "Pet ePaper BUSY did not assert");
+            return false;
+        }
+        vTaskDelay(1);
+    }
+    const int64_t deadline_us = activate_us + kPetBusyTimeoutUs;
+    while (gpio_get_level(busy_pin) == 1) {
+        if (esp_timer_get_time() >= deadline_us) {
+            ESP_LOGE(TAG, "Pet ePaper BUSY timed out");
+            return false;
+        }
+        vTaskDelay(1);
+    }
+    return true;
+}
+
+bool CustomEpdDisplay::RestorePetRamWindow() {
+    if (!pet_ram_needs_restore_) return true;
+    if (gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) != 0) return false;
+    // Restore the existing driver's full window and its original cursor
+    // before any book, LVGL, or other scene writes to display RAM.
+    if (!SetPetRamWindow(kid_app::ToSsd1677RamWindow(kid_app::kFullEpdWindow)) ||
+        !SetPetRamCursor(0, 0)) return false;
+    pet_ram_needs_restore_ = false;
+    return true;
+}
+
+bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
+                                         int64_t composed_us) {
+    const int64_t locked_us = esp_timer_get_time();
+    if (partial && !pet_home_base_valid_) return false;
+
+    auto window = partial ? kid_app::ChangedEpdWindow(buffer, next) : kid_app::kFullEpdWindow;
+    if (window.Empty()) {
+        LogPetRefresh("unchanged", true, window, 0, composed_us - started_us,
+                      locked_us - composed_us, esp_timer_get_time() - locked_us, 0, 0);
+        return true;
+    }
+    const bool cropped = window.PayloadBytes() <= kMaxPetWindowBytes;
+    if (cropped) {
+        // No third framebuffer. The previous image has already been compared;
+        // its buffer can hold the outgoing packed window until the RAM writes finish.
+        kid_app::PackEpdWindow(next, window, buffer);
+    } else {
+        window = kid_app::kFullEpdWindow;
+    }
+    const uint8_t* payload = cropped ? buffer : next;
+    const auto address = kid_app::ToSsd1677RamWindow(window);
+    const int len = static_cast<int>(window.PayloadBytes());
+    const uint8_t entry = 0x01;
+    const uint8_t border = partial ? 0x80 : 0x01;
+    const uint8_t waveform = partial ? 0xFF : 0xF7;
+
+    pet_home_base_valid_ = false;
+    pet_ram_needs_restore_ = true;
+    const int64_t write_started_us = esp_timer_get_time();
+    auto write_plane = [&](uint8_t command) {
+        return SetPetRamCursor(address.x_start, address.y_start) &&
+               WritePetRegister(command, payload, len);
+    };
+    bool okay = gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) == 0 &&
+                WritePetRegister(0x11, &entry, 1) && WritePetRegister(0x3C, &border, 1) &&
+                SetPetRamWindow(address) && write_plane(0x24) &&
+                (partial || write_plane(0x26)) && WritePetRegister(0x22, &waveform, 1) &&
+                WritePetRegister(0x20);
+    const int64_t busy_started_us = esp_timer_get_time();
+    if (okay) okay = WaitPetReady();
+    const int64_t busy_ended_us = esp_timer_get_time();
+    if (okay && partial) okay = write_plane(0x26);
+    if (okay) okay = RestorePetRamWindow();
+    const int64_t write_ended_us = esp_timer_get_time();
+    if (okay) {
+        memcpy(buffer, next, kid_app::MonoFrame::kSize);
+        pet_home_base_valid_ = true;
+    }
+    const char* path = cropped ? "window" : (partial ? "window_full_partial" : "window_base");
+    LogPetRefresh(path, okay, window, 2u * len, composed_us - started_us,
+                  locked_us - composed_us, write_started_us - locked_us,
+                  busy_started_us - write_started_us + write_ended_us - busy_ended_us,
+                  busy_ended_us - busy_started_us);
+    return okay;
+}
+
 bool CustomEpdDisplay::ShowPetPreview(kid_app::Emotion emotion) {
     return ShowPetScene({kid_app::SceneKind::Home, emotion, 1});
 }
 
 bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
+    const int64_t started_us = esp_timer_get_time();
     // Do not use the FreeRTOS task stack for a 48KiB mono framebuffer.
     void* memory = heap_caps_malloc(sizeof(kid_app::MonoFrame),
                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -98,17 +256,23 @@ bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
 
     auto* frame = new (memory) kid_app::MonoFrame();
     kid_app::SceneComposer::Render(scene, *frame);
+    const int64_t composed_us = esp_timer_get_time();
 
     bool okay = false;
     if (lvgl_port_lock(5000)) {
         // Only one producer touches the physical display at a time.
         if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
-            memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
-            EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
-            EPD_SendData(0x01);
-            EPD_DisplayPartBaseImage();
-            okay = true;
+            if (kPetHomeWindowEnabled && scene.kind == kid_app::SceneKind::Home) {
+                okay = ShowPetHomeWindow(frame->Data().data(), false, started_us, composed_us);
+            } else if (RestorePetRamWindow()) {
+                pet_home_base_valid_ = false;
+                memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
+                EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
+                EPD_SendData(0x01);
+                EPD_DisplayPartBaseImage();
+                okay = true;
+            }
         }
         lvgl_port_unlock();
     }
@@ -118,6 +282,7 @@ bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
 }
 
 bool CustomEpdDisplay::ShowPetSceneFast(const kid_app::SceneModel& scene) {
+    const int64_t started_us = esp_timer_get_time();
     void* memory = heap_caps_malloc(sizeof(kid_app::MonoFrame),
                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!memory) {
@@ -126,22 +291,36 @@ bool CustomEpdDisplay::ShowPetSceneFast(const kid_app::SceneModel& scene) {
     }
     auto* frame = new (memory) kid_app::MonoFrame();
     kid_app::SceneComposer::Render(scene, *frame);
+    const int64_t composed_us = esp_timer_get_time();
     bool okay = false;
     if (lvgl_port_lock(5000)) {
         if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
-            memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
-            // New image into RAM 0x24 and the partial waveform, then the same
-            // image into RAM 0x26 so the next partial diffs against what the
-            // panel now shows. A full ShowPetScene() must precede the first.
-            EPD_SendCommand(0x3C);  // border waveform: hold during partial
-            EPD_SendData(0x80);
-            EPD_SendCommand(0x24);
-            writeBytes(buffer, epd_spi_data.buffer_len);
-            EPD_TurnOnDisplayPart();
-            EPD_SendCommand(0x26);
-            writeBytes(buffer, epd_spi_data.buffer_len);
-            okay = true;
+            if (kPetHomeWindowEnabled && scene.kind == kid_app::SceneKind::Home) {
+                okay = ShowPetHomeWindow(frame->Data().data(), true, started_us, composed_us);
+            } else if (RestorePetRamWindow()) {
+                const int64_t locked_us = esp_timer_get_time();
+                pet_home_base_valid_ = false;
+                memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
+                const int64_t write_started_us = esp_timer_get_time();
+                // Compare the new frame against the current 0x26 baseline.
+                EPD_SendCommand(0x3C);
+                EPD_SendData(0x80);
+                EPD_SendCommand(0x24);
+                writeBytes(buffer, epd_spi_data.buffer_len);
+                const int64_t busy_started_us = esp_timer_get_time();
+                EPD_TurnOnDisplayPart();
+                const int64_t busy_ended_us = esp_timer_get_time();
+                EPD_SendCommand(0x26);
+                writeBytes(buffer, epd_spi_data.buffer_len);
+                const int64_t ended_us = esp_timer_get_time();
+                okay = true;
+                LogPetRefresh("legacy_partial", okay, kid_app::kFullEpdWindow,
+                              2u * epd_spi_data.buffer_len, composed_us - started_us,
+                              locked_us - composed_us, write_started_us - locked_us,
+                              busy_started_us - write_started_us + ended_us - busy_ended_us,
+                              busy_ended_us - busy_started_us);
+            }
         }
         lvgl_port_unlock();
     }
@@ -159,7 +338,9 @@ bool CustomEpdDisplay::ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t 
     const bool loaded = reader.ReadFrame(page, *frame);
     bool okay = false;
     if (loaded && lvgl_port_lock(5000)) {
-        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
+        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize) &&
+            RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
             EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
@@ -177,7 +358,9 @@ bool CustomEpdDisplay::ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t 
 bool CustomEpdDisplay::ShowBookMono(const uint8_t* mono) {
     bool okay = false;
     if (mono && lvgl_port_lock(5000)) {
-        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
+        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize) &&
+            RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             memcpy(buffer, mono, kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
             EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
@@ -195,7 +378,8 @@ bool CustomEpdDisplay::ShowBookGrey(const uint8_t* ram24, const uint8_t* ram26,
     bool okay = false;
     if (ram24 && ram26 && mono && lvgl_port_lock(5000)) {
         const int n = static_cast<int>(kid_app::MonoFrame::kSize);
-        if (buffer && epd_spi_data.buffer_len >= n) {
+        if (buffer && epd_spi_data.buffer_len >= n && RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             pet_preview_enabled_ = true;
             // Waveshare's official EPD_3IN97_Init_4GRAY / Display_4Gray: the
             // EPD_Init registers, a fixed temperature (0x1A = 0x5A) that
@@ -232,7 +416,8 @@ bool CustomEpdDisplay::ShowBookPartial(const uint8_t* next, const uint8_t* previ
     bool okay = false;
     if (next && previous && lvgl_port_lock(5000)) {
         const int n = static_cast<int>(kid_app::MonoFrame::kSize);
-        if (buffer && epd_spi_data.buffer_len >= n) {
+        if (buffer && epd_spi_data.buffer_len >= n && RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             memcpy(buffer, next, n);
             pet_preview_enabled_ = true;
             // As ShowPetSceneFast, but RAM 0x26 gets the caller's previous
@@ -257,6 +442,7 @@ bool CustomEpdDisplay::ShowBookPartial(const uint8_t* next, const uint8_t* previ
 void CustomEpdDisplay::ExitPetPreview() {
     if (!lvgl_port_lock(5000)) return;
     pet_preview_enabled_ = false;
+    pet_home_base_valid_ = false;
     // Tell the existing XiaoZhi LVGL page to redraw after the pet overlay.
     lv_obj_invalidate(lv_screen_active());
     lvgl_port_unlock();
@@ -265,10 +451,10 @@ void CustomEpdDisplay::ExitPetPreview() {
 
 
 def patch_display_cc(text: str) -> str:
-    text = once(text, "#include <vector>", "#include <vector>\n#include <new>\n#include <cstring>\n#include <esp_heap_caps.h>", "display impl headers")
+    text = once(text, "#include <vector>", "#include <vector>\n#include <new>\n#include <cstring>\n#include <esp_heap_caps.h>\n#include <esp_timer.h>", "display impl headers")
     text = once(text,
         "    driver->EPD_Clear();",
-        """    if (driver->pet_preview_enabled_) {
+        """    if (driver->pet_preview_enabled_ || !driver->RestorePetRamWindow()) {
         // LVGL continues updating its logical objects, but does not overwrite
         // the manual pet frame on the physical display until ExitPetPreview().
         lv_disp_flush_ready(disp);
@@ -278,6 +464,22 @@ def patch_display_cc(text: str) -> str:
         "display LVGL flush",
     )
     return text.rstrip() + "\n\n" + DISPLAY_IMPL.strip() + "\n"
+
+
+def patch_display_transport_h(text: str) -> str:
+    return once(text, "void writeBytes(const uint8_t* buffer, int len);",
+                "bool writeBytes(const uint8_t* buffer, int len);", "checked SPI declaration")
+
+
+def patch_display_transport_cc(text: str) -> str:
+    start = text.index("void CustomEpdDisplay::writeBytes(const uint8_t* buffer, int len)")
+    end = text.index("\n}\n", start) + len("\n}\n")
+    transfer = text[start:end]
+    transfer = once(transfer, "void CustomEpdDisplay::writeBytes(",
+                    "bool CustomEpdDisplay::writeBytes(", "checked SPI definition")
+    transfer = once(transfer, "    set_cs_1();\n}", "    set_cs_1();\n    return remaining == 0;\n}",
+                    "checked SPI completion")
+    return text[:start] + transfer + text[end:]
 
 
 BOARD_WORKER = r'''
@@ -6173,8 +6375,9 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
     # cannot leave half a patched source tree.
     patches = {
         cmake: patch_main_cmake(cmake.read_text(encoding="utf-8")),
-        header: patch_display_voice_h(patch_display_h(header.read_text(encoding="utf-8"))),
-        impl: patch_display_cc(impl.read_text(encoding="utf-8")),
+        header: patch_display_voice_h(patch_display_h(patch_display_transport_h(
+            header.read_text(encoding="utf-8")))),
+        impl: patch_display_cc(patch_display_transport_cc(impl.read_text(encoding="utf-8"))),
         board: patch_power_save_timer(patch_board(board.read_text(encoding="utf-8"))),
         board_config: patch_board_config(board_config.read_text(encoding="utf-8"), wake_word),
         audio_h: v8_mic_frame_tap_patch.patch_audio_h(v4_mic_tap_patch.patch_audio_h(

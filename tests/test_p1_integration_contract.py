@@ -618,7 +618,7 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertLess(fast.index('EPD_SendData(0x80)'), fast.index('EPD_SendCommand(0x24)'))
         # Full border on every full 1-bit picture: pet scene, story page and
         # the V4-05 book page.
-        self.assertEqual(impl.count('EPD_SendData(0x01);\n            EPD_DisplayPartBaseImage();'), 3)
+        self.assertEqual(len(re.findall(r'EPD_SendData\(0x01\);\s+EPD_DisplayPartBaseImage\(\);', impl)), 3)
 
     def test_round3_hardware_diag_stays_read_only(self):
         patched = self._board()

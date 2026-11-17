@@ -1,0 +1,40 @@
+PETSELFTEST1
+# Replay the same face and dial changes with the feature on and off.
+# expect home_select 0,1,2,1
+# expect commits 0
+# expect min:face=listening 1
+# expect min:face=thinking 1
+# expect min:face=speaking 1
+# expect min:face=none 1
+# expect none:PET_SELFTEST_ABORT 0
+# expect selftest_done 1
+phase day
+volume 15
+waitidle 60000
+pet
+wait 5500
+mark begin
+voice listen
+wait 2400
+voice think
+wait 2400
+voice speak
+wait 2400
+voice off
+wait 2400
+tap up 2200
+tap down 2200
+tap down 2200
+tap up 2200
+# Exit to the regular display and re-enter so a fresh home base is required.
+pet
+wait 4600
+pet
+wait 5500
+voice listen
+wait 2400
+voice off
+wait 2400
+pet
+wait 4600
+end
