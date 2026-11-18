@@ -82,7 +82,7 @@ namespace kid_app {
 //                           story (auto-turn, no questions), night is also
 //                           quiet hours; off hands back the RTC. Scenarios
 //                           that depend on the time of day say it first.
-//   epdbench                one display trial, alone or after one waitidle
+//   epdbench [short]        one display trial, alone or after one waitidle
 //   end                     required: a truncated script is rejected
 //
 // keys: up, down, press, boot, pwr. Durations are limited to 10 minutes.
@@ -106,7 +106,8 @@ struct SelfTestStep {
                           // Phase: DayPhase value or kPhaseOff;
                           // EpdBench: duration budget for TotalMs
     uint32_t gap_ms = 0;  // pause after releasing the key
-    char name[16] = {};   // Mark; Book: book id; VoiceCmd: wire name; Envelope / MicGame: kind name
+    char name[16] = {};   // Mark; Book: book id; VoiceCmd: wire name; Envelope / MicGame: kind;
+                          // EpdBench: "short" for the volatile LUT trial
 };
 
 class SelfTestScript {

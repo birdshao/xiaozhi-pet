@@ -315,7 +315,11 @@ int main() {
         assert(script.Count() == 1 && script.Steps()[0].op == SelfTestOp::EpdBench);
         assert(script.TotalMs() == SelfTestScript::kEpdBenchBudgetMs);
         assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench\nend\n"));
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench short\nend\n"));
+        assert(script.Steps()[1].op == SelfTestOp::EpdBench);
+        assert(std::strcmp(script.Steps()[1].name, "short") == 0);
         assert(script.Count() == 2 && script.TotalMs() == 105000);
+        assert(!script.Parse("PETSELFTEST1\nepdbench short 2\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench 1\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench\nepdbench\nend\n"));
         assert(!script.Parse("PETSELFTEST1\npet\nepdbench\nend\n"));

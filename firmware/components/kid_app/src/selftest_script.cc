@@ -240,10 +240,13 @@ bool SelfTestScript::Parse(const char* text) {
             if (n != 2 || !Number(words[1], &step.ms) || step.ms < kIdleSettleMs) return false;
             step.op = SelfTestOp::WaitIdle;
         } else if (std::strcmp(words[0], "epdbench") == 0) {
-            if (n != 1 || (count != 0 && (count != 1 || steps[0].op != SelfTestOp::WaitIdle)))
+            const bool short_waveform = n == 2 && std::strcmp(words[1], "short") == 0;
+            if ((n != 1 && !short_waveform) ||
+                (count != 0 && (count != 1 || steps[0].op != SelfTestOp::WaitIdle)))
                 return false;
             step.op = SelfTestOp::EpdBench;
             step.ms = kEpdBenchBudgetMs;
+            if (short_waveform) std::memcpy(step.name, "short", sizeof("short"));
             epd_bench = true;
         } else if (std::strcmp(words[0], "game") == 0) {
             if (n != 2 || !Number(words[1], &step.ms) || step.ms == 0) return false;

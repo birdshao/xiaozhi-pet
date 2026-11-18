@@ -46,7 +46,7 @@ def patch_display_h(text: str) -> str:
     bool ShowPetScene(const kid_app::SceneModel& scene);
     // Partial waveform on the whole buffer (no flash); base must be shown.
     bool ShowPetSceneFast(const kid_app::SceneModel& scene);
-    bool RunPetOtpBench();
+    bool RunPetOtpBench(bool short_waveform);
     bool ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t page);\n    void ExitPetPreview();
 """, "display header public")
     text = once(text, "    uint8_t* buffer = NULL;", """    uint8_t* buffer = NULL;
@@ -55,7 +55,9 @@ def patch_display_h(text: str) -> str:
     bool pet_home_base_valid_ = false;
     bool pet_ram_needs_restore_ = false;
     bool ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
-                           int64_t composed_us, uint8_t partial_activation = 0xFF);
+                           int64_t composed_us, uint8_t partial_activation = 0xFF,
+                           int64_t* trigger_us = nullptr);
+    bool LoadPetShortWaveform();
     bool SetPetRamWindow(kid_app::Ssd1677RamWindow window);
     bool SetPetRamCursor(uint16_t x, uint16_t y);
     bool WritePetRegister(uint8_t reg, const uint8_t* data = nullptr, int len = 0);
@@ -116,6 +118,9 @@ constexpr uint8_t kOtpLoadMode2 = 0xB9;
 constexpr uint8_t kOtpReuseMode2 = 0xCF;
 constexpr uint8_t kOtpReloadMode2 = 0xFF;
 constexpr int kOtpBenchFramesPerMode = 6;
+constexpr uint8_t kShortDriveFrames = 8;
+constexpr uint8_t kShortFrameRate = 8;
+constexpr size_t kSsd1677LutBytes = 105;
 
 void ComposeOtpBenchFrame(kid_app::MonoFrame& frame, bool alternate) {
     frame.Clear();
@@ -268,7 +273,8 @@ bool CustomEpdDisplay::RestorePetRamWindow() {
 }
 
 bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
-                                         int64_t composed_us, uint8_t partial_activation) {
+                                         int64_t composed_us, uint8_t partial_activation,
+                                         int64_t* trigger_us) {
     const int64_t locked_us = esp_timer_get_time();
     if (partial && !pet_home_base_valid_) return false;
 
@@ -303,8 +309,11 @@ bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int6
     bool okay = gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) == 0 &&
                 WritePetRegister(0x11, &entry, 1) && WritePetRegister(0x3C, &border, 1) &&
                 SetPetRamWindow(address) && write_plane(0x24) &&
-                (partial || write_plane(0x26)) && WritePetRegister(0x22, &waveform, 1) &&
-                WritePetRegister(0x20);
+                (partial || write_plane(0x26)) && WritePetRegister(0x22, &waveform, 1);
+    if (okay) {
+        if (trigger_us) *trigger_us = esp_timer_get_time();
+        okay = WritePetRegister(0x20);
+    }
     const int64_t busy_started_us = esp_timer_get_time();
     if (okay) okay = WaitPetReady();
     const int64_t busy_ended_us = esp_timer_get_time();
@@ -325,7 +334,28 @@ bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int6
     return okay;
 }
 
-bool CustomEpdDisplay::RunPetOtpBench() {
+bool CustomEpdDisplay::LoadPetShortWaveform() {
+    // SSD1677 rev 1.0 §§6.6–6.7. One group, opposite source levels for
+    // reciprocal transitions, then one neutral scan. Equal bits use VSS.
+    // The polarity is the Fastwave starting hypothesis and needs optical verification.
+    std::array<uint8_t, kSsd1677LutBytes> lut{};
+    lut[10] = 0x80;  // LUT1=01 uses VSL in phase A.
+    lut[20] = 0x40;  // LUT2=10 uses VSH1 in phase A.
+    lut[50] = kShortDriveFrames;
+    lut[51] = 1;
+    std::fill(lut.begin() + 100, lut.end(), (kShortFrameRate << 4) | kShortFrameRate);
+
+    // Clock-only activation need not pulse BUSY. Leave the factory gate,
+    // source, VCOM and OTP options alone. 0xCF shuts power/clock off each frame.
+    const uint8_t clock_on = 0x80;
+    if (!WritePetRegister(0x22, &clock_on, 1) || !WritePetRegister(0x20)) return false;
+    vTaskDelay(1);
+    if (gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) != 0 && !WaitPetReady())
+        return false;
+    return WritePetRegister(0x32, lut.data(), lut.size());
+}
+
+bool CustomEpdDisplay::RunPetOtpBench(bool short_waveform) {
     if (!kPetHomeWindowEnabled) return false;
     auto* saved = static_cast<uint8_t*>(heap_caps_malloc(kid_app::MonoFrame::kSize,
                                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -342,7 +372,7 @@ bool CustomEpdDisplay::RunPetOtpBench() {
             ComposeOtpBenchFrame(*frame, false);
             int64_t now = esp_timer_get_time();
             okay = ShowPetHomeWindow(frame->Data().data(), false, now, now);
-            if (okay) vTaskDelay(pdMS_TO_TICKS(450));
+            if (okay) vTaskDelay(pdMS_TO_TICKS(short_waveform ? 1000 : 450));
 
             spi_device_handle_t reader = nullptr;
             bool reader_ready = false;
@@ -367,6 +397,12 @@ bool CustomEpdDisplay::RunPetOtpBench() {
                              options_ok, options_ok && (options[6] & 0x40) != 0,
                              options[7], options[8], options[9], options[10]);
                     if (reader_ready) okay = VerifyPetBenchRam(reader, frame->Data().data(), 0xF7, 0);
+                    // Compare short timings only near the factory's optical test temperature.
+                    const unsigned temp_sixteenths = (static_cast<unsigned>(temp[0]) << 4) | (temp[1] >> 4);
+                    if (short_waveform && (!temp_ok || temp_sixteenths < 20u * 16 || temp_sixteenths > 28u * 16)) {
+                        ESP_LOGW(TAG, "PET_EPD_SHORT_BENCH_SKIPPED reason=temperature");
+                        okay = false;
+                    }
                 } else {
                     ESP_LOGW(TAG, "PET_EPD_OTP_BENCH_READ ok=0 reason=spi_device");
                 }
@@ -381,18 +417,28 @@ bool CustomEpdDisplay::RunPetOtpBench() {
                            WritePetRegister(0x20) && WaitPetReady();
                     ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_LOAD activation=b9 ok=%d us=%lld",
                              okay, esp_timer_get_time() - now);
+                    if (okay && short_waveform) {
+                        okay = LoadPetShortWaveform();
+                        ESP_LOGI(TAG, "PET_EPD_SHORT_BENCH_LUT ok=%d bytes=%u drive_frames=%u neutral_frames=1 fr=%u",
+                                 okay, static_cast<unsigned>(kSsd1677LutBytes), kShortDriveFrames, kShortFrameRate);
+                    }
                 }
-                for (int i = 0; okay && i < kOtpBenchFramesPerMode; ++i) {
+                const int frame_count = short_waveform ? 2 : kOtpBenchFramesPerMode;
+                const char* profile = mode == kOtpReloadMode2 ? "factory" : (short_waveform ? "short" : "cached");
+                for (int i = 0; okay && i < frame_count; ++i) {
                     const bool alternate = (i % 2) == 0;
                     const int64_t started_us = esp_timer_get_time();
                     ComposeOtpBenchFrame(*frame, alternate);
-                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_FRAME activation=%02x pair=%d before=%c after=%c",
-                             mode, i / 2 + 1, alternate ? 'a' : 'b', alternate ? 'b' : 'a');
+                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_FRAME activation=%02x pair=%d before=%c after=%c profile=%s",
+                             mode, i / 2 + 1, alternate ? 'a' : 'b', alternate ? 'b' : 'a', profile);
+                    int64_t trigger_us = 0;
                     okay = ShowPetHomeWindow(frame->Data().data(), true, started_us,
-                                             esp_timer_get_time(), mode);
+                                             esp_timer_get_time(), mode, &trigger_us);
+                    ESP_LOGI(TAG, "PET_EPD_BENCH_TRIGGER profile=%s step=%d after=%c t_us=%lld",
+                             profile, i + 1, alternate ? 'b' : 'a', trigger_us);
                     if (okay)
                         okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, i + 1);
-                    if (okay) vTaskDelay(pdMS_TO_TICKS(260));
+                    if (okay) vTaskDelay(pdMS_TO_TICKS(short_waveform ? 1100 : 260));
                 }
             }
             if (reader) spi_bus_remove_device(reader);
@@ -6029,7 +6075,7 @@ BOARD_WORKER = r'''
                         xSemaphoreTake(screen_mutex, pdMS_TO_TICKS(1000)) == pdTRUE;
                     const bool bench_ok = owns_screen && !pet_mode_.load() &&
                         Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
-                        display_ && display_->RunPetOtpBench();
+                        display_ && display_->RunPetOtpBench(step.name[0] != '\0');
                     if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
                     if (!bench_ok) {
                         ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_bench step=%u",
