@@ -242,12 +242,15 @@ bool SelfTestScript::Parse(const char* text) {
         } else if (std::strcmp(words[0], "epdbench") == 0) {
             const bool short_waveform = n == 2 &&
                 (std::strcmp(words[1], "short") == 0 || std::strcmp(words[1], "short4") == 0 ||
-                 std::strcmp(words[1], "hold4") == 0 || std::strcmp(words[1], "hold4burst") == 0);
+                 std::strcmp(words[1], "hold4") == 0 || std::strcmp(words[1], "hold4burst") == 0 ||
+                 std::strcmp(words[1], "hold4preview") == 0 ||
+                 std::strcmp(words[1], "holdcontrast") == 0);
             if ((n != 1 && !short_waveform) ||
                 (count != 0 && (count != 1 || steps[0].op != SelfTestOp::WaitIdle)))
                 return false;
             step.op = SelfTestOp::EpdBench;
-            step.ms = kEpdBenchBudgetMs;
+            step.ms = short_waveform && std::strcmp(words[1], "holdcontrast") == 0
+                ? kEpdContrastBudgetMs : kEpdBenchBudgetMs;
             if (short_waveform) std::memcpy(step.name, words[1], std::strlen(words[1]) + 1);
             epd_bench = true;
         } else if (std::strcmp(words[0], "game") == 0) {

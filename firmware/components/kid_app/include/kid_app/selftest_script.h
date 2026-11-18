@@ -82,7 +82,8 @@ namespace kid_app {
 //                           story (auto-turn, no questions), night is also
 //                           quiet hours; off hands back the RTC. Scenarios
 //                           that depend on the time of day say it first.
-//   epdbench [short|short4|hold4|hold4burst] one trial, alone or after one waitidle
+//   epdbench [short|short4|hold4|hold4burst|hold4preview|holdcontrast]
+//                           alone or after one waitidle
 //   end                     required: a truncated script is rejected
 //
 // keys: up, down, press, boot, pwr. Durations are limited to 10 minutes.
@@ -125,6 +126,7 @@ public:
     static constexpr uint32_t kMinTimeScalePct = 10;  // SelfTestClock::kMinPct
     static constexpr uint32_t kIdleSettleMs = 1000;   // WaitIdle: idle this long
     static constexpr uint32_t kEpdBenchBudgetMs = 45000;
+    static constexpr uint32_t kEpdContrastBudgetMs = 70000;
 
     // Text must be NUL-terminated. On failure no steps are kept.
     bool Parse(const char* text);

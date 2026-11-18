@@ -325,6 +325,10 @@ int main() {
         assert(std::strcmp(script.Steps()[1].name, "hold4") == 0);
         assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench hold4burst\nend\n"));
         assert(std::strcmp(script.Steps()[1].name, "hold4burst") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench hold4preview\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "hold4preview") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdcontrast\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdcontrast") == 0);
         assert(!script.Parse("PETSELFTEST1\nepdbench hold4burst 16\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench hold4\nwait 1000\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench short12\nend\n"));
