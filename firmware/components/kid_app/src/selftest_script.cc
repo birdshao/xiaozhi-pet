@@ -146,7 +146,7 @@ bool SelfTestScript::Parse(const char* text) {
     if (!text) return false;
     std::array<SelfTestStep, kMaxSteps> steps{};
     size_t count = 0;
-    bool header = false, ended = false, alarm = false;
+    bool header = false, ended = false, alarm = false, epd_bench = false;
     const char* p = text;
     size_t consumed = 0;
 
@@ -176,7 +176,7 @@ bool SelfTestScript::Parse(const char* text) {
             ended = true;
             continue;
         }
-        if (count == kMaxSteps) return false;
+        if (count == kMaxSteps || epd_bench) return false;
         SelfTestStep step;
         if (std::strcmp(words[0], "wait") == 0) {
             if (n != 2 || !Number(words[1], &step.ms)) return false;
@@ -239,6 +239,12 @@ bool SelfTestScript::Parse(const char* text) {
         } else if (std::strcmp(words[0], "waitidle") == 0) {
             if (n != 2 || !Number(words[1], &step.ms) || step.ms < kIdleSettleMs) return false;
             step.op = SelfTestOp::WaitIdle;
+        } else if (std::strcmp(words[0], "epdbench") == 0) {
+            if (n != 1 || (count != 0 && (count != 1 || steps[0].op != SelfTestOp::WaitIdle)))
+                return false;
+            step.op = SelfTestOp::EpdBench;
+            step.ms = kEpdBenchBudgetMs;
+            epd_bench = true;
         } else if (std::strcmp(words[0], "game") == 0) {
             if (n != 2 || !Number(words[1], &step.ms) || step.ms == 0) return false;
             step.op = SelfTestOp::Game;

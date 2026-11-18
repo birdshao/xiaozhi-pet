@@ -308,6 +308,22 @@ int main() {
         assert(!script.Parse("PETSELFTEST1\ntwait 1 2\nend\n"));
     }
 
+    // The display trial runs in isolation, with only an optional idle wait.
+    {
+        SelfTestScript script;
+        assert(script.Parse("PETSELFTEST1\nepdbench\nend\n"));
+        assert(script.Count() == 1 && script.Steps()[0].op == SelfTestOp::EpdBench);
+        assert(script.TotalMs() == SelfTestScript::kEpdBenchBudgetMs);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench\nend\n"));
+        assert(script.Count() == 2 && script.TotalMs() == 105000);
+        assert(!script.Parse("PETSELFTEST1\nepdbench 1\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench\nepdbench\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\npet\nepdbench\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench\nwaitidle 60000\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nwaitidle 1000\nwaitidle 1000\nepdbench\nend\n"));
+        assert(script.Count() == 0);
+    }
+
     // Bounded: at most kMaxSteps steps.
     {
         std::string text = "PETSELFTEST1\n";

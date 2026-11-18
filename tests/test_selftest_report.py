@@ -226,7 +226,7 @@ class SelfTestReportTests(unittest.TestCase):
         # Mirrors SelfTestScript::Parse (test_selftest_script.cc covers it).
         known = {"wait", "pet", "tap", "hold", "combo", "mark", "alarm", "volume", "gesture",
                  "morning", "voice", "battery", "temp", "book", "game", "timescale", "twait",
-                 "waitidle", "micgame", "envelope", "vcmd", "phase", "end"}
+                 "waitidle", "micgame", "envelope", "vcmd", "phase", "epdbench", "end"}
         root = Path(__file__).resolve().parents[1] / "tools/selftest"
         scaled = []
         for path in sorted(root.glob("*.pettest")):
@@ -434,6 +434,10 @@ class SelfTestReportTests(unittest.TestCase):
         self.assertEqual(done["until"], "PET_SELFTEST_DONE")
         self.assertEqual(done["expect_s"], 13 + 15)
         self.assertEqual(done["monitor_s"], 13 + 15 + 10)
+        bench = plan("PETSELFTEST1\nwaitidle 60000\nepdbench\nend\n")
+        self.assertEqual(bench["script_s"], 6 + 45)
+        self.assertEqual(bench["monitor_s"], 13 + 6 + 45 + 10)
+        self.assertEqual(bench["until"], "PET_SELFTEST_DONE")
         # twait follows the scale; plain waits do not.
         scaled = "PETSELFTEST1\ntimescale 25\ntwait 40000\nwait 4000\nend\n"
         self.assertEqual(plan(scaled)["script_s"], 14)
