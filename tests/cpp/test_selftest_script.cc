@@ -319,6 +319,9 @@ int main() {
         assert(script.Steps()[1].op == SelfTestOp::EpdBench);
         assert(std::strcmp(script.Steps()[1].name, "short") == 0);
         assert(script.Count() == 2 && script.TotalMs() == 105000);
+        assert(script.Parse("PETSELFTEST1\nepdbench short4\nend\n"));
+        assert(std::strcmp(script.Steps()[0].name, "short4") == 0);
+        assert(!script.Parse("PETSELFTEST1\nepdbench short12\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench short 2\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench 1\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench\nepdbench\nend\n"));

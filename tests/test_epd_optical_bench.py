@@ -20,6 +20,7 @@ def test_reciprocal_measurement_handles_light_changes_and_video_times():
     targets += [(0.78, 0.22), (0.42, 0.57)] + [(0.13, 0.91)] * 7
     report = analyze(frames(targets), [Trigger(0.5, "b"), Trigger(1.0, "a")])
     assert [r["status"] for r in report] == ["settled", "settled"]
+    assert [r["final_polarity"] for r in report] == ["expected", "expected"]
     assert [r["first_visible_ms"] for r in report] == [100, 50]
     assert [r["settled_ms"] for r in report] == [200, 150]
     assert report[0]["final_contrast_ratio"] == pytest.approx(0.73)
@@ -35,6 +36,7 @@ def test_isolated_flash_is_no_change_and_missing_settle_stays_explicit():
     assert report["status"] == "no_change"
     assert report["first_visible_ms"] is None and report["settled_ms"] is None
     assert report["final_contrast_ratio"] == -1
+    assert report["final_polarity"] == "reversed"
 
     targets = [(0.0, 1.0)] * 11 + [(0.2, 0.8), (0.4, 0.6), (0.6, 0.4), (0.8, 0.2)]
     report, = analyze(frames(targets), [Trigger(0.5, "b")])

@@ -9,8 +9,9 @@ area as --roi X Y WIDTH HEIGHT, rotated 180 degrees in place if needed.
 
 The first visible change must persist for two sampled frames. On the
 normalized grayscale scale, each frame's reference black is 0 and
-reference white is 1. Final contrast is white minus black. Residual
-white is the signed difference between reference white and final white.
+reference white is 1. Final contrast is white minus black. The polarity
+field compares its sign to the expected pattern using the same threshold.
+Residual white is the signed difference between reference white and final white.
 """
 
 from __future__ import annotations
@@ -121,7 +122,7 @@ def analyze(
         result = {"label": trigger.label, "trigger_s": trigger.time_s, "after": trigger.after,
                   "status": "insufficient_frames", "first_visible_ms": None, "settled_ms": None,
                   "final_black_level": None, "final_white_level": None, "final_contrast_ratio": None,
-                  "residual_white": None}
+                  "final_polarity": None, "residual_white": None}
         results.append(result)
         if start_index - baseline_index < 2 or end_index - start_index < 2:
             continue
@@ -137,8 +138,14 @@ def analyze(
         tail = max(start_index, bisect_left(times, times[end_index - 1] - stable_s))
         final = _median_levels(levels[tail - start_index:])
         black, white = final if trigger.after == "a" else final[::-1]
+        contrast = white - black
+        polarity = "low_contrast"
+        if contrast >= threshold:
+            polarity = "expected"
+        elif contrast <= -threshold:
+            polarity = "reversed"
         result.update(final_black_level=black, final_white_level=white,
-                      final_contrast_ratio=white - black, residual_white=1 - white)
+                      final_contrast_ratio=contrast, final_polarity=polarity, residual_white=1 - white)
         if first is None:
             result["status"] = "no_change"
             continue
