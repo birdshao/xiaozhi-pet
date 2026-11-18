@@ -4,6 +4,15 @@ The trigger manifest is a JSON list, for example
   [{"time_s": 1.400, "after": "b", "label": "factory", "until_s": 2.250}]
 Use times on the video's own timeline. "a" puts black on the left, "b" on
 the right. Optionally give "until_s" to stop before a cleanup refresh.
+
+With --anchors, pass the board's serial log instead of the trigger manifest.
+The anchor file pairs two or more independently observed timing events, e.g.
+  [{"chip_us": 1000000, "video_s": 0.2}, {"chip_us": 5000000, "video_s": 4.2}]
+Use one boot, real-time video and anchors on both sides of the triggers.
+Each pair refers to the same physical event on both clocks. Trigger times
+come from the board's t_us field. The endpoints define the alignment, with
+clock rates within 5% and any intermediate anchors within 25 ms of the line.
+In this mode --until-s can exclude cleanup after the last trigger.
 OpenCV is needed only for reading video. Pass the complete panel's active
 area as --roi X Y WIDTH HEIGHT, rotated 180 degrees in place if needed.
 
@@ -23,6 +32,7 @@ from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
+import re
 from statistics import median
 
 
@@ -30,6 +40,9 @@ PANEL_WIDTH, PANEL_HEIGHT = 800, 480
 # Sample the centers of the four rectangles drawn by ComposeOtpBenchFrame().
 PATCH_CENTERS = ((368, 188), (432, 188), (368, 244), (432, 244))
 MIN_REFERENCE_RANGE = 12.0
+CLOCK_RATE_TOLERANCE = 0.05
+ANCHOR_ERROR_S = 0.025
+BOARD_TRIGGER = "PET_EPD_BENCH_TRIGGER"
 
 
 @dataclass(frozen=True)
@@ -73,6 +86,64 @@ def read_triggers(path: Path) -> list[Trigger]:
         if label is not None and not isinstance(label, str):
             raise ValueError("label must be text")
         triggers.append(Trigger(row["time_s"], row["after"], until, label))
+    return triggers
+
+
+def read_aligned_triggers(log: Path, anchors: Path, until_s: float | None = None) -> list[Trigger]:
+    """Project board events into the video using the first and last anchors."""
+    rows = json.loads(anchors.read_text(encoding="utf-8-sig"))
+    if not isinstance(rows, list) or len(rows) < 2:
+        raise ValueError("at least two paired clock anchors are required")
+
+    pairs = []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"chip_us", "video_s"}:
+            raise ValueError("each anchor requires chip_us and video_s")
+        chip_us, video_s = row["chip_us"], row["video_s"]
+        if type(chip_us) is not int or not 0 <= chip_us < 2**63:
+            raise ValueError("anchor chip_us must be a nonnegative signed 64-bit integer")
+        if type(video_s) not in (int, float) or not 0 <= video_s < math.inf:
+            raise ValueError("anchor video_s must be finite and nonnegative")
+        if pairs and (chip_us <= pairs[-1][0] or video_s <= pairs[-1][1]):
+            raise ValueError("clock anchors must be strictly increasing in both clocks")
+        pairs.append((chip_us, video_s))
+
+    start_us, start_s = pairs[0]
+    stop_us, stop_s = pairs[-1]
+    seconds_per_microsecond = (stop_s - start_s) / (stop_us - start_us)
+    if abs(seconds_per_microsecond * 1_000_000 - 1) > CLOCK_RATE_TOLERANCE:
+        raise ValueError("anchor clocks differ by more than 5%; use real-time video from the same run")
+
+    def video_time(chip_us: int) -> float:
+        return start_s + (chip_us - start_us) * seconds_per_microsecond
+
+    if any(abs(video_time(chip_us) - video_s) > ANCHOR_ERROR_S for chip_us, video_s in pairs[1:-1]):
+        raise ValueError("interior clock anchor disagrees with endpoint alignment by more than 25 ms")
+
+    triggers = []
+    last_us = -1
+    pattern = re.compile(r"\b(profile|after|t_us)=([A-Za-z0-9_-]+)(?=\s|$|\x1b)")
+    with log.open(encoding="utf-8-sig", errors="replace") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if BOARD_TRIGGER not in line:
+                continue
+            fields = pattern.findall(line.split(BOARD_TRIGGER, 1)[1])
+            row = dict(fields)
+            if len(fields) != 3 or len(row) != 3 or row["after"] not in ("a", "b") or not row["t_us"].isdigit():
+                raise ValueError(f"malformed board trigger on log line {line_number}")
+            chip_us = int(row["t_us"])
+            if chip_us <= last_us:
+                raise ValueError(f"board trigger clock must be strictly increasing (line {line_number})")
+            if not start_us <= chip_us <= stop_us:
+                raise ValueError(f"board trigger outside clock anchors (line {line_number})")
+            triggers.append(Trigger(video_time(chip_us), row["after"], label=row["profile"]))
+            last_us = chip_us
+    if not triggers:
+        raise ValueError("serial log does not contain board triggers")
+    if until_s is not None:
+        last = triggers[-1]
+        triggers[-1] = Trigger(last.time_s, last.after, until_s, last.label)
+    _validate_triggers(triggers)
     return triggers
 
 
@@ -212,15 +283,20 @@ def read_video(video: Path, roi: tuple[int, int, int, int], rotation: int) -> It
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("video", type=Path)
-    parser.add_argument("triggers", type=Path)
+    parser.add_argument("triggers", type=Path, help="JSON manifest, or a serial log with --anchors")
+    parser.add_argument("--anchors", type=Path, help="JSON list of paired chip_us and video_s times")
+    parser.add_argument("--until-s", type=float, help="Stop the last aligned trigger before cleanup")
     parser.add_argument("--roi", required=True, nargs=4, type=int, metavar=("X", "Y", "W", "H"))
     parser.add_argument("--rotate", choices=(0, 180), type=int, default=0)
     parser.add_argument("--threshold", type=float, default=0.05, help="Minimum normalized visible change")
     parser.add_argument("--stable-s", type=float, default=0.12, help="Minimum duration of a final plateau")
     parser.add_argument("--output", type=Path, help="JSON destination (stdout by default)")
     args = parser.parse_args()
+    if args.until_s is not None and args.anchors is None:
+        parser.error("--until-s requires --anchors (use until_s in a JSON trigger manifest)")
     try:
-        triggers = read_triggers(args.triggers)
+        triggers = (read_aligned_triggers(args.triggers, args.anchors, args.until_s)
+                    if args.anchors is not None else read_triggers(args.triggers))
         results = analyze(read_video(args.video, tuple(args.roi), args.rotate), triggers,
                           threshold=args.threshold, stable_s=args.stable_s)
         report = json.dumps({"timebase": "video_frames", "roi": args.roi, "rotation": args.rotate,

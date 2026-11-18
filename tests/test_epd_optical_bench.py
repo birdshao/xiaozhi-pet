@@ -2,7 +2,9 @@ import json
 
 import pytest
 
-from tools.epd_optical_bench import FrameSample, Trigger, _sample_rects, analyze, read_triggers
+from tools.epd_optical_bench import (
+    FrameSample, Trigger, _sample_rects, analyze, read_aligned_triggers, read_triggers,
+)
 
 
 def frames(targets):
@@ -82,3 +84,59 @@ def test_video_timestamps_manifest_and_roi(tmp_path):
         (222, 163, 230, 169), (190, 163, 198, 169),
         (222, 135, 230, 141), (190, 135, 198, 141),
     ]
+
+
+def test_align_board_triggers_to_video(tmp_path):
+    anchors = tmp_path / "anchors.json"
+    anchors.write_text(json.dumps([
+        {"chip_us": 18_000_000, "video_s": 0.25},
+        {"chip_us": 20_000_000, "video_s": 2.26},
+        {"chip_us": 22_000_000, "video_s": 4.25},
+    ]), encoding="utf-8")
+    log = tmp_path / "serial.txt"
+    log.write_text(
+        "I (91000) Board: PET_EPD_BENCH_TRIGGER profile=factory step=1 after=b t_us=18500000\n"
+        "other serial text\n"
+        "I (712000) Board: PET_EPD_BENCH_TRIGGER t_us=19250000 after=a profile=short\n",
+        encoding="utf-8",
+    )
+    assert read_aligned_triggers(log, anchors, until_s=1.8) == [
+        Trigger(0.75, "b", label="factory"),
+        Trigger(1.5, "a", until_s=1.8, label="short"),
+    ]
+
+
+@pytest.mark.parametrize(("rows", "error"), [
+    ([(1_000_000, 0)], "at least two"),
+    ([(1_000_000, 0), (1_000_000, 2)], "strictly increasing"),
+    ([(1_000_000, 0), (3_000_000, 0)], "strictly increasing"),
+    ([(1_000_000, 0), (2_000_000, 0.4), (3_000_000, 2)], "interior clock anchor"),
+    ([(1_000_000, 0), (3_000_000, 1)], "real-time video"),
+    ([(True, 0), (3_000_000, 2)], "signed 64-bit"),
+    ([(1_000_000, 0), (3_000_000, float("inf"))], "finite and nonnegative"),
+])
+def test_reject_invalid_clock_anchors(tmp_path, rows, error):
+    anchors = tmp_path / "anchors.json"
+    anchors.write_text(json.dumps([{"chip_us": chip, "video_s": video} for chip, video in rows]),
+                       encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        read_aligned_triggers(tmp_path / "serial.txt", anchors)
+
+
+@pytest.mark.parametrize(("lines", "error"), [
+    (["profile=factory after=b t_us=999999"], "outside clock anchors"),
+    (["profile=factory after=b t_us=4000001"], "outside clock anchors"),
+    (["profile=factory after=b t_us=2500000.5"], "malformed"),
+    (["profile=factory after=c t_us=2500000"], "malformed"),
+    (["profile=factory after=b t_us=2500000 t_us=2600000"], "malformed"),
+    (["profile=factory after=b t_us=2500000", "profile=short after=a t_us=2000000"], "strictly increasing"),
+    ([], "does not contain board triggers"),
+])
+def test_reject_invalid_board_triggers(tmp_path, lines, error):
+    log = tmp_path / "serial.txt"
+    log.write_text("".join(f"PET_EPD_BENCH_TRIGGER {line}\n" for line in lines), encoding="utf-8")
+    anchors = tmp_path / "anchors.json"
+    anchors.write_text('[{"chip_us":1000000,"video_s":0},{"chip_us":4000000,"video_s":3}]',
+                       encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        read_aligned_triggers(log, anchors)

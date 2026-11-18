@@ -241,7 +241,8 @@ bool SelfTestScript::Parse(const char* text) {
             step.op = SelfTestOp::WaitIdle;
         } else if (std::strcmp(words[0], "epdbench") == 0) {
             const bool short_waveform = n == 2 &&
-                (std::strcmp(words[1], "short") == 0 || std::strcmp(words[1], "short4") == 0);
+                (std::strcmp(words[1], "short") == 0 || std::strcmp(words[1], "short4") == 0 ||
+                 std::strcmp(words[1], "hold4") == 0);
             if ((n != 1 && !short_waveform) ||
                 (count != 0 && (count != 1 || steps[0].op != SelfTestOp::WaitIdle)))
                 return false;

@@ -321,6 +321,9 @@ int main() {
         assert(script.Count() == 2 && script.TotalMs() == 105000);
         assert(script.Parse("PETSELFTEST1\nepdbench short4\nend\n"));
         assert(std::strcmp(script.Steps()[0].name, "short4") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench hold4\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "hold4") == 0);
+        assert(!script.Parse("PETSELFTEST1\nepdbench hold4\nwait 1000\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench short12\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench short 2\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench 1\nend\n"));
