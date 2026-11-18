@@ -329,6 +329,9 @@ int main() {
         assert(std::strcmp(script.Steps()[1].name, "hold4preview") == 0);
         assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdcontrast\nend\n"));
         assert(std::strcmp(script.Steps()[1].name, "holdcontrast") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdloop\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdloop") == 0);
+        assert(script.TotalMs() == 60000 + SelfTestScript::kEpdLoopBudgetMs);
         assert(!script.Parse("PETSELFTEST1\nepdbench hold4burst 16\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench hold4\nwait 1000\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench short12\nend\n"));

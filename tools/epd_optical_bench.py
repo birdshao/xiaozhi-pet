@@ -37,7 +37,7 @@ from statistics import median
 
 
 PANEL_WIDTH, PANEL_HEIGHT = 800, 480
-# Sample the centers of the four rectangles drawn by ComposeOtpBenchFrame().
+# Sample the centers of the four rectangles drawn by ComposeEpdBenchChart().
 PATCH_CENTERS = ((368, 188), (432, 188), (368, 244), (432, 244))
 MIN_REFERENCE_RANGE = 12.0
 CLOCK_RATE_TOLERANCE = 0.05
