@@ -46,7 +46,7 @@ def patch_display_h(text: str) -> str:
     bool ShowPetScene(const kid_app::SceneModel& scene);
     // Partial waveform on the whole buffer (no flash); base must be shown.
     bool ShowPetSceneFast(const kid_app::SceneModel& scene);
-    bool RunPetOtpBench(uint8_t drive_frames, bool hold_power);
+    bool RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames);
     bool ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t page);\n    void ExitPetPreview();
 """, "display header public")
     text = once(text, "    uint8_t* buffer = NULL;", """    uint8_t* buffer = NULL;
@@ -122,6 +122,8 @@ constexpr uint8_t kPetAnalogOn = 0xC0;
 constexpr uint8_t kPetAnalogOff = 0x03;
 constexpr uint8_t kPetDisplayMode2Only = 0x0C;
 constexpr int64_t kPetBenchPowerTimeoutUs = 1'000'000;
+constexpr int kPetBenchBurstFrames = 8;
+constexpr int64_t kPetBenchBurstPeriodUs = 100'000;
 constexpr int kOtpBenchFramesPerMode = 6;
 constexpr uint8_t kShortFrameRate = 8;
 constexpr size_t kSsd1677LutBytes = 105;
@@ -387,7 +389,7 @@ bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames) {
     return WritePetRegister(0x32, lut.data(), lut.size());
 }
 
-bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, bool hold_power) {
+bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames) {
     if (!kPetHomeWindowEnabled) return false;
     const bool short_waveform = drive_frames != 0;
     auto* saved = static_cast<uint8_t*>(heap_caps_malloc(kid_app::MonoFrame::kSize,
@@ -446,7 +448,7 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, bool hold_power) {
             int64_t power_started_us = 0;
             for (uint8_t mode : modes) {
                 const bool held = mode == kPetDisplayMode2Only;
-                if (!okay || (held && !hold_power)) break;
+                if (!okay || (held && !held_frames)) break;
                 if (mode == kOtpReuseMode2) {
                     now = esp_timer_get_time();
                     okay = WritePetRegister(0x22, &kOtpLoadMode2, 1) &&
@@ -464,12 +466,26 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, bool hold_power) {
                     power_started_us = esp_timer_get_time();
                     okay = ActivatePetBenchPower(kPetAnalogOn);
                 }
-                const int frame_count = short_waveform ? 2 : kOtpBenchFramesPerMode;
+                const int frame_count = held ? held_frames : (short_waveform ? 2 : kOtpBenchFramesPerMode);
+                const bool burst = held && held_frames == kPetBenchBurstFrames;
+                const int64_t burst_started_us = esp_timer_get_time();
+                int64_t max_late_us = 0;
+                int completed = 0;
                 const char* profile = "cached";
                 if (mode == kOtpReloadMode2) profile = "factory";
                 else if (held) profile = "held";
                 else if (short_waveform) profile = "short";
                 for (int i = 0; okay && i < frame_count; ++i) {
+                    const int64_t slot_us = burst_started_us + i * kPetBenchBurstPeriodUs;
+                    if (burst) {
+                        while (esp_timer_get_time() < slot_us) vTaskDelay(1);
+                        const int64_t late_us = esp_timer_get_time() - slot_us;
+                        max_late_us = std::max(max_late_us, late_us);
+                        if (late_us >= kPetBenchBurstPeriodUs) {
+                            okay = false;
+                            break;
+                        }
+                    }
                     const bool alternate = (i % 2) == 0;
                     const int64_t started_us = esp_timer_get_time();
                     ComposeOtpBenchFrame(*frame, alternate);
@@ -482,8 +498,14 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, bool hold_power) {
                              profile, i + 1, alternate ? 'b' : 'a', trigger_us);
                     if (okay)
                         okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, i + 1);
-                    if (okay && held && i + 1 < frame_count) vTaskDelay(pdMS_TO_TICKS(260));
+                    if (burst && esp_timer_get_time() >= slot_us + kPetBenchBurstPeriodUs) okay = false;
+                    if (okay) ++completed;
+                    if (okay && held && !burst && i + 1 < frame_count) vTaskDelay(pdMS_TO_TICKS(260));
                     if (okay && !held) vTaskDelay(pdMS_TO_TICKS(short_waveform ? 1100 : 260));
+                }
+                if (burst) {
+                    ESP_LOGI(TAG, "PET_EPD_POWER_BENCH_BURST frames=%d period_us=%lld dropped=%d max_late_us=%lld",
+                             frame_count, kPetBenchBurstPeriodUs, frame_count - completed, max_late_us);
                 }
             }
             bool safe_to_restore = true;
@@ -6130,15 +6152,17 @@ BOARD_WORKER = r'''
                 case kid_app::SelfTestOp::EpdBench: {
                     // An isolated display trial never creates the Pet runtime.
                     uint8_t drive_frames = 0;
-                    const bool hold_power = std::strcmp(step.name, "hold4") == 0;
+                    uint8_t held_frames = 0;
+                    if (std::strcmp(step.name, "hold4") == 0) held_frames = 2;
+                    if (std::strcmp(step.name, "hold4burst") == 0) held_frames = 8;
                     if (std::strcmp(step.name, "short") == 0) drive_frames = 8;
-                    if (hold_power || std::strcmp(step.name, "short4") == 0) drive_frames = 4;
+                    if (held_frames || std::strcmp(step.name, "short4") == 0) drive_frames = 4;
                     const auto screen_mutex = pet_screen_mutex_;
                     const bool owns_screen = !screen_mutex ||
                         xSemaphoreTake(screen_mutex, pdMS_TO_TICKS(1000)) == pdTRUE;
                     const bool bench_ok = owns_screen && !pet_mode_.load() &&
                         Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
-                        display_ && display_->RunPetOtpBench(drive_frames, hold_power);
+                        display_ && display_->RunPetOtpBench(drive_frames, held_frames);
                     if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
                     if (!bench_ok) {
                         ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_bench step=%u",
