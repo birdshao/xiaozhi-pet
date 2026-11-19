@@ -1,0 +1,5 @@
+PETSELFTEST1
+# Send a long centre-button press through InputHub while the matrix runs.
+waitidle 60000
+epdbench matrixexit
+end

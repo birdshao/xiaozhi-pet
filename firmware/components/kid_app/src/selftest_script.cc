@@ -240,8 +240,12 @@ bool SelfTestScript::Parse(const char* text) {
             if (n != 2 || !Number(words[1], &step.ms) || step.ms < kIdleSettleMs) return false;
             step.op = SelfTestOp::WaitIdle;
         } else if (std::strcmp(words[0], "epdbench") == 0) {
+            const bool continuous = n == 2 &&
+                (std::strcmp(words[1], "holdforever") == 0 || std::strcmp(words[1], "holdgray") == 0 ||
+                 std::strcmp(words[1], "holdbias") == 0 || std::strcmp(words[1], "holdblack") == 0 ||
+                 std::strcmp(words[1], "matrix") == 0 || std::strcmp(words[1], "matrixexit") == 0);
             const bool short_waveform = n == 2 &&
-                (std::strcmp(words[1], "short") == 0 || std::strcmp(words[1], "short4") == 0 ||
+                (continuous || std::strcmp(words[1], "short") == 0 || std::strcmp(words[1], "short4") == 0 ||
                  std::strcmp(words[1], "hold4") == 0 || std::strcmp(words[1], "hold4burst") == 0 ||
                  std::strcmp(words[1], "hold4preview") == 0 ||
                  std::strcmp(words[1], "holdcontrast") == 0 || std::strcmp(words[1], "holdloop") == 0);
@@ -249,11 +253,14 @@ bool SelfTestScript::Parse(const char* text) {
                 (count != 0 && (count != 1 || steps[0].op != SelfTestOp::WaitIdle)))
                 return false;
             step.op = SelfTestOp::EpdBench;
-            step.ms = kEpdBenchBudgetMs;
+            step.ms = continuous ? 0 : kEpdBenchBudgetMs;
             if (short_waveform && std::strcmp(words[1], "holdcontrast") == 0)
                 step.ms = kEpdContrastBudgetMs;
             if (short_waveform && std::strcmp(words[1], "holdloop") == 0)
                 step.ms = kEpdLoopBudgetMs;
+            if (short_waveform && (std::strcmp(words[1], "matrix") == 0 ||
+                                   std::strcmp(words[1], "matrixexit") == 0))
+                step.ms = kEpdMatrixBudgetMs;
             if (short_waveform) std::memcpy(step.name, words[1], std::strlen(words[1]) + 1);
             epd_bench = true;
         } else if (std::strcmp(words[0], "game") == 0) {

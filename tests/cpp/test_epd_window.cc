@@ -43,6 +43,51 @@ void ApplyWindow(Frame& image, const Ssd1677RamWindow& window,
     assert(x == window.x_start && y == window.y_end - 1);
 }
 
+uint32_t RandomWord(uint32_t& state) {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
+}
+
+void CheckRandomTransfers() {
+    uint32_t random = 0x1677A53Du;
+    Frame before{};
+    for (auto& byte : before) byte = static_cast<uint8_t>(RandomWord(random));
+    // Exercise row order, byte alignment, sparse interiors and boundary pixels
+    // against a complete framebuffer comparison rather than duplicating bounds logic.
+    for (int trial = 0; trial < 1200; ++trial) {
+        Frame after = before;
+        const int changes = 1 + RandomWord(random) % 40;
+        for (int change = 0; change < changes; ++change) {
+            size_t position = RandomWord(random) % MonoFrame::kSize;
+            if (trial % 4 == 0) position = 0;
+            if (trial % 4 == 1) position = MonoFrame::kSize - 1;
+            after[position] ^= static_cast<uint8_t>(1u << (RandomWord(random) % 8));
+        }
+        const auto window = ChangedEpdWindow(before.data(), after.data());
+        if (window.Empty()) {
+            assert(before == after);
+            continue;
+        }
+        assert(window.x_begin_byte >= 0 && window.x_end_byte <= MonoFrame::kStride);
+        assert(window.y_begin >= 0 && window.y_end <= MonoFrame::kHeight);
+        std::vector<uint8_t> packed(window.PayloadBytes() + 2, 0x5A);
+        PackEpdWindow(after.data(), window, packed.data() + 1);
+        assert(packed.front() == 0x5A && packed.back() == 0x5A);
+        const std::vector<uint8_t> payload(packed.begin() + 1, packed.end() - 1);
+        Frame actual = before;
+        ApplyWindow(actual, ToSsd1677RamWindow(window), payload);
+        assert(actual == after);
+        const auto reverse = ChangedEpdWindow(after.data(), before.data());
+        std::vector<uint8_t> restore(reverse.PayloadBytes());
+        PackEpdWindow(before.data(), reverse, restore.data());
+        ApplyWindow(actual, ToSsd1677RamWindow(reverse), restore);
+        assert(actual == before);
+        before = after;
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -108,5 +153,6 @@ int main() {
     ApplyWindow(panel, ram, payload);
     assert(panel == original);
 
-    std::cout << "PASS: SSD1677 window bounds, row order and old/new frame equivalence\n";
+    CheckRandomTransfers();
+    std::cout << "PASS: SSD1677 window bounds, row order, reversal and 1200 generated transfers\n";
 }

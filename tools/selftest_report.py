@@ -161,7 +161,8 @@ def plan(scenario: str) -> dict:
         elif op == "waitidle":
             t_ms += min(args[0], READY_EST_S * 1000)
         elif op == "epdbench":
-            budget = {"holdcontrast": EPD_CONTRAST_BUDGET_S, "holdloop": EPD_LOOP_BUDGET_S}
+            budget = {"holdcontrast": EPD_CONTRAST_BUDGET_S, "holdloop": EPD_LOOP_BUDGET_S,
+                      "matrix": 600, "matrixexit": 600}
             t_ms += budget.get(words[1] if len(words) > 1 else "", EPD_BENCH_BUDGET_S) * 1000
         elif op == "tap":
             if words[1] == "pwr" and off_ms is None:

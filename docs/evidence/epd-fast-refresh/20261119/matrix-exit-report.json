@@ -1,0 +1,36 @@
+{
+  "pass": true,
+  "errors": [],
+  "interrupted": true,
+  "coverage": {
+    "expected_cycles": 2,
+    "started_groups": 1,
+    "completed_groups": 1,
+    "unique_cases": [
+      1
+    ],
+    "ordered_keys": [
+      [
+        1,
+        1,
+        1
+      ]
+    ],
+    "update_frames": 0,
+    "unchanged_frames": 0,
+    "burst_groups": 0
+  },
+  "ram": {
+    "checks": 6,
+    "samples": 144
+  },
+  "timing": {
+    "total": null,
+    "busy": null,
+    "intervals": null,
+    "cadence_tolerance_us": 20000,
+    "max_start_lateness_us": null
+  },
+  "restored": true,
+  "selftest_done": true
+}

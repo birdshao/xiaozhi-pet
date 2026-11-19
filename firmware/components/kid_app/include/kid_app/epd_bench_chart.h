@@ -5,7 +5,12 @@
 
 namespace kid_app {
 
-enum class EpdBenchMode { Factory, Cached, ShortCold, Held };
+enum class EpdBenchMode {
+    Factory, Cached, ShortCold, Held,
+    PowerOnly, ScanOnly, FadeBurst,
+    BiasOriginal, BiasOne, BiasTwo,
+    BlackHoldOne, BlackHoldTwo,
+};
 
 namespace epd_bench_chart {
 
@@ -29,6 +34,18 @@ inline void DrawCentered(MonoFrame& frame, const epd_bench_labels::Label& label,
     DrawLabel(frame, label, (MonoFrame::kWidth - label.width) / 2, y);
 }
 
+inline constexpr const epd_bench_labels::Label* kMatrixTitles[] = {
+    &epd_bench_labels::kMatrix01Title, &epd_bench_labels::kMatrix02Title,
+    &epd_bench_labels::kMatrix03Title, &epd_bench_labels::kMatrix04Title,
+    &epd_bench_labels::kMatrix05Title, &epd_bench_labels::kMatrix06Title,
+    &epd_bench_labels::kMatrix07Title, &epd_bench_labels::kMatrix08Title,
+    &epd_bench_labels::kMatrix09Title, &epd_bench_labels::kMatrix10Title,
+    &epd_bench_labels::kMatrix11Title, &epd_bench_labels::kMatrix12Title,
+    &epd_bench_labels::kMatrix13Title, &epd_bench_labels::kMatrix14Title,
+    &epd_bench_labels::kMatrix15Title, &epd_bench_labels::kMatrix16Title,
+    &epd_bench_labels::kMatrix17Title,
+};
+
 }  // namespace epd_bench_chart
 
 inline void SetEpdBenchPattern(MonoFrame& frame, bool alternate) {
@@ -39,12 +56,18 @@ inline void SetEpdBenchPattern(MonoFrame& frame, bool alternate) {
 }
 
 inline void ComposeEpdBenchChart(MonoFrame& frame, EpdBenchMode mode,
-                                 int drive_scans = 0, int period_ms = 0, int round = 0) {
+                                 int drive_scans = 0, int period_ms = 0, int round = 0,
+                                 bool continuous = false) {
     using namespace epd_bench_labels;
     using namespace epd_bench_chart;
     frame.Clear();
     const Label* title = &kFactoryTitle;
     const Label* detail = nullptr;
+    const bool black_hold_test = mode == EpdBenchMode::BlackHoldOne || mode == EpdBenchMode::BlackHoldTwo;
+    const bool bias_test = black_hold_test || mode == EpdBenchMode::BiasOriginal ||
+                           mode == EpdBenchMode::BiasOne || mode == EpdBenchMode::BiasTwo;
+    const bool fade_test = bias_test || mode == EpdBenchMode::PowerOnly ||
+                           mode == EpdBenchMode::ScanOnly || mode == EpdBenchMode::FadeBurst;
     switch (mode) {
         case EpdBenchMode::Factory:
             detail = &kFactoryDetail;
@@ -59,6 +82,32 @@ inline void ComposeEpdBenchChart(MonoFrame& frame, EpdBenchMode mode,
         case EpdBenchMode::Held:
             title = &kHeldTitle;
             break;
+        case EpdBenchMode::PowerOnly:
+            title = &kPowerOnlyTitle;
+            detail = &kPowerOnlyDetail;
+            break;
+        case EpdBenchMode::ScanOnly:
+            title = &kScanOnlyTitle;
+            detail = &kScanOnlyDetail;
+            break;
+        case EpdBenchMode::FadeBurst:
+            title = &kFadeBurstTitle;
+            break;
+        case EpdBenchMode::BiasOriginal:
+            title = &kBiasOriginalTitle;
+            break;
+        case EpdBenchMode::BiasOne:
+            title = &kBiasOneTitle;
+            break;
+        case EpdBenchMode::BiasTwo:
+            title = &kBiasTwoTitle;
+            break;
+        case EpdBenchMode::BlackHoldOne:
+            title = &kBlackHoldOneTitle;
+            break;
+        case EpdBenchMode::BlackHoldTwo:
+            title = &kBlackHoldTwoTitle;
+            break;
     }
     DrawCentered(frame, *title, 41);
 
@@ -66,7 +115,7 @@ inline void ComposeEpdBenchChart(MonoFrame& frame, EpdBenchMode mode,
     switch (drive_scans) {
         case 4: scan_label = &kScans4; break;
         case 8: scan_label = &kScans8; break;
-        case 12: scan_label = &kScans12; break;
+        case 12: scan_label = bias_test ? &kMainScans12 : &kScans12; break;
     }
     const Label* period_label = nullptr;
     if (period_ms == 100) period_label = &kPeriod100;
@@ -89,11 +138,47 @@ inline void ComposeEpdBenchChart(MonoFrame& frame, EpdBenchMode mode,
 
     frame.PaintSpan(104, 695, 146, 0xFF, true);
     DrawLabel(frame, kReferenceRow, 212, 177);
-    DrawLabel(frame, kAlternatingRow, 212, 233);
+    DrawLabel(frame, fade_test ? kFadeTestRow : kAlternatingRow, 212, 233);
     // Keep these patches unchanged for the existing camera and RAM checks.
     for (int y = 176; y < 200; ++y) frame.PaintSpan(416, 447, y, 0xFF, true);
     SetEpdBenchPattern(frame, false);
-    DrawCentered(frame, kObservation, 323);
+    const Label* observation = &kObservation;
+    if (black_hold_test || mode == EpdBenchMode::BiasOriginal) observation = &kBlackHoldObservation;
+    else if (fade_test) observation = &kFadeObservation;
+    DrawCentered(frame, *observation, 323);
+    if (continuous) DrawCentered(frame, kExitLoop, 370);
+}
+
+inline void ComposeEpdMatrixChart(MonoFrame& frame, int case_id, int drive_scans,
+                                  int compensation_scans, int period_ms) {
+    using namespace epd_bench_labels;
+    using namespace epd_bench_chart;
+    ComposeEpdBenchChart(frame, EpdBenchMode::Held, 0, 0, 0, true);
+    for (int y = 30; y <= 136; ++y) frame.PaintSpan(0, MonoFrame::kWidth - 1, y, 0xFF, false);
+    const Label* title = &kHeldTitle;
+    if (case_id >= 1 && case_id <= 17) title = kMatrixTitles[case_id - 1];
+    DrawCentered(frame, *title, 41);
+
+    if (case_id == 1 || case_id == 2 || drive_scans <= 0) {
+        DrawCentered(frame, kPowerOnlyDetail, 108);
+    } else {
+        const Label* scan_label = &kMainScans12;
+        if (drive_scans == 4) scan_label = &kScans4;
+        if (drive_scans == 8) scan_label = &kScans8;
+        const Label* const compensation[] = {&kMatrixHold0, &kMatrixHold1, &kMatrixHold2};
+        const int hold_index = compensation_scans >= 0 && compensation_scans <= 2 ? compensation_scans : 0;
+        const Label* period = period_ms == 250 ? &kPeriod250 : &kPeriod100;
+        constexpr int gap = 27;
+        const Label* const metadata[] = {scan_label, compensation[hold_index], period};
+        const int width = scan_label->width + compensation[hold_index]->width + period->width + 2 * gap;
+        int x = (MonoFrame::kWidth - width) / 2;
+        for (const auto* label : metadata) {
+            DrawLabel(frame, *label, x, 108);
+            x += label->width + gap;
+        }
+    }
+    for (int y = 323; y < 354; ++y) frame.PaintSpan(0, MonoFrame::kWidth - 1, y, 0xFF, false);
+    DrawCentered(frame, kBlackHoldObservation, 323);
 }
 
 }  // namespace kid_app

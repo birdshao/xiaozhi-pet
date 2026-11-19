@@ -1,0 +1,21 @@
+I (118) Board: UUID=83914d36-780e-4bd3-9065-5a655afc7ba5 SKU=espI (98608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,15 mag_mg=1023..1026 dev_mg=26
+I (99108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,14 mag_mg=1023..1026 dev_mg=26
+I (99608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,15 mag_mg=1023..1025 dev_mg=25
+I (100108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,15 mag_mg=1024..1026 dev_mg=26
+I (100608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,14 mag_mg=1023..1026 dev_mg=26
+I (101108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,14 mag_mg=1023..1026 dev_mg=26
+I (101608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,14 mag_mg=1024..1026 dev_mg=26
+I (102108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,15 mag_mg=1024..1026 dev_mg=26
+I (102368) waveshare_epaper_3_97: PET_DIAG_HEARTBEAT up_s=102 pet=0 pwr_edges=1 sleep_req=0 batt=100 chg=1 woke_by_alarm=0 rtc_synced=1 epd_n=0
+I (102608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,15 mag_mg=1023..1026 dev_mg=26
+I (103108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,15 mag_mg=1023..1026 dev_mg=26
+E (103508) Display: Failed to lock display
+I (103608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,15 mag_mg=1023..1026 dev_mg=26
+I (104108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,15 mag_mg=1024..1026 dev_mg=26
+I (104608) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1024,15 mag_mg=1024..1026 dev_mg=26
+I (105108) waveshare_epaper_3_97: PET_DIAG_ACC n=25 mean_mg=15,1025,15 mag_mg=1024..1026 dev_mg=26
+I (105228) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=41096 busy_us=4253534
+I (105228) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=2 stage=3 scans=12 ok=1
+I (105238) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=7529
+I (105248) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (105248) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=2 stage=3 drive=12 compensation=1 ok=1 black_hold=1

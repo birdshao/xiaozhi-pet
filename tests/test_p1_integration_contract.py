@@ -698,8 +698,8 @@ class DisplayOverlayTest(unittest.TestCase):
                     '        });\n')
         patched = patch_power_save_timer(upstream)
         body = patched[patched.index('OnShutdownRequest'):]
-        # In Pet mode the 300 s timer only restarts; outside it is unchanged.
-        self.assertLess(body.index('if (pet_mode_.load())'), body.index('"OFF"'))
+        # The 300 s timer restarts in Pet mode and in the continuous display test.
+        self.assertLess(body.index('if (epd_bench_active_.load() || pet_mode_.load())'), body.index('"OFF"'))
         self.assertLess(body.index('power_save_timer_->WakeUp();\n                return;'),
                         body.index('pmic_->PowerOff()'))
         # V9: no sleep step (it would stop the AFE); shutdown stays 300 s.
@@ -796,7 +796,11 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('EnterPetAtBoot();', not_ota1)
         alarm = run[run.index('woke_by_alarm_.load() == 1'):run.index('heap_caps_malloc')]
         self.assertNotIn('EnterPetAtBoot', alarm)
-        self.assertEqual(run.count('EnterPetAtBoot();'), 2)
+        epd_bench = run[run.index('case kid_app::SelfTestOp::EpdBench:'):
+                        run.index('case kid_app::SelfTestOp::Battery:')]
+        self.assertIn('if (continuous) {\n                        selftest_seen_.store(false);\n'
+                      '                        EnterPetAtBoot();', epd_bench)
+        self.assertEqual(run.count('EnterPetAtBoot();'), 3)
         enter = self._body(patched, 'void EnterPetAtBoot()')
         self.assertIn('RequestPetModeToggle()', enter)
         self.assertIn('kMorningEnterTries', enter)

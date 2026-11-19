@@ -1,0 +1,1731 @@
+{
+  "schema_version": 1,
+  "timing": {
+    "camera_start_delay_assumed_s": 0.15,
+    "uncertainty_s": 0.35,
+    "pre_window_after_label_s": [
+      1.3,
+      2.3
+    ],
+    "post_window_after_off_s": [
+      0.4,
+      1.4
+    ],
+    "optical_settling_under_100ms": "not_established"
+  },
+  "notes": [
+    "Raw luma uses the camera grayscale scale 0..255.",
+    "Accumulation case 17 is measured only at burst 8 against the first full-refresh baseline.",
+    "Case 17 intermediate OFF intervals are 50 ms; stable per-burst contrast retention is inconclusive.",
+    "Exposure, white balance, focus and illumination changes can confound physical fading.",
+    "Measured status establishes usable video samples, not a display quality acceptance."
+  ],
+  "videos": {
+    "matrix-pass-1": {
+      "path": "native-20261119_212804.mp4",
+      "fps": 60.00490120088704,
+      "duration_s": 191.5176888888889,
+      "host_button_span_s": 192.39050579071045,
+      "host_span_minus_native_duration_s": 0.872816901821551,
+      "timing_note": "duration difference includes both start and stop button latency"
+    }
+  },
+  "coverage": {
+    "1": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "2": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "3": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "4": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "5": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "6": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "7": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "8": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "9": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "10": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "11": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "12": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "13": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "14": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "15": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "16": {
+      "measured_passes": [
+        1
+      ],
+      "two_passes_measured": false
+    },
+    "17": {
+      "measured_passes": [],
+      "two_passes_measured": false
+    }
+  },
+  "measurements": [
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 1,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.25624156545209176,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            19.052147293090822,
+            19.21881395975749,
+            19.385480626424155,
+            19.552147293090822,
+            19.71881395975749,
+            19.885480626424155,
+            20.052147293090822
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 33.0,
+          "contrast_luma": 115.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.25360998650472333,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            22.21635603904724,
+            22.38302270571391,
+            22.549689372380573,
+            22.71635603904724,
+            22.88302270571391,
+            23.049689372380573,
+            23.21635603904724
+          ],
+          "temporal_black_range": 3.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9829059829059829,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.017094017094017096
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pair": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 148.0,
+          "signed_contrast_luma": 116.0,
+          "contrast_fraction_of_pre_reference": 0.9914529914529915,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "pair": {
+          "expected_black_luma": 34.0,
+          "expected_white_luma": 146.0,
+          "signed_contrast_luma": 112.0,
+          "contrast_fraction_of_pre_reference": 0.9572649572649573,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "not_applicable"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 2,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 149.0,
+          "black_luma": 31.0,
+          "contrast_luma": 118.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.3231443994601889,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            29.43327512741089,
+            29.59994179407756,
+            29.766608460744223,
+            29.93327512741089,
+            30.09994179407756,
+            30.266608460744223,
+            30.43327512741089
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 32.0,
+          "contrast_luma": 116.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.3221322537112011,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            32.23236918449402,
+            32.39903585116068,
+            32.565702517827354,
+            32.73236918449402,
+            32.89903585116068,
+            33.065702517827354,
+            33.23236918449402
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9830508474576272,
+        "black_luma_drift": 1.0,
+        "white_luma_drift": -1.0,
+        "black_drift_fraction_of_baseline": 0.00847457627118644
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pair": {
+          "expected_black_luma": 31.0,
+          "expected_white_luma": 148.0,
+          "signed_contrast_luma": 117.0,
+          "contrast_fraction_of_pre_reference": 0.9915254237288136,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "pair": {
+          "expected_black_luma": 33.0,
+          "expected_white_luma": 146.0,
+          "signed_contrast_luma": 113.0,
+          "contrast_fraction_of_pre_reference": 0.9576271186440678,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "not_applicable"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 3,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.32034412955465585,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            39.44147958755493,
+            39.608146254221595,
+            39.774812920888266,
+            39.94147958755493,
+            40.108146254221595,
+            40.274812920888266,
+            40.44147958755493
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 56.0,
+          "contrast_luma": 92.0,
+          "background_luma": 149.0,
+          "title_dark_fraction": 0.2918016194331984,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            42.57555556297302,
+            42.74222222963969,
+            42.90888889630636,
+            43.07555556297302,
+            43.24222222963969,
+            43.40888889630636,
+            43.57555556297302
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 2.0
+        },
+        "contrast_retention": 0.7863247863247863,
+        "black_luma_drift": 25.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.21367521367521367
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "outer_cells": {
+          "expected_black_luma": 29.0,
+          "expected_white_luma": 146.0,
+          "signed_contrast_luma": 117.0,
+          "contrast_fraction_of_pre_reference": 1.0,
+          "polarity": "expected"
+        },
+        "unchanged_cells": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 113.0,
+          "contrast_fraction_of_pre_reference": 0.9658119658119658,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "outer_cells": {
+          "expected_black_luma": 52.0,
+          "expected_white_luma": 148.0,
+          "signed_contrast_luma": 96.0,
+          "contrast_fraction_of_pre_reference": 0.8205128205128205,
+          "polarity": "expected"
+        },
+        "unchanged_cells": {
+          "expected_black_luma": 57.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 88.0,
+          "contrast_fraction_of_pre_reference": 0.7521367521367521,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "not_applicable"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 4,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.3263157894736842,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            49.791042470932005,
+            49.95770913759867,
+            50.12437580426534,
+            50.291042470932005,
+            50.45770913759867,
+            50.62437580426534,
+            50.791042470932005
+          ],
+          "temporal_black_range": 3.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 32.0,
+          "contrast_luma": 116.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.32365047233468286,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            52.93532037734985,
+            53.10198704401652,
+            53.26865371068319,
+            53.43532037734985,
+            53.60198704401652,
+            53.76865371068319,
+            53.93532037734985
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9914529914529915,
+        "black_luma_drift": 1.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.008547008547008548
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "outer_cells": {
+          "expected_black_luma": 29.0,
+          "expected_white_luma": 147.0,
+          "signed_contrast_luma": 118.0,
+          "contrast_fraction_of_pre_reference": 1.0085470085470085,
+          "polarity": "expected"
+        },
+        "unchanged_cells": {
+          "expected_black_luma": 34.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 111.0,
+          "contrast_fraction_of_pre_reference": 0.9487179487179487,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "outer_cells": {
+          "expected_black_luma": 31.0,
+          "expected_white_luma": 146.0,
+          "signed_contrast_luma": 115.0,
+          "contrast_fraction_of_pre_reference": 0.9829059829059829,
+          "polarity": "expected"
+        },
+        "unchanged_cells": {
+          "expected_black_luma": 33.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 112.0,
+          "contrast_fraction_of_pre_reference": 0.9572649572649573,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "not_applicable"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 5,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 149.0,
+          "black_luma": 31.0,
+          "contrast_luma": 118.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.21484480431848854,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            60.15067114830017,
+            60.317337814966834,
+            60.484004481633505,
+            60.65067114830017,
+            60.817337814966834,
+            60.984004481633505,
+            61.15067114830017
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 57.0,
+          "contrast_luma": 91.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.193859649122807,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            63.29508352279663,
+            63.461750189463295,
+            63.62841685612997,
+            63.79508352279663,
+            63.961750189463295,
+            64.12841685612996,
+            64.29508352279663
+          ],
+          "temporal_black_range": 3.0,
+          "temporal_white_range": 2.0
+        },
+        "contrast_retention": 0.7711864406779662,
+        "black_luma_drift": 26.0,
+        "white_luma_drift": -1.0,
+        "black_drift_fraction_of_baseline": 0.22033898305084745
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pair": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 148.0,
+          "signed_contrast_luma": 116.0,
+          "contrast_fraction_of_pre_reference": 0.9830508474576272,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "pair": {
+          "expected_black_luma": 71.0,
+          "expected_white_luma": 146.0,
+          "signed_contrast_luma": 75.0,
+          "contrast_fraction_of_pre_reference": 0.635593220338983,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "pair": {
+            "native_samples": 149,
+            "signed_contrast_min": -75.0,
+            "signed_contrast_max": 116.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          61.14801282882691,
+          63.63920521736145
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 6,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 30.0,
+          "contrast_luma": 118.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.24450067476383266,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            70.51174130439757,
+            70.67840797106425,
+            70.8450746377309,
+            71.01174130439757,
+            71.17840797106425,
+            71.3450746377309,
+            71.51174130439757
+          ],
+          "temporal_black_range": 3.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 39.0,
+          "contrast_luma": 109.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.2392375168690958,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            73.66535878181458,
+            73.83202544848125,
+            73.9986921151479,
+            74.16535878181458,
+            74.33202544848125,
+            74.4986921151479,
+            74.66535878181458
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.923728813559322,
+        "black_luma_drift": 9.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.07627118644067797
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pair": {
+          "expected_black_luma": 30.0,
+          "expected_white_luma": 146.0,
+          "signed_contrast_luma": 116.0,
+          "contrast_fraction_of_pre_reference": 0.9830508474576272,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "pair": {
+          "expected_black_luma": 73.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 72.0,
+          "contrast_fraction_of_pre_reference": 0.6101694915254238,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "pair": {
+            "native_samples": 150,
+            "signed_contrast_min": -76.0,
+            "signed_contrast_max": 117.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          71.50684995651244,
+          74.00739049911499
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 7,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.2738191632928475,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            80.87980761528014,
+            81.04647428194681,
+            81.21314094861347,
+            81.37980761528014,
+            81.54647428194681,
+            81.71314094861347,
+            81.87980761528014
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 32.0,
+          "contrast_luma": 116.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.27155870445344127,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            84.03490686416626,
+            84.20157353083293,
+            84.36824019749959,
+            84.53490686416626,
+            84.70157353083293,
+            84.86824019749959,
+            85.03490686416626
+          ],
+          "temporal_black_range": 3.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9914529914529915,
+        "black_luma_drift": 1.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.008547008547008548
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pair": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 147.0,
+          "signed_contrast_luma": 115.0,
+          "contrast_fraction_of_pre_reference": 0.9829059829059829,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "pair": {
+          "expected_black_luma": 74.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 71.0,
+          "contrast_fraction_of_pre_reference": 0.6068376068376068,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "pair": {
+            "native_samples": 150,
+            "signed_contrast_min": -76.0,
+            "signed_contrast_max": 116.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          81.87682695388793,
+          84.37843179702759
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 8,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.3144736842105263,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            91.24953784942626,
+            91.41620451609293,
+            91.58287118275959,
+            91.74953784942626,
+            91.91620451609293,
+            92.08287118275959,
+            92.24953784942626
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 32.0,
+          "contrast_luma": 116.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.31298920377867745,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            94.39424562454224,
+            94.56091229120891,
+            94.72757895787556,
+            94.89424562454224,
+            95.06091229120891,
+            95.22757895787556,
+            95.39424562454224
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 0.0
+        },
+        "contrast_retention": 0.9914529914529915,
+        "black_luma_drift": 1.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.008547008547008548
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "outer_cells": {
+          "expected_black_luma": 29.0,
+          "expected_white_luma": 148.0,
+          "signed_contrast_luma": 119.0,
+          "contrast_fraction_of_pre_reference": 1.017094017094017,
+          "polarity": "expected"
+        },
+        "unchanged_cells": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 113.0,
+          "contrast_fraction_of_pre_reference": 0.9658119658119658,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "outer_cells": {
+          "expected_black_luma": 71.0,
+          "expected_white_luma": 145.0,
+          "signed_contrast_luma": 74.0,
+          "contrast_fraction_of_pre_reference": 0.6324786324786325,
+          "polarity": "expected"
+        },
+        "unchanged_cells": {
+          "expected_black_luma": 33.0,
+          "expected_white_luma": 144.0,
+          "signed_contrast_luma": 111.0,
+          "contrast_fraction_of_pre_reference": 0.9487179487179487,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "outer_cells": {
+            "native_samples": 149,
+            "signed_contrast_min": -69.0,
+            "signed_contrast_max": 119.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          92.24652905464171,
+          94.74615621566772
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 9,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.13532388663967612,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            101.61061706542968,
+            101.77728373209635,
+            101.94395039876301,
+            102.11061706542968,
+            102.27728373209635,
+            102.44395039876301,
+            102.61061706542968
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 33.0,
+          "contrast_luma": 115.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.13262483130904185,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            104.75387763977051,
+            104.92054430643718,
+            105.08721097310384,
+            105.25387763977051,
+            105.42054430643718,
+            105.58721097310384,
+            105.75387763977051
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 3.0
+        },
+        "contrast_retention": 0.9829059829059829,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.017094017094017096
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "top_left": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 127.0,
+          "signed_contrast_luma": 95.0,
+          "contrast_fraction_of_pre_reference": 0.811965811965812,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "top_left": {
+          "expected_black_luma": 52.0,
+          "expected_white_luma": 108.0,
+          "signed_contrast_luma": 56.0,
+          "contrast_fraction_of_pre_reference": 0.47863247863247865,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "top_left": {
+            "native_samples": 149,
+            "signed_contrast_min": -54.0,
+            "signed_contrast_max": 85.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          102.60741086006163,
+          105.10587620735168
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 10,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.1284412955465587,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            111.96880354881286,
+            112.13547021547953,
+            112.30213688214619,
+            112.46880354881286,
+            112.63547021547953,
+            112.80213688214619,
+            112.96880354881286
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 0.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 34.0,
+          "contrast_luma": 114.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.125944669365722,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            115.12342095375061,
+            115.29008762041728,
+            115.45675428708394,
+            115.62342095375061,
+            115.79008762041728,
+            115.95675428708394,
+            116.12342095375061
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9743589743589743,
+        "black_luma_drift": 3.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.02564102564102564
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "top_right": {
+          "expected_black_luma": 15.0,
+          "expected_white_luma": 106.0,
+          "signed_contrast_luma": 91.0,
+          "contrast_fraction_of_pre_reference": 0.7777777777777778,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "top_right": {
+          "expected_black_luma": 42.0,
+          "expected_white_luma": 101.0,
+          "signed_contrast_luma": 59.0,
+          "contrast_fraction_of_pre_reference": 0.5042735042735043,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "top_right": {
+            "native_samples": 150,
+            "signed_contrast_min": -58.0,
+            "signed_contrast_max": 92.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          112.96575207710265,
+          115.4658260345459
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 11,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 149.0,
+          "black_luma": 31.0,
+          "contrast_luma": 118.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.12587719298245614,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            122.33952512741088,
+            122.50619179407755,
+            122.67285846074421,
+            122.83952512741088,
+            123.00619179407755,
+            123.17285846074421,
+            123.33952512741088
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 33.0,
+          "contrast_luma": 115.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.12192982456140351,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            125.48301529884338,
+            125.64968196551006,
+            125.81634863217671,
+            125.98301529884338,
+            126.14968196551006,
+            126.31634863217671,
+            126.48301529884338
+          ],
+          "temporal_black_range": 4.0,
+          "temporal_white_range": 2.0
+        },
+        "contrast_retention": 0.9745762711864406,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": -1.0,
+        "black_drift_fraction_of_baseline": 0.01694915254237288
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "bottom_left": {
+          "expected_black_luma": 36.0,
+          "expected_white_luma": 142.0,
+          "signed_contrast_luma": 106.0,
+          "contrast_fraction_of_pre_reference": 0.8983050847457628,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "bottom_left": {
+          "expected_black_luma": 87.0,
+          "expected_white_luma": 140.0,
+          "signed_contrast_luma": 53.0,
+          "contrast_fraction_of_pre_reference": 0.4491525423728814,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "bottom_left": {
+            "native_samples": 149,
+            "signed_contrast_min": -49.0,
+            "signed_contrast_max": 92.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          123.3361994743347,
+          125.83500623703003
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 12,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.12624831309041834,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            132.69806208610535,
+            132.864728752772,
+            133.0313954194387,
+            133.19806208610535,
+            133.364728752772,
+            133.5313954194387,
+            133.69806208610535
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 33.0,
+          "contrast_luma": 115.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.12520242914979757,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            135.84223890304565,
+            136.0089055697123,
+            136.175572236379,
+            136.34223890304565,
+            136.5089055697123,
+            136.675572236379,
+            136.84223890304565
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9829059829059829,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.017094017094017096
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "bottom_right": {
+          "expected_black_luma": 24.0,
+          "expected_white_luma": 134.0,
+          "signed_contrast_luma": 110.0,
+          "contrast_fraction_of_pre_reference": 0.9401709401709402,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "bottom_right": {
+          "expected_black_luma": 68.0,
+          "expected_white_luma": 136.0,
+          "signed_contrast_luma": 68.0,
+          "contrast_fraction_of_pre_reference": 0.5811965811965812,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "bottom_right": {
+            "native_samples": 149,
+            "signed_contrast_min": -69.0,
+            "signed_contrast_max": 113.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          133.70641632080077,
+          136.1951174736023
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 13,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.3665654520917679,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            143.05881156921387,
+            143.22547823588053,
+            143.39214490254722,
+            143.55881156921387,
+            143.72547823588053,
+            143.89214490254722,
+            144.05881156921387
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 33.0,
+          "contrast_luma": 115.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.36744264507422403,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            146.20195364952087,
+            146.36862031618753,
+            146.53528698285422,
+            146.70195364952087,
+            146.86862031618753,
+            147.03528698285422,
+            147.20195364952087
+          ],
+          "temporal_black_range": 3.0,
+          "temporal_white_range": 0.0
+        },
+        "contrast_retention": 0.9829059829059829,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.017094017094017096
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "unaligned": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 144.0,
+          "signed_contrast_luma": 112.0,
+          "contrast_fraction_of_pre_reference": 0.9572649572649573,
+          "polarity": "expected"
+        },
+        "guards": {
+          "left_guard_luma": 31.0,
+          "right_guard_luma": 92.0,
+          "status": "resolution_limited",
+          "note": "both guards are black; 7/8-pixel strokes require tighter registration and focus"
+        }
+      },
+      "after_regions": {
+        "unaligned": {
+          "expected_black_luma": 78.0,
+          "expected_white_luma": 141.0,
+          "signed_contrast_luma": 63.0,
+          "contrast_fraction_of_pre_reference": 0.5384615384615384,
+          "polarity": "expected"
+        },
+        "guards": {
+          "left_guard_luma": 66.0,
+          "right_guard_luma": 128.0,
+          "status": "resolution_limited",
+          "note": "both guards are black; 7/8-pixel strokes require tighter registration and focus"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "unaligned": {
+            "native_samples": 149,
+            "signed_contrast_min": -77.0,
+            "signed_contrast_max": 110.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          144.06468935012816,
+          146.55444741249084
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 14,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.16632928475033737,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            153.4188503265381,
+            153.58551699320475,
+            153.75218365987143,
+            153.9188503265381,
+            154.08551699320475,
+            154.25218365987143,
+            154.4188503265381
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 33.0,
+          "contrast_luma": 115.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.1658569500674764,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            156.57147479057312,
+            156.73814145723978,
+            156.90480812390646,
+            157.07147479057312,
+            157.23814145723978,
+            157.40480812390646,
+            157.57147479057312
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9829059829059829,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.017094017094017096
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pixel_pattern": {
+          "expected_black_luma": 105.77173913043478,
+          "expected_white_luma": 105.7804347826087,
+          "signed_modulation_luma": 0.00869565217391255,
+          "status": "resolution_limited",
+          "note": "perspective resampling and camera blur prevent a pixel accuracy claim"
+        }
+      },
+      "after_regions": {
+        "pixel_pattern": {
+          "expected_black_luma": 119.54130434782608,
+          "expected_white_luma": 119.55652173913043,
+          "signed_modulation_luma": 0.015217391304346961,
+          "status": "resolution_limited",
+          "note": "perspective resampling and camera blur prevent a pixel accuracy claim"
+        }
+      },
+      "switching": {
+        "status": "not_applicable"
+      },
+      "pattern_status": "resolution_limited"
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 15,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 31.0,
+          "contrast_luma": 117.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.2507085020242915,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            163.78686919212342,
+            163.95353585879008,
+            164.12020252545676,
+            164.28686919212342,
+            164.45353585879008,
+            164.62020252545676,
+            164.78686919212342
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 32.0,
+          "contrast_luma": 116.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.24838056680161943,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            166.94112539291382,
+            167.10779205958048,
+            167.27445872624716,
+            167.44112539291382,
+            167.60779205958048,
+            167.77445872624716,
+            167.94112539291382
+          ],
+          "temporal_black_range": 2.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9914529914529915,
+        "black_luma_drift": 1.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.008547008547008548
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "pixel_pattern": {
+          "expected_black_luma": 108.15,
+          "expected_white_luma": 108.57173913043478,
+          "signed_modulation_luma": 0.42173913043477285,
+          "status": "resolution_limited",
+          "note": "perspective resampling and camera blur prevent a pixel accuracy claim"
+        }
+      },
+      "after_regions": {
+        "pixel_pattern": {
+          "expected_black_luma": 124.95434782608696,
+          "expected_white_luma": 125.16195652173913,
+          "signed_modulation_luma": 0.20760869565216922,
+          "status": "resolution_limited",
+          "note": "perspective resampling and camera blur prevent a pixel accuracy claim"
+        }
+      },
+      "switching": {
+        "status": "not_applicable"
+      },
+      "pattern_status": "resolution_limited"
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 16,
+      "burst": 1,
+      "status": "measured",
+      "clip": "matrix-pass-1",
+      "static_reference": {
+        "before": {
+          "white_luma": 148.0,
+          "black_luma": 30.0,
+          "contrast_luma": 118.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.2814102564102564,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            174.15653076171876,
+            174.3231974283854,
+            174.4898640950521,
+            174.65653076171876,
+            174.8231974283854,
+            174.9898640950521,
+            175.15653076171876
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 1.0
+        },
+        "after": {
+          "white_luma": 148.0,
+          "black_luma": 32.0,
+          "contrast_luma": 116.0,
+          "background_luma": 148.0,
+          "title_dark_fraction": 0.27945344129554656,
+          "chart_valid": true,
+          "accepted_frames": 7,
+          "requested_frames": 7,
+          "video_times_s": [
+            178.41080331802368,
+            178.57746998469034,
+            178.74413665135702,
+            178.91080331802368,
+            179.07746998469034,
+            179.24413665135702,
+            179.41080331802368
+          ],
+          "temporal_black_range": 1.0,
+          "temporal_white_range": 1.0
+        },
+        "contrast_retention": 0.9830508474576272,
+        "black_luma_drift": 2.0,
+        "white_luma_drift": 0.0,
+        "black_drift_fraction_of_baseline": 0.01694915254237288
+      },
+      "timing_alignment": "host_timestamp_estimate",
+      "before_regions": {
+        "top_left": {
+          "expected_black_luma": 29.0,
+          "expected_white_luma": 104.0,
+          "signed_contrast_luma": 75.0,
+          "contrast_fraction_of_pre_reference": 0.635593220338983,
+          "polarity": "expected"
+        },
+        "top_right": {
+          "expected_black_luma": 15.0,
+          "expected_white_luma": 104.0,
+          "signed_contrast_luma": 89.0,
+          "contrast_fraction_of_pre_reference": 0.7542372881355932,
+          "polarity": "expected"
+        },
+        "bottom_left": {
+          "expected_black_luma": 57.0,
+          "expected_white_luma": 143.0,
+          "signed_contrast_luma": 86.0,
+          "contrast_fraction_of_pre_reference": 0.7288135593220338,
+          "polarity": "expected"
+        },
+        "bottom_right": {
+          "expected_black_luma": 32.0,
+          "expected_white_luma": 140.0,
+          "signed_contrast_luma": 108.0,
+          "contrast_fraction_of_pre_reference": 0.9152542372881356,
+          "polarity": "expected"
+        }
+      },
+      "after_regions": {
+        "top_left": {
+          "expected_black_luma": 50.0,
+          "expected_white_luma": 109.0,
+          "signed_contrast_luma": 59.0,
+          "contrast_fraction_of_pre_reference": 0.5,
+          "polarity": "expected"
+        },
+        "top_right": {
+          "expected_black_luma": 43.0,
+          "expected_white_luma": 100.0,
+          "signed_contrast_luma": 57.0,
+          "contrast_fraction_of_pre_reference": 0.4830508474576271,
+          "polarity": "expected"
+        },
+        "bottom_left": {
+          "expected_black_luma": 83.0,
+          "expected_white_luma": 139.0,
+          "signed_contrast_luma": 56.0,
+          "contrast_fraction_of_pre_reference": 0.4745762711864407,
+          "polarity": "expected"
+        },
+        "bottom_right": {
+          "expected_black_luma": 68.0,
+          "expected_white_luma": 137.0,
+          "signed_contrast_luma": 69.0,
+          "contrast_fraction_of_pre_reference": 0.5847457627118644,
+          "polarity": "expected"
+        }
+      },
+      "switching": {
+        "status": "observed",
+        "regions": {
+          "top_left": {
+            "native_samples": 212,
+            "signed_contrast_min": -59.0,
+            "signed_contrast_max": 84.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          },
+          "top_right": {
+            "native_samples": 212,
+            "signed_contrast_min": -62.0,
+            "signed_contrast_max": 90.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          },
+          "bottom_left": {
+            "native_samples": 212,
+            "signed_contrast_min": -50.0,
+            "signed_contrast_max": 86.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          },
+          "bottom_right": {
+            "native_samples": 212,
+            "signed_contrast_min": -76.0,
+            "signed_contrast_max": 112.0,
+            "both_polarities_observed": true,
+            "observed_sign_changes": 8
+          }
+        },
+        "expanded_video_window_s": [
+          175.21389956474303,
+          178.7633500099182
+        ],
+        "note": "expanded window tolerates start alignment uncertainty; sampled sign changes do not prove exact frame count or sub-100-ms optical settling"
+      }
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 17,
+      "burst": 1,
+      "status": "inconclusive",
+      "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+      "static_reference": null
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 17,
+      "burst": 2,
+      "status": "inconclusive",
+      "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+      "static_reference": null
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 17,
+      "burst": 3,
+      "status": "inconclusive",
+      "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+      "static_reference": null
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 17,
+      "burst": 4,
+      "status": "inconclusive",
+      "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+      "static_reference": null
+    },
+    {
+      "run": "matrix",
+      "cycle": 1,
+      "case": 17,
+      "burst": 5,
+      "status": "inconclusive",
+      "reason": "matrix OFF marker is missing; case incomplete"
+    }
+  ],
+  "accumulation_trends": [
+    {
+      "cycle": 1,
+      "bursts": [
+        {
+          "burst": 1,
+          "status": "inconclusive",
+          "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+          "static_reference": null,
+          "after_regions": null
+        },
+        {
+          "burst": 2,
+          "status": "inconclusive",
+          "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+          "static_reference": null,
+          "after_regions": null
+        },
+        {
+          "burst": 3,
+          "status": "inconclusive",
+          "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+          "static_reference": null,
+          "after_regions": null
+        },
+        {
+          "burst": 4,
+          "status": "inconclusive",
+          "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
+          "static_reference": null,
+          "after_regions": null
+        },
+        {
+          "burst": 5,
+          "status": "inconclusive",
+          "reason": "matrix OFF marker is missing; case incomplete",
+          "static_reference": null,
+          "after_regions": null
+        }
+      ]
+    }
+  ],
+  "archive_note": "Historical failed attempt. Its contact images and native video remain in the local capture directory; this archive preserves numeric results only."
+}

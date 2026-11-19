@@ -82,7 +82,9 @@ namespace kid_app {
 //                           story (auto-turn, no questions), night is also
 //                           quiet hours; off hands back the RTC. Scenarios
 //                           that depend on the time of day say it first.
-//   epdbench [short|short4|hold4|hold4burst|hold4preview|holdcontrast|holdloop]
+//   epdbench [short|short4|hold4|hold4burst|hold4preview|holdcontrast|holdloop|holdforever|holdgray|holdbias|holdblack]
+//            holdforever, holdgray, holdbias and holdblack repeat until a long dial-centre press.
+//            matrix runs two complete passes and restores the saved display.
 //                           alone or after one waitidle
 //   end                     required: a truncated script is rejected
 //
@@ -128,6 +130,7 @@ public:
     static constexpr uint32_t kEpdBenchBudgetMs = 45000;
     static constexpr uint32_t kEpdContrastBudgetMs = 70000;
     static constexpr uint32_t kEpdLoopBudgetMs = 225000;
+    static constexpr uint32_t kEpdMatrixBudgetMs = 600000;
 
     // Text must be NUL-terminated. On failure no steps are kept.
     bool Parse(const char* text);

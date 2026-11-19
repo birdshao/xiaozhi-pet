@@ -1,0 +1,66 @@
+{
+  "test_date": "2026-11-19",
+  "timezone": "Asia/Shanghai",
+  "run": "matrix-camera-20261119213438",
+  "app_sha256": "599f8c2bf3b354a1244826cd18e1637bb153f5f5b7d714cd7814814640887d84",
+  "board_checks_passed": true,
+  "board_restored": true,
+  "serial_archive": "Retained EPD, self-test and input markers with original order/timestamps; unrelated device startup and sensor lines omitted.",
+  "optical_archive": "Measurements unchanged; absolute video/contact paths replaced with basenames.",
+  "contact_images": [
+    "matrix-pass-1-case-01-burst-01.jpg",
+    "matrix-pass-1-case-02-burst-01.jpg",
+    "matrix-pass-1-case-03-burst-01.jpg",
+    "matrix-pass-1-case-04-burst-01.jpg",
+    "matrix-pass-1-case-05-burst-01.jpg",
+    "matrix-pass-1-case-06-burst-01.jpg",
+    "matrix-pass-1-case-07-burst-01.jpg",
+    "matrix-pass-1-case-08-burst-01.jpg",
+    "matrix-pass-1-case-09-burst-01.jpg",
+    "matrix-pass-1-case-10-burst-01.jpg",
+    "matrix-pass-1-case-11-burst-01.jpg",
+    "matrix-pass-1-case-12-burst-01.jpg",
+    "matrix-pass-1-case-13-burst-01.jpg",
+    "matrix-pass-1-case-14-burst-01.jpg",
+    "matrix-pass-1-case-15-burst-01.jpg",
+    "matrix-pass-1-case-16-burst-01.jpg",
+    "matrix-pass-1-case-17-burst-08.jpg",
+    "matrix-pass-2-case-01-burst-01.jpg",
+    "matrix-pass-2-case-02-burst-01.jpg",
+    "matrix-pass-2-case-03-burst-01.jpg",
+    "matrix-pass-2-case-04-burst-01.jpg",
+    "matrix-pass-2-case-05-burst-01.jpg",
+    "matrix-pass-2-case-06-burst-01.jpg",
+    "matrix-pass-2-case-07-burst-01.jpg",
+    "matrix-pass-2-case-08-burst-01.jpg",
+    "matrix-pass-2-case-09-burst-01.jpg",
+    "matrix-pass-2-case-10-burst-01.jpg",
+    "matrix-pass-2-case-11-burst-01.jpg",
+    "matrix-pass-2-case-12-burst-01.jpg",
+    "matrix-pass-2-case-13-burst-01.jpg",
+    "matrix-pass-2-case-14-burst-01.jpg",
+    "matrix-pass-2-case-15-burst-01.jpg",
+    "matrix-pass-2-case-16-burst-01.jpg",
+    "matrix-pass-2-case-17-burst-08.jpg"
+  ],
+  "native_videos": [
+    {
+      "filename": "native-20261119_213558.mp4",
+      "bytes": 591049894,
+      "sha256": "ef0b6414f7d24f9ea03042de0ef2efaad1fbc22adb7f745d0f19c02c6abb7b51",
+      "storage": "local_only"
+    },
+    {
+      "filename": "native-20261119_213919.mp4",
+      "bytes": 578931694,
+      "sha256": "f4bc7f0fbac2c4d94f38b7e9f0af5e0c4d1578c4d65fc0912838d8a124427608",
+      "storage": "local_only"
+    },
+    {
+      "filename": "native-20261119_214244.mp4",
+      "bytes": 100915079,
+      "sha256": "4b103f4c5f5af4701f2f08c939ea64bfc907033250c3bb59154483c923138393",
+      "storage": "local_only"
+    }
+  ]
+}

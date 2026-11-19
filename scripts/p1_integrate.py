@@ -37,7 +37,7 @@ def patch_main_cmake(text: str) -> str:
 
 def patch_display_h(text: str) -> str:
     text = once(text, '#include "lcd_display.h"',
-        '#include "lcd_display.h"\n#include "kid_app/epd_window.h"\n#include "kid_app/story_pack_reader.h"',
+        '#include "lcd_display.h"\n#include <atomic>\n#include "kid_app/epd_window.h"\n#include "kid_app/story_pack_reader.h"',
         "display header include")
     text = once(text, "    void EPD_Sleep();", """    void EPD_Sleep();
 
@@ -46,8 +46,9 @@ def patch_display_h(text: str) -> str:
     bool ShowPetScene(const kid_app::SceneModel& scene);
     // Partial waveform on the whole buffer (no flash); base must be shown.
     bool ShowPetSceneFast(const kid_app::SceneModel& scene);
-    enum class BenchView { None, Pace, Contrast, ContrastLoop };
-    bool RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view);
+    enum class BenchView { None, Pace, Contrast, ContrastLoop, FadeLoop, BalanceLoop, BlackHoldLoop, Matrix };
+    bool RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
+                        const std::atomic<bool>* stop_requested = nullptr);
     bool ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t page);\n    void ExitPetPreview();
 """, "display header public")
     text = once(text, "    uint8_t* buffer = NULL;", """    uint8_t* buffer = NULL;
@@ -55,17 +56,20 @@ def patch_display_h(text: str) -> str:
     bool pet_preview_enabled_ = false;
     bool pet_home_base_valid_ = false;
     bool pet_ram_needs_restore_ = false;
+    uint32_t pet_register_writes_ = 0;
+    uint32_t pet_master_activations_ = 0;
     bool ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
                            int64_t composed_us, uint8_t partial_activation = 0xFF,
                            int64_t* trigger_us = nullptr);
-    bool LoadPetShortWaveform(uint8_t drive_frames);
+    bool LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans, bool hold_black);
     bool ActivatePetBenchPower(uint8_t activation);
     bool SetPetRamWindow(kid_app::Ssd1677RamWindow window);
     bool SetPetRamCursor(uint16_t x, uint16_t y);
     bool WritePetRegister(uint8_t reg, const uint8_t* data = nullptr, int len = 0);
     bool ReadPetRegister(spi_device_handle_t reader, uint8_t reg, uint8_t* data, int len);
     bool VerifyPetBenchRam(spi_device_handle_t reader, const uint8_t* expected,
-                           uint8_t activation, int step);
+                           uint8_t activation, int step,
+                           const kid_app::EpdWindow* probe_window = nullptr);
     bool WaitPetReady(int64_t timeout_us = 8'000'000);
     bool WaitPetIdle(int64_t deadline_us);
     bool RestorePetRamWindow();
@@ -153,7 +157,12 @@ bool CustomEpdDisplay::WritePetRegister(uint8_t reg, const uint8_t* data, int le
         ESP_LOGE(TAG, "Pet ePaper command 0x%02x failed: %s", reg, esp_err_to_name(error));
         return false;
     }
-    return !len || writeBytes(data, len);
+    const bool okay = !len || writeBytes(data, len);
+    if (okay) {
+        ++pet_register_writes_;
+        if (reg == 0x20) ++pet_master_activations_;
+    }
+    return okay;
 }
 
 bool CustomEpdDisplay::ReadPetRegister(spi_device_handle_t reader, uint8_t reg, uint8_t* data, int len) {
@@ -181,20 +190,36 @@ bool CustomEpdDisplay::ReadPetRegister(spi_device_handle_t reader, uint8_t reg, 
 }
 
 bool CustomEpdDisplay::VerifyPetBenchRam(spi_device_handle_t reader, const uint8_t* expected,
-                                          uint8_t activation, int step) {
+                                          uint8_t activation, int step,
+                                          const kid_app::EpdWindow* probe_window) {
+    const int64_t probe_started_us = esp_timer_get_time();
     // Constant reference bytes followed by the reciprocal change on each side.
     // Reset the cursor per sample so the result does not assume read auto-increment.
-    constexpr int kPoints[][2] = {{352, 184}, {416, 184}, {352, 240}, {416, 240},
-                                   {376, 255}, {440, 255}, {448, 255}, {416, 256}};
+    int points[16][2] = {{352, 184}, {416, 184}, {352, 240}, {416, 240},
+                         {376, 255}, {440, 255}, {448, 255}, {416, 256}};
+    unsigned point_count = 8;
+    if (probe_window && !probe_window->Empty()) {
+        const int left = probe_window->x_begin_byte * 8;
+        const int right = probe_window->x_end_byte * 8 - 1;
+        const int top = probe_window->y_begin;
+        const int bottom = probe_window->y_end - 1;
+        const int extra[][2] = {{left, top}, {right, top}, {left, bottom}, {right, bottom},
+            {std::max(0, left - 8), top}, {std::min(799, right + 8), bottom},
+            {left, std::max(0, top - 1)}, {right, std::min(479, bottom + 1)}};
+        for (const auto& point : extra) {
+            points[point_count][0] = point[0];
+            points[point_count++][1] = point[1];
+        }
+    }
     uint8_t plane = 0;
     unsigned matched = 0;
     bool okay = true;
     pet_ram_needs_restore_ = true;
     for (; okay && plane < 2; ++plane) {
         okay = WritePetRegister(0x41, &plane, 1);
-        for (const auto& point : kPoints) {
+        for (unsigned index = 0; index < point_count; ++index) {
             if (!okay) break;
-            const int x = point[0], y = point[1];
+            const int x = points[index][0], y = points[index][1];
             const uint8_t want = expected[y * kid_app::MonoFrame::kStride + x / 8];
             uint8_t got[2] = {};
             okay = SetPetRamCursor(x, kid_app::MonoFrame::kHeight - 1 - y) &&
@@ -211,10 +236,10 @@ bool CustomEpdDisplay::VerifyPetBenchRam(spi_device_handle_t reader, const uint8
     const uint8_t read_bw = 0;
     const bool restored_select = WritePetRegister(0x41, &read_bw, 1);
     const bool restored_window = RestorePetRamWindow();
-    constexpr unsigned kSamples = 2 * (sizeof(kPoints) / sizeof(kPoints[0]));
+    const unsigned kSamples = 2 * point_count;
     const bool matches = okay && matched == kSamples && restored_select && restored_window;
-    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_RAM activation=%02x step=%d ok=%d matched=%u samples=%u",
-             activation, step, matches, matched, kSamples);
+    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_RAM activation=%02x step=%d ok=%d matched=%u samples=%u probe_us=%lld",
+             activation, step, matches, matched, kSamples, esp_timer_get_time() - probe_started_us);
     return matches;
 }
 
@@ -360,7 +385,8 @@ bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int6
     return okay;
 }
 
-bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames) {
+bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans,
+                                         bool hold_black) {
     // SSD1677 rev 1.0 §§6.6–6.7. One group, opposite source levels for
     // reciprocal transitions, then one neutral scan. Equal bits use VSS.
     // The polarity is the Fastwave starting hypothesis and needs optical verification.
@@ -368,7 +394,16 @@ bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames) {
     lut[10] = 0x80;  // LUT1=01 uses VSL in phase A.
     lut[20] = 0x40;  // LUT2=10 uses VSH1 in phase A.
     lut[50] = drive_frames;
-    lut[51] = 1;
+    if (compensation_scans) {
+        // VSL on equal-bit pixels visibly lightened static black at both doses.
+        // Try the opposite source polarity on black (00) alone. VCOM stays fixed.
+        lut[0] = hold_black ? 0x10 : 0x20;  // Phase B: VSH1 or VSL.
+        if (!hold_black) lut[30] = 0x20;     // Old comparison also used VSL on white (11).
+        lut[51] = compensation_scans;
+        lut[52] = 1;  // Return to the same neutral scan before power-off.
+    } else {
+        lut[51] = 1;
+    }
     std::fill(lut.begin() + 100, lut.end(), (kShortFrameRate << 4) | kShortFrameRate);
 
     // Clock-only activation need not pulse BUSY. Leave the factory gate,
@@ -381,13 +416,32 @@ bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames) {
     return WritePetRegister(0x32, lut.data(), lut.size());
 }
 
-bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view) {
+bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
+                                      const std::atomic<bool>* stop_requested) {
     if (!kPetHomeWindowEnabled) return false;
     const bool short_waveform = drive_frames != 0;
     const bool preview = view != BenchView::None;
-    const bool loop = view == BenchView::ContrastLoop;
+    const bool fade_probe = view == BenchView::FadeLoop;
+    const bool matrix = view == BenchView::Matrix;
+    const bool hold_black = view == BenchView::BlackHoldLoop || matrix;
+    const bool compensation_probe = view == BenchView::BalanceLoop || hold_black;
+    const bool loop = view == BenchView::ContrastLoop || fade_probe || compensation_probe;
+    const bool fixed_scans = fade_probe || compensation_probe;
     const bool contrast = view == BenchView::Contrast || loop;
-    const int cycle_count = loop ? 3 : 1;
+    const unsigned cycle_count = matrix ? 2 : (stop_requested ? 0 : (loop ? 3 : 1));
+    const auto stopped = [stop_requested] { return stop_requested && stop_requested->load(); };
+    const auto wait = [stop_requested, &stopped](int ms) {
+        if (!stop_requested) {
+            vTaskDelay(pdMS_TO_TICKS(ms));
+            return;
+        }
+        for (int remaining = ms; remaining > 0 && !stopped(); remaining -= 50)
+            vTaskDelay(pdMS_TO_TICKS(std::min(remaining, 50)));
+    };
+    const auto in_test_temperature = [](const uint8_t* temp) {
+        const unsigned value = (static_cast<unsigned>(temp[0]) << 4) | (temp[1] >> 4);
+        return value >= 20u * 16 && value <= 28u * 16;
+    };
     auto* saved = static_cast<uint8_t*>(heap_caps_malloc(kid_app::MonoFrame::kSize,
                                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     void* memory = heap_caps_malloc(sizeof(kid_app::MonoFrame), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -400,11 +454,11 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
             RestorePetRamWindow()) {
             memcpy(saved, buffer, kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
-            kid_app::ComposeEpdBenchChart(*frame, kid_app::EpdBenchMode::Factory);
+            kid_app::ComposeEpdBenchChart(*frame, kid_app::EpdBenchMode::Factory, 0, 0, 0, stop_requested != nullptr);
             int64_t now = esp_timer_get_time();
             okay = ShowPetHomeWindow(frame->Data().data(), false, now, now);
             ESP_LOGI(TAG, "PET_EPD_BENCH_LABEL cycle=1 stage=0 scans=0 ok=%d", okay);
-            if (okay) vTaskDelay(pdMS_TO_TICKS(short_waveform ? 1000 : 450));
+            if (okay) wait(short_waveform ? 1000 : 450);
 
             spi_device_handle_t reader = nullptr;
             bool reader_ready = false;
@@ -425,13 +479,12 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                     uint8_t options[11] = {};
                     const bool options_ok = reader_ready &&
                         ReadPetRegister(reader, 0x2D, options, sizeof(options));
-                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_OPTIONS ok=%d mode2_pingpong=%d version=%02x%02x%02x%02x",
+                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_OPTIONS ok=%d mode2_pingpong=%d version=%02x%02x%02x%02x vcom=%02x",
                              options_ok, options_ok && (options[6] & 0x40) != 0,
-                             options[7], options[8], options[9], options[10]);
+                             options[7], options[8], options[9], options[10], options[1]);
                     if (reader_ready) okay = VerifyPetBenchRam(reader, frame->Data().data(), 0xF7, 0);
                     // Compare short timings only near the factory's optical test temperature.
-                    const unsigned temp_sixteenths = (static_cast<unsigned>(temp[0]) << 4) | (temp[1] >> 4);
-                    if (short_waveform && (!temp_ok || temp_sixteenths < 20u * 16 || temp_sixteenths > 28u * 16)) {
+                    if (short_waveform && (!temp_ok || !in_test_temperature(temp))) {
                         ESP_LOGW(TAG, "PET_EPD_SHORT_BENCH_SKIPPED reason=temperature");
                         okay = false;
                     }
@@ -443,64 +496,125 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
             const uint8_t modes[] = {kOtpReloadMode2, kOtpReuseMode2, kPetDisplayMode2Only,
                                      kPetDisplayMode2Only, kPetDisplayMode2Only};
             bool safe_to_restore = true;
-            constexpr int stage_count = sizeof(modes) / sizeof(modes[0]);
-            for (int slot = 0; okay && slot < cycle_count * stage_count; ++slot) {
+            const unsigned stage_count = matrix ? kid_app::kEpdMatrixCases.size() + 1 :
+                sizeof(modes) / sizeof(modes[0]);
+            for (unsigned slot = 0; okay && !stopped() && (!cycle_count || slot < cycle_count * stage_count); ++slot) {
                 const int stage = slot % stage_count;
-                const int cycle = slot / stage_count + 1;
+                const unsigned cycle = slot / stage_count + 1;
                 const int held_round = stage - 1;
-                const uint8_t mode = modes[stage];
+                const auto* test_case = matrix && stage > 0 ? &kid_app::kEpdMatrixCases[stage - 1] : nullptr;
+                const uint8_t mode = test_case ? kPetDisplayMode2Only : modes[stage];
                 const bool held = mode == kPetDisplayMode2Only;
+                const bool power_only = test_case ? test_case->work == kid_app::EpdMatrixWork::PowerOnly :
+                    fade_probe && held_round == 1;
+                const bool scan_only = test_case ? test_case->work == kid_app::EpdMatrixWork::ScanOnly :
+                    fade_probe && held_round == 2;
+                const bool no_change = test_case && test_case->work == kid_app::EpdMatrixWork::NoChange;
+                const bool powered = held && !no_change;
+                const bool fresh_chart = !test_case || test_case->redraw;
+                const uint8_t compensation_scans = test_case ? test_case->compensation_scans :
+                    (compensation_probe && held ? held_round - 1 : 0);
                 if (held && (!held_frames || (held_round > 1 && !preview))) break;
                 if (loop && mode == kOtpReuseMode2) continue;
-                const bool burst = held && held_frames == kPetBenchBurstFrames;
-                const int64_t period_us = view == BenchView::Pace && held_round == 1
-                    ? 250'000 : kPetBenchBurstPeriodUs;
+                const bool burst = held && !power_only && !no_change && held_frames == kPetBenchBurstFrames;
+                const int64_t period_us = test_case ? test_case->period_ms * 1000LL :
+                    (view == BenchView::Pace && held_round == 1 ? 250'000 : kPetBenchBurstPeriodUs);
                 uint8_t scans = mode == kOtpReloadMode2 ? 0 : drive_frames;
-                if (held && contrast) scans = static_cast<uint8_t>(held_round * 4);
+                if (held && contrast) scans = fixed_scans ? 12 : static_cast<uint8_t>(held_round * 4);
+                if (test_case) scans = test_case->drive_scans;
                 if (loop && stage == 0)
-                    ESP_LOGI(TAG, "PET_EPD_LOOP_CYCLE cycle=%d total=%d", cycle, cycle_count);
+                    ESP_LOGI(TAG, "PET_EPD_LOOP_CYCLE cycle=%u total=%u", cycle, cycle_count);
 
-                if (slot != 0) {
+                if (test_case)
+                    ESP_LOGI(TAG, "PET_EPD_MATRIX_CASE cycle=%u case=%d burst=%d fresh=%d",
+                             cycle, test_case->id, test_case->burst, fresh_chart);
+                if (slot != 0 && fresh_chart) {
                     // Draw a condition label only at full-refresh boundaries.
                     // Timed changes below paint the test rectangles alone.
                     auto chart_mode = kid_app::EpdBenchMode::Factory;
-                    if (held) chart_mode = kid_app::EpdBenchMode::Held;
+                    if (power_only) chart_mode = kid_app::EpdBenchMode::PowerOnly;
+                    else if (scan_only) chart_mode = kid_app::EpdBenchMode::ScanOnly;
+                    else if (held && compensation_probe && !matrix) {
+                        using Mode = kid_app::EpdBenchMode;
+                        constexpr Mode balance[] = {Mode::BiasOriginal, Mode::BiasOne, Mode::BiasTwo};
+                        constexpr Mode black_hold[] = {Mode::BiasOriginal, Mode::BlackHoldOne, Mode::BlackHoldTwo};
+                        chart_mode = (hold_black ? black_hold : balance)[held_round - 1];
+                    } else if (held) chart_mode = fade_probe ? kid_app::EpdBenchMode::FadeBurst : kid_app::EpdBenchMode::Held;
                     else if (mode == kOtpReuseMode2)
                         chart_mode = short_waveform ? kid_app::EpdBenchMode::ShortCold : kid_app::EpdBenchMode::Cached;
-                    kid_app::ComposeEpdBenchChart(*frame, chart_mode, scans,
-                        burst ? static_cast<int>(period_us / 1000) : 0, held && preview ? held_round : 0);
+                    if (test_case) {
+                        kid_app::ComposeEpdMatrixChart(*frame, test_case->id, power_only || no_change ? 0 : scans,
+                                                      compensation_scans, test_case->period_ms);
+                        kid_app::SetEpdMatrixPattern(*frame, test_case->pattern, false);
+                    } else {
+                        kid_app::ComposeEpdBenchChart(*frame, chart_mode, power_only ? 0 : scans,
+                            burst ? static_cast<int>(period_us / 1000) : 0, held && preview && !fixed_scans ? held_round : 0,
+                            stop_requested != nullptr);
+                    }
                     now = esp_timer_get_time();
                     okay = ShowPetHomeWindow(frame->Data().data(), false, now, now);
-                    ESP_LOGI(TAG, "PET_EPD_BENCH_LABEL cycle=%d stage=%d scans=%u ok=%d",
+                    ESP_LOGI(TAG, "PET_EPD_BENCH_LABEL cycle=%u stage=%d scans=%u ok=%d",
                              cycle, stage, scans, okay);
                     if (!okay) break;
+                    if (test_case) {
+                        okay = VerifyPetBenchRam(reader, frame->Data().data(), 0xF7, 0,
+                                                 &kid_app::kFullEpdWindow);
+                        ESP_LOGI(TAG, "PET_EPD_MATRIX_LABEL cycle=%u case=%d burst=%d ok=%d",
+                                 cycle, test_case->id, test_case->burst, okay);
+                        if (!okay) break;
+                    }
                 }
-                if (mode != kOtpReloadMode2) {
+                if (stopped()) break;
+                if (stop_requested && held) {
+                    uint8_t temp[2] = {};
+                    if (!ReadPetRegister(reader, 0x1B, temp, sizeof(temp)) || !in_test_temperature(temp)) {
+                        ESP_LOGW(TAG, "PET_EPD_SHORT_BENCH_SKIPPED reason=temperature cycle=%u raw=%02x%02x",
+                                 cycle, temp[0], temp[1]);
+                        okay = false;
+                        break;
+                    }
+                }
+                if (mode != kOtpReloadMode2 && !no_change) {
                     now = esp_timer_get_time();
                     okay = WritePetRegister(0x22, &kOtpLoadMode2, 1) &&
                            WritePetRegister(0x20) && WaitPetReady();
                     ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_LOAD activation=b9 ok=%d us=%lld",
                              okay, esp_timer_get_time() - now);
                     if (okay && short_waveform) {
-                        okay = LoadPetShortWaveform(scans);
+                        okay = LoadPetShortWaveform(scans, compensation_scans, hold_black);
                         ESP_LOGI(TAG, "PET_EPD_SHORT_BENCH_LUT ok=%d bytes=%u drive_frames=%u neutral_frames=1 fr=%u",
                                  okay, static_cast<unsigned>(kSsd1677LutBytes), scans, kShortFrameRate);
+                        if (compensation_probe)
+                            ESP_LOGI(TAG, "PET_EPD_BIAS_LUT cycle=%u stage=%d drive=%u compensation=%u ok=%d black_hold=%d",
+                                     cycle, stage, scans, compensation_scans, okay, hold_black);
                     }
                     if (held && contrast)
                         ESP_LOGI(TAG, "PET_EPD_CONTRAST_LUT round=%d scans=%u ok=%d", held_round, scans, okay);
                 }
                 if (!okay) break;
                 int64_t power_started_us = 0;
-                if (held) {
+                const int preview_ms = matrix ? (fresh_chart ? 3000 : 0) : 6000;
+                if (no_change) wait(preview_ms);
+                if (powered) {
+                    if (fade_probe)
+                        ESP_LOGI(TAG, "PET_EPD_FADE_PHASE cycle=%u stage=%d state=before", cycle, stage);
                     if (preview) {
-                        ESP_LOGI(TAG, "PET_EPD_PREVIEW_NEXT round=%d period_us=%lld wait_ms=6000 scans=%u",
-                                 held_round, period_us, scans);
-                        vTaskDelay(pdMS_TO_TICKS(6000));
+                        ESP_LOGI(TAG, "PET_EPD_PREVIEW_NEXT round=%d period_us=%lld wait_ms=%d scans=%u",
+                                 held_round, period_us, preview_ms, scans);
+                        wait(preview_ms);
+                    }
+                    if (stopped()) break;
+                    if (fixed_scans) {
+                        const uint8_t border = 0x80;
+                        okay = WritePetRegister(0x3C, &border, 1);
+                        if (!okay) break;
                     }
                     power_started_us = esp_timer_get_time();
                     okay = ActivatePetBenchPower(kPetAnalogOn);
                 }
-                const int frame_count = held ? held_frames : (short_waveform ? 2 : kOtpBenchFramesPerMode);
+                if (power_only && okay) wait(static_cast<int>(held_frames * period_us / 1000));
+                const int frame_count = power_only ? 0 :
+                    (held ? held_frames : (short_waveform ? 2 : kOtpBenchFramesPerMode));
                 const int64_t burst_started_us = esp_timer_get_time();
                 int64_t max_late_us = 0;
                 int completed = 0;
@@ -508,10 +622,20 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                 if (mode == kOtpReloadMode2) profile = "factory";
                 else if (held) profile = "held";
                 else if (short_waveform) profile = "short";
-                for (int i = 0; okay && i < frame_count; ++i) {
+                for (int i = 0; okay && i < frame_count && !stopped(); ++i) {
                     const int64_t slot_us = burst_started_us + i * period_us;
                     if (burst) {
-                        while (esp_timer_get_time() < slot_us) vTaskDelay(1);
+                        while (esp_timer_get_time() < slot_us && !stopped()) {
+                            // FreeRTOS ticks are 10 ms here. Sleeping through the
+                            // final tick steals almost 10% of a 100 ms slot from
+                            // the refresh plus the deliberately intrusive RAM probe.
+                            const int64_t remaining_us = slot_us - esp_timer_get_time();
+                            if (remaining_us > 2 * portTICK_PERIOD_MS * 1000LL)
+                                vTaskDelay(1);
+                            else
+                                esp_rom_delay_us(100);
+                        }
+                        if (stopped()) break;
                         const int64_t late_us = esp_timer_get_time() - slot_us;
                         max_late_us = std::max(max_late_us, late_us);
                         if (late_us >= period_us) {
@@ -521,45 +645,100 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                     }
                     const bool alternate = (i % 2) == 0;
                     const int64_t started_us = esp_timer_get_time();
-                    kid_app::SetEpdBenchPattern(*frame, alternate);
-                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_FRAME activation=%02x pair=%d before=%c after=%c profile=%s",
-                             mode, i / 2 + 1, alternate ? 'a' : 'b', alternate ? 'b' : 'a', profile);
-                    int64_t trigger_us = 0;
-                    okay = ShowPetHomeWindow(frame->Data().data(), true, started_us,
-                                             esp_timer_get_time(), mode, &trigger_us);
-                    ESP_LOGI(TAG, "PET_EPD_BENCH_TRIGGER profile=%s step=%d after=%c t_us=%lld",
-                             profile, i + 1, alternate ? 'b' : 'a', trigger_us);
-                    if (okay)
-                        okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, i + 1);
+                    kid_app::EpdWindow probe_window{44, 56, 232, 256};
+                    if (no_change) {
+                        const auto writes = pet_register_writes_;
+                        const auto activations = pet_master_activations_;
+                        okay = ShowPetHomeWindow(frame->Data().data(), true, started_us, started_us, mode);
+                        const uint32_t written = pet_register_writes_ - writes;
+                        const uint32_t activated = pet_master_activations_ - activations;
+                        okay = okay && written == 0 && activated == 0;
+                        ESP_LOGI(TAG, "PET_EPD_MATRIX_UNCHANGED cycle=%u step=%d ok=%d writes=%u activations=%u",
+                                 cycle, i + 1, okay, written, activated);
+                    } else if (scan_only) {
+                        // Both RAM planes retain the full chart. Run the same LUT and activation
+                        // as the alternating case, so every pixel uses its equal-bit waveform.
+                        okay = WritePetRegister(0x22, &mode, 1) && WritePetRegister(0x20) &&
+                               WaitPetReady(kPetBenchPowerTimeoutUs);
+                        ESP_LOGI(TAG, "PET_EPD_FADE_SCAN_ONLY cycle=%u step=%d ok=%d us=%lld",
+                                 cycle, i + 1, okay, esp_timer_get_time() - started_us);
+                    } else {
+                        if (test_case) {
+                            kid_app::SetEpdMatrixPattern(*frame, test_case->pattern, alternate);
+                            probe_window = kid_app::ChangedEpdWindow(buffer, frame->Data().data());
+                        } else {
+                            kid_app::SetEpdBenchPattern(*frame, alternate);
+                        }
+                        ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_FRAME activation=%02x pair=%d before=%c after=%c profile=%s",
+                                 mode, i / 2 + 1, alternate ? 'a' : 'b', alternate ? 'b' : 'a', profile);
+                        int64_t trigger_us = 0;
+                        okay = ShowPetHomeWindow(frame->Data().data(), true, started_us,
+                                                 esp_timer_get_time(), mode, &trigger_us);
+                        ESP_LOGI(TAG, "PET_EPD_BENCH_TRIGGER profile=%s step=%d after=%c t_us=%lld",
+                                 profile, i + 1, alternate ? 'b' : 'a', trigger_us);
+                        if (test_case)
+                            ESP_LOGI(TAG, "PET_EPD_MATRIX_FRAME cycle=%u case=%d burst=%d step=%d after=%c t_us=%lld",
+                                     cycle, test_case->id, test_case->burst, i + 1,
+                                     alternate ? 'b' : 'a', trigger_us);
+                    }
+                    // The display deadline ends before intrusive RAM readback.
+                    // Readback can delay the next slot; that delay remains in
+                    // max_late_us and the actual activation timestamp cadence.
                     if (burst && esp_timer_get_time() >= slot_us + period_us) okay = false;
+                    if (okay)
+                        okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, i + 1,
+                                                 test_case ? &probe_window : nullptr);
                     if (okay) ++completed;
-                    if (okay && held && !burst && i + 1 < frame_count) vTaskDelay(pdMS_TO_TICKS(260));
-                    if (okay && !held) vTaskDelay(pdMS_TO_TICKS(short_waveform ? 1100 : 260));
+                    if (okay && held && !burst && i + 1 < frame_count)
+                        wait(no_change ? 100 : 260);
+                    if (okay && !held) wait(short_waveform ? 1100 : 260);
                 }
-                if (burst) {
+                if (burst && (!stopped() || !okay)) {
                     ESP_LOGI(TAG, "PET_EPD_POWER_BENCH_BURST frames=%d period_us=%lld dropped=%d max_late_us=%lld",
                              frame_count, period_us, frame_count - completed, max_late_us);
                 }
-                if (held) {
+                if (powered) {
                     safe_to_restore = ActivatePetBenchPower(kPetAnalogOff);
                     ESP_LOGI(TAG, "PET_EPD_POWER_BENCH_HOLD ok=%d us=%lld",
                              safe_to_restore, esp_timer_get_time() - power_started_us);
+                    if (compensation_probe)
+                        ESP_LOGI(TAG, "PET_EPD_BIAS_OFF cycle=%u stage=%d compensation=%u ok=%d frames=%d",
+                                 cycle, stage, compensation_scans, okay && safe_to_restore, completed);
+                    if (fade_probe)
+                        ESP_LOGI(TAG, "PET_EPD_FADE_PHASE cycle=%u stage=%d state=off ok=%d frames=%d",
+                                 cycle, stage, okay && safe_to_restore, completed);
+                    if (test_case)
+                        ESP_LOGI(TAG, "PET_EPD_MATRIX_OFF cycle=%u case=%d burst=%d ok=%d frames=%d",
+                                 cycle, test_case->id, test_case->burst, okay && safe_to_restore, completed);
                     if (safe_to_restore && okay)
-                        vTaskDelay(pdMS_TO_TICKS(contrast ? 3500 : 1100));
+                        wait(matrix ? (test_case->id == 17 && test_case->burst < 8 ? 50 : 2000) :
+                             (fixed_scans ? 6500 : (contrast ? 3500 : 1100)));
                     if (!safe_to_restore) {
                         // Leave reinitialization to the host's verified rollback.
                         set_rst_0();
                         ESP_LOGE(TAG, "PET_EPD_POWER_BENCH_RESET asserted=1");
                     }
                     okay = okay && safe_to_restore;
+                    if (test_case && okay && power_only)
+                        okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, -2,
+                                                 &kid_app::kFullEpdWindow);
+                }
+                if (no_change) {
+                    ESP_LOGI(TAG, "PET_EPD_MATRIX_OFF cycle=%u case=%d burst=%d ok=%d frames=%d",
+                             cycle, test_case->id, test_case->burst, okay, completed);
+                    wait(2000);
                 }
             }
-            if (reader) spi_bus_remove_device(reader);
+            if (stopped()) ESP_LOGI(TAG, "PET_EPD_BENCH_STOP reason=dial");
 
             // Recover the image and reload the stock complete OTP sequence
             // on success or failure before returning to the regular renderer.
             now = esp_timer_get_time();
             restored = safe_to_restore && ShowPetHomeWindow(saved, false, now, now);
+            if (matrix && restored)
+                restored = VerifyPetBenchRam(reader, saved, 0xF7, -1, &kid_app::kFullEpdWindow);
+            if (matrix) ESP_LOGI(TAG, "PET_EPD_MATRIX_RESTORED ok=%d", restored);
+            if (reader) spi_bus_remove_device(reader);
             pet_home_base_valid_ = false;
             pet_preview_enabled_ = !safe_to_restore;
             if (safe_to_restore) lv_obj_invalidate(lv_screen_active());
@@ -784,7 +963,7 @@ void CustomEpdDisplay::ExitPetPreview() {
 
 
 def patch_display_cc(text: str) -> str:
-    text = once(text, "#include <vector>", "#include <vector>\n#include <new>\n#include <cstring>\n#include <esp_heap_caps.h>\n#include <esp_rom_sys.h>\n#include <esp_timer.h>\n#include \"kid_app/epd_bench_chart.h\"", "display impl headers")
+    text = once(text, "#include <vector>", "#include <vector>\n#include <new>\n#include <cstring>\n#include <esp_heap_caps.h>\n#include <esp_rom_sys.h>\n#include <esp_timer.h>\n#include \"kid_app/epd_bench_chart.h\"\n#include \"kid_app/epd_bench_matrix.h\"", "display impl headers")
     text = once(text,
         "    driver->EPD_Clear();",
         """    if (driver->pet_preview_enabled_ || !driver->RestorePetRamWindow()) {
@@ -1387,6 +1566,7 @@ BOARD_WORKER = r'''
     }
 
     void RequestPetModeToggle() {
+        if (epd_bench_active_.load()) return;
         if (pet_toggle_busy_.exchange(true)) return;
         const BaseType_t started = xTaskCreate(
             [](void* context) {
@@ -1410,6 +1590,8 @@ BOARD_WORKER = r'''
     Button dial_up_{GPIO_NUM_4};
     Button dial_press_{GPIO_NUM_5};
     Button dial_down_{GPIO_NUM_6};
+    std::atomic<bool> epd_bench_active_{false};
+    std::atomic<bool> epd_bench_stop_{false};
     QueueHandle_t pet_input_queue_ = nullptr;
     kid_app::InputHub input_hub_;
 
@@ -1454,6 +1636,10 @@ BOARD_WORKER = r'''
                  event.repeat ? 1 : 0, pet_mode_.load() ? 1 : 0);
         // A child using the dial is activity; do not auto-power-off.
         if (power_save_timer_) power_save_timer_->WakeUp();
+        if (epd_bench_active_.load()) {
+            if (event.kind == kid_app::InputKind::DialLong) epd_bench_stop_.store(true);
+            return;
+        }
         if (event.kind == kid_app::InputKind::SleepRequest) sleep_requests_.fetch_add(1);
         // V3-06: the open parent menu takes every input: no pet action, no
         // sleep flow (PowerManager counts the menu as busy).
@@ -1986,6 +2172,7 @@ BOARD_WORKER = r'''
             input_hub_.Tick(NowMs());
             kid_app::InputEvent event{};
             while (input_hub_.Next(&event)) HandleInputEvent(event);
+            if (epd_bench_active_.load()) continue;
             UpdateParentMenu();
             UpdateBook();
             UpdateGame(state);
@@ -6188,7 +6375,19 @@ BOARD_WORKER = r'''
                     auto view = CustomEpdDisplay::BenchView::None;
                     if (std::strcmp(step.name, "hold4preview") == 0) view = CustomEpdDisplay::BenchView::Pace;
                     if (std::strcmp(step.name, "holdcontrast") == 0) view = CustomEpdDisplay::BenchView::Contrast;
-                    if (std::strcmp(step.name, "holdloop") == 0) view = CustomEpdDisplay::BenchView::ContrastLoop;
+                    const bool fade_probe = std::strcmp(step.name, "holdgray") == 0;
+                    const bool balance_probe = std::strcmp(step.name, "holdbias") == 0;
+                    const bool black_hold = std::strcmp(step.name, "holdblack") == 0;
+                    const bool matrix_exit = std::strcmp(step.name, "matrixexit") == 0;
+                    const bool matrix = matrix_exit || std::strcmp(step.name, "matrix") == 0;
+                    const bool continuous = fade_probe || balance_probe || black_hold ||
+                        std::strcmp(step.name, "holdforever") == 0;
+                    if (matrix) view = CustomEpdDisplay::BenchView::Matrix;
+                    else if (black_hold) view = CustomEpdDisplay::BenchView::BlackHoldLoop;
+                    else if (balance_probe) view = CustomEpdDisplay::BenchView::BalanceLoop;
+                    else if (fade_probe) view = CustomEpdDisplay::BenchView::FadeLoop;
+                    else if (continuous || std::strcmp(step.name, "holdloop") == 0)
+                        view = CustomEpdDisplay::BenchView::ContrastLoop;
                     if (std::strcmp(step.name, "hold4") == 0) held_frames = 2;
                     if (view != CustomEpdDisplay::BenchView::None ||
                         std::strcmp(step.name, "hold4burst") == 0) held_frames = 8;
@@ -6197,15 +6396,42 @@ BOARD_WORKER = r'''
                     const auto screen_mutex = pet_screen_mutex_;
                     const bool owns_screen = !screen_mutex ||
                         xSemaphoreTake(screen_mutex, pdMS_TO_TICKS(1000)) == pdTRUE;
+                    epd_bench_stop_.store(false);
+                    epd_bench_active_.store(continuous || matrix);
+                    if (matrix_exit && xTaskCreate([](void* context) {
+                            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                            vTaskDelay(pdMS_TO_TICKS(18000));
+                            if (self->epd_bench_active_.load()) {
+                                ESP_LOGI(TAG, "PET_EPD_MATRIX_EXIT_KEY down=1");
+                                self->PostKeyEdge(kid_app::InputKey::DialPress, true);
+                                vTaskDelay(pdMS_TO_TICKS(1200));
+                                self->PostKeyEdge(kid_app::InputKey::DialPress, false);
+                                ESP_LOGI(TAG, "PET_EPD_MATRIX_EXIT_KEY down=0");
+                            }
+                            vTaskDelete(nullptr);
+                        }, "epd_exit_key", 4096, this, 2, nullptr) != pdPASS) {
+                        epd_bench_active_.store(false);
+                        if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
+                        ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_exit_key_task");
+                        delete script;
+                        return;
+                    }
                     const bool bench_ok = owns_screen && !pet_mode_.load() &&
                         Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
-                        display_ && display_->RunPetOtpBench(drive_frames, held_frames, view);
+                        display_ && display_->RunPetOtpBench(drive_frames, held_frames, view,
+                                                            continuous || matrix ? &epd_bench_stop_ : nullptr);
+                    if ((continuous || matrix) && power_save_timer_) power_save_timer_->WakeUp();
+                    epd_bench_active_.store(false);
                     if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
                     if (!bench_ok) {
                         ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_bench step=%u",
                                  static_cast<unsigned>(i));
                         delete script;
                         return;
+                    }
+                    if (continuous) {
+                        selftest_seen_.store(false);
+                        EnterPetAtBoot();
                     }
                     break;
                 }
@@ -6520,7 +6746,8 @@ def patch_board(text: str) -> str:
                 BOARD_WORKER.rstrip() + "\n\n    void InitializeButtons() {",
                 "board pet worker")
     text = once(text, "            app.ToggleChatState();",
-        """            if (DialPressHeld()) return;  // BOOT + dial = parent combo
+        """            if (epd_bench_active_.load()) return;
+            if (DialPressHeld()) return;  // BOOT + dial = parent combo
             if (ParentMenuOpen()) return;  // V3-06: BOOT does nothing in the parent menu
             if (pet_mode_.load()) {
                 // V6-01: on the pet home screen BOOT talks to XiaoZhi (press
@@ -6567,6 +6794,7 @@ def patch_board(text: str) -> str:
         StartPetInput();
 
         pwr_button_.OnClick([this]() {
+            if (epd_bench_active_.load()) return;
             if (pet_mode_.load()) {
                 // ADR-009: in Pet mode PWR never powers off directly; the
                 // same press reaches InputHub as SleepRequest (sleep flow).
@@ -6635,7 +6863,7 @@ def patch_power_save_timer(text: str) -> str:
                 "board PowerSaveTimer no sleep step")
     return once(text, "        power_save_timer_->OnShutdownRequest([this]() {\n",
         "        power_save_timer_->OnShutdownRequest([this]() {\n"
-        "            if (pet_mode_.load()) {\n"
+        "            if (epd_bench_active_.load() || pet_mode_.load()) {\n"
         "                power_save_timer_->WakeUp();\n"
         "                return;\n"
         "            }\n",
