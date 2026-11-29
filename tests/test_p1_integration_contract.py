@@ -1628,6 +1628,18 @@ class DisplayOverlayTest(unittest.TestCase):
         save = self._body(patched, 'void SaveParentCare(const kid_app::ParentCare& next)')
         self.assertIn('kid_app::MemorySource::Parent', save)
         self.assertNotIn('SaveParentSettings', save)
+        for kind in ('AgeBandSet', 'MicEnabledSet'):
+            self.assertIn(f'kid_app::CareEventKind::{kind}', save)
+        opened = self._body(patched, 'void OpenParentMenu()')
+        self.assertIn('ParentOverviewNow()', opened)
+        overview = self._body(patched, 'kid_app::ParentOverview ParentOverviewNow() const')
+        self.assertIn('kid_app::MakeParentOverview(', overview)
+        self.assertIn('kid_app::GrowthStageNow(', overview)
+        v9_scenario = (ROOT / 'tools' / 'selftest' / 'v9_parent_menu.pettest').read_text(
+            encoding='ascii')
+        self.assertTrue(v9_scenario.startswith('PETSELFTEST1\n'))
+        for expect in ('min:age=3', 'min:mic=0', 'min:item=overview', 'min:reason=mic_off'):
+            self.assertIn('# expect ' + expect, v9_scenario)
         ledger = self._body(patched, 'bool StartPetLedger(')
         self.assertIn('SetMinuteProvider(&LocalMinute, this)', ledger)
         self.assertIn('SetCareCallback(&CareCommitted, this)', ledger)
@@ -1643,13 +1655,17 @@ class DisplayOverlayTest(unittest.TestCase):
         # Rail and voice (OPEN_GAME) both open the FIRST level (the pages).
         self.assertIn('OpenGameMenu(0);', self._body(patched, 'void StartGame()'))
         self.assertIn('case kid_app::VoiceProposal::OpenGame:\n                OpenGameMenu(0);', patched)
-        # Opening refreshes today's pick from the day, phase, boredom, last game, motion switch.
+        # Opening refreshes today's pick from the day, phase, boredom, last game, switches, age.
         pick = self._body(patched, 'void RefreshGamePick()')
         for needle in ('local_day_.load()', 'day_phase_.load()', 'local_minute_.load()',
                        'CareNow().Needs(minute,', ').bored',
-                       'GameChoiceOfMemoryId(', 'motion_enabled_.load()',
+                       'GameChoiceOfMemoryId(', 'kid_app::AgeBandOf(',
+                       'motion_enabled_.load()', 'care.MicEnabled()',
                        'game_menu_.SetRecommendation(kid_app::RecommendToday(in))'):
             self.assertIn(needle, pick)
+        choice_body = self._body(patched, 'void HandleMenuOutput(const kid_app::GameMenuOutput& out)')
+        self.assertIn('kid_app::ActivityNeeds::Mic && !MicEnabledNow()', choice_body)
+        self.assertIn('PET_GAME_REFUSED reason=mic_off', choice_body)
         # The pick is read only, nothing is written or rewarded.
         for forbidden in ('PostLocal', 'PostCare', 'nvs_'):
             self.assertNotIn(forbidden, pick)

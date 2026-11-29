@@ -1,8 +1,10 @@
 #pragma once
 
 #include "kid_app/activity_list.h"
+#include "kid_app/care_store.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace kid_app {
@@ -32,6 +34,37 @@ namespace kid_app {
 // years (3..5): a game suggested from a later age (play_content.h min_age)
 // is left out. Older children keep all games.
 enum class AgeBand : uint8_t { All = 0, Three = 3, Four = 4, Five = 5 };
+
+// V9 2D (P1): maps the stored parent age band (CareStore::GetAgeBand) to the
+// recommendation filter. Unset and 6+ keep all games in the pool.
+constexpr AgeBand AgeBandOf(ChildAgeBand band) {
+    switch (band) {
+        case ChildAgeBand::Age3: return AgeBand::Three;
+        case ChildAgeBand::Age4: return AgeBand::Four;
+        case ChildAgeBand::Age5: return AgeBand::Five;
+        case ChildAgeBand::Unset:
+        case ChildAgeBand::Age6Plus: break;
+    }
+    return AgeBand::All;
+}
+
+// V9 2D (P1): starting difficulty offset for G2. Ages 5 and 6+ start one tier
+// above the baseline (medium pool) without hiding or locking earlier rounds.
+constexpr uint8_t AgeDifficultyBoost(ChildAgeBand band) {
+    return (band == ChildAgeBand::Age5 || band == ChildAgeBand::Age6Plus) ? 1 : 0;
+}
+
+// True when `game` has min_age <= `age` (or `age` is All).
+bool ActivitySuitsAge(GameChoice game, AgeBand age);
+inline bool ActivitySuitsAge(GameChoice game, ChildAgeBand band) {
+    return ActivitySuitsAge(game, AgeBandOf(band));
+}
+
+// V9 2D (P1): inside a category, games above the child's age band move after
+// the age-suited ones in stable order; nothing is hidden or removed.
+void OrderByAgeBand(GameChoice* games, size_t count, ChildAgeBand band);
+size_t CategoryActivitiesForAge(ActivityCategory category, ChildAgeBand band, GameChoice* out,
+                                size_t max_out);
 
 struct RecommendInput {
     uint32_t day = 0;       // local day number (any stable counter, one value per day)
