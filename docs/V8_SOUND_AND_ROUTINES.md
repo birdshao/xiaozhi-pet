@@ -210,7 +210,7 @@
 接线要点：
 
 - **按键**：鹦鹉打开时，`InputTaskLoop` 把拨轮中键的原始边沿交给 `HandleParrotEdge`，不交给 `InputHub`（所以 1 秒长按“回首页”和家长组合键都不会在录音时触发）；松开有 120 ms 去抖。BOOT、PWR 行为不变：BOOT → 设备状态离开 Idle → `UpdateGame` 里 `EndGame("voice")` → `StopSound()`；PWR → `HandleSleepAction` → `EndGame("sleep")`。
-- **麦克风**：`scripts/v8_mic_frame_tap_patch.py` 给固定版本的小智 `AudioService` 加一个“原始帧 tap”（排在 V4-08 的 RMS tap 之后）：一次交出一帧 10 ms 单声道，指针只在回调期间有效；语音处理开始时清除该位，所以不会和小智会话共用麦克风。只在孩子按住拨轮时武装。`tests/test_v8_sound_wiring.py` 在夹具和真实固定源码上应用该补丁并检查新增文本没有拷贝、队列、存储。
+- **麦克风**：`scripts/v8_mic_frame_tap_patch.py` 给固定版本的小智 `AudioService` 加入原始帧 tap，每次交出一帧 10 ms 单声道，指针只在回调期间有效。按住拨轮录音时优先将帧交给鹦鹉，松开后恢复空闲唤醒检测。小智会话的语音处理优先，启动时清除录音 tap。`tests/test_v8_sound_wiring.py` 检查输入任务的分支顺序、会话隔离及数据去向。
 - **录音缓冲**：打开鹦鹉时在 PSRAM 分配 160 KB（`heap_caps_calloc`），退出时先 `Bind(nullptr)`（再清零一次）后释放；任何结束原因（BOOT、PWR、拨轮离开、过久无人、Pet 模式关）都经 `EndGame → StopSound`。
 - **鹦鹉回放**：每次一个短任务 `pet_parrot`：`Render` → `PromptVolumePct()` → 小智唯一的本地 PCM 队列（与提示音同一通路），每块交出后 `Scrub`；被打断/被拒绝/卡住时 `PlaybackRefused()` 清零。
 - **歌曲**：`FreertosSongWorker`（一个任务，按请求打开/关闭 `/sdcard/books/<id>.kpb`，逐页走同一条 PCM 队列；打开时校验全书 CRC，加载界面最长等 90 秒）。扫描 `/sdcard/books` 的 `song_*`/`lullaby_*`；音量 = 家长上限 × 播放器音量（淡出、安静时段 30%）。定时到点：先停声音，再走 `sleep_flow_.Request()`。
@@ -250,3 +250,14 @@
 3. 儿歌/摇篮曲：版权清洁的音频（自录或公有领域）切成 ≤ 60 秒页，按 `song_*`/`lullaby_*` 命名打成 KPB。
 4. 笑话库（§7）人工审核签字。
 5. 已决：安静时段放行“晚安”（= 睡觉流程）和摇篮曲（§2、§4）。
+
+## 11. V9-3A 内置旋律（卡里没有歌也能唱）
+
+- 播放器列表里永远有 5 首合成旋律，和卡里的 `song_*` / `lullaby_*` 并排按 id 排序；卡里有同 id 的书时，以卡为准（内置的不再加入）。那本书如果读不出来，播放器改用同 id 的内置旋律重试一次。`kMaxSongs` 从 12 升到 16，其中给内置曲留 6 个位置（`kMaxBuiltinSongs`），卡里的歌最多收 10 首（`kMaxCardSongs`），所以安静时段唯一的摇篮曲不会被挤掉。列表圆点最多画 `kMaxSongs` 个。
+- 内置曲目：`song_xiaoxingxing`（小星星）、`song_liangzhilaohu`（两只老虎）、`song_xiaoyanggao`（玛丽有只小羊）、`song_xiaoyazi`（小鸭子）、`lullaby_bolamusi`（勃拉姆斯摇篮曲）。全部是公有领域曲调，只用曲调不用歌词；每首的出处写在 `melody_synth.cc` 的音符表旁边和 `BuiltinMelody::source`。
+- 合成器 `melody_synth.{h,cc}`：音符（MIDI 音高 + 时值，4 tick = 1 拍）、音色（`Timbre`：Sine / Soft / Pluck / Bell）、音量（0–100）。24 kHz 单声道 PCM16，分块渲染，同输入同输出，与分块大小无关。3B 节奏乐队复用这个接口。
+- 板端：`FreertosSongWorker::OpenBuiltin(index)` 把内置旋律当成“只有 1 页的书”，`Play(1)` 时边合成边推进同一条 PCM 队列。淡出、安静时段低音量、摇篮曲定时循环、到点睡觉都沿用现有逻辑。
+- 安静时段：只留摇篮曲（内置的也一样）。
+- 音量：合成器满音量的峰值约为满量程的 35%（-9 dBFS），比卡里的歌轻约 9 dB；`kMaxPitch` 收在 C7（96），再高查表会发毛、混叠。
+- 推流逻辑（渲染一帧、队列满了重试同一帧、连续 150 次放弃、被打断就停）在 `MelodyStreamer`，不依赖 FreeRTOS，主机测试覆盖；worker 只做循环和 `vTaskDelay`。正弦表是编译期常量，多线程安全。
+- 曲谱是手写音符表，**需要成人听一遍确认旋律对不对**，改音符只动 `melody_synth.cc` 里的数据表。

@@ -27,8 +27,8 @@ SAMPLE_RATE = 24000
 MAX_IMAGE_INPUT = 20 * 1024 * 1024
 MAX_WAV_INPUT = SAMPLE_RATE * 2 * 60 + 1024
 # Narration provenance that needs a voice_terms_cleared attestation: online TTS
-# or no audio.manifest.json at all (unknown origin fails closed).
-VOICE_PROVENANCE_OPEN = frozenset({None, "edge-tts"})
+# or offline TTS, or no audio.manifest.json at all (unknown origin fails closed).
+VOICE_PROVENANCE_OPEN = frozenset({None, "edge-tts", "windows-sapi"})
 BOOK_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{2,63}$")
 
 
@@ -139,12 +139,15 @@ def credits_record(doc: dict) -> dict:
     else:
         terms = adaptation_terms(source["license_id"])
     creators = source["creators"]
+    roles = ("text", "illustration", "design", "translation")
+    roles += tuple(role for role in ("editing", "narration", "publisher", "reading_guidance")
+                   if creators.get(role))
     modified = [{"translation": "translated"}.get(t["kind"], t["kind"])
-                for t in doc["transformations"]] + ["resized", "narrated"]
+                for t in doc["transformations"]] + [
+                    "resized", "audio_transcoded" if creators.get("narration") else "narrated"]
     return {
         "title": doc["title"], "locale": doc["locale"],
-        "creators": {k: list(creators.get(k, [])) for k in
-                     ("text", "illustration", "design", "translation")},
+        "creators": {role: list(creators.get(role, [])) for role in roles},
         "license_id": terms["license_id"], "license_url": terms["license_url"],
         "share_alike": terms["share_alike"],
         "source_provider": source["provider"],
@@ -156,6 +159,8 @@ def credits_record(doc: dict) -> dict:
 def _short_url(record: dict) -> str:
     """Source URL without scheme; a full pinned git SHA is shortened (GitHub resolves it)."""
     url = record["source_url"].removeprefix("https://")
+    if record["source_provider"] in ("bookdash-pdf", "bookdash-images"):
+        return url
     short = record["source_ref"][:7]
     url = url.replace(record["source_ref"], short)
     return url if short in url else f"{url} ({short})"
@@ -170,20 +175,29 @@ def credits_parts(record: dict) -> list[str]:
     """Credit fields; the page image draws each on its own line(s)."""
     zh = record["locale"].lower().startswith("zh")
     names = record["creators"]
-    labels = ({"text": "文", "illustration": "图", "design": "设计", "translation": "译"}
+    labels = ({"text": "文", "illustration": "图", "design": "设计", "translation": "译",
+               "editing": "编辑", "narration": "朗读", "publisher": "原版出版",
+               "reading_guidance": "中文导读"}
               if zh else {"text": "Text", "illustration": "Illustrations",
-                          "design": "Design", "translation": "Translation"})
+                          "design": "Design", "translation": "Translation", "editing": "Editing",
+                          "narration": "Narration", "publisher": "Originally published by",
+                          "reading_guidance": "Reading guidance"})
+    if names.get("editing") and names["editing"] == names["text"]:
+        labels["text"] += "、编辑" if zh else " and editing"
+        labels.pop("editing")
     parts = [f"《{record['title']}》" if zh else record["title"]]
-    for key in ("text", "illustration", "design", "translation"):
-        if names[key]:
+    for key, label in labels.items():
+        if names.get(key):
             joined = ("、" if zh else ", ").join(names[key])
-            parts.append(f"{labels[key]}：{joined}" if zh else f"{labels[key]}: {joined}")
+            parts.append(f"{label}：{joined}" if zh else f"{label}: {joined}")
     licence = _license_name(record["license_id"])
     if record["share_alike"]:
         licence += "（相同方式共享）" if zh else " (ShareAlike)"
     if record["license_url"]:
         licence += " " + record["license_url"].removeprefix("https://").rstrip("/")
-    modified_zh = {"translated": "翻译", "resized": "缩放", "narrated": "配音"}
+    modified_zh = {"translated": "翻译", "reading_guidance": "新增导读",
+                   "resized": "缩放", "narrated": "配音",
+                   "audio_transcoded": "朗读转码"}
     if zh:
         parts.append(f"许可：{licence}")
         parts.append(f"来源：{_short_url(record)}")
@@ -257,11 +271,16 @@ def _credits_page_files(stage_dir: Path, number: int, parts: list[str], zh: bool
     lines: list[str | None] = []
     for part in parts:
         lines += _wrap(draw, part, font, WIDTH - 2 * 44, zh) + [None]  # None = field gap
-    used = sum(gap if line is None else line_height for line in lines[:-1])
-    if 32 + used > HEIGHT - 40:
+    fields = lines[:-1]
+    gaps = fields.count(None)
+    text_height = (len(fields) - gaps) * line_height
+    available = HEIGHT - 40 - 32
+    if gaps:
+        gap = max(4, min(gap, (available - text_height) // gaps))
+    if text_height + gaps * gap > available:
         raise ContentError("stage: credits text does not fit on one 800x480 page")
     y = 32
-    for line in lines[:-1]:
+    for line in fields:
         if line is None:
             y += gap
             continue

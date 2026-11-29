@@ -618,7 +618,7 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertLess(fast.index('EPD_SendData(0x80)'), fast.index('EPD_SendCommand(0x24)'))
         # Full border on every full 1-bit picture: pet scene, story page and
         # the V4-05 book page.
-        self.assertEqual(impl.count('EPD_SendData(0x01);\n            EPD_DisplayPartBaseImage();'), 3)
+        self.assertEqual(len(re.findall(r'EPD_SendData\(0x01\);\s+EPD_DisplayPartBaseImage\(\);', impl)), 3)
 
     def test_round3_hardware_diag_stays_read_only(self):
         patched = self._board()
@@ -698,16 +698,91 @@ class DisplayOverlayTest(unittest.TestCase):
                     '        });\n')
         patched = patch_power_save_timer(upstream)
         body = patched[patched.index('OnShutdownRequest'):]
-        # In Pet mode the 300 s timer only restarts; outside it is unchanged.
-        self.assertLess(body.index('if (pet_mode_.load())'), body.index('"OFF"'))
+        # The 300 s timer restarts in Pet mode and in the continuous display test.
+        self.assertLess(body.index('if (epd_bench_active_.load() || pet_mode_.load())'), body.index('"OFF"'))
         self.assertLess(body.index('power_save_timer_->WakeUp();\n                return;'),
                         body.index('pmic_->PowerOff()'))
-        self.assertIn('new PowerSaveTimer(-1, 100, 300)', patched)
+        # V9: no sleep step (it would stop the AFE); shutdown stays 300 s.
+        self.assertIn('new PowerSaveTimer(-1, -1, 300)', patched)
+        self.assertNotIn('(-1, 100, 300)', patched)
         with self.assertRaises(RuntimeError):
             patch_power_save_timer('no anchor here')
+        with self.assertRaises(RuntimeError):  # sleep-step anchor is unique
+            twin = ('        other_ = new PowerSaveTimer(-1, 100, 300);' + chr(10) +
+                    '        power_save_timer_->')
+            patch_power_save_timer(upstream.replace(
+                'power_save_timer_->OnShutdownRequest', twin + 'OnShutdownRequest', 1))
         import inspect
         from scripts import p1_integrate
         self.assertIn('patch_power_save_timer(patch_board(', inspect.getsource(p1_integrate.run))
+
+    def test_v9_wake_guard_keeps_wake_word_armed(self):
+        patched = self._board()
+        self.assertIn('#include "kid_app/wake_guard.h"', patched)
+        loop = self._body(patched, 'void InputTaskLoop()')
+        # After UpdateVoiceCommand, so a command decided this loop is seen.
+        self.assertLess(loop.index('UpdateVoiceCommand(state)'),
+                        loop.index('UpdateWakeGuard(state)'))
+        guard = self._body(patched, 'void UpdateWakeGuard(')
+        # The gate gets the LIVE state and flag, plus the sleep block.
+        self.assertIn('wake_gate_.Observe(app.GetDeviceState() == kDeviceStateIdle,\n'
+                      '                               audio.IsWakeWordRunning(),\n'
+                      '                               sleep_flow_.Active() || '
+                      'sleep_active_.load(), now)', guard)
+        # Acting happens on the main task, re-checked right before enabling.
+        self.assertIn('app.Schedule([attempt]() {', guard)
+        sched = guard[guard.index('app.Schedule('):]
+        recheck = ('if (main_app.GetDeviceState() != kDeviceStateIdle ||\n'
+                   '                    main_audio.IsWakeWordRunning())\n'
+                   '                    return;')
+        self.assertIn(recheck, sched)
+        self.assertLess(sched.index(recheck),
+                        sched.index('main_audio.EnableWakeWordDetection(true)'))
+        self.assertEqual(guard.count('EnableWakeWordDetection(true)'), 1)
+        log = self._body(patched, 'void LogWakeGuard(')
+        self.assertIn('PET_WAKE_GUARD sleep=%d wakeword=%d', log)
+        power = self._body(patched, 'bool HandlePowerEvent(')
+        self.assertIn('LogWakeGuard("enter_idle"', power)
+        self.assertIn('LogWakeGuard("enter_nap"', power)
+        # The guard never lowers the clock or enables light sleep.
+        whole = patched[patched.index('V9 wake guard'):]
+        whole = whole[:whole.index('Plain power-on')]
+        for word in ('esp_pm_configure', 'light_sleep', 'EnableInput(false)',
+                     'EnableWakeWordDetection(false)'):
+            self.assertNotIn(word, whole)
+
+    def test_v9_chat_end_cue_is_scaled_pcm_and_gated(self):
+        patched = self._board()
+        self.assertNotIn('OGG_VIBRATION', patched)
+        self.assertNotIn('PostPhrase(kid_app::PhraseContext::ChatEnd', patched)
+        conditions = self._body(patched, 'kid_app::CueConditions ChatEndCueConditions(')
+        for needle in (
+                'c.idle = Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&\n'
+                '                 state == kDeviceStateIdle && pet_mode_.load();',
+                'c.phase_known = phase >= 0;',
+                'c.night = phase == static_cast<int>(kid_app::DayPhase::Night);',
+                'c.sleeping = sleep_flow_.Active() || sleep_active_.load();',
+                'c.quiet_hours = quiet_hours_.load();',
+                'c.power_off = power_.State() == kid_app::PowerState::Off;',
+                'c.command_pending = voice_cmd_.load() != 0 ||',
+                'voice_deferred_.Pending() != kid_app::VoiceCommand::Unknown;',
+                'c.volume_zero = PromptVolumePct() == 0;',
+                'c.audio_busy = !Application::GetInstance().GetAudioService().IsIdle();'):
+            self.assertIn(needle, conditions)
+        guard = self._body(patched, 'void UpdateWakeGuard(')
+        self.assertIn('const bool was_chatting = prev == kDeviceStateListening || '
+                      'prev == kDeviceStateSpeaking;', guard)
+        self.assertIn('chat_cue_.OnState(was_chatting, state == kDeviceStateIdle, now);',
+                      guard)
+        self.assertIn('if (chat_cue_.Poll(ChatEndCueConditions(state), now)) {', guard)
+        # The sound is a synthesised bell at the parent-capped prompt volume.
+        start = self._body(patched, 'void StartChatEndCue(')
+        self.assertIn('chat_cue_volume_.store(PromptVolumePct())', start)
+        task = self._body(patched, 'void ChatEndCueTask(')
+        self.assertIn('kid_app::Timbre::Bell, chat_cue_volume_.load()', task)
+        self.assertIn('if (!PromptAllowed()) return;  // sleep or not idle', task)
+        self.assertIn('if (!PromptAllowed()) return;  // a newer state wins', task)
+        self.assertIn('TryQueueLocalStoryPcm(\n            kChatEndCueSession', patched)
 
     def test_plain_power_on_opens_pet_mode(self):
         patched = self._board()
@@ -721,7 +796,11 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('EnterPetAtBoot();', not_ota1)
         alarm = run[run.index('woke_by_alarm_.load() == 1'):run.index('heap_caps_malloc')]
         self.assertNotIn('EnterPetAtBoot', alarm)
-        self.assertEqual(run.count('EnterPetAtBoot();'), 2)
+        epd_bench = run[run.index('case kid_app::SelfTestOp::EpdBench:'):
+                        run.index('case kid_app::SelfTestOp::Battery:')]
+        self.assertIn('if (continuous) {\n                        selftest_seen_.store(false);\n'
+                      '                        EnterPetAtBoot();', epd_bench)
+        self.assertEqual(run.count('EnterPetAtBoot();'), 3)
         enter = self._body(patched, 'void EnterPetAtBoot()')
         self.assertIn('RequestPetModeToggle()', enter)
         self.assertIn('kMorningEnterTries', enter)
@@ -1347,7 +1426,7 @@ class DisplayOverlayTest(unittest.TestCase):
                         handle.index('HandleGameInput(event.kind)'))
         self.assertLess(handle.index('OpenParentMenu();'), handle.index('HandleGameInput(event.kind)'))
         self.assertLess(handle.index('if (game_requested_)'), handle.index('pet_service_.PostLocal('))
-        start = self._body(patched, 'void StartQuiz()')
+        start = self._body(patched, 'void StartQuiz(kid_app::PilotCourse course)')
         self.assertIn('kid_app::BuiltinGameRounds()', start)  # works without a TF card
         self.assertIn('game_seed_.exchange(0)', start)
         self.assertIn('pet_mailbox_.game_only.store(true)', start)
@@ -1358,8 +1437,9 @@ class DisplayOverlayTest(unittest.TestCase):
         end = self._body(patched, 'void EndGame(const char* reason, bool publish_home = true)')
         self.assertIn('pet_mailbox_.game_only.store(false)', end)
         self.assertIn('last_pet_scene_.load()', end)
-        self.assertIn('GameCompletedMemoryEvent(', end)
-        self.assertIn('posted = RecordMemory(memory);', end)  # the #64 ledger path only
+        record = self._body(patched, 'void RecordGameEnd(')
+        self.assertIn('GameCompletedMemoryEvent(', record)
+        self.assertIn('posted = RecordMemory(memory);', record)  # the #64 ledger path only
         self.assertNotIn('pet_service_', end)
         # Every other owner of the screen or the speaker ends the game first.
         show = patched[patched.index('case kid_app::SleepAction::ShowSleepScene: {'):]
@@ -1382,7 +1462,7 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('!GameActive()', battery[battery.index('const bool allowed'):])
         # Game sounds share the one prompt player and its volume rules.
         player = self._body(patched, 'void PromptTaskLoop()')
-        self.assertIn('kid_app::LoadGameClip(GamePackNow(), request.game, &game_clip)', player)
+        self.assertIn('kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,', player)
         self.assertIn('game_clip.Copy(offset, chunk, 480)', player)
         self.assertIn('0x47414D45u', player)
         self.assertEqual(patched.count('kid_app::ScalePcm(chunk, n, PromptVolumePct())'), 1)
@@ -1394,7 +1474,19 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('game_courses_.Selection()', loader)
         self.assertNotIn('game_file_.Open(', loader)
         self.assertNotIn('game_pack_.Open(', loader)
-        self.assertIn('game_courses_.Pack()', self._body(patched, 'kid_app::GamePackReader* GamePackNow()'))
+        lookup = self._body(patched, 'kid_app::GamePackReader* GamePackNow(kid_app::PilotCourse course)')
+        self.assertIn('game_courses_.Pack()', lookup)
+        self.assertIn('pilot_courses_.Pack(course)', lookup)
+        self.assertIn('course == kid_app::PilotCourse::Builtin) return nullptr;', lookup)
+        self.assertLess(loader.index('pilot_courses_.LoadAtBoot('),
+                        loader.index('pilot_courses_available_.store(available)'))
+        self.assertIn('request.game_course = course;', self._body(patched, 'void PostGameClip('))
+        self.assertIn('void PostGameClip(uint16_t clip, kid_app::PilotCourse course = '
+                      'kid_app::PilotCourse::Builtin)', patched)
+        self.assertIn('quiz_course_ = kid_app::PilotCourse::Builtin;',
+                      self._body(patched, 'void StartPlayGame('))
+        self.assertIn('PostGameClip(out.clip, course);', start)
+        self.assertIn('PostGameClip(out.clip, quiz_course_);', self._body(patched, 'void ApplyGameOutput('))
         # Self-test "game" step fixes the next seed.
         run = self._body(patched, 'void MaybeRunSelfTest()')
         self.assertIn('case kid_app::SelfTestOp::Game:', run)
@@ -1407,6 +1499,32 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('\ngame 4242\n', scenario)
         self.assertIn('# expect commits 0', scenario)
         self.assertIn('# expect min:end=completed 1', scenario)
+
+    def test_pilot_quiz_result_waits_for_display_and_records_once(self):
+        patched = self._board()
+        apply = self._body(patched, 'void ApplyGameOutput(')
+        self.assertIn('out.finished && game_.Result().end == kid_app::GameEnd::Completed', apply)
+        self.assertIn('kid_app::PilotCourseBit(quiz_course_)', apply)
+        self.assertLess(apply.index('game_mode_ = GameMode::QuizResult'),
+                        apply.index('PublishGameSceneLocked();'))
+        self.assertLess(apply.index('RecordGameEnd(game_.Result(), "quiz", "completed")'),
+                        apply.index('PostGameClip(out.clip, quiz_course_)'))
+        view = self._body(patched, 'void PublishGameSceneLocked()')
+        self.assertIn('scene.game.result_frame = quiz_result_frame_', view)
+        draw = self._body(patched, 'bool DrawPetFrameLocked(')
+        self.assertIn('if (okay && scene.kind == kid_app::SceneKind::Game && scene.game.result_frame)', draw)
+        self.assertIn('quiz_result_shown_.store(scene.game.result_frame)', draw)
+        update = self._body(patched, 'void UpdateQuizResult()')
+        self.assertLess(update.index('quiz_result_shown_.load() == quiz_result_frame_'),
+                        update.index('PostGameClip(kid_app::kGameClipCompleted, quiz_course_)'))
+        choices = self._body(patched, 'void ApplyQuizResult(')
+        self.assertIn('StartQuiz(quiz_course_)', choices)
+        self.assertIn('EndGame("result_home")', choices)
+        self.assertIn('EndGame("result_idle")', choices)
+        end = self._body(patched, 'void EndGame(const char* reason, bool publish_home = true)')
+        self.assertIn('quiz_result_.Close();', end)
+        self.assertIn('StopPrompt();', end)
+        self.assertLess(end.index('if (closing_result)'), end.index('RecordGameEnd(result, mode, reason)'))
 
     def test_v8_mini_games_wiring(self):
         patched = self._board()
@@ -1455,7 +1573,8 @@ class DisplayOverlayTest(unittest.TestCase):
         menu = self._body(patched, 'void OpenCareMenu(uint8_t start)')
         self.assertIn('kid_app::ActivityGroup::Care', menu)
         # An empty group never leaves the board stuck in the game frame.
-        for opener in ('void OpenCareMenu(uint8_t start)', 'void OpenGameMenu(uint8_t start)'):
+        for opener in ('void OpenCareMenu(uint8_t start)',
+                       'bool ShowGameMenu(const kid_app::GameMenuOutput& out)'):
             body = self._body(patched, opener)
             self.assertLess(body.index('EndGame("menu_empty")'), body.index('game_active_.store(true)'))
         self.assertIn('pet_mailbox_.game_only.store(true)', menu)
@@ -1518,16 +1637,54 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('!uxQueueMessagesWaiting(prompt_queue_)', prompt)
         self.assertIn('xQueueSend(prompt_queue_, &next, 0)', prompt)
 
+    def test_v9_play_menu_two_levels_wiring(self):
+        patched = self._board()
+        self.assertIn('#include "kid_app/activity_recommend.h"', patched)
+        # Rail and voice (OPEN_GAME) both open the FIRST level (the pages).
+        self.assertIn('OpenGameMenu(0);', self._body(patched, 'void StartGame()'))
+        self.assertIn('case kid_app::VoiceProposal::OpenGame:\n                OpenGameMenu(0);', patched)
+        # Opening refreshes today's pick from the day, phase, boredom, last game, motion switch.
+        pick = self._body(patched, 'void RefreshGamePick()')
+        for needle in ('local_day_.load()', 'day_phase_.load()', 'local_minute_.load()',
+                       'CareNow().Needs(minute,', ').bored',
+                       'GameChoiceOfMemoryId(', 'motion_enabled_.load()',
+                       'game_menu_.SetRecommendation(kid_app::RecommendToday(in))'):
+            self.assertIn(needle, pick)
+        # The pick is read only, nothing is written or rewarded.
+        for forbidden in ('PostLocal', 'PostCare', 'nvs_'):
+            self.assertNotIn(forbidden, pick)
+        self.assertIn('RefreshGamePick();', self._body(patched, 'void OpenGameMenu(uint8_t start)'))
+        # A refused game reopens the menu on its own page, on its card.
+        on = self._body(patched, 'void OpenGameMenuOn(kid_app::GameChoice game)')
+        self.assertIn('game_menu_.StartOn(NowMs(), game)', on)
+        self.assertIn('ShowGameMenu(out)', on)
+        self.assertIn('ShowGameMenu(out)', self._body(patched, 'void OpenGameMenu(uint8_t start)'))
+        # The raw boredom level, not the home face's top need (hungry could hide it).
+        self.assertNotIn('UnpackLook', pick)
+        self.assertNotIn('TopNeed', pick)
+        # Voice GO_HOME leaves the menu from either level (a long press only goes up one).
+        voice = patched[patched.index('case kid_app::VoiceAction::GoHome:'):]
+        voice = voice[:voice.index('case kid_app::VoiceAction::ShowTime:')]
+        self.assertIn('game_mode_ == GameMode::Menu', voice)
+        self.assertIn('HandleMenuOutput(game_menu_.Home())', voice)
+        choice = self._body(patched, 'void HandleMenuOutput(const kid_app::GameMenuOutput& out)')
+        self.assertIn('OpenGameMenuOn(out.chosen)', choice)
+        self.assertNotIn('OpenGameMenu(kid_app::ActivityIndexOf(out.chosen))', choice)
+        self.assertIn('PET_GAME_MENU_LEVEL', choice)
+        # The care menu is still opened flat, from index 0.
+        self.assertIn('OpenCareMenu(0);', patched)
+
     def test_v4_motion_games_wiring(self):
         patched = self._board()
         self.assertIn('#include "kid_app/motion_game.h"', patched)
         # The menu owns the screen first, then the chosen game; pet_input owns all of it.
-        menu = self._body(patched, 'void OpenGameMenu(uint8_t start)')
+        menu = self._body(patched, 'bool ShowGameMenu(const kid_app::GameMenuOutput& out)')
         self.assertIn('game_mode_ = GameMode::Menu;', menu)
         self.assertIn('pet_mailbox_.game_only.store(true)', menu)
         self.assertNotIn('pet_service_', menu)
         choice = self._body(patched, 'void HandleMenuOutput(const kid_app::GameMenuOutput& out)')
-        self.assertIn('StartQuiz();', choice)
+        self.assertIn('PilotCourseOf(out.chosen)', choice)
+        self.assertIn('StartQuiz(course);', choice)
         self.assertIn('StartMotion(', choice)
         # Parents switching motion off keeps the child in the menu.
         self.assertIn('!motion_enabled_.load()', choice)
@@ -1571,7 +1728,7 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('motion_active_.store(false)', end)
         self.assertIn('motion_tilt_.store(false)', end)
         self.assertIn('game_mode_ = GameMode::None;', end)
-        self.assertIn('posted = RecordMemory(memory);', end)
+        self.assertIn('posted = RecordMemory(memory);', self._body(patched, 'void RecordGameEnd('))
         self.assertNotIn('pet_service_', end)
         # Nothing about motion games is stored or uploaded.
         for body in (menu, choice, start, update, end):

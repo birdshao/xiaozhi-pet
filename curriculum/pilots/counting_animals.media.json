@@ -1,0 +1,110 @@
+{
+  "work_url": "https://www.storybookscanada.ca/stories/zh/0327/",
+  "content_id": 18127,
+  "license_id": "CC-BY-3.0",
+  "reader": "Zhuo Sun",
+  "text_path": "zh/0327_数数动物.md",
+  "text_ref": "65c924ee281dd470ecefe3acc23cb27426db5cfc",
+  "text": {
+    "url": "https://raw.githubusercontent.com/global-asp/global-asp/65c924ee281dd470ecefe3acc23cb27426db5cfc/zh/0327_%E6%95%B0%E6%95%B0%E5%8A%A8%E7%89%A9.md",
+    "sha256": "212df781e6a71ad713aacbd9f7c1fa8ce236c957c476b022c4e893824d2e5e15"
+  },
+  "pages": [
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/02.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/02.jpg",
+        "sha256": "414615d5c473676bc44aadbddb78eae8abdce529228e514e37b0e170c379f1d8"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/02.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/02.mp3",
+        "sha256": "9fff2bc27fb83293b45286e6c8c8dde8f94f7d2e965fa504f7dfdbe36f387a8b"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/03.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/03.jpg",
+        "sha256": "da170c5db9c3a6caa4f3d766e7357d17dfdb8b4f4baa65a66e41047c2900f87d"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/03.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/03.mp3",
+        "sha256": "b8ecbe84b5e65a3d6dd495b537dd87d0c1e3fbe5e7a255a8eef97348d92df7d0"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/04.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/04.jpg",
+        "sha256": "96e28edd5cd8a64a9a7000fda6ec29544b6e2b16ac43805291f3df1fb2c1b283"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/04.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/04.mp3",
+        "sha256": "8c0eabcd2c351382174fb501cf2e848b5e9f90ffea72bd715deeddff01f973f6"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/05.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/05.jpg",
+        "sha256": "fb062f5c085badae2f60dbd9d3b61cfbc1bee71aff8ddacc4e1a10953f130772"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/05.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/05.mp3",
+        "sha256": "b2a4966230d975c3c146d1730e24941f5bf4fcbf0e8741977a1da4396af658ca"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/06.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/06.jpg",
+        "sha256": "3bd23d27804f3996bce5d89dcc37494f2ade39a5cc863a4264aa314d0fa05972"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/06.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/06.mp3",
+        "sha256": "5caf7fe620986fbfb4ad0e07cadab3bc872a1877302411e963d9de5fd61127a5"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/07.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/07.jpg",
+        "sha256": "06fc867b3f26d1d325d5d61b1a54da933ca67f9ab6941ecaf5b104b6ee8a681e"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/07.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/07.mp3",
+        "sha256": "730b1633b55f8d5c7b818fb4c058bdaeadc94003cb0388078b63dfb396a93f73"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/08.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/08.jpg",
+        "sha256": "cc5fc7629649de094d232d752c6ea3b285346251b2eebed0b6232c23e270f521"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/08.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/08.mp3",
+        "sha256": "c1b3a7c22b4142e93debdc8fd9acdc897253ada2e63fe0daef74647fd0b3f321"
+      }
+    },
+    {
+      "image": {
+        "path": "gsn-imagebank/0327/09.jpg",
+        "url": "https://raw.githubusercontent.com/global-asp/gsn-imagebank/0df409752c86adc92685816e19e6085c4e4496f1/0327/09.jpg",
+        "sha256": "f28f195635064a11a346c245dfd57267c59f6e472ad67b5a4e7274c454ca240c"
+      },
+      "audio": {
+        "path": "storybookscanada/audio/zh/0327/mp3/09.mp3",
+        "url": "https://www.storybookscanada.ca/audio/zh/0327/mp3/09.mp3",
+        "sha256": "5447b837426193673ecb19c56a066cf82408e84703a8002c8ab68f3fc48d8d33"
+      }
+    }
+  ]
+}

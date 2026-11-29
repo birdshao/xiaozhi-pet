@@ -68,9 +68,14 @@ def make_review_packet(stage_dir: Path) -> dict:
     credits = (
         "Author(s): " + escape(", ".join(creators["text"])) + " | "
         "Illustrator(s): " + escape(", ".join(creators["illustration"])) + " | "
-        "Designer(s): " + escape(", ".join(creators.get("design", []))) + " | "
-        "Translation(s): " + escape(", ".join(creators["translation"]))
+        "Designer(s): " + escape(", ".join(creators.get("design", [])))
     )
+    if creators.get("reading_guidance"):
+        credits += " | 中文导读 " + escape("、".join(creators["reading_guidance"]))
+    else:
+        credits += " | Translation(s): " + escape(", ".join(creators["translation"]))
+    if creators.get("narration"):
+        credits += " | Narrated by: " + escape(", ".join(creators["narration"]))
     license_ = escape(details["source"]["license_id"])
     test_only = details.get("audio_test_only") is True
     pages = []
@@ -89,6 +94,17 @@ def make_review_packet(stage_dir: Path) -> dict:
         )
     notice = ("测试音调，没有中文朗读！" if test_only else
               "真实朗读仍未审核；请逐句试听发音、语速与内容。")
+    changes = ["电子纸画面转换"]
+    if creators.get("narration"):
+        changes.append("原朗读转码")
+    else:
+        changes.append("实验性音频")
+    for step in details["transformations"]:
+        if step["kind"] == "translation":
+            changes.insert(0, "AI 辅助中文草稿" if step["method"] == "ai_assisted_draft" else "中文改编草稿")
+        elif step["kind"] == "reading_guidance":
+            label = "AI 辅助中文导读" if step["method"] == "ai_assisted_draft" else "中文导读"
+            changes.insert(0, "无字绘本新增" + label)
     page = (
         '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -102,7 +118,7 @@ def make_review_packet(stage_dir: Path) -> dict:
         escape(notice) + '</p><p>审核素材 SHA-256: <code>' +
         candidate["checked_hash"] + '</code></p></div>'
         '<p>' + credits + '</p><p>License: ' + license_ + '</p>'
-        '<p>修改声明：AI 辅助中文草稿，电子纸画面转换和实验性音频；需要人工检查。</p>'
+        '<p>修改声明：' + escape("、".join(changes)) + '；需要人工检查。</p>'
         '<p>最后一页为自动生成的署名页（出版时随书发布）：<code>' +
         escape(book["pages"][-1]["text"]) + '</code></p>'
         '<h2>快速浏览</h2><p><img style="width:100%;height:auto" src="contact-mono.png" alt="1-bit contact"></p>'

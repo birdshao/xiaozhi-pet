@@ -118,6 +118,9 @@ def apply_timescale(scenario: str, pct: int | None) -> str:
 BOOT_TO_SCRIPT_S = 13   # pet_boot_diag waits 12 s, then the hardware diag
 READY_EST_S = 6         # waitidle: XiaoZhi idle (OTA check seen at ~14 s uptime)
 TOGGLE_S = 1            # "pet" / "morning": Pet mode toggles in ~1 s
+EPD_BENCH_BUDGET_S = 45 # SelfTestScript::kEpdBenchBudgetMs
+EPD_CONTRAST_BUDGET_S = 70  # SelfTestScript::kEpdContrastBudgetMs
+EPD_LOOP_BUDGET_S = 225     # SelfTestScript::kEpdLoopBudgetMs
 ALARM_BOOT_S = 15       # alarm power-on to PET_SELFTEST_NONE reason=alarm_wake
 SLEEP_FLOW_MS = 10000   # sleeping picture (full refresh), 3 s window, PMIC off
 MORNING_WINDOW_MS = 60000     # PowerManager::kMorningAwakeMs (scaled)
@@ -157,6 +160,10 @@ def plan(scenario: str) -> dict:
             t_ms += args[0]
         elif op == "waitidle":
             t_ms += min(args[0], READY_EST_S * 1000)
+        elif op == "epdbench":
+            budget = {"holdcontrast": EPD_CONTRAST_BUDGET_S, "holdloop": EPD_LOOP_BUDGET_S,
+                      "matrix": 600, "matrixexit": 600}
+            t_ms += budget.get(words[1] if len(words) > 1 else "", EPD_BENCH_BUDGET_S) * 1000
         elif op == "tap":
             if words[1] == "pwr" and off_ms is None:
                 off_ms = t_ms + 80 + SLEEP_FLOW_MS

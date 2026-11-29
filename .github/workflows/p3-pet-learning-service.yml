@@ -19,7 +19,8 @@ on:
       - 'integrations/xiaozhi_server/**'
       - 'scripts/p3_server_overlay.py'
       - 'tests/test_p3_xiaozhi_child_voice_guard.py'
-      - 'tests/test_v6_voice_turn.py'
+      - 'tests/test_v6_*.py'
+      - 'docs/SERVER_S6.md'
       - 'tests/test_v8_*.py'
       - 'tools/sound_extras.py'
       - 'tests/test_p4_approved_animal_quiz.py'
@@ -44,7 +45,8 @@ on:
       - 'integrations/xiaozhi_server/**'
       - 'scripts/p3_server_overlay.py'
       - 'tests/test_p3_xiaozhi_child_voice_guard.py'
-      - 'tests/test_v6_voice_turn.py'
+      - 'tests/test_v6_*.py'
+      - 'docs/SERVER_S6.md'
       - 'tests/test_v8_*.py'
       - 'tools/sound_extras.py'
       - 'tests/test_p4_approved_animal_quiz.py'
@@ -71,7 +73,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install isolated self-hosted API dependencies
-        run: python -m pip install -r services/requirements.txt -r tools/story_pack_requirements.txt pyyaml
+        run: python -m pip install -r services/requirements.txt -r tools/story_pack_requirements.txt pyyaml pytest opencv-python-headless
       - name: Install a CJK font (content pipeline tests draw a Chinese credits page)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - name: Check local browser UI JavaScript syntax
@@ -81,4 +83,4 @@ jobs:
       - name: Compile service source
         run: python -m compileall -q services integrations/xiaozhi_server scripts/p3_server_overlay.py tools/pet_learning_admin.py deploy/apply_overlay.py tools/seed_sample_content.py
       - name: Run isolated service integration tests (no hardware/cloud)
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+        run: python -m pytest -v

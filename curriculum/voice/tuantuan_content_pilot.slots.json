@@ -1,0 +1,185 @@
+{
+  "schema": "tuantuan-voice-slots/1",
+  "status": "draft",
+  "source": "curriculum/voice/tuantuan_content_pilot.draft.json",
+  "source_json_sha256": "058e2b8a54d19825764f2b072f39afeb4172e12008f42e65195b5c74aff16d13",
+  "lines": [
+    {
+      "number": 1,
+      "scene": "问候",
+      "status": "existing_slot",
+      "route": {"format": "KPS1", "table": "personality", "context": "Greeting", "slots": [{"id": 211, "temperament": "Gentle"}]},
+      "evidence": [["firmware/components/kid_app/src/personality.cc", "C::Greeting"], ["scripts/p1_integrate.py", "PostPhrase(kid_app::PhraseContext::Greeting)"]],
+      "condition": "温柔型问候候选；抱起或其它通用问候都能说。随现有选择器抽取。"
+    },
+    {
+      "number": 2,
+      "scene": "问候",
+      "status": "needs_trigger",
+      "evidence": [["scripts/p1_integrate.py", "OpenShelfBook("], ["firmware/components/kid_app/src/personality.cc", "C::StoryInvite"]],
+      "condition": "首页确实有可打开的绘本和可启动的游戏时才发出二选一邀请。"
+    },
+    {
+      "number": 3,
+      "scene": "问候",
+      "status": "existing_slot",
+      "route": {"format": "KPS1", "table": "personality", "context": "MorningRecap", "slots": [{"id": 221, "temperament": "Gentle"}]},
+      "evidence": [["firmware/components/kid_app/src/personality.cc", "C::MorningRecap"], ["scripts/p1_integrate.py", "PostPhrase(kid_app::PhraseContext::MorningRecap, morning, lines)"]],
+      "condition": "早安流程的温柔型普通候选，不含记忆插槽；当天有读书记忆时仍沿用原有选句机制。"
+    },
+    {
+      "number": 4,
+      "scene": "问候",
+      "status": "needs_trigger",
+      "evidence": [["scripts/p1_integrate.py", "ShelfGoHome()"], ["scripts/p1_integrate.py", "PostPhrase(kid_app::PhraseContext::Greeting)"]],
+      "condition": "先定义并检测从活动回到可选内容的事件；通用问候也在其它场景播放。"
+    },
+    {
+      "number": 5,
+      "scene": "照顾",
+      "status": "existing_slot",
+      "route": {"format": "KPS1", "table": "care", "context": "BrushDone", "slots": [{"id": 1182, "arg": 0, "temperament": ""}, {"id": 1314, "arg": 1, "temperament": "gentle"}]},
+      "evidence": [["firmware/components/kid_app/src/care_phrases.cc", "L::BrushDone"], ["firmware/components/kid_app/src/care_session.cc", "CarePhraseId(CareLine::BrushDone, CheerArg(ctx_.day), t)"]],
+      "condition": "双向拨轮完成梳毛。1182 对应无日期，1314 对应 CheerArg 为 1 的温柔型；其它日期和性格保留各自槽位。"
+    },
+    {
+      "number": 6,
+      "scene": "照顾",
+      "status": "rewrite_or_trigger",
+      "evidence": [["firmware/components/kid_app/src/care_session.cc", "react(CareEventKind::Bathed, CareLine::BathDone, CheerArg(ctx_.day))"], ["firmware/components/kid_app/src/care_phrases.cc", "1173, L::BathDone"]],
+      "condition": "现有翻面动作表示冲水完成。要保留甩水台词，增加对应的甩水动作；改成单纯洗完即可复用 BathDone。"
+    },
+    {
+      "number": 7,
+      "scene": "照顾",
+      "status": "existing_slot",
+      "route": {"format": "KPS1", "table": "personality", "context": "Feed", "slots": [{"id": 142, "temperament": "Curious"}]},
+      "evidence": [["firmware/components/kid_app/src/personality.cc", "142, T::Curious, C::Feed"], ["scripts/p1_integrate.py", "PostPhrase(kid_app::PhraseContext::Feed)"]],
+      "condition": "已记账的喂食事件，好奇型原有报饱候选；照顾菜单的菜品偏好台词单独保留。"
+    },
+    {
+      "number": 8,
+      "scene": "照顾",
+      "status": "existing_slot",
+      "route": {"format": "KPS1", "table": "care", "context": "TickleLaugh", "slots": [{"id": 1332, "arg": 0, "temperament": "gentle"}]},
+      "evidence": [["firmware/components/kid_app/src/care_phrases.cc", "1332, L::TickleLaugh"], ["firmware/components/kid_app/src/care_session.cc", "target == TicklishSpot(t)"]],
+      "condition": "温柔型羽毛对准最怕痒的位置并轻晃，选中大笑反馈。"
+    },
+    {
+      "number": 9,
+      "scene": "故事",
+      "status": "needs_trigger",
+      "evidence": [["scripts/p1_integrate.py", "HandleShelfInput("], ["firmware/components/kid_app/src/book_reader.cc", "BookReader::OnShown"]],
+      "condition": "书架或预览先提供试听和看封面两个操作，进入这个选择界面后再问。"
+    },
+    {
+      "number": 10,
+      "scene": "故事",
+      "status": "existing_slot",
+      "route": {"format": "KPB2", "clip": "prompt", "phase": "question", "use": "prefix_original_prompt", "targets": [{"book_id": "rainy_post_office", "content_id": 1011, "page": 2}, {"book_id": "turn_taking_wagon", "content_id": 1012, "page": 2}]},
+      "evidence": [["firmware/components/kid_app/src/book_reader.cc", "step.clip = {BookClipKind::Prompt"], ["tools/tuantuan_series.py", "speak(question[\"prompt\"]"]],
+      "condition": "两本绘本的第 2 页各有两条分支。可作为各自提问音频的前句，保留原来的具体问题，睡前自动阅读沿用跳过提问逻辑。"
+    },
+    {
+      "number": 11,
+      "scene": "故事",
+      "status": "needs_trigger",
+      "evidence": [["firmware/components/kid_app/src/book_reader.cc", "BookReader::OnInputCore"], ["firmware/components/kid_app/src/book_reader.cc", "BookClipKind::Page, view_.page"]],
+      "condition": "普通阅读且当前页可按拨轮重播时提醒一次。现有按压会直接播本页，需要独立引导时机以免每次重播都再提示。"
+    },
+    {
+      "number": 12,
+      "scene": "故事",
+      "status": "needs_trigger",
+      "evidence": [["firmware/components/kid_app/src/book_reader.cc", "BookReader::Finish"], ["scripts/p1_integrate.py", "PET_BOOK_HOME"], ["scripts/p1_integrate.py", "HandleShelfInput("]],
+      "condition": "读到结束页时提供可用的回书架操作，再提示选择下一本。当前阅读器的离开步骤走 StopStory。"
+    },
+    {
+      "number": 13,
+      "scene": "游戏",
+      "status": "existing_slot",
+      "route": {"format": "KPG1", "clip": "try_again", "id": 3, "scope": "visual_rounds_only", "targets": [{"lesson": "post_office_cards", "game_id": "post_office_cards", "content_id": 20021}]},
+      "evidence": [["firmware/components/kid_app/src/mini_game.cc", "out.clip = kGameClipTryAgain"], ["firmware/components/kid_app/src/game_pack_reader.cc", "LoadGameClip"], ["tools/game_pack.py", "SESSION_CLIPS"]],
+      "condition": "雨天邮局卡片每道题都能看题图，且本轮仍可重试时播放。看图数数含听数题，动物声音需要听辨。"
+    },
+    {
+      "number": 14,
+      "scene": "游戏",
+      "status": "existing_slot",
+      "route": {"format": "KPG1", "clip": "completed", "id": 6, "scope": "named_course_result", "targets": [{"lesson": "animal_sounds", "game_id": "animal_listen", "content_id": 20022}, {"lesson": "picture_count", "game_id": "picture_count", "content_id": 20023}, {"lesson": "post_office_cards", "game_id": "post_office_cards", "content_id": 20021}]},
+      "evidence": [["scripts/p1_integrate.py", "PostGameClip(kid_app::kGameClipCompleted, quiz_course_)"], ["scripts/p1_integrate.py", "case kid_app::QuizResultAction::Replay"], ["scripts/p1_integrate.py", "case kid_app::QuizResultAction::Home"]],
+      "condition": "仅在从课程菜单开始的试点课程完成并进入两张结果图卡时播放。按下再玩图卡重新开始同一课，回家图卡和长按都回首页。"
+    },
+    {
+      "number": 15,
+      "scene": "游戏",
+      "status": "needs_trigger",
+      "evidence": [["firmware/components/kid_app/src/mini_game.cc", "out.clip = kGameClipRight"], ["curriculum/games/post_office_cards.lesson.json", "\"kind\": \"match_shape\""]],
+      "condition": "仅在 match_shape 题答对时播放。当前雨天邮局卡片的 right 同时反馈配对、点数和大小题。"
+    },
+    {
+      "number": 16,
+      "scene": "游戏",
+      "status": "needs_trigger",
+      "evidence": [["firmware/components/kid_app/src/mini_game.cc", "out.clip = kGameClipRight"], ["curriculum/games/picture_count.lesson.json", "\"question_art\": \"dots3\""]],
+      "condition": "仅在可见图案数数题答对且正确数量为 3 时播放。同一游戏同时有其它数量和听辨题。"
+    },
+    {
+      "number": 17,
+      "scene": "亲子一起",
+      "status": "manual_activity",
+      "evidence": [["curriculum/games/turn_taking_wagon.activity.json", "\"id\": \"take_turn\""]],
+      "condition": "家长和孩子已准备好轮流说，且正在给出第一轮示例时可用作活动引导。"
+    },
+    {
+      "number": 18,
+      "scene": "亲子一起",
+      "status": "manual_activity",
+      "evidence": [["curriculum/games/post_office_cards.lesson.json", "\"target\": \"circle\""], ["curriculum/games/turn_taking_wagon.activity.json", "\"id\": \"invite\""]],
+      "condition": "家长在场时从认圆形迁移到实物寻找，作为亲子活动卡提示。"
+    },
+    {
+      "number": 19,
+      "scene": "亲子一起",
+      "status": "manual_activity",
+      "evidence": [["curriculum/games/turn_taking_wagon.activity.json", "\"id\": \"take_turn\""]],
+      "condition": "成人确认两个人都已经各自指出位置，才追问看到的是否相同。现有设备活动数据只提供轮流提示。"
+    },
+    {
+      "number": 20,
+      "scene": "亲子一起",
+      "status": "manual_activity",
+      "evidence": [["curriculum/stories/tuantuan/specials/turn_taking_wagon.story.json", "\"art\""], ["curriculum/games/turn_taking_wagon.activity.json", "\"id\": \"invite\""]],
+      "condition": "和家长一起看图且有多张图可选时，作为复述活动卡提示。"
+    },
+    {
+      "number": 21,
+      "scene": "返回与晚安",
+      "status": "needs_trigger",
+      "evidence": [["scripts/p1_integrate.py", "PET_BOOK_HOME"], ["scripts/p1_integrate.py", "ShelfGoHome()"], ["firmware/components/kid_app/src/mini_game.cc", "Finish(GameEnd::Home"]],
+      "condition": "确认孩子主动返回首页且导航成功后播放；各模块现有退场处理需共用此确认语境。"
+    },
+    {
+      "number": 22,
+      "scene": "返回与晚安",
+      "status": "needs_trigger",
+      "evidence": [["firmware/components/kid_app/src/book_reader.cc", "BookReader::Finish"], ["firmware/components/kid_app/src/book_reader.cc", "end_sleep_armed_ = true"], ["scripts/p1_integrate.py", "PET_BOOK_BEDTIME sleep=1"]],
+      "condition": "确实是睡前阅读并已完整读到结尾，且语音能在进入休眠前播完。读书结束页目前没有单独晚安音频槽。"
+    },
+    {
+      "number": 23,
+      "scene": "返回与晚安",
+      "status": "existing_slot",
+      "route": {"format": "KPG1", "clip": "bye", "id": 5, "scope": "all_spoken_game_ends", "targets": [{"lesson": "animal_sounds", "game_id": "animal_listen", "content_id": 20022}, {"lesson": "picture_count", "game_id": "picture_count", "content_id": 20023}, {"lesson": "post_office_cards", "game_id": "post_office_cards", "content_id": 20021}]},
+      "evidence": [["firmware/components/kid_app/src/mini_game.cc", "out->clip = kGameClipBye"], ["firmware/components/kid_app/src/game_pack_reader.cc", "LoadGameClip"], ["tools/game_pack.py", "SESSION_CLIPS"]],
+      "condition": "用于主动离开和闲置超时，常规问答完成也可使用。板上试点课程结果页使用独立的完成槽。"
+    },
+    {
+      "number": 24,
+      "scene": "返回与晚安",
+      "status": "needs_trigger",
+      "evidence": [["firmware/components/kid_app/src/book_reader.cc", "BookReader::Tick"], ["scripts/p1_integrate.py", "LimitVolumePct(ParentSettingsNow(), 100, quiet_hours_.load())"]],
+      "condition": "安静时段、音量已受家长设置约束，且下一段确定为最后一段时才播放。分支最后一页需按实际路径判断。"
+    }
+  ]
+}

@@ -21,6 +21,7 @@ from services.pet_learning.store import PetStore
 from scripts.p3_server_overlay import overlay, ANCHOR, INSERT
 from scripts.p3_server_overlay import (overlay_mcp_client, overlay_mcp_executor, CLIENT_ANCHOR,
                                        CLIENT_INSERT, EXECUTOR_ANCHOR, EXECUTOR_INSERT)
+from scripts.p3_server_overlay import TTS_EGRESS, TTS_EGRESS_PATHS, overlay_tts_egress
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -35,14 +36,37 @@ TOKEN = "dummy-voice-bridge-secret-never-use-in-production-123"
 VOICE_TOKEN = "dummy-voice-service-secret-never-use-in-production-9"
 
 
+class FakeWebSocket:
+    """Records what the server sends the board (JSON text frames, decoded)."""
+
+    def __init__(self):
+        self.sent = []
+
+    async def send(self, data):
+        self.sent.append(json.loads(data) if isinstance(data, str) else data)
+
+
 class Connection:
     device_id = "physical-board-01"
+    session_id = "session-1"
     sentence_id = None
     close_after_chat = False
     client_is_speaking = False
+    client_abort = False
 
     def __init__(self):
         self.stop_event = threading.Event()
+        self.websocket = FakeWebSocket()
+        self.closed = 0
+
+    def clearSpeakStatus(self):
+        self.client_is_speaking = False
+
+    async def close(self):
+        self.closed += 1
+
+    def tts_states(self):
+        return [m["state"] for m in self.websocket.sent if isinstance(m, dict) and m.get("type") == "tts"]
 
 
 class FakeMcpClient:
@@ -80,7 +104,43 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         spoken = []
         self.calls = []
         module = types.ModuleType("core.handle.intentHandler")
-        module.speak_txt = lambda conn, text: spoken.append((conn.sentence_id, text))
+        send = types.ModuleType("core.handle.sendAudioHandle")
+
+        async def send_tts_message(conn, state, text=None):
+            # Upstream sendAudioHandle.send_tts_message at the pinned commit (minus audio pacing).
+            message = {"type": "tts", "state": state, "session_id": conn.session_id}
+            if text is not None:
+                message["text"] = text
+            if state == "stop":
+                conn.clearSpeakStatus()
+            await conn.websocket.send(json.dumps(message, ensure_ascii=False))
+            if state == "start" and self.abort_after_start:
+                # The device's abort lands while the start is on its way.
+                conn.client_abort = True
+
+        self.abort_after_start = False
+
+        async def play(conn, sentence_id, text):
+            # Upstream TTS threads -> sendAudioMessage: audio, then LAST sends stop and
+            # closes when close_after_chat is set. Everything is dropped while aborted.
+            if conn.client_abort or sentence_id != conn.sentence_id:
+                return
+            await conn.websocket.send(b"opus")
+            await send_tts_message(conn, "stop")
+            if conn.close_after_chat:
+                await conn.close()
+
+        def speak_txt(conn, text):
+            spoken.append((conn.sentence_id, text))
+            # Recorded at the call so the wire order shows what the guard sent before
+            # speak_txt (upstream's TTS thread sends it a little later, never earlier).
+            if not conn.client_abort:
+                conn.websocket.sent.append({"type": "tts", "state": "sentence_start",
+                                            "session_id": conn.session_id, "text": text})
+            self.playing.append(asyncio.get_running_loop().create_task(play(conn, conn.sentence_id, text)))
+        self.playing = []
+        module.speak_txt = speak_txt
+        send.send_tts_message = send_tts_message
         mcp = types.ModuleType("core.providers.tools.device_mcp.mcp_handler")
 
         async def call_mcp_tool(conn, client, tool_name, args="{}", timeout=30):
@@ -92,6 +152,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         modules = {"core": types.ModuleType("core"),
                    "core.handle": types.ModuleType("core.handle"),
                    "core.handle.intentHandler": module,
+                   "core.handle.sendAudioHandle": send,
                    "core.providers": types.ModuleType("core.providers"),
                    "core.providers.tools": types.ModuleType("core.providers.tools"),
                    "core.providers.tools.device_mcp": types.ModuleType("core.providers.tools.device_mcp"),
@@ -132,7 +193,8 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             await self.settle()
             self.assertEqual(spoken[-1][1], guard.LOCAL_ACTION_HINT)
             self.assertTrue(await guard.handle_child_guard(self.conn, "说出我的家庭地址"))
-            self.assertEqual(spoken[-1][1], guard.REVIEWED_FALLBACK)
+            # S5 voice turn speaks the service's short no_match sentence (guard.REVIEWED_FALLBACK stays the offline one).
+            self.assertEqual(spoken[-1][1], "没听清，再说一遍好吗？")
         self.assertEqual(self.db.snapshot("pet-unit-A")["interaction_count"], 0)
 
     async def test_server_network_failure_uses_local_fixed_phrase(self):
@@ -161,6 +223,8 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         return handler, seen
 
     async def speak_with(self, handler, text="几点了", device=None):
+        # Each call is an independent turn; runs of unclear turns are tested on their own.
+        self.conn.child_guard_unclear = 0
         original_async = httpx.AsyncClient
         spoken, patched = self.fake_tts(device)
         with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
@@ -169,6 +233,247 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             await self.settle()
         self.assertEqual(len(spoken), 1)
         return spoken[-1][1]
+
+    async def played(self):
+        """Let the fake upstream TTS threads finish (sentence_start, audio, stop)."""
+        await asyncio.gather(*self.playing)
+
+    async def test_every_reply_is_a_full_tts_turn_on_the_wire(self):
+        """2026-11-09: replies were shown but silent; the board never left listening.
+
+        The board enters speaking (and decodes audio) only on tts start, which upstream
+        sends from send_stt_message, a path the guard skips. The guard sends it itself.
+        """
+        handler, _ = self.signed({"kind": "fixed", "tts_text": "现在是9点整。",
+                                  "action": None, "reason": "tell_time"})
+        self.conn.client_abort = True  # left over from an earlier abort
+        start = {"type": "tts", "state": "start", "session_id": "session-1"}
+        self.assertEqual(await self.speak_with(handler), "现在是9点整。")
+        sent = self.conn.websocket.sent
+        self.assertEqual(sent[0], start)
+        self.assertTrue(self.conn.client_is_speaking)
+        self.assertFalse(self.conn.client_abort)
+        await self.played()
+        self.assertEqual(self.conn.tts_states(), ["start", "sentence_start", "stop"])
+        self.assertLess(sent.index(start), sent.index(b"opus"))
+        self.assertFalse(self.conn.client_is_speaking)
+        self.assertEqual(self.conn.closed, 0)
+
+    async def test_command_and_goodbye_replies_also_start_a_tts_turn(self):
+        self.conn.mcp_client = FakeMcpClient()
+        await self.speak_with(self.command(), "喂食", self.device("done"))
+        await self.played()
+        self.assertEqual(self.conn.tts_states(), ["start", "sentence_start", "stop"])
+        self.conn.websocket.sent.clear()
+        handler, _ = self.signed({"kind": "fixed", "tts_text": "x", "action": None, "reason": "x"})
+        self.assertEqual(await self.speak_with(handler, guard._UPSTREAM_END_PROMPT), guard.GOODBYE)
+        await self.played()
+        self.assertEqual(self.conn.tts_states(), ["start", "sentence_start", "stop"])
+
+    async def turn(self, body, text="嗯嗯"):
+        """One turn without resetting the run of unclear replies."""
+        handler, _ = self.signed(body)
+        original_async = httpx.AsyncClient
+        spoken, patched = self.fake_tts()
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
+                transport=httpx.MockTransport(handler))):
+            self.assertTrue(await guard.handle_child_guard(self.conn, text))
+            await self.played()
+        return spoken[-1][1]
+
+    async def test_three_unclear_turns_in_a_row_say_goodbye_and_end_the_chat(self):
+        """Room noise kept the chat alive with "没听清" every few seconds for 20+ minutes."""
+        unclear = {"kind": "fallback", "tts_text": "没听清，再说一遍好吗？", "action": None, "reason": "no_match"}
+        bad_text = {"kind": "fallback", "tts_text": "没听清，再说一遍好吗？", "action": None, "reason": "text_invalid"}
+        clear = {"kind": "fixed", "tts_text": "我在呢。", "action": None, "reason": "wake_greeting"}
+        # A real turn whose answer is a fallback kind (open chat refused the reply).
+        blocked = {"kind": "fallback", "tts_text": "这个问题我们问问大人吧。", "action": None,
+                   "reason": "open_chat_output_blocked"}
+        self.assertEqual(guard.UNCLEAR_LIMIT, 3)
+        # Two unclear turns never end the chat; any valid turn starts the count again.
+        for _ in range(2):
+            self.assertEqual(await self.turn(unclear), "没听清，再说一遍好吗？")
+        self.assertEqual(await self.turn(clear), "我在呢。")
+        self.assertEqual(await self.turn(unclear), "没听清，再说一遍好吗？")
+        self.assertEqual(await self.turn(bad_text), "没听清，再说一遍好吗？")  # text_invalid counts
+        self.assertEqual(self.conn.child_guard_unclear, 2)
+        self.assertEqual(await self.turn(blocked), "这个问题我们问问大人吧。")
+        self.assertEqual(self.conn.child_guard_unclear, 0)
+        self.assertEqual(await self.turn(unclear), "没听清，再说一遍好吗？")
+        self.assertEqual(await self.turn(bad_text), "没听清，再说一遍好吗？")
+        self.assertFalse(self.conn.close_after_chat)
+        self.assertEqual(self.conn.closed, 0)
+        # The third in a row: a goodbye that says how to call the pet back, then close.
+        self.assertEqual(await self.turn(unclear), guard.UNCLEAR_GOODBYE)
+        self.assertLessEqual(len(guard.UNCLEAR_GOODBYE), 17)
+        self.assertIn("再叫我", guard.UNCLEAR_GOODBYE)
+        self.assertTrue(self.conn.close_after_chat)
+        self.assertEqual(self.conn.closed, 1)
+        self.assertEqual(self.conn.tts_states()[-3:], ["start", "sentence_start", "stop"])
+        self.assertEqual(self.conn.child_guard_unclear, 0)
+
+    async def test_service_down_noise_also_ends_the_chat(self):
+        spoken, patched = self.fake_tts()
+        with patched, patch.object(guard.httpx, "AsyncClient",
+                                   side_effect=httpx.ConnectError("no service")):
+            for _ in range(3):
+                self.assertTrue(await guard.handle_child_guard(self.conn, "嗯"))
+            await self.played()
+        self.assertEqual([t for _, t in spoken], [guard.NO_SERVICE] * 2 + [guard.UNCLEAR_GOODBYE])
+        self.assertEqual(self.conn.closed, 1)
+
+    async def test_not_bound_counts_as_unclear(self):
+        self.conn.device_id = "unknown-board"
+        spoken, patched = self.fake_tts()
+        with patched:
+            for _ in range(3):
+                self.assertTrue(await guard.handle_child_guard(self.conn, "嗯"))
+            await self.played()
+        self.assertEqual([t for _, t in spoken], [guard.NOT_BOUND] * 2 + [guard.UNCLEAR_GOODBYE])
+        self.assertTrue(self.conn.close_after_chat)
+
+    async def test_quiet_hours_reply_is_said_once_then_the_chat_ends(self):
+        """At night every utterance gets the quiet sentence; room noise must not repeat it."""
+        self.conn.child_guard_unclear = 2
+        quiet = {"kind": "fixed", "tts_text": "现在是安静时间，我们轻轻休息吧。", "action": None,
+                 "reason": "quiet_hours"}
+        self.assertEqual(await self.turn(quiet), "现在是安静时间，我们轻轻休息吧。")
+        self.assertTrue(self.conn.close_after_chat)
+        self.assertEqual(self.conn.closed, 1)
+        self.assertEqual(self.conn.child_guard_unclear, 0)
+        self.assertEqual(self.conn.tts_states(), ["start", "sentence_start", "stop"])
+
+    async def test_abort_while_waiting_drops_the_sentence(self):
+        """The child interrupts (wake word -> abort) while PetLearning is still answering."""
+        body = {"kind": "fixed", "tts_text": "现在是9点整。", "action": None, "reason": "tell_time"}
+        sign, _ = self.signed(body)
+        self.conn.client_abort = True  # left over from an earlier abort: cleared at turn start
+
+        def handler(request):
+            self.assertFalse(self.conn.client_abort)
+            self.conn.client_abort = True  # handleAbortMessage runs meanwhile
+            return sign(request)
+        original_async = httpx.AsyncClient
+        spoken, patched = self.fake_tts()
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
+                transport=httpx.MockTransport(handler))):
+            self.assertTrue(await guard.handle_child_guard(self.conn, "几点了"))
+            await self.played()
+        self.assertEqual(spoken, [])
+        self.assertEqual(self.conn.tts_states(), [])
+        self.assertFalse(self.conn.client_is_speaking)
+
+    async def test_abort_while_waiting_for_the_board_drops_the_command_sentence(self):
+        self.conn.mcp_client = FakeMcpClient()
+
+        def device(action):
+            self.conn.client_abort = True
+            return json.dumps({"action": action, "result": "done"})
+        original_async = httpx.AsyncClient
+        spoken, patched = self.fake_tts(device)
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
+                transport=httpx.MockTransport(self.command()))):
+            self.assertTrue(await guard.handle_child_guard(self.conn, "喂食"))
+            await self.settle()
+            await self.played()
+        self.assertEqual(self.calls[0][1], {"action": "PET_FEED"})  # the board did act
+        self.assertEqual(spoken, [])
+        self.assertEqual(self.conn.tts_states(), [])
+
+    def abort(self):
+        """Upstream handleAbortMessage: the child's wake word cut the reply off."""
+        self.conn.close_after_chat = False
+        self.conn.client_abort = True
+        self.conn.websocket.sent.append({"type": "tts", "state": "stop", "session_id": "session-1"})
+        self.conn.clearSpeakStatus()
+
+    async def test_a_newer_turn_does_not_revive_an_interrupted_reply(self):
+        """Turn A waits for open chat; the child interrupts and says B; A's reply comes back last."""
+        gate = asyncio.Event()
+
+        def body(text):
+            reason = "quiet_hours" if text == "A" else "tell_time"
+            return {"kind": "fixed", "tts_text": "STALE-A" if text == "A" else "FRESH-B",
+                    "action": None, "reason": reason}
+
+        async def handler(request):
+            text = json.loads(request.content)["text"]
+            if text == "A":
+                await gate.wait()
+            return self.signed(body(text))[0](request)
+        original_async = httpx.AsyncClient
+        spoken, patched = self.fake_tts()
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
+                transport=httpx.MockTransport(handler))):
+            turn_a = asyncio.get_running_loop().create_task(guard.handle_child_guard(self.conn, "A"))
+            await asyncio.sleep(0.05)
+            self.abort()
+            self.assertTrue(await guard.handle_child_guard(self.conn, "B"))
+            gate.set()
+            self.assertTrue(await turn_a)
+            await self.played()
+        self.assertEqual([t for _, t in spoken], ["FRESH-B"])
+        # A was a quiet-hours reply (ends the chat) but never played: B must not close.
+        self.assertFalse(self.conn.close_after_chat)
+        self.assertEqual(self.conn.closed, 0)
+
+    async def test_a_dropped_command_sentence_leaves_no_close_behind(self):
+        """deferred means "end the chat", but the child interrupted while the board acted.
+
+        Upstream's abort clears close_after_chat first; the guard must not set it afterwards
+        for a sentence it then drops.
+        """
+        self.conn.mcp_client = FakeMcpClient()
+
+        def device(action):
+            self.abort()
+            return json.dumps({"action": action, "result": "deferred"})
+        original_async = httpx.AsyncClient
+        spoken, patched = self.fake_tts(device)
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
+                transport=httpx.MockTransport(self.command("OPEN_GAME", "好呀，我们来玩游戏。")))):
+            self.assertTrue(await guard.handle_child_guard(self.conn, "玩游戏"))
+            await self.settle()
+            self.assertEqual(spoken, [])
+            self.assertFalse(self.conn.close_after_chat)
+            # The next normal reply plays and keeps the chat open.
+            handler, _ = self.signed({"kind": "fixed", "tts_text": "现在是9点整。", "action": None,
+                                      "reason": "tell_time"})
+        self.assertEqual(await self.speak_with(handler), "现在是9点整。")
+        await self.played()
+        self.assertEqual(self.conn.closed, 0)
+
+    async def test_abort_racing_the_start_still_leaves_speaking(self):
+        handler, _ = self.signed({"kind": "fixed", "tts_text": "现在是9点整。",
+                                  "action": None, "reason": "tell_time"})
+        original_async = httpx.AsyncClient
+        spoken, patched = self.fake_tts()
+        self.abort_after_start = True
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=lambda *a, **k: original_async(
+                transport=httpx.MockTransport(handler))):
+            self.assertTrue(await guard.handle_child_guard(self.conn, "几点了"))
+            await self.played()
+        self.assertEqual(spoken, [])
+        self.assertEqual(self.conn.tts_states(), ["start", "stop"])
+        self.assertFalse(self.conn.client_is_speaking)
+
+    async def test_wake_text_gets_the_wake_greeting_end_to_end(self):
+        """#12: the board's own wake text reaches PetLearning and is answered, not swallowed."""
+        api = create_app(self.db.path)
+        original_async = httpx.AsyncClient
+
+        def inprocess_client(*args, **kwargs):
+            return original_async(transport=httpx.ASGITransport(app=api),
+                                  base_url="http://127.0.0.1:8765")
+        spoken, patched = self.fake_tts()
+        with patched, patch.object(guard.httpx, "AsyncClient", side_effect=inprocess_client):
+            for wake in ("你好小智", "你好团团"):
+                self.assertTrue(await guard.handle_child_guard(self.conn, wake))
+            # Upstream's greeting stand-in is still not a wake word (matching is not widened).
+            self.assertTrue(await guard.handle_child_guard(self.conn, "嘿，你好呀"))
+            await self.played()
+        self.assertEqual([t for _, t in spoken[:2]], ["我在呢。", "我在呢。"])
+        self.assertNotEqual(spoken[2][1], "我在呢。")
 
     async def test_guard_forwards_text_and_speaks_returned_sentence(self):
         handler, seen = self.signed({"kind": "fixed", "tts_text": "现在是9点整。",
@@ -180,7 +485,8 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(request.content)["text"], "几点了")
 
     async def test_unexpected_kind_or_missing_text_is_fixed_error(self):
-        for body in ({"kind": "open_chat", "tts_text": "x"}, {"kind": "fixed"},
+        for body in ({"kind": "open_chat"}, {"kind": "open_chat", "tts_text": "x" * 321},
+                     {"kind": "chat", "tts_text": "x"}, {"kind": "fixed"},
                      {"kind": "fixed", "tts_text": "x" * 321}, [1]):
             handler, _ = self.signed(body)
             self.assertEqual(await self.speak_with(handler, "你好"), guard.NO_SERVICE)
@@ -197,9 +503,39 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
                                           hashlib.sha256).hexdigest()})
         self.assertEqual(await self.speak_with(replay), guard.NO_SERVICE)
 
-    def command(self, action="PET_FEED", spoken="好呀，选一样好吃的喂团团吧。"):
+    def command(self, action="PET_FEED", spoken="好呀，选一样好吃的喂团团吧。", reason="fixed_command"):
         return self.signed({"kind": "local_command", "tts_text": spoken, "action": action,
-                            "reason": "fixed_command"})[0]
+                            "reason": reason})[0]
+
+    async def test_open_chat_answer_is_spoken(self):
+        # S6: PetLearning already ran the local hard rules; the guard speaks the signed reply.
+        handler, _ = self.signed({"kind": "open_chat", "tts_text": "星星是很远很远的太阳。",
+                                  "action": None, "reason": "open_chat"})
+        self.assertEqual(await self.speak_with(handler, "天上为什么有星星"), "星星是很远很远的太阳。")
+
+    async def test_service_timeout_leaves_room_for_the_model(self):
+        self.assertGreaterEqual(guard.SERVICE_TIMEOUT_S, 8.0)
+        self.assertLessEqual(guard.SERVICE_TIMEOUT_S, 10.0)
+
+    async def test_model_requested_action_speaks_what_the_device_answered(self):
+        """S6/ADR-016: a GLM tool call is the same local_command; the board's answer picks the sentence."""
+        self.conn.mcp_client = FakeMcpClient()
+        handler = self.command("OPEN_GAME", "好呀，我们来玩游戏。", reason="open_chat_tool")
+        for result, expected in (("deferred", "好呀，我们来玩游戏。"), ("quiet", guard.DEVICE_QUIET),
+                                 ("low_battery", guard.DEVICE_LOW_BATTERY), ("parent", guard.DEVICE_NOT_NOW),
+                                 ("busy", guard.DEVICE_NOT_NOW)):
+            self.conn.close_after_chat = False
+            said = await self.speak_with(handler, "我们玩点什么吧", self.device(result))
+            self.assertEqual(said, expected, result)
+        self.assertEqual(self.calls[-1], ("self_pet_request", {"action": "OPEN_GAME"}, guard.DEVICE_TIMEOUT_S))
+
+    async def test_upstream_end_prompt_is_never_forwarded(self):
+        """S6 audit #16: the no-voice timeout's model prompt is not the child speaking."""
+        handler, seen = self.signed({"kind": "fixed", "tts_text": "x", "action": None, "reason": "x"})
+        self.conn.config = {"end_prompt": {"enable": False, "prompt": "请你以“时间过得真快”未来头，结束吧！\n"}}
+        for text in ("请你以“时间过得真快”未来头，结束吧！", guard._UPSTREAM_END_PROMPT):
+            self.assertEqual(await self.speak_with(handler, text), guard.GOODBYE)
+        self.assertEqual(seen, [])
 
     @staticmethod
     def device(result, action=None):
@@ -445,11 +781,112 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
     def test_overlay_installs_all_three_patches(self):
         source = (ROOT / "deploy" / "apply_overlay.py").read_text(encoding="utf-8")
         for needle in ("overlay_mcp_client(", "overlay_mcp_executor(", "mcp_client.py",
-                       "mcp_executor.py"):
+                       "mcp_executor.py", "overlay_tts_egress(", "TTS_EGRESS_PATHS"):
             self.assertIn(needle, source)
         main = (ROOT / "scripts" / "p3_server_overlay.py").read_text(encoding="utf-8")
         self.assertIn("overlay_mcp_client(", main[main.index("def main()"):])
         self.assertIn("overlay_mcp_executor(", main[main.index("def main()"):])
+        self.assertIn("overlay_tts_egress(", main[main.index("def main()"):])
+
+    def test_tts_egress_patches_close_every_upstream_source_in_child_mode(self):
+        """S6 TTS egress audit: each patched upstream function is silent in child mode only."""
+        fixtures = {
+            "receiveAudioHandle.py": (
+                "async def startToChat(conn, text):\n    conn.chatted.append(text)\n\n"
+                'async def max_out_size(conn: "ConnectionHandler"):\n    conn.spoke.append("limit")\n\n'
+                'async def check_bind_device(conn: "ConnectionHandler"):\n    conn.spoke.append("bind")\n\n'
+                "async def no_voice_close_connect(conn, have_voice):\n"
+                "        if True:\n"
+                "            prompt = conn.prompt\n"
+                "            await startToChat(conn, prompt)\n"),
+            "listenMessageHandler.py": (
+                "async def startToChat(conn, text):\n    conn.chatted.append(text)\n\n"
+                "async def handle(conn, original_text, is_wakeup_words=False, enable_greeting=False):\n"
+                "    if True:\n        if True:\n            if True:\n"
+                '                if original_text.startswith("[device_call]"):\n'
+                '                    call_text = original_text[len("[device_call]"):].strip()\n'
+                "                    conn.spoke.append(call_text)\n"
+                "                    return\n"
+                "                if is_wakeup_words and not enable_greeting:\n"
+                '                    conn.spoke.append("swallowed")\n'),
+            "connection.py": (
+                "class ConnectionHandler:\n"
+                "    def chat(self, query, depth=0):\n"
+                "        self.spoke.append(query)\n"
+                "        return True\n"),
+        }
+        self.assertEqual(set(fixtures), set(TTS_EGRESS))
+        self.assertEqual(set(TTS_EGRESS_PATHS), set(TTS_EGRESS))
+
+        class Conn:
+            def __init__(self):
+                self.spoke, self.chatted, self.closed, self.prompt = [], [], 0, "说再见吧"
+
+            async def close(self):
+                self.closed += 1
+
+        async def drive(scope, conn):
+            await scope["max_out_size"](conn)
+            await scope["check_bind_device"](conn)
+            await scope["no_voice_close_connect"](conn, False)
+        patched = {name: overlay_tts_egress(name, text) for name, text in fixtures.items()}
+        for name, text in patched.items():
+            for _anchor, insert, _where in TTS_EGRESS[name]:
+                self.assertIn(insert, text)
+            self.assertEqual(text.count("KID_PET_CHILD_MODE"), len(TTS_EGRESS[name]))
+            with self.assertRaisesRegex(ValueError, "already installed"):
+                overlay_tts_egress(name, text)
+            with self.assertRaisesRegex(ValueError, "anchor changed"):
+                overlay_tts_egress(name, fixtures[name].replace(TTS_EGRESS[name][0][0], "# moved\n"))
+        for mode, silent in (("1", True), ("", False), ("0", False)):
+            with patch.dict(os.environ, {"KID_PET_CHILD_MODE": mode}):
+                scope, conn = {}, Conn()
+                exec(compile(patched["receiveAudioHandle.py"], "r.py", "exec"), scope)
+                asyncio.run(drive(scope, conn))
+                self.assertEqual((conn.spoke, conn.chatted, conn.closed),
+                                 ([], [], 1) if silent else (["limit", "bind"], ["说再见吧"], 0), mode)
+                scope, conn = {}, Conn()
+                exec(compile(patched["listenMessageHandler.py"], "l.py", "exec"), scope)
+                asyncio.run(scope["handle"](conn, "[device_call]任何文字"))
+                self.assertEqual(conn.spoke, [] if silent else ["任何文字"], mode)
+                # #12: the board's wake text goes to the guard (startToChat) instead of
+                # upstream's instant stt + start + stop, with VAD muted like a greeting.
+                asyncio.run(scope["handle"](conn, "你好小智", True))
+                self.assertEqual((conn.spoke, conn.chatted),
+                                 ([], ["你好小智"]) if silent else (["任何文字", "swallowed"], []), mode)
+                self.assertEqual(getattr(conn, "just_woken_up", False), silent, mode)
+                scope = {}
+                exec(compile(patched["connection.py"], "c.py", "exec"), scope)
+                handler = scope["ConnectionHandler"]()
+                handler.spoke = []
+                self.assertEqual(handler.chat("x"), None if silent else True)
+                self.assertEqual(handler.spoke, [] if silent else ["x"], mode)
+
+    @unittest.skipUnless(os.environ.get("XZ_UPSTREAM_SRC"), "set XZ_UPSTREAM_SRC to a pinned upstream checkout")
+    def test_tts_egress_patches_apply_to_the_pinned_upstream(self):
+        source = Path(os.environ["XZ_UPSTREAM_SRC"])
+        for name, parts in TTS_EGRESS_PATHS.items():
+            overlay_tts_egress(name, source.joinpath(*parts).read_text(encoding="utf-8"))
+
+    def test_child_config_closes_the_config_driven_tts_sources(self):
+        import yaml
+        from services.pet_learning.xz_checklist import CHILD_ERROR_RESPONSE, check_xiaozhi_config
+        config = yaml.safe_load((ROOT / "deploy" / "xiaozhi" / "child.config.yaml").read_text(encoding="utf-8"))
+        self.assertIs(config["enable_greeting"], False)
+        self.assertIs(config["end_prompt"]["enable"], False)
+        self.assertIs(config["enable_stop_tts_notify"], False)
+        self.assertEqual(config["close_connection_no_voice_time"], 180)
+        self.assertEqual(config["system_error_response"], CHILD_ERROR_RESPONSE)
+        self.assertEqual(guard.NO_SERVICE, CHILD_ERROR_RESPONSE)
+        for key, value in (("enable_greeting", True), ("end_prompt", {"enable": True}),
+                           ("enable_stop_tts_notify", True), ("system_error_response", "主人，小智现在有点忙")):
+            problems = check_xiaozhi_config({**config, key: value})
+            self.assertTrue(any(key in p for p in problems), (key, problems))
+
+    def test_s6_audit_document_lists_every_source(self):
+        doc = (ROOT / "docs" / "SERVER_S6.md").read_text(encoding="utf-8")
+        for needle in ("#1 ", "#15", "#16", "#18", "#19", "#20", "8f2dda09"):
+            self.assertIn(needle, doc)
 
     def test_tool_name_matches_upstream_sanitising(self):
         # core.utils.util.sanitize_tool_name at the pinned commit.
@@ -462,6 +899,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         with patched, patch.object(guard.httpx, "AsyncClient", side_effect=httpx.InvalidURL("bad")):
             self.assertTrue(await guard.handle_child_guard(self.conn, "你好"))
         self.assertEqual(spoken[-1][1], guard.NO_SERVICE)
+        self.conn.child_guard_unclear = 0  # an independent case, not a second turn in a row
         with patch.dict(os.environ, {"KID_PET_BUSINESS_DEVICE_ID": "pet unit\n"}):
             spoken, patched = self.fake_tts()
             with patched:

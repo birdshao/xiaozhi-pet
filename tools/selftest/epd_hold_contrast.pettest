@@ -1,0 +1,12 @@
+PETSELFTEST1
+# Same cadence and fresh optical baseline for 4, 8 and 12 drive scans.
+# expect min:PET_EPD_CONTRAST_LUT 3
+# expect min:PET_EPD_POWER_BENCH_BURST 3
+# expect min:PET_EPD_OTP_BENCH_RAM 29
+# expect none:PET_EPD_OTP_BENCH_RAM_MISMATCH 0
+# expect none:PET_SELFTEST_ABORT 0
+# expect selftest_done 1
+# expect commits 0
+waitidle 60000
+epdbench holdcontrast
+end

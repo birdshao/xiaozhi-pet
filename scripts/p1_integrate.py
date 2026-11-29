@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def patch_main_cmake(text: str) -> str:
 
 def patch_display_h(text: str) -> str:
     text = once(text, '#include "lcd_display.h"',
-        '#include "lcd_display.h"\n#include "kid_app/scene_model.h"\n#include "kid_app/story_pack_reader.h"',
+        '#include "lcd_display.h"\n#include <atomic>\n#include "kid_app/epd_window.h"\n#include "kid_app/story_pack_reader.h"',
         "display header include")
     text = once(text, "    void EPD_Sleep();", """    void EPD_Sleep();
 
@@ -45,9 +46,34 @@ def patch_display_h(text: str) -> str:
     bool ShowPetScene(const kid_app::SceneModel& scene);
     // Partial waveform on the whole buffer (no flash); base must be shown.
     bool ShowPetSceneFast(const kid_app::SceneModel& scene);
+    enum class BenchView { None, Pace, Contrast, ContrastLoop, FadeLoop, BalanceLoop, BlackHoldLoop, Matrix };
+    bool RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
+                        const std::atomic<bool>* stop_requested = nullptr);
     bool ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t page);\n    void ExitPetPreview();
 """, "display header public")
-    text = once(text, "    uint8_t* buffer = NULL;", "    uint8_t* buffer = NULL;\n    bool pet_preview_enabled_ = false; // LVGL lock protected", "display header state")
+    text = once(text, "    uint8_t* buffer = NULL;", """    uint8_t* buffer = NULL;
+    // LVGL lock protects the framebuffer and the controller RAM window.
+    bool pet_preview_enabled_ = false;
+    bool pet_home_base_valid_ = false;
+    bool pet_ram_needs_restore_ = false;
+    uint32_t pet_register_writes_ = 0;
+    uint32_t pet_master_activations_ = 0;
+    bool ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
+                           int64_t composed_us, uint8_t partial_activation = 0xFF,
+                           int64_t* trigger_us = nullptr);
+    bool LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans, bool hold_black);
+    bool ActivatePetBenchPower(uint8_t activation);
+    bool SetPetRamWindow(kid_app::Ssd1677RamWindow window);
+    bool SetPetRamCursor(uint16_t x, uint16_t y);
+    bool WritePetRegister(uint8_t reg, const uint8_t* data = nullptr, int len = 0);
+    bool ReadPetRegister(spi_device_handle_t reader, uint8_t reg, uint8_t* data, int len);
+    bool VerifyPetBenchRam(spi_device_handle_t reader, const uint8_t* expected,
+                           uint8_t activation, int step,
+                           const kid_app::EpdWindow* probe_window = nullptr);
+    bool WaitPetReady(int64_t timeout_us = 8'000'000);
+    bool WaitPetIdle(int64_t deadline_us);
+    bool RestorePetRamWindow();
+""".rstrip(), "display header state")
     text = once(text, "    void ExitPetPreview();\n", """    // V4-05 picture book (48,000 B frames, MonoFrame layout; the caller
     // reads the card before): 1-bit full page, official 4-grey full page
     // (RAM 0x24/0x26 planes, then the 1-bit fallback as the partial base),
@@ -82,11 +108,656 @@ def patch_display_voice_h(text: str) -> str:
 
 
 DISPLAY_IMPL = r'''
+namespace {
+#ifdef CONFIG_KID_PET_EPD_WINDOW
+constexpr bool kPetHomeWindowEnabled = true;
+#else
+constexpr bool kPetHomeWindowEnabled = false;
+#endif
+constexpr int64_t kPetBusyStartTimeoutUs = 40'000;
+// Reserve the full-frame path for changes that cover most of the screen.
+constexpr size_t kMaxPetWindowBytes = kid_app::MonoFrame::kSize * 3 / 4;
+
+// SSD1677 R22: 0xB9 loads the sensed-temperature Mode 2 OTP table.
+// 0xCF displays with that table and turns the analog rail and clock back off.
+constexpr uint8_t kOtpLoadMode2 = 0xB9;
+constexpr uint8_t kOtpReuseMode2 = 0xCF;
+constexpr uint8_t kOtpReloadMode2 = 0xFF;
+constexpr uint8_t kPetAnalogOn = 0xC0;
+constexpr uint8_t kPetAnalogOff = 0x03;
+constexpr uint8_t kPetDisplayMode2Only = 0x0C;
+constexpr int64_t kPetBenchPowerTimeoutUs = 1'000'000;
+constexpr int kPetBenchBurstFrames = 8;
+constexpr int64_t kPetBenchBurstPeriodUs = 100'000;
+constexpr int kOtpBenchFramesPerMode = 6;
+constexpr uint8_t kShortFrameRate = 8;
+constexpr size_t kSsd1677LutBytes = 105;
+
+void LogPetRefresh(const char* path, bool okay, const kid_app::EpdWindow& window,
+                   size_t payload_bytes, int64_t compose_us, int64_t lock_us,
+                   int64_t prepare_us, int64_t spi_us, int64_t busy_us) {
+    ESP_LOGI(TAG, "PET_DIAG_EPD_PHASE path=%s ok=%d x=%d y=%d w=%d h=%d bytes=%u "
+             "compose_us=%lld lock_us=%lld prepare_us=%lld spi_us=%lld busy_us=%lld",
+             path, okay, window.x_begin_byte * 8, window.y_begin, window.RowBytes() * 8,
+             window.y_end - window.y_begin, static_cast<unsigned>(payload_bytes),
+             compose_us, lock_us, prepare_us, spi_us, busy_us);
+}
+}  // namespace
+
+bool CustomEpdDisplay::WritePetRegister(uint8_t reg, const uint8_t* data, int len) {
+    spi_transaction_t transaction = {};
+    transaction.flags = SPI_TRANS_USE_TXDATA;
+    transaction.length = 8;
+    transaction.tx_data[0] = reg;
+    set_dc_0();
+    set_cs_0();
+    const auto error = spi_device_polling_transmit(spi, &transaction);
+    set_cs_1();
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "Pet ePaper command 0x%02x failed: %s", reg, esp_err_to_name(error));
+        return false;
+    }
+    const bool okay = !len || writeBytes(data, len);
+    if (okay) {
+        ++pet_register_writes_;
+        if (reg == 0x20) ++pet_master_activations_;
+    }
+    return okay;
+}
+
+bool CustomEpdDisplay::ReadPetRegister(spi_device_handle_t reader, uint8_t reg, uint8_t* data, int len) {
+    alignas(4) uint8_t received[12] = {};
+    if (len < 1 || len > static_cast<int>(sizeof(received))) return false;
+    spi_transaction_t command = {};
+    command.flags = SPI_TRANS_USE_TXDATA;
+    command.length = 8;
+    command.tx_data[0] = reg;
+    spi_transaction_t response = {};
+    response.rxlength = 8 * len;
+    if (len <= 4) response.flags = SPI_TRANS_USE_RXDATA;
+    else response.rx_buffer = received;
+
+    if (spi_device_acquire_bus(reader, portMAX_DELAY) != ESP_OK) return false;
+    set_dc_0();
+    set_cs_0();
+    const auto sent = spi_device_polling_transmit(reader, &command);
+    set_dc_1();
+    const bool okay = sent == ESP_OK && spi_device_polling_transmit(reader, &response) == ESP_OK;
+    set_cs_1();
+    spi_device_release_bus(reader);
+    if (okay) memcpy(data, len <= 4 ? response.rx_data : received, len);
+    return okay;
+}
+
+bool CustomEpdDisplay::VerifyPetBenchRam(spi_device_handle_t reader, const uint8_t* expected,
+                                          uint8_t activation, int step,
+                                          const kid_app::EpdWindow* probe_window) {
+    const int64_t probe_started_us = esp_timer_get_time();
+    // Constant reference bytes followed by the reciprocal change on each side.
+    // Reset the cursor per sample so the result does not assume read auto-increment.
+    int points[16][2] = {{352, 184}, {416, 184}, {352, 240}, {416, 240},
+                         {376, 255}, {440, 255}, {448, 255}, {416, 256}};
+    unsigned point_count = 8;
+    if (probe_window && !probe_window->Empty()) {
+        const int left = probe_window->x_begin_byte * 8;
+        const int right = probe_window->x_end_byte * 8 - 1;
+        const int top = probe_window->y_begin;
+        const int bottom = probe_window->y_end - 1;
+        const int extra[][2] = {{left, top}, {right, top}, {left, bottom}, {right, bottom},
+            {std::max(0, left - 8), top}, {std::min(799, right + 8), bottom},
+            {left, std::max(0, top - 1)}, {right, std::min(479, bottom + 1)}};
+        for (const auto& point : extra) {
+            points[point_count][0] = point[0];
+            points[point_count++][1] = point[1];
+        }
+    }
+    uint8_t plane = 0;
+    unsigned matched = 0;
+    bool okay = true;
+    pet_ram_needs_restore_ = true;
+    for (; okay && plane < 2; ++plane) {
+        okay = WritePetRegister(0x41, &plane, 1);
+        for (unsigned index = 0; index < point_count; ++index) {
+            if (!okay) break;
+            const int x = points[index][0], y = points[index][1];
+            const uint8_t want = expected[y * kid_app::MonoFrame::kStride + x / 8];
+            uint8_t got[2] = {};
+            okay = SetPetRamCursor(x, kid_app::MonoFrame::kHeight - 1 - y) &&
+                   ReadPetRegister(reader, 0x27, got, sizeof(got));
+            if (okay && got[1] == want) {
+                ++matched;
+            } else {
+                ESP_LOGW(TAG, "PET_EPD_OTP_BENCH_RAM_MISMATCH activation=%02x step=%d plane=%u "
+                         "x=%d y=%d transport=%d got=%02x expected=%02x",
+                         activation, step, plane, x, y, okay, got[1], want);
+            }
+        }
+    }
+    const uint8_t read_bw = 0;
+    const bool restored_select = WritePetRegister(0x41, &read_bw, 1);
+    const bool restored_window = RestorePetRamWindow();
+    const unsigned kSamples = 2 * point_count;
+    const bool matches = okay && matched == kSamples && restored_select && restored_window;
+    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_RAM activation=%02x step=%d ok=%d matched=%u samples=%u probe_us=%lld",
+             activation, step, matches, matched, kSamples, esp_timer_get_time() - probe_started_us);
+    return matches;
+}
+
+bool CustomEpdDisplay::SetPetRamWindow(kid_app::Ssd1677RamWindow window) {
+    const uint8_t x_range[] = {static_cast<uint8_t>(window.x_start),
+        static_cast<uint8_t>(window.x_start >> 8), static_cast<uint8_t>(window.x_end),
+        static_cast<uint8_t>(window.x_end >> 8)};
+    const uint8_t y_range[] = {static_cast<uint8_t>(window.y_start),
+        static_cast<uint8_t>(window.y_start >> 8), static_cast<uint8_t>(window.y_end),
+        static_cast<uint8_t>(window.y_end >> 8)};
+    return WritePetRegister(0x44, x_range, sizeof(x_range)) &&
+           WritePetRegister(0x45, y_range, sizeof(y_range));
+}
+
+bool CustomEpdDisplay::SetPetRamCursor(uint16_t x, uint16_t y) {
+    const uint8_t x_cursor[] = {static_cast<uint8_t>(x), static_cast<uint8_t>(x >> 8)};
+    const uint8_t y_cursor[] = {static_cast<uint8_t>(y), static_cast<uint8_t>(y >> 8)};
+    return WritePetRegister(0x4E, x_cursor, sizeof(x_cursor)) &&
+           WritePetRegister(0x4F, y_cursor, sizeof(y_cursor));
+}
+
+bool CustomEpdDisplay::WaitPetReady(int64_t timeout_us) {
+    const auto busy_pin = static_cast<gpio_num_t>(epd_spi_data.busy);
+    const int64_t activate_us = esp_timer_get_time();
+    // A completed SPI command alone does not prove that the panel refreshed.
+    while (gpio_get_level(busy_pin) == 0) {
+        if (esp_timer_get_time() - activate_us >= kPetBusyStartTimeoutUs) {
+            ESP_LOGE(TAG, "Pet ePaper BUSY did not assert");
+            return false;
+        }
+        // An OTP-only activation can finish within one FreeRTOS tick.
+        esp_rom_delay_us(50);
+    }
+    return WaitPetIdle(activate_us + timeout_us);
+}
+
+bool CustomEpdDisplay::WaitPetIdle(int64_t deadline_us) {
+    const auto busy_pin = static_cast<gpio_num_t>(epd_spi_data.busy);
+    while (gpio_get_level(busy_pin) == 1) {
+        if (esp_timer_get_time() >= deadline_us) {
+            ESP_LOGE(TAG, "Pet ePaper BUSY timed out");
+            return false;
+        }
+        vTaskDelay(1);
+    }
+    return true;
+}
+
+bool CustomEpdDisplay::ActivatePetBenchPower(uint8_t activation) {
+    const int64_t started_us = esp_timer_get_time();
+    const int64_t deadline_us = started_us + kPetBenchPowerTimeoutUs;
+    const auto busy_pin = static_cast<gpio_num_t>(epd_spi_data.busy);
+    bool okay = WaitPetIdle(deadline_us) && WritePetRegister(0x22, &activation, 1) &&
+                WritePetRegister(0x20);
+    bool busy_seen = false;
+    if (okay) {
+        // Sample during the first 2 ms without requiring a power-only BUSY
+        // pulse. Leave a tick for the controller if this edge was too short.
+        const int64_t observe_until = esp_timer_get_time() + 2'000;
+        while (gpio_get_level(busy_pin) == 0 && esp_timer_get_time() < observe_until)
+            esp_rom_delay_us(50);
+        busy_seen = gpio_get_level(busy_pin) != 0;
+        if (!busy_seen) vTaskDelay(1);
+        busy_seen |= gpio_get_level(busy_pin) != 0;
+        okay = WaitPetIdle(deadline_us);
+    }
+    ESP_LOGI(TAG, "PET_EPD_POWER_BENCH_STAGE activation=%02x ok=%d busy_seen=%d us=%lld",
+             activation, okay, busy_seen, esp_timer_get_time() - started_us);
+    return okay;
+}
+
+bool CustomEpdDisplay::RestorePetRamWindow() {
+    if (!pet_ram_needs_restore_) return true;
+    if (gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) != 0) return false;
+    // Restore the existing driver's full window and its original cursor
+    // before any book, LVGL, or other scene writes to display RAM.
+    if (!SetPetRamWindow(kid_app::ToSsd1677RamWindow(kid_app::kFullEpdWindow)) ||
+        !SetPetRamCursor(0, 0)) return false;
+    pet_ram_needs_restore_ = false;
+    return true;
+}
+
+bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
+                                         int64_t composed_us, uint8_t partial_activation,
+                                         int64_t* trigger_us) {
+    const int64_t locked_us = esp_timer_get_time();
+    if (partial && !pet_home_base_valid_) return false;
+
+    auto window = partial ? kid_app::ChangedEpdWindow(buffer, next) : kid_app::kFullEpdWindow;
+    if (window.Empty()) {
+        LogPetRefresh("unchanged", true, window, 0, composed_us - started_us,
+                      locked_us - composed_us, esp_timer_get_time() - locked_us, 0, 0);
+        return true;
+    }
+    const bool cropped = window.PayloadBytes() <= kMaxPetWindowBytes;
+    if (cropped) {
+        // No third framebuffer. The previous image has already been compared;
+        // its buffer can hold the outgoing packed window until the RAM writes finish.
+        kid_app::PackEpdWindow(next, window, buffer);
+    } else {
+        window = kid_app::kFullEpdWindow;
+    }
+    const uint8_t* payload = cropped ? buffer : next;
+    const auto address = kid_app::ToSsd1677RamWindow(window);
+    const int len = static_cast<int>(window.PayloadBytes());
+    const uint8_t entry = 0x01;
+    const uint8_t border = partial ? 0x80 : 0x01;
+    const uint8_t waveform = partial ? partial_activation : 0xF7;
+
+    pet_home_base_valid_ = false;
+    pet_ram_needs_restore_ = true;
+    const int64_t write_started_us = esp_timer_get_time();
+    auto write_plane = [&](uint8_t command) {
+        return SetPetRamCursor(address.x_start, address.y_start) &&
+               WritePetRegister(command, payload, len);
+    };
+    bool okay = gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) == 0 &&
+                WritePetRegister(0x11, &entry, 1) && WritePetRegister(0x3C, &border, 1) &&
+                SetPetRamWindow(address) && write_plane(0x24) &&
+                (partial || write_plane(0x26)) && WritePetRegister(0x22, &waveform, 1);
+    if (okay) {
+        if (trigger_us) *trigger_us = esp_timer_get_time();
+        okay = WritePetRegister(0x20);
+    }
+    const int64_t busy_started_us = esp_timer_get_time();
+    if (okay)
+        okay = waveform == kPetDisplayMode2Only ? WaitPetReady(kPetBenchPowerTimeoutUs) : WaitPetReady();
+    const int64_t busy_ended_us = esp_timer_get_time();
+    // Mode 2 can swap the RAM planes during activation. Keep both at the
+    // displayed frame for the next delta, independent of the current mapping.
+    if (okay && partial) okay = write_plane(0x24) && write_plane(0x26);
+    if (okay) okay = RestorePetRamWindow();
+    const int64_t write_ended_us = esp_timer_get_time();
+    if (okay) {
+        memcpy(buffer, next, kid_app::MonoFrame::kSize);
+        pet_home_base_valid_ = true;
+    }
+    const char* path = cropped ? "window" : (partial ? "window_full_partial" : "window_base");
+    LogPetRefresh(path, okay, window, (partial ? 3u : 2u) * len, composed_us - started_us,
+                  locked_us - composed_us, write_started_us - locked_us,
+                  busy_started_us - write_started_us + write_ended_us - busy_ended_us,
+                  busy_ended_us - busy_started_us);
+    return okay;
+}
+
+bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans,
+                                         bool hold_black) {
+    // SSD1677 rev 1.0 §§6.6–6.7. One group, opposite source levels for
+    // reciprocal transitions, then one neutral scan. Equal bits use VSS.
+    // The polarity is the Fastwave starting hypothesis and needs optical verification.
+    std::array<uint8_t, kSsd1677LutBytes> lut{};
+    lut[10] = 0x80;  // LUT1=01 uses VSL in phase A.
+    lut[20] = 0x40;  // LUT2=10 uses VSH1 in phase A.
+    lut[50] = drive_frames;
+    if (compensation_scans) {
+        // VSL on equal-bit pixels visibly lightened static black at both doses.
+        // Try the opposite source polarity on black (00) alone. VCOM stays fixed.
+        lut[0] = hold_black ? 0x10 : 0x20;  // Phase B: VSH1 or VSL.
+        if (!hold_black) lut[30] = 0x20;     // Old comparison also used VSL on white (11).
+        lut[51] = compensation_scans;
+        lut[52] = 1;  // Return to the same neutral scan before power-off.
+    } else {
+        lut[51] = 1;
+    }
+    std::fill(lut.begin() + 100, lut.end(), (kShortFrameRate << 4) | kShortFrameRate);
+
+    // Clock-only activation need not pulse BUSY. Leave the factory gate,
+    // source, VCOM and OTP options alone. 0xCF shuts power/clock off each frame.
+    const uint8_t clock_on = 0x80;
+    if (!WritePetRegister(0x22, &clock_on, 1) || !WritePetRegister(0x20)) return false;
+    vTaskDelay(1);
+    if (gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) != 0 && !WaitPetReady())
+        return false;
+    return WritePetRegister(0x32, lut.data(), lut.size());
+}
+
+bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
+                                      const std::atomic<bool>* stop_requested) {
+    if (!kPetHomeWindowEnabled) return false;
+    const bool short_waveform = drive_frames != 0;
+    const bool preview = view != BenchView::None;
+    const bool fade_probe = view == BenchView::FadeLoop;
+    const bool matrix = view == BenchView::Matrix;
+    const bool hold_black = view == BenchView::BlackHoldLoop || matrix;
+    const bool compensation_probe = view == BenchView::BalanceLoop || hold_black;
+    const bool loop = view == BenchView::ContrastLoop || fade_probe || compensation_probe;
+    const bool fixed_scans = fade_probe || compensation_probe;
+    const bool contrast = view == BenchView::Contrast || loop;
+    const unsigned cycle_count = matrix ? 2 : (stop_requested ? 0 : (loop ? 3 : 1));
+    const auto stopped = [stop_requested] { return stop_requested && stop_requested->load(); };
+    const auto wait = [stop_requested, &stopped](int ms) {
+        if (!stop_requested) {
+            vTaskDelay(pdMS_TO_TICKS(ms));
+            return;
+        }
+        for (int remaining = ms; remaining > 0 && !stopped(); remaining -= 50)
+            vTaskDelay(pdMS_TO_TICKS(std::min(remaining, 50)));
+    };
+    const auto in_test_temperature = [](const uint8_t* temp) {
+        const unsigned value = (static_cast<unsigned>(temp[0]) << 4) | (temp[1] >> 4);
+        return value >= 20u * 16 && value <= 28u * 16;
+    };
+    auto* saved = static_cast<uint8_t*>(heap_caps_malloc(kid_app::MonoFrame::kSize,
+                                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    void* memory = heap_caps_malloc(sizeof(kid_app::MonoFrame), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    auto* frame = memory ? new (memory) kid_app::MonoFrame() : nullptr;
+    bool okay = false;
+    bool restored = false;
+    if (saved && frame && lvgl_port_lock(5000)) {
+        if (!pet_preview_enabled_ && buffer &&
+            epd_spi_data.buffer_len == static_cast<int>(kid_app::MonoFrame::kSize) &&
+            RestorePetRamWindow()) {
+            memcpy(saved, buffer, kid_app::MonoFrame::kSize);
+            pet_preview_enabled_ = true;
+            kid_app::ComposeEpdBenchChart(*frame, kid_app::EpdBenchMode::Factory, 0, 0, 0, stop_requested != nullptr);
+            int64_t now = esp_timer_get_time();
+            okay = ShowPetHomeWindow(frame->Data().data(), false, now, now);
+            ESP_LOGI(TAG, "PET_EPD_BENCH_LABEL cycle=1 stage=0 scans=0 ok=%d", okay);
+            if (okay) wait(short_waveform ? 1000 : 450);
+
+            spi_device_handle_t reader = nullptr;
+            bool reader_ready = false;
+            if (okay) {
+                spi_device_interface_config_t read_config = {};
+                read_config.clock_speed_hz = 1'000'000;  // Panel reads allow up to 2.5 MHz.
+                read_config.spics_io_num = -1;  // Keep CS low across command and read phases.
+                read_config.queue_size = 1;
+                read_config.flags = SPI_DEVICE_3WIRE | SPI_DEVICE_HALFDUPLEX | SPI_DEVICE_NO_DUMMY;
+                if (spi_bus_add_device(static_cast<spi_host_device_t>(epd_spi_data.spi_host),
+                                       &read_config, &reader) == ESP_OK) {
+                    uint8_t status = 0;
+                    uint8_t temp[2] = {};
+                    reader_ready = ReadPetRegister(reader, 0x2F, &status, 1) && (status & 0x07) == 0x01;
+                    const bool temp_ok = reader_ready && ReadPetRegister(reader, 0x1B, temp, sizeof(temp));
+                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_READ ok=%d status=%02x temp_ok=%d temp_raw=%02x%02x",
+                             reader_ready, status, temp_ok, temp[0], temp[1]);
+                    uint8_t options[11] = {};
+                    const bool options_ok = reader_ready &&
+                        ReadPetRegister(reader, 0x2D, options, sizeof(options));
+                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_OPTIONS ok=%d mode2_pingpong=%d version=%02x%02x%02x%02x vcom=%02x",
+                             options_ok, options_ok && (options[6] & 0x40) != 0,
+                             options[7], options[8], options[9], options[10], options[1]);
+                    if (reader_ready) okay = VerifyPetBenchRam(reader, frame->Data().data(), 0xF7, 0);
+                    // Compare short timings only near the factory's optical test temperature.
+                    if (short_waveform && (!temp_ok || !in_test_temperature(temp))) {
+                        ESP_LOGW(TAG, "PET_EPD_SHORT_BENCH_SKIPPED reason=temperature");
+                        okay = false;
+                    }
+                } else {
+                    ESP_LOGW(TAG, "PET_EPD_OTP_BENCH_READ ok=0 reason=spi_device");
+                }
+                okay = okay && reader_ready;
+            }
+            const uint8_t modes[] = {kOtpReloadMode2, kOtpReuseMode2, kPetDisplayMode2Only,
+                                     kPetDisplayMode2Only, kPetDisplayMode2Only};
+            bool safe_to_restore = true;
+            const unsigned stage_count = matrix ? kid_app::kEpdMatrixCases.size() + 1 :
+                sizeof(modes) / sizeof(modes[0]);
+            for (unsigned slot = 0; okay && !stopped() && (!cycle_count || slot < cycle_count * stage_count); ++slot) {
+                const int stage = slot % stage_count;
+                const unsigned cycle = slot / stage_count + 1;
+                const int held_round = stage - 1;
+                const auto* test_case = matrix && stage > 0 ? &kid_app::kEpdMatrixCases[stage - 1] : nullptr;
+                const uint8_t mode = test_case ? kPetDisplayMode2Only : modes[stage];
+                const bool held = mode == kPetDisplayMode2Only;
+                const bool power_only = test_case ? test_case->work == kid_app::EpdMatrixWork::PowerOnly :
+                    fade_probe && held_round == 1;
+                const bool scan_only = test_case ? test_case->work == kid_app::EpdMatrixWork::ScanOnly :
+                    fade_probe && held_round == 2;
+                const bool no_change = test_case && test_case->work == kid_app::EpdMatrixWork::NoChange;
+                const bool powered = held && !no_change;
+                const bool fresh_chart = !test_case || test_case->redraw;
+                const uint8_t compensation_scans = test_case ? test_case->compensation_scans :
+                    (compensation_probe && held ? held_round - 1 : 0);
+                if (held && (!held_frames || (held_round > 1 && !preview))) break;
+                if (loop && mode == kOtpReuseMode2) continue;
+                const bool burst = held && !power_only && !no_change && held_frames == kPetBenchBurstFrames;
+                const int64_t period_us = test_case ? test_case->period_ms * 1000LL :
+                    (view == BenchView::Pace && held_round == 1 ? 250'000 : kPetBenchBurstPeriodUs);
+                uint8_t scans = mode == kOtpReloadMode2 ? 0 : drive_frames;
+                if (held && contrast) scans = fixed_scans ? 12 : static_cast<uint8_t>(held_round * 4);
+                if (test_case) scans = test_case->drive_scans;
+                if (loop && stage == 0)
+                    ESP_LOGI(TAG, "PET_EPD_LOOP_CYCLE cycle=%u total=%u", cycle, cycle_count);
+
+                if (test_case)
+                    ESP_LOGI(TAG, "PET_EPD_MATRIX_CASE cycle=%u case=%d burst=%d fresh=%d",
+                             cycle, test_case->id, test_case->burst, fresh_chart);
+                if (slot != 0 && fresh_chart) {
+                    // Draw a condition label only at full-refresh boundaries.
+                    // Timed changes below paint the test rectangles alone.
+                    auto chart_mode = kid_app::EpdBenchMode::Factory;
+                    if (power_only) chart_mode = kid_app::EpdBenchMode::PowerOnly;
+                    else if (scan_only) chart_mode = kid_app::EpdBenchMode::ScanOnly;
+                    else if (held && compensation_probe && !matrix) {
+                        using Mode = kid_app::EpdBenchMode;
+                        constexpr Mode balance[] = {Mode::BiasOriginal, Mode::BiasOne, Mode::BiasTwo};
+                        constexpr Mode black_hold[] = {Mode::BiasOriginal, Mode::BlackHoldOne, Mode::BlackHoldTwo};
+                        chart_mode = (hold_black ? black_hold : balance)[held_round - 1];
+                    } else if (held) chart_mode = fade_probe ? kid_app::EpdBenchMode::FadeBurst : kid_app::EpdBenchMode::Held;
+                    else if (mode == kOtpReuseMode2)
+                        chart_mode = short_waveform ? kid_app::EpdBenchMode::ShortCold : kid_app::EpdBenchMode::Cached;
+                    if (test_case) {
+                        kid_app::ComposeEpdMatrixChart(*frame, test_case->id, power_only || no_change ? 0 : scans,
+                                                      compensation_scans, test_case->period_ms);
+                        kid_app::SetEpdMatrixPattern(*frame, test_case->pattern, false);
+                    } else {
+                        kid_app::ComposeEpdBenchChart(*frame, chart_mode, power_only ? 0 : scans,
+                            burst ? static_cast<int>(period_us / 1000) : 0, held && preview && !fixed_scans ? held_round : 0,
+                            stop_requested != nullptr);
+                    }
+                    now = esp_timer_get_time();
+                    okay = ShowPetHomeWindow(frame->Data().data(), false, now, now);
+                    ESP_LOGI(TAG, "PET_EPD_BENCH_LABEL cycle=%u stage=%d scans=%u ok=%d",
+                             cycle, stage, scans, okay);
+                    if (!okay) break;
+                    if (test_case) {
+                        okay = VerifyPetBenchRam(reader, frame->Data().data(), 0xF7, 0,
+                                                 &kid_app::kFullEpdWindow);
+                        ESP_LOGI(TAG, "PET_EPD_MATRIX_LABEL cycle=%u case=%d burst=%d ok=%d",
+                                 cycle, test_case->id, test_case->burst, okay);
+                        if (!okay) break;
+                    }
+                }
+                if (stopped()) break;
+                if (stop_requested && held) {
+                    uint8_t temp[2] = {};
+                    if (!ReadPetRegister(reader, 0x1B, temp, sizeof(temp)) || !in_test_temperature(temp)) {
+                        ESP_LOGW(TAG, "PET_EPD_SHORT_BENCH_SKIPPED reason=temperature cycle=%u raw=%02x%02x",
+                                 cycle, temp[0], temp[1]);
+                        okay = false;
+                        break;
+                    }
+                }
+                if (mode != kOtpReloadMode2 && !no_change) {
+                    now = esp_timer_get_time();
+                    okay = WritePetRegister(0x22, &kOtpLoadMode2, 1) &&
+                           WritePetRegister(0x20) && WaitPetReady();
+                    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_LOAD activation=b9 ok=%d us=%lld",
+                             okay, esp_timer_get_time() - now);
+                    if (okay && short_waveform) {
+                        okay = LoadPetShortWaveform(scans, compensation_scans, hold_black);
+                        ESP_LOGI(TAG, "PET_EPD_SHORT_BENCH_LUT ok=%d bytes=%u drive_frames=%u neutral_frames=1 fr=%u",
+                                 okay, static_cast<unsigned>(kSsd1677LutBytes), scans, kShortFrameRate);
+                        if (compensation_probe)
+                            ESP_LOGI(TAG, "PET_EPD_BIAS_LUT cycle=%u stage=%d drive=%u compensation=%u ok=%d black_hold=%d",
+                                     cycle, stage, scans, compensation_scans, okay, hold_black);
+                    }
+                    if (held && contrast)
+                        ESP_LOGI(TAG, "PET_EPD_CONTRAST_LUT round=%d scans=%u ok=%d", held_round, scans, okay);
+                }
+                if (!okay) break;
+                int64_t power_started_us = 0;
+                const int preview_ms = matrix ? (fresh_chart ? 3000 : 0) : 6000;
+                if (no_change) wait(preview_ms);
+                if (powered) {
+                    if (fade_probe)
+                        ESP_LOGI(TAG, "PET_EPD_FADE_PHASE cycle=%u stage=%d state=before", cycle, stage);
+                    if (preview) {
+                        ESP_LOGI(TAG, "PET_EPD_PREVIEW_NEXT round=%d period_us=%lld wait_ms=%d scans=%u",
+                                 held_round, period_us, preview_ms, scans);
+                        wait(preview_ms);
+                    }
+                    if (stopped()) break;
+                    if (fixed_scans) {
+                        const uint8_t border = 0x80;
+                        okay = WritePetRegister(0x3C, &border, 1);
+                        if (!okay) break;
+                    }
+                    power_started_us = esp_timer_get_time();
+                    okay = ActivatePetBenchPower(kPetAnalogOn);
+                }
+                if (power_only && okay) wait(static_cast<int>(held_frames * period_us / 1000));
+                const int frame_count = power_only ? 0 :
+                    (held ? held_frames : (short_waveform ? 2 : kOtpBenchFramesPerMode));
+                const int64_t burst_started_us = esp_timer_get_time();
+                int64_t max_late_us = 0;
+                int completed = 0;
+                const char* profile = "cached";
+                if (mode == kOtpReloadMode2) profile = "factory";
+                else if (held) profile = "held";
+                else if (short_waveform) profile = "short";
+                for (int i = 0; okay && i < frame_count && !stopped(); ++i) {
+                    const int64_t slot_us = burst_started_us + i * period_us;
+                    if (burst) {
+                        while (esp_timer_get_time() < slot_us && !stopped()) {
+                            // FreeRTOS ticks are 10 ms here. Sleeping through the
+                            // final tick steals almost 10% of a 100 ms slot from
+                            // the refresh plus the deliberately intrusive RAM probe.
+                            const int64_t remaining_us = slot_us - esp_timer_get_time();
+                            if (remaining_us > 2 * portTICK_PERIOD_MS * 1000LL)
+                                vTaskDelay(1);
+                            else
+                                esp_rom_delay_us(100);
+                        }
+                        if (stopped()) break;
+                        const int64_t late_us = esp_timer_get_time() - slot_us;
+                        max_late_us = std::max(max_late_us, late_us);
+                        if (late_us >= period_us) {
+                            okay = false;
+                            break;
+                        }
+                    }
+                    const bool alternate = (i % 2) == 0;
+                    const int64_t started_us = esp_timer_get_time();
+                    kid_app::EpdWindow probe_window{44, 56, 232, 256};
+                    if (no_change) {
+                        const auto writes = pet_register_writes_;
+                        const auto activations = pet_master_activations_;
+                        okay = ShowPetHomeWindow(frame->Data().data(), true, started_us, started_us, mode);
+                        const uint32_t written = pet_register_writes_ - writes;
+                        const uint32_t activated = pet_master_activations_ - activations;
+                        okay = okay && written == 0 && activated == 0;
+                        ESP_LOGI(TAG, "PET_EPD_MATRIX_UNCHANGED cycle=%u step=%d ok=%d writes=%u activations=%u",
+                                 cycle, i + 1, okay, written, activated);
+                    } else if (scan_only) {
+                        // Both RAM planes retain the full chart. Run the same LUT and activation
+                        // as the alternating case, so every pixel uses its equal-bit waveform.
+                        okay = WritePetRegister(0x22, &mode, 1) && WritePetRegister(0x20) &&
+                               WaitPetReady(kPetBenchPowerTimeoutUs);
+                        ESP_LOGI(TAG, "PET_EPD_FADE_SCAN_ONLY cycle=%u step=%d ok=%d us=%lld",
+                                 cycle, i + 1, okay, esp_timer_get_time() - started_us);
+                    } else {
+                        if (test_case) {
+                            kid_app::SetEpdMatrixPattern(*frame, test_case->pattern, alternate);
+                            probe_window = kid_app::ChangedEpdWindow(buffer, frame->Data().data());
+                        } else {
+                            kid_app::SetEpdBenchPattern(*frame, alternate);
+                        }
+                        ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_FRAME activation=%02x pair=%d before=%c after=%c profile=%s",
+                                 mode, i / 2 + 1, alternate ? 'a' : 'b', alternate ? 'b' : 'a', profile);
+                        int64_t trigger_us = 0;
+                        okay = ShowPetHomeWindow(frame->Data().data(), true, started_us,
+                                                 esp_timer_get_time(), mode, &trigger_us);
+                        ESP_LOGI(TAG, "PET_EPD_BENCH_TRIGGER profile=%s step=%d after=%c t_us=%lld",
+                                 profile, i + 1, alternate ? 'b' : 'a', trigger_us);
+                        if (test_case)
+                            ESP_LOGI(TAG, "PET_EPD_MATRIX_FRAME cycle=%u case=%d burst=%d step=%d after=%c t_us=%lld",
+                                     cycle, test_case->id, test_case->burst, i + 1,
+                                     alternate ? 'b' : 'a', trigger_us);
+                    }
+                    // The display deadline ends before intrusive RAM readback.
+                    // Readback can delay the next slot; that delay remains in
+                    // max_late_us and the actual activation timestamp cadence.
+                    if (burst && esp_timer_get_time() >= slot_us + period_us) okay = false;
+                    if (okay)
+                        okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, i + 1,
+                                                 test_case ? &probe_window : nullptr);
+                    if (okay) ++completed;
+                    if (okay && held && !burst && i + 1 < frame_count)
+                        wait(no_change ? 100 : 260);
+                    if (okay && !held) wait(short_waveform ? 1100 : 260);
+                }
+                if (burst && (!stopped() || !okay)) {
+                    ESP_LOGI(TAG, "PET_EPD_POWER_BENCH_BURST frames=%d period_us=%lld dropped=%d max_late_us=%lld",
+                             frame_count, period_us, frame_count - completed, max_late_us);
+                }
+                if (powered) {
+                    safe_to_restore = ActivatePetBenchPower(kPetAnalogOff);
+                    ESP_LOGI(TAG, "PET_EPD_POWER_BENCH_HOLD ok=%d us=%lld",
+                             safe_to_restore, esp_timer_get_time() - power_started_us);
+                    if (compensation_probe)
+                        ESP_LOGI(TAG, "PET_EPD_BIAS_OFF cycle=%u stage=%d compensation=%u ok=%d frames=%d",
+                                 cycle, stage, compensation_scans, okay && safe_to_restore, completed);
+                    if (fade_probe)
+                        ESP_LOGI(TAG, "PET_EPD_FADE_PHASE cycle=%u stage=%d state=off ok=%d frames=%d",
+                                 cycle, stage, okay && safe_to_restore, completed);
+                    if (test_case)
+                        ESP_LOGI(TAG, "PET_EPD_MATRIX_OFF cycle=%u case=%d burst=%d ok=%d frames=%d",
+                                 cycle, test_case->id, test_case->burst, okay && safe_to_restore, completed);
+                    if (safe_to_restore && okay)
+                        wait(matrix ? (test_case->id == 17 && test_case->burst < 8 ? 50 : 2000) :
+                             (fixed_scans ? 6500 : (contrast ? 3500 : 1100)));
+                    if (!safe_to_restore) {
+                        // Leave reinitialization to the host's verified rollback.
+                        set_rst_0();
+                        ESP_LOGE(TAG, "PET_EPD_POWER_BENCH_RESET asserted=1");
+                    }
+                    okay = okay && safe_to_restore;
+                    if (test_case && okay && power_only)
+                        okay = VerifyPetBenchRam(reader, frame->Data().data(), mode, -2,
+                                                 &kid_app::kFullEpdWindow);
+                }
+                if (no_change) {
+                    ESP_LOGI(TAG, "PET_EPD_MATRIX_OFF cycle=%u case=%d burst=%d ok=%d frames=%d",
+                             cycle, test_case->id, test_case->burst, okay, completed);
+                    wait(2000);
+                }
+            }
+            if (stopped()) ESP_LOGI(TAG, "PET_EPD_BENCH_STOP reason=dial");
+
+            // Recover the image and reload the stock complete OTP sequence
+            // on success or failure before returning to the regular renderer.
+            now = esp_timer_get_time();
+            restored = safe_to_restore && ShowPetHomeWindow(saved, false, now, now);
+            if (matrix && restored)
+                restored = VerifyPetBenchRam(reader, saved, 0xF7, -1, &kid_app::kFullEpdWindow);
+            if (matrix) ESP_LOGI(TAG, "PET_EPD_MATRIX_RESTORED ok=%d", restored);
+            if (reader) spi_bus_remove_device(reader);
+            pet_home_base_valid_ = false;
+            pet_preview_enabled_ = !safe_to_restore;
+            if (safe_to_restore) lv_obj_invalidate(lv_screen_active());
+        }
+        lvgl_port_unlock();
+    }
+    if (frame) frame->~MonoFrame();
+    heap_caps_free(memory);
+    heap_caps_free(saved);
+    ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_DONE ok=%d restored=%d", okay && restored, restored);
+    return okay && restored;
+}
+
 bool CustomEpdDisplay::ShowPetPreview(kid_app::Emotion emotion) {
     return ShowPetScene({kid_app::SceneKind::Home, emotion, 1});
 }
 
 bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
+    const int64_t started_us = esp_timer_get_time();
     // Do not use the FreeRTOS task stack for a 48KiB mono framebuffer.
     void* memory = heap_caps_malloc(sizeof(kid_app::MonoFrame),
                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -97,17 +768,23 @@ bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
 
     auto* frame = new (memory) kid_app::MonoFrame();
     kid_app::SceneComposer::Render(scene, *frame);
+    const int64_t composed_us = esp_timer_get_time();
 
     bool okay = false;
     if (lvgl_port_lock(5000)) {
         // Only one producer touches the physical display at a time.
         if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
-            memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
-            EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
-            EPD_SendData(0x01);
-            EPD_DisplayPartBaseImage();
-            okay = true;
+            if (kPetHomeWindowEnabled && scene.kind == kid_app::SceneKind::Home) {
+                okay = ShowPetHomeWindow(frame->Data().data(), false, started_us, composed_us);
+            } else if (RestorePetRamWindow()) {
+                pet_home_base_valid_ = false;
+                memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
+                EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
+                EPD_SendData(0x01);
+                EPD_DisplayPartBaseImage();
+                okay = true;
+            }
         }
         lvgl_port_unlock();
     }
@@ -117,6 +794,7 @@ bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
 }
 
 bool CustomEpdDisplay::ShowPetSceneFast(const kid_app::SceneModel& scene) {
+    const int64_t started_us = esp_timer_get_time();
     void* memory = heap_caps_malloc(sizeof(kid_app::MonoFrame),
                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!memory) {
@@ -125,22 +803,36 @@ bool CustomEpdDisplay::ShowPetSceneFast(const kid_app::SceneModel& scene) {
     }
     auto* frame = new (memory) kid_app::MonoFrame();
     kid_app::SceneComposer::Render(scene, *frame);
+    const int64_t composed_us = esp_timer_get_time();
     bool okay = false;
     if (lvgl_port_lock(5000)) {
         if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
-            memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
-            // New image into RAM 0x24 and the partial waveform, then the same
-            // image into RAM 0x26 so the next partial diffs against what the
-            // panel now shows. A full ShowPetScene() must precede the first.
-            EPD_SendCommand(0x3C);  // border waveform: hold during partial
-            EPD_SendData(0x80);
-            EPD_SendCommand(0x24);
-            writeBytes(buffer, epd_spi_data.buffer_len);
-            EPD_TurnOnDisplayPart();
-            EPD_SendCommand(0x26);
-            writeBytes(buffer, epd_spi_data.buffer_len);
-            okay = true;
+            if (kPetHomeWindowEnabled && scene.kind == kid_app::SceneKind::Home) {
+                okay = ShowPetHomeWindow(frame->Data().data(), true, started_us, composed_us);
+            } else if (RestorePetRamWindow()) {
+                const int64_t locked_us = esp_timer_get_time();
+                pet_home_base_valid_ = false;
+                memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
+                const int64_t write_started_us = esp_timer_get_time();
+                // Compare the new frame against the current 0x26 baseline.
+                EPD_SendCommand(0x3C);
+                EPD_SendData(0x80);
+                EPD_SendCommand(0x24);
+                writeBytes(buffer, epd_spi_data.buffer_len);
+                const int64_t busy_started_us = esp_timer_get_time();
+                EPD_TurnOnDisplayPart();
+                const int64_t busy_ended_us = esp_timer_get_time();
+                EPD_SendCommand(0x26);
+                writeBytes(buffer, epd_spi_data.buffer_len);
+                const int64_t ended_us = esp_timer_get_time();
+                okay = true;
+                LogPetRefresh("legacy_partial", okay, kid_app::kFullEpdWindow,
+                              2u * epd_spi_data.buffer_len, composed_us - started_us,
+                              locked_us - composed_us, write_started_us - locked_us,
+                              busy_started_us - write_started_us + ended_us - busy_ended_us,
+                              busy_ended_us - busy_started_us);
+            }
         }
         lvgl_port_unlock();
     }
@@ -158,7 +850,9 @@ bool CustomEpdDisplay::ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t 
     const bool loaded = reader.ReadFrame(page, *frame);
     bool okay = false;
     if (loaded && lvgl_port_lock(5000)) {
-        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
+        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize) &&
+            RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             memcpy(buffer, frame->Data().data(), kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
             EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
@@ -176,7 +870,9 @@ bool CustomEpdDisplay::ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t 
 bool CustomEpdDisplay::ShowBookMono(const uint8_t* mono) {
     bool okay = false;
     if (mono && lvgl_port_lock(5000)) {
-        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
+        if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize) &&
+            RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             memcpy(buffer, mono, kid_app::MonoFrame::kSize);
             pet_preview_enabled_ = true;
             EPD_SendCommand(0x3C);  // border waveform as in EPD_Init (full)
@@ -194,7 +890,8 @@ bool CustomEpdDisplay::ShowBookGrey(const uint8_t* ram24, const uint8_t* ram26,
     bool okay = false;
     if (ram24 && ram26 && mono && lvgl_port_lock(5000)) {
         const int n = static_cast<int>(kid_app::MonoFrame::kSize);
-        if (buffer && epd_spi_data.buffer_len >= n) {
+        if (buffer && epd_spi_data.buffer_len >= n && RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             pet_preview_enabled_ = true;
             // Waveshare's official EPD_3IN97_Init_4GRAY / Display_4Gray: the
             // EPD_Init registers, a fixed temperature (0x1A = 0x5A) that
@@ -231,7 +928,8 @@ bool CustomEpdDisplay::ShowBookPartial(const uint8_t* next, const uint8_t* previ
     bool okay = false;
     if (next && previous && lvgl_port_lock(5000)) {
         const int n = static_cast<int>(kid_app::MonoFrame::kSize);
-        if (buffer && epd_spi_data.buffer_len >= n) {
+        if (buffer && epd_spi_data.buffer_len >= n && RestorePetRamWindow()) {
+            pet_home_base_valid_ = false;
             memcpy(buffer, next, n);
             pet_preview_enabled_ = true;
             // As ShowPetSceneFast, but RAM 0x26 gets the caller's previous
@@ -256,6 +954,7 @@ bool CustomEpdDisplay::ShowBookPartial(const uint8_t* next, const uint8_t* previ
 void CustomEpdDisplay::ExitPetPreview() {
     if (!lvgl_port_lock(5000)) return;
     pet_preview_enabled_ = false;
+    pet_home_base_valid_ = false;
     // Tell the existing XiaoZhi LVGL page to redraw after the pet overlay.
     lv_obj_invalidate(lv_screen_active());
     lvgl_port_unlock();
@@ -264,10 +963,10 @@ void CustomEpdDisplay::ExitPetPreview() {
 
 
 def patch_display_cc(text: str) -> str:
-    text = once(text, "#include <vector>", "#include <vector>\n#include <new>\n#include <cstring>\n#include <esp_heap_caps.h>", "display impl headers")
+    text = once(text, "#include <vector>", "#include <vector>\n#include <new>\n#include <cstring>\n#include <esp_heap_caps.h>\n#include <esp_rom_sys.h>\n#include <esp_timer.h>\n#include \"kid_app/epd_bench_chart.h\"\n#include \"kid_app/epd_bench_matrix.h\"", "display impl headers")
     text = once(text,
         "    driver->EPD_Clear();",
-        """    if (driver->pet_preview_enabled_) {
+        """    if (driver->pet_preview_enabled_ || !driver->RestorePetRamWindow()) {
         // LVGL continues updating its logical objects, but does not overwrite
         // the manual pet frame on the physical display until ExitPetPreview().
         lv_disp_flush_ready(disp);
@@ -277,6 +976,22 @@ def patch_display_cc(text: str) -> str:
         "display LVGL flush",
     )
     return text.rstrip() + "\n\n" + DISPLAY_IMPL.strip() + "\n"
+
+
+def patch_display_transport_h(text: str) -> str:
+    return once(text, "void writeBytes(const uint8_t* buffer, int len);",
+                "bool writeBytes(const uint8_t* buffer, int len);", "checked SPI declaration")
+
+
+def patch_display_transport_cc(text: str) -> str:
+    start = text.index("void CustomEpdDisplay::writeBytes(const uint8_t* buffer, int len)")
+    end = text.index("\n}\n", start) + len("\n}\n")
+    transfer = text[start:end]
+    transfer = once(transfer, "void CustomEpdDisplay::writeBytes(",
+                    "bool CustomEpdDisplay::writeBytes(", "checked SPI definition")
+    transfer = once(transfer, "    set_cs_1();\n}", "    set_cs_1();\n    return remaining == 0;\n}",
+                    "checked SPI completion")
+    return text[:start] + transfer + text[end:]
 
 
 BOARD_WORKER = r'''
@@ -339,8 +1054,11 @@ BOARD_WORKER = r'''
     static uint32_t PackPetScene(const kid_app::SceneModel& scene) {
         return kid_app::PackScene(scene);
     }
-    static kid_app::SceneModel UnpackPetScene(uint32_t bits) {
-        return kid_app::UnpackScene(bits);
+    kid_app::SceneModel UnpackPetScene(uint32_t bits) const {
+        auto scene = kid_app::UnpackScene(bits);
+        // V9: the shelf's covers are not in the packed word.
+        if (scene.kind == kid_app::SceneKind::Shelf) scene.shelf = shelf_view_;
+        return scene;
     }
 
     // Guards pet_event_mode_ + last_pet_scene_ + home_selection_ + the
@@ -435,6 +1153,8 @@ BOARD_WORKER = r'''
                        : display_->ShowPetScene(scene);
         }
         refresh_planner_.Completed(scene, mode, okay);
+        if (okay && scene.kind == kid_app::SceneKind::Game && scene.game.result_frame)
+            quiz_result_shown_.store(scene.game.result_frame);
         if (okay && scene.kind == kid_app::SceneKind::Home) {
             status_shown_ = scene.status;
             look_shown_ = scene.look;  // V8
@@ -747,19 +1467,36 @@ BOARD_WORKER = r'''
             book_outline_.next_book_present =
                 book_outline_.series_next != 0 &&
                 story_sd_.ContentBookPresent(book_outline_.series_next);
+            // V9 bookshelf: the books on the card (not when a self-test names
+            // its book: that keeps the old direct open).
+            if (!selftest_book_fixed_ && story_sd_.Mounted()) ScanShelf();
             book_outline_ready_.store(true);
             // Restored in Story without a readable book (no card, empty or
             // broken pack): go home instead of opening an empty reader. If
             // even that cannot be saved, PetCommitted escapes to home.
             if (kid_app::RestoredStoryNeedsHome(pet_event_mode_.load(),
-                                                story_sd_.Ready() && book_outline_.pages > 0)) {
+                                                (story_sd_.Ready() && book_outline_.pages > 0) ||
+                                                    shelf_.UseShelf())) {
                 ESP_LOGI(TAG, "PET_STORY_RESTORE_HOME reason=no_book");
                 if (!pet_service_.PostLocal(kid_app::PetAction::StopStory))
                     EscapeStoryHome("no_book");
             }
         }
+        // V9: a card whose only book is not the default one (see ScanShelf).
+        if (story_sd_.Ready() && shelf_book_[0] && !story_pcm_.Ready() &&
+            !story_pcm_.Start("/sdcard/books", shelf_book_,
+                              {&StoryAudioBegin, &StoryAudioPush,
+                               &StoryAudioCancel}, this))
+            ESP_LOGW(TAG, "PET_STORY_AUDIO_UNAVAILABLE");
         if (story_sd_.Ready() && !story_pcm_.Ready() &&
             !story_pcm_.Start("/sdcard/books", story_book_,
+                              {&StoryAudioBegin, &StoryAudioPush,
+                               &StoryAudioCancel}, this))
+            ESP_LOGW(TAG, "PET_STORY_AUDIO_UNAVAILABLE");
+        // V9: the default book is not on the card but the shelf has books:
+        // the narration worker starts without one and the pick gives it one.
+        if (!story_sd_.Ready() && shelf_.UseShelf() && !story_pcm_.Ready() &&
+            !story_pcm_.Start("/sdcard/books", nullptr,
                               {&StoryAudioBegin, &StoryAudioPush,
                                &StoryAudioCancel}, this))
             ESP_LOGW(TAG, "PET_STORY_AUDIO_UNAVAILABLE");
@@ -829,6 +1566,7 @@ BOARD_WORKER = r'''
     }
 
     void RequestPetModeToggle() {
+        if (epd_bench_active_.load()) return;
         if (pet_toggle_busy_.exchange(true)) return;
         const BaseType_t started = xTaskCreate(
             [](void* context) {
@@ -852,6 +1590,8 @@ BOARD_WORKER = r'''
     Button dial_up_{GPIO_NUM_4};
     Button dial_press_{GPIO_NUM_5};
     Button dial_down_{GPIO_NUM_6};
+    std::atomic<bool> epd_bench_active_{false};
+    std::atomic<bool> epd_bench_stop_{false};
     QueueHandle_t pet_input_queue_ = nullptr;
     kid_app::InputHub input_hub_;
 
@@ -896,6 +1636,10 @@ BOARD_WORKER = r'''
                  event.repeat ? 1 : 0, pet_mode_.load() ? 1 : 0);
         // A child using the dial is activity; do not auto-power-off.
         if (power_save_timer_) power_save_timer_->WakeUp();
+        if (epd_bench_active_.load()) {
+            if (event.kind == kid_app::InputKind::DialLong) epd_bench_stop_.store(true);
+            return;
+        }
         if (event.kind == kid_app::InputKind::SleepRequest) sleep_requests_.fetch_add(1);
         // V3-06: the open parent menu takes every input: no pet action, no
         // sleep flow (PowerManager counts the menu as busy).
@@ -937,6 +1681,21 @@ BOARD_WORKER = r'''
         if (pet_event_mode_.load() == kid_app::PetMode::Story && book_.Active()) {
             ApplyBookStep(book_.OnInput(event.kind, NowMs()), "input");
             return;
+        }
+        // V9: the bookshelf takes the dial until a book is picked.
+        if (pet_event_mode_.load() == kid_app::PetMode::Story && !book_.Active()) {
+            const auto story_phase = static_cast<StoryPhase>(story_phase_.load());
+            if (story_phase == StoryPhase::Shelf) {
+                HandleShelfInput(event.kind);
+                return;
+            }
+            if (story_phase == StoryPhase::Opening || story_phase == StoryPhase::Leaving) {
+                // The book is opening: only a long press does anything (home).
+                if (story_phase == StoryPhase::Opening &&
+                    event.kind == kid_app::InputKind::DialLong)
+                    ShelfGoHome();
+                return;
+            }
         }
         kid_app::PetInputDecision decision{};
         bool begin_sleep = false;
@@ -1249,7 +2008,10 @@ BOARD_WORKER = r'''
                 if (!pet_service_.PostLocal(kid_app::PetAction::StartStory)) result = "rejected";
                 break;
             case kid_app::VoiceAction::PageNext:
-                if (!book_.Active() || book_.Asking()) {
+                if (!book_.Active() &&
+                    static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+                    HandleShelfInput(kid_app::InputKind::DialDown);  // V9: next book
+                } else if (!book_.Active() || book_.Asking()) {
                     result = "busy";  // still opening / answer the question first
                 } else if (book_.Missing() != kid_app::BookMissing::None) {
                     result = "no_book";
@@ -1258,7 +2020,10 @@ BOARD_WORKER = r'''
                 }
                 break;
             case kid_app::VoiceAction::PagePrev:  // the dial's "up" in the reader
-                if (!book_.Active() || book_.Asking()) {
+                if (!book_.Active() &&
+                    static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+                    HandleShelfInput(kid_app::InputKind::DialUp);  // V9: previous book
+                } else if (!book_.Active() || book_.Asking()) {
                     result = "busy";
                 } else if (book_.Missing() != kid_app::BookMissing::None) {
                     result = "no_book";
@@ -1268,7 +2033,10 @@ BOARD_WORKER = r'''
                 break;
             case kid_app::VoiceAction::GoHome:  // the dial's long press
                 if (context.scene == kid_app::VoiceScene::Game) {
-                    HandleGameInput(kid_app::InputKind::DialLong);
+                    if (game_mode_ == GameMode::Menu)  // V9: home, not one level up
+                        HandleMenuOutput(game_menu_.Home());
+                    else
+                        HandleGameInput(kid_app::InputKind::DialLong);
                 } else if (book_.Active()) {
                     ApplyBookStep(book_.OnInput(kid_app::InputKind::DialLong, NowMs()), "voice");
                 } else if (!pet_service_.PostLocal(kid_app::PetAction::StopStory)) {
@@ -1404,6 +2172,7 @@ BOARD_WORKER = r'''
             input_hub_.Tick(NowMs());
             kid_app::InputEvent event{};
             while (input_hub_.Next(&event)) HandleInputEvent(event);
+            if (epd_bench_active_.load()) continue;
             UpdateParentMenu();
             UpdateBook();
             UpdateGame(state);
@@ -1411,6 +2180,7 @@ BOARD_WORKER = r'''
             UpdateBattery(state);
             UpdateEnvTips(state);  // V4-03
             UpdateVoiceCommand(state);  // V6-02
+            UpdateWakeGuard(state);  // V9: after the command, see UpdateWakeGuard
             if (!pet_mode_.load() && sleep_flow_.Cancel()) {
                 sleep_active_.store(false);
                 ESP_LOGI(TAG, "PET_SLEEP_CANCELLED reason=pet_off");
@@ -1442,6 +2212,200 @@ BOARD_WORKER = r'''
     // page's 1-bit fallback instead (format and reader stay the same).
     static constexpr bool kBookGreyEnabled = true;
     char story_book_[16] = "forest_friends";  // self-test "book" may change it
+    // V9 bookshelf (docs/V9_MENU_DEEPENING_PROPOSAL.md B1). Story opens the
+    // shelf first when the card holds two or more books; one book (or none)
+    // opens at once like before, and so does a self-test "book" step.
+    // story_phase_ is pet_input's: Pick (not decided yet this visit), Shelf
+    // (covers on the panel), Opening (the pick task is switching the card),
+    // Leaving (home was asked for, the durable StopStory is on its way),
+    // Book (a book is chosen or opening).
+    enum class StoryPhase : uint8_t { Pick, Shelf, Opening, Leaving, Book };
+    kid_app::BookShelf shelf_;                 // filled once before ready
+    kid_app::ShelfView shelf_view_{};          // scene_state_mutex_
+    uint8_t* shelf_thumbs_ = nullptr;          // PSRAM, kMaxBooks thumbnails
+    bool selftest_book_fixed_ = false;         // the "book" step named a book
+    std::atomic<uint8_t> story_phase_{0};      // StoryPhase
+    char shelf_last_[64] = {};                 // book read last (RAM only)
+    char shelf_pick_[64] = {};                 // the book the pick task opens
+    char shelf_book_[64] = {};                 // the book picked from the shelf
+    std::atomic<bool> shelf_pick_busy_{false};  // one pet_shelf task at a time
+    // Log name of the open book: the shelf's pick, else the default / self-test one.
+    const char* BookLogId() const { return shelf_book_[0] ? shelf_book_ : story_book_; }
+
+    void ScanShelf() {
+        shelf_thumbs_ = static_cast<uint8_t*>(heap_caps_malloc(
+            kid_app::BookShelf::kMaxBooks * kid_app::ShelfView::kThumbBytes,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (!shelf_thumbs_) {
+            ESP_LOGW(TAG, "PET_SHELF_NO_MEMORY");
+            return;
+        }
+        const uint32_t started = NowMs();
+        const size_t count = story_sd_.ScanShelf(&shelf_, shelf_thumbs_);
+        ESP_LOGI(TAG, "PET_SHELF_SCAN books=%u ms=%u", static_cast<unsigned>(count),
+                 static_cast<unsigned>(NowMs() - started));
+        // A card whose only book is not the default one opens that book.
+        if (count == 1 && !story_sd_.Ready() && story_sd_.SelectBook(shelf_.At(0).id)) {
+            std::snprintf(shelf_book_, sizeof(shelf_book_), "%s", shelf_.At(0).id);
+            if (kid_app::BuildBookOutline(story_sd_.Reader()->Content(), &book_outline_)) {
+                book_missing_ = kid_app::BookMissing::None;
+                book_outline_.next_book_present =
+                    book_outline_.series_next != 0 &&
+                    story_sd_.ContentBookPresent(book_outline_.series_next);
+            }
+        }
+    }
+
+    // pet_input. Rebuild the shelf picture (ring, read ticks, moon) and show it.
+    void PublishShelf(const char* why) {
+        const int phase = day_phase_.load();
+        const bool bedtime =
+            phase >= 0 && kid_app::BedtimeAvailable(static_cast<kid_app::DayPhase>(phase));
+        uint16_t recent[kid_app::MemoryStore::kRecentBookCapacity] = {};
+        size_t recent_count = 0;
+        {
+            const auto memory = pet_service_.MemoryNow();
+            recent_count = memory.RecentBookCount();
+            for (size_t i = 0; i < recent_count && i < kid_app::MemoryStore::kRecentBookCapacity; ++i)
+                recent[i] = memory.RecentBookAt(i);
+        }
+        SceneStateLock lock(scene_state_mutex_);
+        shelf_view_ = shelf_.View(recent, recent_count, bedtime);
+        const auto scene = kid_app::ShelfScene(shelf_view_);
+        const uint32_t packed = PackPetScene(scene);
+        book_scene_.store(packed);
+        last_pet_scene_.store(packed);
+        if (!sleep_active_.load()) pet_mailbox_.Publish(scene);
+        ESP_LOGI(TAG, "PET_SHELF_VIEW sel=%u first=%u count=%u bedtime=%d why=%s",
+                 static_cast<unsigned>(shelf_view_.selected),
+                 static_cast<unsigned>(shelf_view_.first),
+                 static_cast<unsigned>(shelf_view_.count), bedtime ? 1 : 0, why);
+    }
+
+    // pet_input, Story mode with no book open: decide between the shelf and
+    // the old direct open. True while the shelf is on (or being left).
+    bool UpdateShelfPhase() {
+        const auto phase = static_cast<StoryPhase>(story_phase_.load());
+        if (phase == StoryPhase::Pick) {
+            if (!shelf_.UseShelf()) {
+                story_phase_.store(static_cast<uint8_t>(StoryPhase::Book));
+                return false;
+            }
+            shelf_.Enter(shelf_last_);
+            story_phase_.store(static_cast<uint8_t>(StoryPhase::Shelf));
+            ESP_LOGI(TAG, "PET_SHELF_OPEN count=%u sel=%u",
+                     static_cast<unsigned>(shelf_.Count()),
+                     static_cast<unsigned>(shelf_.Selected()));
+            PublishShelf("open");
+            return true;
+        }
+        return phase == StoryPhase::Shelf || phase == StoryPhase::Opening ||
+               phase == StoryPhase::Leaving;
+    }
+
+    // Phase changes that can race the pick task (Leaving, the reset to Pick,
+    // the task's result) are made under scene_state_mutex_, like every other
+    // piece of Story state; MoveStoryPhase only moves if the phase still is
+    // `from` (a long press or a new visit in between wins).
+    void SetStoryPhase(StoryPhase to) {
+        SceneStateLock lock(scene_state_mutex_);
+        story_phase_.store(static_cast<uint8_t>(to));
+    }
+    bool MoveStoryPhase(StoryPhase from, StoryPhase to) {
+        SceneStateLock lock(scene_state_mutex_);
+        if (story_phase_.load() != static_cast<uint8_t>(from)) return false;
+        story_phase_.store(static_cast<uint8_t>(to));
+        return true;
+    }
+
+    // pet_input: home from the shelf (also while a book is opening). The phase
+    // stays Leaving until Story is left (UpdateBook resets it): going back to
+    // Pick here would reopen the shelf before StopStory commits.
+    void ShelfGoHome() {
+        ESP_LOGI(TAG, "PET_SHELF_HOME");
+        SetStoryPhase(StoryPhase::Leaving);
+        if (!pet_service_.PostLocal(kid_app::PetAction::StopStory)) {
+            ESP_LOGW(TAG, "PET_INPUT_REJECTED");
+            EscapeStoryHome("rejected");  // a long press always gets home
+        }
+    }
+
+    // pet_input: a dial event while the shelf is on.
+    void HandleShelfInput(kid_app::InputKind kind) {
+        const kid_app::ShelfStep step = shelf_.OnInput(kind);
+        if (step.publish) PublishShelf("dial");
+        if (step.home) ShelfGoHome();
+        if (step.pick) {
+            ESP_LOGI(TAG, "PET_SHELF_PICKED index=%u", static_cast<unsigned>(step.index));
+            OpenShelfBook(step.index);
+        }
+    }
+
+    // pet_input: the picked book. Never reads the card here (the input task
+    // stays off the SD): a short task switches it, meanwhile the shelf stays
+    // on the panel and the dial does nothing.
+    void OpenShelfBook(uint8_t index) {
+        if (index >= shelf_.Count()) return;
+        if (shelf_pick_busy_.exchange(true)) return;  // an earlier pick is still running
+        std::snprintf(shelf_pick_, sizeof(shelf_pick_), "%s", shelf_.At(index).id);
+        story_phase_.store(static_cast<uint8_t>(StoryPhase::Opening));
+        // 12 KiB: the outline (a few KiB) is built on this task's stack.
+        if (xTaskCreate([](void* context) {
+                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ShelfPickWork();
+                vTaskDelete(nullptr);
+            }, "pet_shelf", 12288, this, 2, nullptr) != pdPASS) {
+            ESP_LOGW(TAG, "PET_SHELF_PICK_TASK_FAILED");
+            story_phase_.store(static_cast<uint8_t>(StoryPhase::Shelf));
+            shelf_pick_busy_.store(false);
+        }
+    }
+
+    // pet_shelf task. The card is switched while holding the ePaper task's
+    // screen lock (it reads pages from the same reader); the narration worker
+    // reopens it on its own task. On a failure the shelf stays, nothing is
+    // read aloud or remembered.
+    void ShelfPickWork() {
+        char id[sizeof(shelf_pick_)];
+        std::snprintf(id, sizeof(id), "%s", shelf_pick_);
+        if (story_pcm_.Ready()) {
+            StoryAudioCancel(this);
+            story_pcm_.RequestBook(id);
+        }
+        bool opened = false;
+        if (pet_screen_mutex_ &&
+            xSemaphoreTake(pet_screen_mutex_, pdMS_TO_TICKS(15000)) == pdTRUE) {
+            opened = story_sd_.SelectBook(id);
+            book_outline_ = kid_app::BookOutline{};
+            book_missing_ = story_sd_.Missing();
+            if (opened &&
+                !kid_app::BuildBookOutline(story_sd_.Reader()->Content(), &book_outline_)) {
+                ESP_LOGW(TAG, "PET_BOOK_OUTLINE_FAILED");
+                book_missing_ = kid_app::BookMissing::BadBook;
+                opened = false;
+            }
+            if (opened) {
+                book_outline_.next_book_present =
+                    book_outline_.series_next != 0 &&
+                    story_sd_.ContentBookPresent(book_outline_.series_next);
+                book_missing_ = kid_app::BookMissing::None;
+            }
+            book_panel_valid_ = false;
+            xSemaphoreGive(pet_screen_mutex_);
+        }
+        ESP_LOGI(TAG, "PET_SHELF_PICK book=%s ok=%d", id, opened ? 1 : 0);
+        if (opened) {
+            std::snprintf(shelf_book_, sizeof(shelf_book_), "%s", id);
+            std::snprintf(shelf_last_, sizeof(shelf_last_), "%s", id);
+            book_shown_.store(0);
+            SceneStateLock lock(scene_state_mutex_);
+            book_scene_.store(0);
+        }
+        // pet_input opens the reader (or shows the shelf again) from here. Only
+        // if the child is still waiting: after a long press (Leaving) or a
+        // fresh visit (Pick) the phase is not ours to change.
+        MoveStoryPhase(StoryPhase::Opening, opened ? StoryPhase::Book : StoryPhase::Shelf);
+        shelf_pick_busy_.store(false);
+    }
     kid_app::BookOutline book_outline_;        // written once before ready
     kid_app::BookMissing book_missing_ = kid_app::BookMissing::NoCard;  // with it
     std::atomic<bool> book_outline_ready_{false};
@@ -1469,6 +2433,8 @@ BOARD_WORKER = r'''
     void UpdateBook() {
         const uint32_t now = NowMs();
         if (pet_event_mode_.load() != kid_app::PetMode::Story) {
+            if (story_phase_.load() != static_cast<uint8_t>(StoryPhase::Pick))
+                SetStoryPhase(StoryPhase::Pick);  // V9: the next visit starts on the shelf
             if (book_.Active()) {
                 book_.Close();
                 SceneStateLock lock(scene_state_mutex_);
@@ -1483,6 +2449,7 @@ BOARD_WORKER = r'''
             return;
         if (!book_.Active()) {
             if (!book_outline_ready_.load()) return;
+            if (UpdateShelfPhase()) return;  // V9: the shelf is on, the dial picks
             // V8 bedtime story: entering the story in the evening day phase
             // (RTC, offline) starts the quiet mode: low-contrast pages that
             // turn by themselves, no questions, then the normal sleep flow.
@@ -1495,7 +2462,7 @@ BOARD_WORKER = r'''
             ESP_LOGI(TAG,
                      "PET_BOOK_OPEN book=%s pages=%u grey=%u questions=%u kpb2=%d branching=%d "
                      "series=%u:%u/%u bedtime=%d",
-                     story_book_, static_cast<unsigned>(book_outline_.pages),
+                     BookLogId(), static_cast<unsigned>(book_outline_.pages),
                      static_cast<unsigned>(book_outline_.GreyPages()),
                      static_cast<unsigned>(book_outline_.QuestionTotal()),
                      book_outline_.kpb2 ? 1 : 0, book_outline_.branching ? 1 : 0,
@@ -1507,7 +2474,7 @@ BOARD_WORKER = r'''
             // press goes home; nothing is read aloud or remembered.
             if (book_.Missing() != kid_app::BookMissing::None)
                 ESP_LOGW(TAG, "PET_BOOK_MISSING reason=%s book=%s",
-                         kid_app::BookMissingName(book_.Missing()), story_book_);
+                         kid_app::BookMissingName(book_.Missing()), BookLogId());
             kid_app::BookStep open{};
             open.publish = true;
             ApplyBookStep(open, "open");
@@ -1744,6 +2711,7 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(sound_pack_.Revision()),
                  static_cast<unsigned>(NowMs() - started_ms));
         LoadGamePack();  // V4-06: same card, same task
+        kid_app::StartUsbSdUpdate(sound_sd_.load() == kSoundSdMounted);
     }
 
     // Any task. Never asleep (good night only while falling asleep) or
@@ -1803,9 +2771,28 @@ BOARD_WORKER = r'''
             // V5-04: pick the pet's line first; one too soon after the last
             // is dropped without cutting what is playing.
             const bool phrase = request.phrase != 0;
-            const bool game = request.game != 0;  // V4-06 mini-game clip
+            // V9 1E: a game's spoken rule comes from the TF sound pack when
+            // it holds the clip and then plays like a pet line (same volume,
+            // same arbitration). Without a recording the game plays its old
+            // prompt tone, so no pack (or an older one) changes nothing.
+            kid_app::SoundClip rule_clip;
+            const bool rule_found =
+                kid_app::IsGameRuleClip(request.game) &&
+                sound_bank_.LoadGameRule(kid_app::GameRuleGameId(request.game), &rule_clip);
+            const kid_app::RulePlan rule_plan = kid_app::PlanGameRule(request.game, rule_found);
+            const bool rule_recorded = rule_plan.source == kid_app::RuleSource::Pack;
+            if (rule_plan.source == kid_app::RuleSource::Pack)
+                ESP_LOGI(TAG, "PET_GAME_RULE_PACK game=%u token=%u",
+                         static_cast<unsigned>(kid_app::GameRuleGameId(request.game)),
+                         static_cast<unsigned>(request.token));
+            else if (rule_plan.source == kid_app::RuleSource::Tone)
+                ESP_LOGI(TAG, "PET_GAME_RULE_TONE game=%u token=%u",
+                         static_cast<unsigned>(kid_app::GameRuleGameId(request.game)),
+                         static_cast<unsigned>(request.token));
+            request.game = rule_plan.game_clip;
+            const bool game = request.game != 0 && !rule_recorded;  // V4-06 mini-game clip
             // V8: a request with only care lines plays care[0] now.
-            const bool care = !phrase && !game && request.care_count != 0;
+            const bool care = !phrase && !game && !rule_recorded && request.care_count != 0;
             const auto context =
                 static_cast<kid_app::PhraseContext>(phrase ? request.phrase - 1 : 0);
             const bool bedtime = phrase && context == kid_app::PhraseContext::Bedtime;
@@ -1865,7 +2852,7 @@ BOARD_WORKER = r'''
             const char* kind = phrase ? "PHRASE" : "PROMPT";
             const char* key = phrase ? "id" : "index";
             unsigned what = phrase ? phrase_id : request.index;
-            if (game) {  // V4-06: PET_GAME_* clip=<mini-game clip id>
+            if (game || rule_recorded) {  // V4-06: PET_GAME_* clip=<mini-game clip id>
                 kind = "GAME";
                 key = "clip";
                 what = request.game;
@@ -1877,7 +2864,9 @@ BOARD_WORKER = r'''
             }
             kid_app::SoundClip clip;
             kid_app::GameClip game_clip;
-            if (game     ? !kid_app::LoadGameClip(GamePackNow(), request.game, &game_clip)
+            if (game     ? !kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,
+                                                &game_clip)
+                : rule_recorded ? false  // already loaded into rule_clip
                 : care   ? !sound_bank_.LoadCareLine(request.care[0], &clip)
                 : phrase ? !sound_bank_.LoadPhrase(phrase_id, &clip)
                          : !sound_bank_.LoadOption(request.index, &clip)) {
@@ -1885,13 +2874,20 @@ BOARD_WORKER = r'''
                 continue;
             }
             if (game) clip.samples = game_clip.samples;  // streamed by game_clip below
+            else if (rule_recorded) clip = rule_clip;
             const uint64_t session =
-                (uint64_t{game ? 0x47414D45u : care ? 0x43415245u : phrase ? 0x50485253u
-                                                                          : 0x50524F4Du} << 32) |
+                (uint64_t{(game || rule_recorded) ? 0x47414D45u
+                          : care ? 0x43415245u : phrase ? 0x50485253u
+                                                        : 0x50524F4Du} << 32) |
                 request.token;
             if (game)
                 ESP_LOGI(TAG, "PET_GAME_PLAY clip=%u src=%s token=%u samples=%u", what,
                          kid_app::GameClipSourceName(game_clip.source),
+                         static_cast<unsigned>(request.token),
+                         static_cast<unsigned>(clip.samples));
+            else if (rule_recorded)
+                ESP_LOGI(TAG, "PET_GAME_PLAY clip=%u src=%s token=%u samples=%u", what,
+                         kid_app::SoundSourceName(clip.source),
                          static_cast<unsigned>(request.token),
                          static_cast<unsigned>(clip.samples));
             else if (phrase)
@@ -2048,11 +3044,13 @@ BOARD_WORKER = r'''
                 return false;
             case kid_app::PowerEvent::EnterIdle:
                 ESP_LOGI(TAG, "PET_POWER state=idle");
+                LogWakeGuard("enter_idle", Application::GetInstance().GetDeviceState());
                 return false;
             case kid_app::PowerEvent::EnterNap:
                 napping_.store(true);
                 PublishPowerScene(true);
                 ESP_LOGI(TAG, "PET_POWER state=nap phase=%s", PhaseName(day_phase_.load()));
+                LogWakeGuard("enter_nap", Application::GetInstance().GetDeviceState());
                 return false;
             case kid_app::PowerEvent::LeaveNap:
                 napping_.store(false);
@@ -2131,6 +3129,150 @@ BOARD_WORKER = r'''
         conditions.phase_known = phase >= 0;
         if (conditions.phase_known) conditions.phase = static_cast<kid_app::DayPhase>(phase);
         HandlePowerEvent(power_.Tick(now, conditions));
+    }
+
+    // ---- V9 wake guard (voice baseline C3 / C6 / U1) ----
+    // Pet Idle and Nap only change the picture: neither touches the audio
+    // input or the AFE, and the board PowerSaveTimer is built with no sleep
+    // step (see patch_power_save_timer), so the wake word stays armed while
+    // the pet rests. This guard proves it on the serial line and re-arms the
+    // detector if anything switched it off while the board is idle. It never
+    // lowers the CPU clock or enables light sleep (either stops the AFE).
+    // The decisions (settled idle, rate limit, cue conditions) live in
+    // kid_app/wake_guard.h and are unit-tested on the host.
+    // pet_input task only.
+    static constexpr uint32_t kWakeGuardLogMs = 30000;
+    DeviceState wake_guard_prev_ = kDeviceStateIdle;
+    uint32_t wake_guard_log_ms_ = 0;
+    kid_app::WakeRepairGate wake_gate_;
+    kid_app::ChatEndCue chat_cue_;
+    std::atomic<uint8_t> chat_cue_volume_{0};
+    static constexpr uint64_t kChatEndCueSession = uint64_t{0x43554500u} << 32;
+
+    // sleep=1: Pet power state is Idle or Nap (the rest states).
+    void LogWakeGuard(const char* why, DeviceState state) {
+        auto& audio = Application::GetInstance().GetAudioService();
+        auto* codec = GetAudioCodec();
+        ESP_LOGI(TAG, "PET_WAKE_GUARD sleep=%d wakeword=%d input=%d power=%s state=%d why=%s",
+                 (power_.State() == kid_app::PowerState::Idle ||
+                  power_.State() == kid_app::PowerState::Nap) ? 1 : 0,
+                 audio.IsWakeWordRunning() ? 1 : 0,
+                 (codec && codec->input_enabled()) ? 1 : 0,
+                 kid_app::PowerStateName(power_.State()), static_cast<int>(state), why);
+    }
+
+    // C6: the server closes a chat after its no-voice timeout without saying
+    // anything, so the child sees TuanTuan simply go quiet. A short two-note
+    // bell (synthesised, no TTS, no asset) marks the end. It goes through the
+    // same local PCM queue as prompts and songs at PromptVolumePct(), so the
+    // parent volume and quiet ceilings apply (volume 0 never plays).
+    kid_app::CueConditions ChatEndCueConditions(DeviceState state) {
+        kid_app::CueConditions c;
+        const int phase = day_phase_.load();
+        c.idle = Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
+                 state == kDeviceStateIdle && pet_mode_.load();
+        c.phase_known = phase >= 0;
+        c.night = phase == static_cast<int>(kid_app::DayPhase::Night);
+        c.sleeping = sleep_flow_.Active() || sleep_active_.load();
+        c.quiet_hours = quiet_hours_.load();
+        c.power_off = power_.State() == kid_app::PowerState::Off;
+        c.command_pending = voice_cmd_.load() != 0 ||
+                            voice_deferred_.Pending() != kid_app::VoiceCommand::Unknown;
+        c.volume_zero = PromptVolumePct() == 0;
+        // An error alert plays its own sound first; a song or prompt may run.
+        c.audio_busy = !Application::GetInstance().GetAudioService().IsIdle();
+        return c;
+    }
+
+    static bool ChatEndCuePush(const int16_t* pcm, size_t count, void*) {
+        return Application::GetInstance().GetAudioService().TryQueueLocalStoryPcm(
+            kChatEndCueSession, pcm, count);
+    }
+
+    void ChatEndCueTask() {
+        static constexpr kid_app::Note kNotes[] = {{79, 2}, {72, 4}};  // G5, C5
+        kid_app::MelodyStreamer streamer;
+        if (!streamer.Start({kNotes, 2, 120}, kid_app::Timbre::Bell, chat_cue_volume_.load())) {
+            ESP_LOGW(TAG, "PET_CHAT_END_CUE_FAILED reason=start");
+            return;
+        }
+        auto& audio = Application::GetInstance().GetAudioService();
+        bool begun = false;
+        for (int i = 0; i < 20 && !begun; ++i) {
+            if (!PromptAllowed()) return;  // sleep or not idle: stay silent
+            begun = audio.BeginLocalStoryPcm(kChatEndCueSession);
+            if (!begun) vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        if (!begun) {
+            ESP_LOGW(TAG, "PET_CHAT_END_CUE_FAILED reason=busy");
+            return;
+        }
+        for (;;) {
+            if (!PromptAllowed()) return;  // a newer state wins
+            const auto result = streamer.Step(&ChatEndCuePush, nullptr);
+            if (result == kid_app::MelodyStreamer::Result::Done) break;
+            if (result == kid_app::MelodyStreamer::Result::Stuck) {
+                ESP_LOGW(TAG, "PET_CHAT_END_CUE_FAILED reason=queue");
+                return;
+            }
+            if (streamer.Waiting()) vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        ESP_LOGI(TAG, "PET_CHAT_END_CUE_PLAYED volume=%u",
+                 static_cast<unsigned>(chat_cue_volume_.load()));
+    }
+
+    void StartChatEndCue() {
+        chat_cue_volume_.store(PromptVolumePct());
+        if (xTaskCreate([](void* context) {
+                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ChatEndCueTask();
+                vTaskDelete(nullptr);
+            }, "pet_cue", 4096, this, 2, nullptr) != pdPASS)
+            ESP_LOGW(TAG, "PET_CHAT_END_CUE_FAILED reason=task");
+    }
+
+    // pet_input, every loop AFTER UpdateVoiceCommand (so a command decided
+    // this loop is already visible to the cue checks).
+    void UpdateWakeGuard(DeviceState state) {
+        const DeviceState prev = wake_guard_prev_;
+        wake_guard_prev_ = state;
+        if (!pet_mode_.load()) {
+            chat_cue_.OnState(false, false, 0);  // cancel
+            wake_gate_.Observe(false, false, true, 0);
+            return;
+        }
+        const uint32_t now = NowMs();
+        auto& app = Application::GetInstance();
+        auto& audio = app.GetAudioService();
+        const bool was_chatting = prev == kDeviceStateListening || prev == kDeviceStateSpeaking;
+        chat_cue_.OnState(was_chatting, state == kDeviceStateIdle, now);
+        if (was_chatting && state == kDeviceStateIdle) LogWakeGuard("chat_end", state);
+        if (chat_cue_.Poll(ChatEndCueConditions(state), now)) {
+            ESP_LOGI(TAG, "PET_CHAT_END_CUE sound=bell");
+            StartChatEndCue();
+        }
+        // Re-arm the wake word only for a settled "idle but not running",
+        // read live (the state of this loop pass can be a few passes old and
+        // a wake word clears RUNNING just before the main task leaves idle),
+        // then re-check on the main task right before acting.
+        if (wake_gate_.Observe(app.GetDeviceState() == kDeviceStateIdle,
+                               audio.IsWakeWordRunning(),
+                               sleep_flow_.Active() || sleep_active_.load(), now)) {
+            const int attempt = wake_gate_.Tries();
+            app.Schedule([attempt]() {
+                auto& main_app = Application::GetInstance();
+                auto& main_audio = main_app.GetAudioService();
+                if (main_app.GetDeviceState() != kDeviceStateIdle ||
+                    main_audio.IsWakeWordRunning())
+                    return;  // woke up (or came back) in the meantime
+                main_audio.EnableWakeWordDetection(true);
+                ESP_LOGW(TAG, "PET_WAKE_GUARD repair=1 try=%d wakeword=%d", attempt,
+                         main_audio.IsWakeWordRunning() ? 1 : 0);
+            });
+        }
+        if (state == kDeviceStateIdle && now - wake_guard_log_ms_ >= kWakeGuardLogMs) {
+            wake_guard_log_ms_ = now;
+            LogWakeGuard("periodic", state);
+        }
     }
 
     // Plain power-on (no trial script, no alarm): open Pet mode as soon as
@@ -3214,8 +4356,12 @@ BOARD_WORKER = r'''
     // V4-07: the Game rail item first opens game_menu_ (quiz / tilt ball /
     // peekaboo); the quiz is game_, the other two are motion_. game_mode_
     // says which one owns the dial and the screen.
-    enum class GameMode : uint8_t { None, Menu, Quiz, Motion, Play, Care, Sound };
+    enum class GameMode : uint8_t { None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound };
     kid_app::GameMenu game_menu_;              // pet_input only
+    kid_app::QuizResultMenu quiz_result_;      // pet_input only
+    uint32_t quiz_result_frame_ = 0;           // pet_input only
+    bool quiz_result_voice_pending_ = false;  // pet_input only
+    std::atomic<uint32_t> quiz_result_shown_{0};  // kid_epd acknowledges the drawn frame
     kid_app::MotionGameSession motion_;        // pet_input only
     GameMode game_mode_ = GameMode::None;      // pet_input only
     uint8_t motion_round_logged_ = 0;          // pet_input
@@ -3251,21 +4397,27 @@ BOARD_WORKER = r'''
     uint8_t game_round_logged_ = 0;            // pet_input
     std::atomic<uint32_t> game_seed_{0};       // self-test "game" step, 0 = random
     std::atomic<uint32_t> game_tokens_{0};
-    // Owns the one boot-selected KPG1 file/reader throughout this boot;
-    // never swaps it while the game/audio workers share the same pointer.
     kid_app::GameCourseLoader game_courses_;
+    kid_app::PilotCourseBank pilot_courses_;
+    std::atomic<uint8_t> pilot_courses_available_{0};
+    kid_app::PilotCourse quiz_course_ = kid_app::PilotCourse::Builtin;  // pet_input
     static constexpr uint8_t kGamePackPending = 0, kGamePackNone = 1, kGamePackReady = 2;
     std::atomic<uint8_t> game_pack_state_{kGamePackPending};
 
     bool GameActive() const { return game_active_.load(); }
-    kid_app::GamePackReader* GamePackNow() {
+    kid_app::GamePackReader* GamePackNow(kid_app::PilotCourse course) {
+        if (course == kid_app::PilotCourse::Builtin) return nullptr;
+        if (course != kid_app::PilotCourse::Boot) {
+            return (pilot_courses_available_.load() & kid_app::PilotCourseBit(course))
+                ? pilot_courses_.Pack(course) : nullptr;
+        }
         return game_pack_state_.load() == kGamePackReady ? game_courses_.Pack() : nullptr;
     }
 
     // pet_prompt, once at boot after the sound pack. Parent-owned TF file
     // /games/active.txt selects which preinstalled KPG1 to open; malformed,
     // missing or invalid content falls back to default.kpg, then builtin.
-    // No runtime hot switch: GameClip and GameSession share this reader.
+    // The optional course menu uses separate, immutable readers.
     void LoadGamePack() {
         const uint32_t started_ms = NowMs();
         const char* state = "no_sd";
@@ -3284,6 +4436,13 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(game_courses_.ContentId()),
                  static_cast<unsigned>(game_courses_.Pack() ? game_courses_.Pack()->Revision() : 0),
                  static_cast<unsigned>(NowMs() - started_ms));
+        if (sound_sd_.load() == kSoundSdMounted) {
+            const uint32_t pilot_started_ms = NowMs();
+            const uint8_t available = pilot_courses_.LoadAtBoot("/sdcard/games", game_courses_);
+            pilot_courses_available_.store(available);
+            ESP_LOGI(TAG, "PET_PILOT_COURSES mask=%u ms=%u", static_cast<unsigned>(available),
+                     static_cast<unsigned>(NowMs() - pilot_started_ms));
+        }
     }
 
     // pet_input. Quiet hours are for sleeping, a low battery for charging:
@@ -3299,10 +4458,11 @@ BOARD_WORKER = r'''
         return false;
     }
 
-    void PostGameClip(uint16_t clip) {
+    void PostGameClip(uint16_t clip, kid_app::PilotCourse course = kid_app::PilotCourse::Builtin) {
         if (!clip || !pet_mode_.load() || sleep_active_.load() || ParentMenuOpen()) return;
         kid_app::PromptRequest request{};
         request.game = clip;
+        request.game_course = course;
         request.token = game_tokens_.fetch_add(1) + 1;
         PostPrompt(request);
     }
@@ -3318,11 +4478,13 @@ BOARD_WORKER = r'''
         }
         scene.kind = kid_app::SceneKind::Game;
         scene.game = game_mode_ == GameMode::Menu     ? game_menu_.View()
+                     : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
                      : game_mode_ == GameMode::Motion ? motion_.View()
                      : game_mode_ == GameMode::Play   ? play_.View()  // V8
                      : game_mode_ == GameMode::Sound  ? PublishableSoundView()  // V8 sound
                      : mic_session_                   ? mic_game_.View()  // V4-08
                                                       : game_.View();
+        if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
         pet_mailbox_.Publish(scene);
     }
 
@@ -3347,25 +4509,67 @@ BOARD_WORKER = r'''
         OpenGameMenu(0);
     }
 
-    void OpenGameMenu(uint8_t start) {
-        const auto out = game_menu_.Start(NowMs(), start);
-        if (out.finished) {  // an empty activity group: leave the game frame, never stick in it
+    // pet_input: today's pick, the play menu's first card (V9 1A,
+    // activity_recommend.h). A pure function of the day, the day phase, the
+    // boredom on the home face, the game played last and the parent's motion
+    // switch; the age band stays "all" until the parent age setting exists.
+    void RefreshGamePick() {
+        kid_app::RecommendInput in{};
+        in.day = local_day_.load();
+        const int phase = day_phase_.load();
+        in.evening = phase == static_cast<int>(kid_app::DayPhase::Evening) ||
+                     phase == static_cast<int>(kid_app::DayPhase::Night);
+        // Raw need level (not the home face's top need: hungry or sleepy can
+        // outrank bored there and would hide it). Clock unknown: no need.
+        const uint32_t minute = local_minute_.load();
+        in.bored = minute == 0 ? 0
+                               : pet_service_.CareNow().Needs(minute, phase >= 0
+                                     ? static_cast<kid_app::DayPhase>(phase)
+                                     : kid_app::DayPhase::Day).bored;
+        in.last_game = kid_app::GameChoiceOfMemoryId(pet_service_.MemoryNow().Today().last_game);
+        in.motion_ok = motion_enabled_.load();
+        game_menu_.SetRecommendation(kid_app::RecommendToday(in));
+    }
+
+    // Shows a freshly started play menu (a start result of game_menu_): the
+    // game frame, the menu scene. False when nothing opened (not a play row):
+    // the board has left the game frame again, never stuck in it.
+    bool ShowGameMenu(const kid_app::GameMenuOutput& out) {
+        if (out.finished) {
             ESP_LOGW(TAG, "PET_GAME_MENU_EMPTY");
             EndGame("menu_empty");
-            return;
+            return false;
         }
+        SceneStateLock lock(scene_state_mutex_);
+        game_active_.store(true);
+        game_mode_ = GameMode::Menu;
+        pet_mailbox_.game_only.store(true);
         {
-            SceneStateLock lock(scene_state_mutex_);
-            game_active_.store(true);
-            game_mode_ = GameMode::Menu;
-            pet_mailbox_.game_only.store(true);
-            {
-                SceneStateLock anim_lock(anim_mutex_);
-                anim_director_.Reset(NowMs());
-            }
-            PublishGameSceneLocked();
+            SceneStateLock anim_lock(anim_mutex_);
+            anim_director_.Reset(NowMs());
         }
+        PublishGameSceneLocked();
+        return true;
+    }
+
+    // Opens the play menu's first level (the pages); `start` is the top card.
+    void OpenGameMenu(uint8_t start) {
+        RefreshGamePick();
+        game_menu_.SetCourseAvailability(pilot_courses_available_.load());
+        const auto out = game_menu_.Start(NowMs(), start);
+        if (!ShowGameMenu(out)) return;
         ESP_LOGI(TAG, "PET_GAME_MENU highlight=%u", static_cast<unsigned>(start));
+        PostGameClip(out.clip);
+    }
+
+    // After a refusal (motion off, no handler): the play menu again, on the
+    // game's own page with the highlight on its card.
+    void OpenGameMenuOn(kid_app::GameChoice game) {
+        RefreshGamePick();
+        game_menu_.SetCourseAvailability(pilot_courses_available_.load());
+        const auto out = game_menu_.StartOn(NowMs(), game);
+        if (!ShowGameMenu(out)) return;
+        ESP_LOGI(TAG, "PET_GAME_MENU reopen=%s", kid_app::GameChoiceName(game));
         PostGameClip(out.clip);
     }
 
@@ -3377,8 +4581,9 @@ BOARD_WORKER = r'''
         }
         if (out.chosen != kid_app::GameChoice::None) {
             ESP_LOGI(TAG, "PET_GAME_CHOICE game=%s", kid_app::GameChoiceName(out.chosen));
-            if (out.chosen == kid_app::GameChoice::Quiz) {
-                StartQuiz();
+            const kid_app::PilotCourse course = kid_app::PilotCourseOf(out.chosen);
+            if (out.chosen == kid_app::GameChoice::Quiz || course != kid_app::PilotCourse::Boot) {
+                StartQuiz(course);
             } else if (out.chosen == kid_app::GameChoice::Candle ||
                        out.chosen == kid_app::GameChoice::Clap) {  // V4-08
                 StartMicGame(out.chosen == kid_app::GameChoice::Candle
@@ -3388,7 +4593,7 @@ BOARD_WORKER = r'''
                        out.chosen == kid_app::GameChoice::Peekaboo) {
                 if (!motion_enabled_.load()) {  // parents switched motion off
                     ESP_LOGI(TAG, "PET_GAME_REFUSED reason=motion_off");
-                    OpenGameMenu(kid_app::ActivityIndexOf(out.chosen));
+                    OpenGameMenuOn(out.chosen);
                 } else {
                     StartMotion(out.chosen == kid_app::GameChoice::Ball
                                     ? kid_app::MotionKind::Ball
@@ -3399,7 +4604,7 @@ BOARD_WORKER = r'''
                 const kid_app::Activity* row = kid_app::FindActivity(out.chosen);
                 if (row && row->needs == kid_app::ActivityNeeds::Motion && !motion_enabled_.load()) {
                     ESP_LOGI(TAG, "PET_GAME_REFUSED reason=motion_off");
-                    OpenGameMenu(kid_app::ActivityIndexOf(out.chosen));
+                    OpenGameMenuOn(out.chosen);
                 } else {
                     StartPlayGame(game);
                 }
@@ -3420,7 +4625,7 @@ BOARD_WORKER = r'''
                     if (row->group == kid_app::ActivityGroup::Care)
                         OpenCareMenu(kid_app::ActivityIndexOf(out.chosen));
                     else
-                        OpenGameMenu(kid_app::ActivityIndexOf(out.chosen));
+                        OpenGameMenuOn(out.chosen);
                 } else {
                     StartCare(CareKindOf(out.chosen));
                 }
@@ -3428,11 +4633,15 @@ BOARD_WORKER = r'''
                 // A row without a handler in this build: stay in the menu.
                 ESP_LOGW(TAG, "PET_GAME_REFUSED reason=no_handler game=%s",
                          kid_app::GameChoiceName(out.chosen));
-                OpenGameMenu(kid_app::ActivityIndexOf(out.chosen));
+                OpenGameMenuOn(out.chosen);
             }
             return;
         }
         if (!out.redraw) return;
+        if (out.level_changed)  // V9 1A: into a page, or back to the pages
+            ESP_LOGI(TAG, "PET_GAME_MENU_LEVEL level=%s page=%s",
+                     game_menu_.Level() == kid_app::MenuLevel::Top ? "top" : "games",
+                     kid_app::ActivityCategoryName(game_menu_.Category()));
         ESP_LOGI(TAG, "PET_GAME_MENU_SELECT index=%u",
                  static_cast<unsigned>(game_menu_.View().highlight));
         SceneStateLock lock(scene_state_mutex_);
@@ -3587,6 +4796,7 @@ BOARD_WORKER = r'''
             }
             {
                 SceneStateLock lock(scene_state_mutex_);
+                quiz_course_ = kid_app::PilotCourse::Builtin;
                 game_mode_ = GameMode::Quiz;
                 PublishGameSceneLocked();
             }
@@ -3624,8 +4834,12 @@ BOARD_WORKER = r'''
     }
 
     // pet_input, after the menu choice (scene_state_mutex_ released).
-    void StartQuiz() {
-        kid_app::GamePackReader* pack = GamePackNow();
+    void StartQuiz(kid_app::PilotCourse course) {
+        kid_app::GamePackReader* pack = GamePackNow(course);
+        if (!pack && course != kid_app::PilotCourse::Boot) {
+            EndGame("course_unavailable");
+            return;
+        }
         const kid_app::GameRound* pool = pack ? pack->Rounds() : kid_app::BuiltinGameRounds();
         const size_t count = pack ? pack->RoundCount() : kid_app::BuiltinGameRoundCount();
         const uint16_t id = pack ? pack->ContentId() : kid_app::kBuiltinGameId;
@@ -3641,6 +4855,7 @@ BOARD_WORKER = r'''
         {
             SceneStateLock lock(scene_state_mutex_);
             game_active_.store(true);
+            quiz_course_ = course;
             game_mode_ = GameMode::Quiz;
             pet_mailbox_.game_only.store(true);
             {
@@ -3653,11 +4868,24 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(id), static_cast<unsigned>(seed),
                  static_cast<unsigned>(game_.Result().rounds));
         LogGameRound();
-        PostGameClip(out.clip);
+        PostGameClip(out.clip, course);
     }
 
     void ApplyGameOutput(const kid_app::GameOutput& out) {
-        PostGameClip(out.clip);
+        if (out.finished && game_.Result().end == kid_app::GameEnd::Completed &&
+            kid_app::PilotCourseBit(quiz_course_)) {
+            quiz_result_.Open(NowMs());
+            if (++quiz_result_frame_ == 0) ++quiz_result_frame_;
+            quiz_result_voice_pending_ = true;
+            {
+                SceneStateLock lock(scene_state_mutex_);
+                game_mode_ = GameMode::QuizResult;
+                PublishGameSceneLocked();
+            }
+            RecordGameEnd(game_.Result(), "quiz", "completed");
+            return;
+        }
+        PostGameClip(out.clip, quiz_course_);
         if (out.finished) {
             EndGame(kid_app::GameEndName(game_.Result().end));
             return;
@@ -3666,6 +4894,44 @@ BOARD_WORKER = r'''
         if (game_.View().round != game_round_logged_) LogGameRound();
         SceneStateLock lock(scene_state_mutex_);
         if (game_active_.load()) PublishGameSceneLocked();
+    }
+
+    void ApplyQuizResult(kid_app::QuizResultAction action) {
+        switch (action) {
+            case kid_app::QuizResultAction::None:
+                break;
+            case kid_app::QuizResultAction::Redraw: {
+                SceneStateLock lock(scene_state_mutex_);
+                PublishGameSceneLocked();
+                break;
+            }
+            case kid_app::QuizResultAction::Replay:
+                if (GameStartAllowed()) {
+                    ESP_LOGI(TAG, "PET_QUIZ_RESULT choice=replay");
+                    StartQuiz(quiz_course_);
+                } else {
+                    EndGame("replay_refused");
+                }
+                break;
+            case kid_app::QuizResultAction::Home:
+                EndGame("result_home");
+                break;
+            case kid_app::QuizResultAction::Timeout:
+                EndGame("result_idle");
+                break;
+        }
+    }
+
+    void UpdateQuizResult() {
+        const auto action = quiz_result_.Tick(NowMs());
+        if (action != kid_app::QuizResultAction::None) {
+            ApplyQuizResult(action);
+            return;
+        }
+        if (quiz_result_voice_pending_ && quiz_result_shown_.load() == quiz_result_frame_) {
+            quiz_result_voice_pending_ = false;
+            PostGameClip(kid_app::kGameClipCompleted, quiz_course_);
+        }
     }
 
     // pet_input: the dial while a game runs. BOOT and PWR keep their own
@@ -3684,6 +4950,10 @@ BOARD_WORKER = r'''
             default: return;
         }
         if (game_mode_ == GameMode::Menu) HandleMenuOutput(game_menu_.Input(input, NowMs()));
+        else if (game_mode_ == GameMode::QuizResult) {
+            if (input == kid_app::GameInput::Long || quiz_result_shown_.load() == quiz_result_frame_)
+                ApplyQuizResult(quiz_result_.Input(input, NowMs()));
+        }
         else if (game_mode_ == GameMode::Motion) ApplyMotionOutput(motion_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::Play) ApplyPlayOutput(play_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::Care) ApplyCareOutput(care_.Input(input, NowMs()));
@@ -3719,6 +4989,7 @@ BOARD_WORKER = r'''
 
     // pet_input, every loop.
     void UpdateGame(DeviceState state) {
+        PostPendingRelief();  // V9 G5
         if (!game_active_.load()) return;
         if (!pet_mode_.load()) {
             EndGame("pet_off");
@@ -3735,6 +5006,9 @@ BOARD_WORKER = r'''
             case GameMode::Quiz:
                 if (mic_session_) UpdateMicGame(state);  // V4-08
                 else ApplyGameOutput(game_.Tick(NowMs()));
+                break;
+            case GameMode::QuizResult:
+                UpdateQuizResult();
                 break;
             case GameMode::Motion: {
                 const uint8_t pending = motion_gesture_.exchange(0);
@@ -3783,6 +5057,7 @@ BOARD_WORKER = r'''
     void EndGame(const char* reason, bool publish_home = true) {
         if (!game_active_.load()) return;
         DisarmMic();  // V4-08: the microphone is off as soon as a game ends, whatever the reason
+        const bool closing_result = game_mode_ == GameMode::QuizResult;
         // Interrupt is a no-op for a game that already finished by itself.
         kid_app::GameResult result{};
         const char* mode = "quiz";
@@ -3809,6 +5084,11 @@ BOARD_WORKER = r'''
             case GameMode::Sound:
                 StopSound();  // V8: wipes the parrot recording, stops songs
                 mode = "sound";
+                break;
+            case GameMode::QuizResult:
+                quiz_result_.Close();
+                quiz_result_voice_pending_ = false;
+                StopPrompt();
                 break;
             case GameMode::Quiz:
             case GameMode::None:
@@ -3838,6 +5118,14 @@ BOARD_WORKER = r'''
                 pet_mailbox_.Publish(WithVoiceFace(UnpackPetScene(last_pet_scene_.load())));
         }
         FinishCareFeed();  // V8: the meal the child chose, also if interrupted
+        if (closing_result) {
+            ESP_LOGI(TAG, "PET_QUIZ_RESULT exit=%s", reason);
+            return;  // the round outcome was recorded when the cards appeared
+        }
+        RecordGameEnd(result, mode, reason);
+    }
+
+    void RecordGameEnd(const kid_app::GameResult& result, const char* mode, const char* reason) {
         // ADR-012: only a finished game with a correct dial answer counts for
         // growth (GAME_COMPLETED, source Device, option = game id), through
         // the ledger like every other memory (RecordMemory). Id and day go
@@ -3847,9 +5135,15 @@ BOARD_WORKER = r'''
         const bool growth =
             kid_app::GameCompletedMemoryEvent(result, kid_app::kLocalEventBit, 0, &memory);
         bool posted = false;
+        uint16_t relief = 0;
         if (growth) {
+            relief = BoredReliefLine();  // V9 G5: read before the game resets boredom
             memory.id = 0;
             posted = RecordMemory(memory);
+        }
+        if (posted && relief) {  // after the game's own end line, never over it
+            pending_relief_ = relief;
+            pending_relief_ms_ = NowMs();
         }
         ESP_LOGI(TAG, "PET_GAME_END mode=%s end=%s reason=%s played=%u/%u correct=%u id=%u "
                  "growth=%d posted=%d",
@@ -3950,15 +5244,23 @@ BOARD_WORKER = r'''
         look.need = static_cast<uint8_t>(need);
         look.need_level = level;
         look.festival = static_cast<uint8_t>(festival);
+        // V9 C3 / C4 (not in self-test scripts: their pictures stay V8).
+        if (!selftest_seen_.load()) {
+            look.stage = kid_app::GrowthStageNow(care, pet_service_.MemoryNow());
+            const auto season = kid_app::SeasonOn(rtc, clock_ok);
+            const auto wish = kid_app::TodayWish(kid_app::CareDay(minute),
+                                                 pet_service_.TemperamentNow(), season);
+            look.wish = kid_app::WishPicture(wish, season.treat);
+        }
         festival_.store(static_cast<uint8_t>(festival));
         const uint32_t bits = kid_app::PackLook(look);
         if (home_look_.exchange(bits) != bits)
-            ESP_LOGI(TAG, "PET_CARE_LOOK worn=%u,%u,%u,%u,%u need=%u level=%u festival=%s",
+            ESP_LOGI(TAG, "PET_CARE_LOOK worn=%u,%u,%u,%u,%u need=%u level=%u festival=%s stage=%u",
                      static_cast<unsigned>(look.worn[0]), static_cast<unsigned>(look.worn[1]),
                      static_cast<unsigned>(look.worn[2]), static_cast<unsigned>(look.worn[3]),
                      static_cast<unsigned>(look.worn[4]),
                      static_cast<unsigned>(look.need), static_cast<unsigned>(level),
-                     kid_app::FestivalName(festival));
+                     kid_app::FestivalName(festival), static_cast<unsigned>(look.stage));
         // The festival sticker, once: the device saw the day (source Device).
         // PostCare is refused until the ledger runs; then the next tick retries.
         const uint32_t bit = festival == kid_app::Festival::Birthday
@@ -4026,9 +5328,14 @@ BOARD_WORKER = r'''
         const auto festival = kid_app::FestivalOn(rtc, clock_ok, care.BirthMonth(), care.BirthDay());
         festival_.store(static_cast<uint8_t>(festival));
         uint16_t ids[kid_app::kMaxDiaryLines] = {};
+        // V9 C3: grown up yesterday (or this morning): say so once.
+        const uint8_t grew = selftest_seen_.load()
+                                 ? 0
+                                 : kid_app::GrewOn(care, pet_service_.MemoryNow(),
+                                                   local_day_.load(), true);
         const size_t n = kid_app::ComposeMorning(pet_service_.TemperamentNow(), feel, festival,
                                                  care.GetHabit().habit, ids,
-                                                 kid_app::kMaxDiaryLines);
+                                                 kid_app::kMaxDiaryLines, grew);
         // ids[0] is the V8 hello: the V5-04 good-morning line says it already.
         size_t count = 0;
         for (size_t i = 1; i < n; ++i) out[count++] = ids[i];
@@ -4060,6 +5367,84 @@ BOARD_WORKER = r'''
         PostGameClip(out.clip);
     }
 
+    // V9 G5: "not bored any more" for a game finished while TuanTuan was
+    // bored (level >= 2), else 0. Read-only (the care snapshot). Self-test
+    // scripts never get it (their prompts stay countable).
+    uint16_t BoredReliefLine() {
+        if (selftest_seen_.load()) return 0;
+        const auto care = pet_service_.CareNow();
+        const int phase = day_phase_.load();
+        const auto needs = care.Needs(local_minute_.load(),
+                                      phase >= 0 ? static_cast<kid_app::DayPhase>(phase)
+                                                 : kid_app::DayPhase::Day);
+        return kid_app::BoredReliefClip(needs.bored, pet_service_.TemperamentNow());
+    }
+
+    // pet_input. The relief line waits until the prompt queue is empty (the
+    // game's end clip has been taken) and then follows what is playing
+    // (care_next: no cut). Dropped when a new game starts or after 10 s.
+    uint16_t pending_relief_ = 0;
+    uint32_t pending_relief_ms_ = 0;
+    void PostPendingRelief() {
+        if (!pending_relief_) return;
+        if (NowMs() - pending_relief_ms_ > 10000) {
+            pending_relief_ = 0;
+            return;
+        }
+        if (game_active_.load()) {
+            if (game_mode_ != GameMode::QuizResult) pending_relief_ = 0;
+            return;
+        }
+        if (!prompt_queue_ || uxQueueMessagesWaiting(prompt_queue_)) return;
+        if (!pet_mode_.load() || napping_.load() || ParentMenuOpen() || sleep_active_.load()) {
+            pending_relief_ = 0;
+            return;
+        }
+        kid_app::PromptRequest request{};
+        request.token = care_tokens_.fetch_add(1) + 1;
+        request.care[request.care_count++] = pending_relief_;
+        request.care_next = true;
+        PostPrompt(request);
+        ESP_LOGI(TAG, "PET_CARE_RELIEF clip=%u", static_cast<unsigned>(pending_relief_));
+        pending_relief_ = 0;
+    }
+
+    // pet_input, V9 S4: a lullaby to offer at bedtime. The built-in melodies
+    // (V9-3A) come first: no card needed, no directory scan.
+    bool LullabyAvailable() {
+        kid_app::SongCatalog builtins;
+        AddBuiltinSongs(&builtins);
+        return builtins.HasLullaby() || LullabyOnCard();
+    }
+
+    // pet_input: does the card hold at least one lullaby? Stops at the first.
+    bool LullabyOnCard() {
+        if (sound_sd_.load() != kSoundSdMounted) return false;
+        DIR* dir = opendir("/sdcard/books");
+        if (!dir) return false;
+        bool found = false;
+        while (const dirent* entry = readdir(dir)) {
+            kid_app::SongCatalog one;
+            char stem[kid_app::kSongIdBytes + 1] = {};
+            const size_t n = std::strlen(entry->d_name);
+            if (n < 5 || n >= kid_app::kSongIdBytes + 4) continue;
+            for (size_t i = 0; i + 4 < n; ++i) {
+                const char c = entry->d_name[i];
+                stem[i] = (c >= 'A' && c <= 'Z') ? static_cast<char>(c + 32) : c;
+            }
+            const char* ext = entry->d_name + n - 4;
+            if (!(ext[0] == '.' && (ext[1] | 0x20) == 'k' && (ext[2] | 0x20) == 'p' &&
+                  (ext[3] | 0x20) == 'b'))
+                continue;
+            if (one.Offer(stem) && one.LullabiesOnly().Count()) {
+                found = true;
+                break;
+            }
+        }
+        closedir(dir);
+        return found;
+    }
+
     // pet_input: from the care / play menu or the bedtime ritual.
     void StartCare(kid_app::CareKind kind) {
         const auto care = pet_service_.CareNow();
@@ -4074,6 +5459,26 @@ BOARD_WORKER = r'''
         ctx.habit_done_today = day && care.GetHabit().last_day == day;
         ctx.clock_known = local_minute_.load() != 0;
         ctx.diary = kid_app::MakeDiaryPage(care, memory, day);
+        // V9 1C: the care of the day (C1), today's game toy and growth (G5,
+        // C3), the lullaby question (S4). Self-test scripts keep the V8 flow
+        // (no date: fixed counts) like the bedtime ritual.
+        if (!selftest_seen_.load()) {
+            const uint32_t minute = local_minute_.load();
+            const int phase = day_phase_.load();
+            const auto needs = care.Needs(minute, phase >= 0 ? static_cast<kid_app::DayPhase>(phase)
+                                                             : kid_app::DayPhase::Day);
+            ctx.day = day;
+            ctx.dirty = needs.dirty;
+            ctx.diary.grew = kid_app::GrewOn(care, memory, day, false);
+            if (day) {  // C4: the seasonal foods and today's wish
+                const auto today = kid_app::CivilFromEpoch(static_cast<int64_t>(day) * 86400 + 12 * 3600);
+                ctx.season = kid_app::SeasonOn(today, true);
+                ctx.wish = kid_app::TodayWish(day, ctx.temperament, ctx.season);
+                ctx.diary.treat = ctx.season.treat;
+            }
+        }
+        ctx.toy_art = kid_app::GameToyArt(ctx.diary.last_game);
+        if (kind == kid_app::CareKind::Diary && !battery_.LowPower()) ctx.lullaby = LullabyAvailable();
         kid_app::CareOutput out{};
         if (!care_.Start(kind, ctx, NowMs(), &out)) {
             ESP_LOGW(TAG, "PET_CARE_START_FAILED kind=%s", kid_app::CareKindName(kind));
@@ -4095,17 +5500,24 @@ BOARD_WORKER = r'''
             }
             PublishGameSceneLocked();
         }
-        ESP_LOGI(TAG, "PET_CARE_START kind=%s stickers=0x%x habit=%s", kid_app::CareKindName(kind),
-                 static_cast<unsigned>(ctx.stickers), kid_app::HabitName(ctx.habit));
+        ESP_LOGI(TAG, "PET_CARE_START kind=%s stickers=0x%x habit=%s day=%u dirty=%u lullaby=%d "
+                 "wish=%s season=%d/%u",
+                 kid_app::CareKindName(kind), static_cast<unsigned>(ctx.stickers),
+                 kid_app::HabitName(ctx.habit), static_cast<unsigned>(ctx.day),
+                 static_cast<unsigned>(ctx.dirty), ctx.lullaby ? 1 : 0,
+                 kid_app::FoodName(ctx.wish), ctx.season.dumpling ? 1 : 0,
+                 static_cast<unsigned>(ctx.season.treat));
         if (kind == kid_app::CareKind::Diary) {  // TuanTuan reads today's page
             uint16_t ids[kid_app::kMaxDiaryLines] = {};
             const size_t n = kid_app::ComposeDiary(ctx.diary, ctx.temperament, ids,
                                                    kid_app::kMaxDiaryLines);
             PostCareLines(ids, n);
-            ESP_LOGI(TAG, "PET_CARE_DIARY lines=%u food=%u books=%u games=%u cares=%u habit=%d",
+            ESP_LOGI(TAG, "PET_CARE_DIARY lines=%u food=%u books=%u games=%u cares=%u habit=%d "
+                     "game=%u grew=%u",
                      static_cast<unsigned>(n), static_cast<unsigned>(ctx.diary.last_food),
                      static_cast<unsigned>(ctx.diary.books), static_cast<unsigned>(ctx.diary.games),
-                     static_cast<unsigned>(ctx.diary.cares), ctx.diary.habit_done ? 1 : 0);
+                     static_cast<unsigned>(ctx.diary.cares), ctx.diary.habit_done ? 1 : 0,
+                     static_cast<unsigned>(ctx.diary.last_game), static_cast<unsigned>(ctx.diary.grew));
         } else {
             PostCareClip(out.clip);
         }
@@ -4141,6 +5553,11 @@ BOARD_WORKER = r'''
                      kid_app::CareKindName(out.next), out.sleep ? 1 : 0);
             if (out.next != kid_app::CareKind::None) {  // bedtime: tidy -> diary -> lullaby
                 StartCare(out.next);
+                return;
+            }
+            if (out.song) {  // V9 S4: the child chose the lullaby (10 min, then sleep)
+                care_motion_.store(false);
+                if (!StartSound(SoundKind::Songs, true)) StartCare(kid_app::CareKind::Lull);
                 return;
             }
             const bool bedtime = out.sleep && BedtimeRitualAllowed();
@@ -4286,7 +5703,17 @@ BOARD_WORKER = r'''
         closedir(dir);
     }
 
-    void StartSound(SoundKind kind) {
+    // V9-3A: the built-in melodies are always on the list, card or no card.
+    // Offered after the card scan: a card book with the same id wins.
+    // (melody_synth.h comes in through freertos_song_worker.h.)
+    static void AddBuiltinSongs(kid_app::SongCatalog* catalog) {
+        for (size_t i = 0; i < kid_app::BuiltinMelodyCount(); ++i)
+            catalog->OfferBuiltin(static_cast<uint8_t>(i), kid_app::BuiltinMelodyAt(i).id);
+    }
+
+    // bedtime (V9 S4, songs only): the ritual's lullaby, no list (OpenBedtime).
+    // False when nothing opened; a bedtime caller then goes on to the lull.
+    bool StartSound(SoundKind kind, bool bedtime = false) {
         const uint32_t now = NowMs();
         kid_app::SongOutput song_out{};
         kid_app::ParrotOutput parrot_out{};
@@ -4326,12 +5753,14 @@ BOARD_WORKER = r'''
                 kid_app::SongCatalog catalog;
                 const bool mounted = sound_sd_.load() == kSoundSdMounted;
                 if (mounted) ScanSongs(&catalog);
+                AddBuiltinSongs(&catalog);
                 kid_app::SongContext context;
                 context.quiet_hours = quiet_hours_.load();
                 context.low_battery = battery_.LowPower();
                 context.voice_active = Application::GetInstance().GetDeviceState() != kDeviceStateIdle;
                 context.card_mounted = mounted;
-                ok = songs_.Open(now, context, catalog, &song_out);
+                ok = bedtime ? songs_.OpenBedtime(now, context, catalog, &song_out)
+                             : songs_.Open(now, context, catalog, &song_out);
                 if (ok && !song_worker_.Ready() &&
                     !song_worker_.Start("/sdcard/books", {&SongAudioBegin, &SongAudioPush, &SongAudioCancel}, this))
                     ESP_LOGW(TAG, "PET_SONG_AUDIO_UNAVAILABLE");
@@ -4357,8 +5786,8 @@ BOARD_WORKER = r'''
                 break;
         }
         if (!ok) {
-            EndGame("start_failed");
-            return;
+            if (!bedtime) EndGame("start_failed");
+            return false;
         }
         {
             SceneStateLock lock(scene_state_mutex_);
@@ -4372,7 +5801,9 @@ BOARD_WORKER = r'''
             }
             PublishGameSceneLocked();
         }
-        ESP_LOGI(TAG, "PET_SOUND_START kind=%s", name);
+        ESP_LOGI(TAG, "PET_SOUND_START kind=%s bedtime=%d", name, bedtime ? 1 : 0);
+        if (bedtime) ApplySongOutput(song_out);  // OpenBedtime already asks for the book
+        return true;
     }
 
     void StopSound() {
@@ -4450,6 +5881,17 @@ BOARD_WORKER = r'''
         if (out.start_mic) {
             audio.SetMicFrameTap(true, &ParrotFrameSink, this);
             ESP_LOGI(TAG, "PET_PARROT_REC armed=1");
+            unsigned voice = 0;  // V9: which voice card (a number, never audio)
+            {
+                std::lock_guard<std::mutex> lock(parrot_mutex_);
+                voice = parrot_.View().choice;
+            }
+            ESP_LOGI(TAG, "PET_PARROT_VOICE voice=%u", voice);
+        }
+        if (out.stop_audio) {  // V9: a dial turn while it plays: stop now (already wiped)
+            parrot_play_gen_.fetch_add(1);  // the playback task stops at its next block
+            audio.CancelLocalStoryPcm();
+            ESP_LOGI(TAG, "PET_PARROT_STOP");
         }
         if (out.stop_mic) {
             audio.SetMicFrameTap(false, nullptr, nullptr);
@@ -4546,8 +5988,11 @@ BOARD_WORKER = r'''
         }
         if (out.load) {
             const char* id = songs_.Chosen().id;
-            const bool opened = song_worker_.Ready() && song_worker_.Open(id);
-            ESP_LOGI(TAG, "PET_SONGS_LOAD id=%s ok=%d", id, opened ? 1 : 0);
+            const uint8_t builtin = songs_.Chosen().builtin;
+            const bool opened = song_worker_.Ready() &&
+                                (builtin ? song_worker_.OpenBuiltin(static_cast<uint8_t>(builtin - 1))
+                                         : song_worker_.Open(id));
+            ESP_LOGI(TAG, "PET_SONGS_LOAD id=%s ok=%d builtin=%d", id, opened ? 1 : 0, builtin ? 1 : 0);
             if (!opened) ApplySongOutput(songs_.Loaded(0, NowMs()));
         }
         if (out.play_page) {
@@ -4923,6 +6368,73 @@ BOARD_WORKER = r'''
                     ESP_LOGI(TAG, "PET_SELFTEST_VCMD name=%s", step.name);
                     RequestVoiceCommand(step.name);
                     break;
+                case kid_app::SelfTestOp::EpdBench: {
+                    // An isolated display trial never creates the Pet runtime.
+                    uint8_t drive_frames = 0;
+                    uint8_t held_frames = 0;
+                    auto view = CustomEpdDisplay::BenchView::None;
+                    if (std::strcmp(step.name, "hold4preview") == 0) view = CustomEpdDisplay::BenchView::Pace;
+                    if (std::strcmp(step.name, "holdcontrast") == 0) view = CustomEpdDisplay::BenchView::Contrast;
+                    const bool fade_probe = std::strcmp(step.name, "holdgray") == 0;
+                    const bool balance_probe = std::strcmp(step.name, "holdbias") == 0;
+                    const bool black_hold = std::strcmp(step.name, "holdblack") == 0;
+                    const bool matrix_exit = std::strcmp(step.name, "matrixexit") == 0;
+                    const bool matrix = matrix_exit || std::strcmp(step.name, "matrix") == 0;
+                    const bool continuous = fade_probe || balance_probe || black_hold ||
+                        std::strcmp(step.name, "holdforever") == 0;
+                    if (matrix) view = CustomEpdDisplay::BenchView::Matrix;
+                    else if (black_hold) view = CustomEpdDisplay::BenchView::BlackHoldLoop;
+                    else if (balance_probe) view = CustomEpdDisplay::BenchView::BalanceLoop;
+                    else if (fade_probe) view = CustomEpdDisplay::BenchView::FadeLoop;
+                    else if (continuous || std::strcmp(step.name, "holdloop") == 0)
+                        view = CustomEpdDisplay::BenchView::ContrastLoop;
+                    if (std::strcmp(step.name, "hold4") == 0) held_frames = 2;
+                    if (view != CustomEpdDisplay::BenchView::None ||
+                        std::strcmp(step.name, "hold4burst") == 0) held_frames = 8;
+                    if (std::strcmp(step.name, "short") == 0) drive_frames = 8;
+                    if (held_frames || std::strcmp(step.name, "short4") == 0) drive_frames = 4;
+                    const auto screen_mutex = pet_screen_mutex_;
+                    const bool owns_screen = !screen_mutex ||
+                        xSemaphoreTake(screen_mutex, pdMS_TO_TICKS(1000)) == pdTRUE;
+                    epd_bench_stop_.store(false);
+                    epd_bench_active_.store(continuous || matrix);
+                    if (matrix_exit && xTaskCreate([](void* context) {
+                            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                            vTaskDelay(pdMS_TO_TICKS(18000));
+                            if (self->epd_bench_active_.load()) {
+                                ESP_LOGI(TAG, "PET_EPD_MATRIX_EXIT_KEY down=1");
+                                self->PostKeyEdge(kid_app::InputKey::DialPress, true);
+                                vTaskDelay(pdMS_TO_TICKS(1200));
+                                self->PostKeyEdge(kid_app::InputKey::DialPress, false);
+                                ESP_LOGI(TAG, "PET_EPD_MATRIX_EXIT_KEY down=0");
+                            }
+                            vTaskDelete(nullptr);
+                        }, "epd_exit_key", 4096, this, 2, nullptr) != pdPASS) {
+                        epd_bench_active_.store(false);
+                        if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
+                        ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_exit_key_task");
+                        delete script;
+                        return;
+                    }
+                    const bool bench_ok = owns_screen && !pet_mode_.load() &&
+                        Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
+                        display_ && display_->RunPetOtpBench(drive_frames, held_frames, view,
+                                                            continuous || matrix ? &epd_bench_stop_ : nullptr);
+                    if ((continuous || matrix) && power_save_timer_) power_save_timer_->WakeUp();
+                    epd_bench_active_.store(false);
+                    if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
+                    if (!bench_ok) {
+                        ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_bench step=%u",
+                                 static_cast<unsigned>(i));
+                        delete script;
+                        return;
+                    }
+                    if (continuous) {
+                        selftest_seen_.store(false);
+                        EnterPetAtBoot();
+                    }
+                    break;
+                }
                 case kid_app::SelfTestOp::Battery: {
                     // V3-05: readings as if from the PMIC (status band and
                     // battery policy); "off" hands back to the real PMIC.
@@ -5014,6 +6526,7 @@ BOARD_WORKER = r'''
                         ESP_LOGW(TAG, "PET_SELFTEST_BOOK_IGNORED id=%s", step.name);
                     } else {
                         std::memcpy(story_book_, step.name, sizeof(story_book_));
+                        selftest_book_fixed_ = true;  // V9: keeps the direct open
                         ESP_LOGI(TAG, "PET_SELFTEST_BOOK id=%s", story_book_);
                     }
                     break;
@@ -5164,10 +6677,12 @@ def patch_board(text: str) -> str:
         '#include "kid_app/prompt_scheduler.h"\n'
         '#include "kid_app/prompt_clips.h"\n'
         '#include "kid_app/sound_bank.h"\n'
+        '#include "kid_app/game_rules.h"\n'
         '#include "kid_app/pet_phrases.h"\n'
         '#include "kid_app/memory_phrases.h"\n'
         '#include "kid_app/status_bar.h"\n'
         '#include <wifi_manager.h>\n'
+        '#include "assets/lang_config.h"\n'
         '#include "esp_attr.h"\n'
         '#include "esp_system.h"\n'
         '// Alarm-wake note: kept across chip resets (e.g. the USB-JTAG reset\n'
@@ -5184,6 +6699,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/gesture_detector.h"\n'
         '#include "kid_app/rhythm_scheduler.h"\n'
         '#include "kid_app/power_manager.h"\n'
+        '#include "kid_app/wake_guard.h"\n'
         '#include "kid_app/battery_policy.h"\n'
         '#include "kid_app/env_tips.h"\n'
         '#include "kid_app/parent_menu.h"\n'
@@ -5196,10 +6712,13 @@ def patch_board(text: str) -> str:
         '#include "kid_app/game_pack_reader.h"\n'
         '#include "kid_app/game_course_loader.h"\n'
         '#include "kid_app/motion_game.h"\n'
+        '#include "kid_app/quiz_result_menu.h"\n'
         '#include "kid_app/play_game.h"\n'
         '#include "kid_app/play_content.h"\n'
         '#include "kid_app/activity_list.h"\n'
+        '#include "kid_app/activity_recommend.h"\n'
         '#include "kid_app/care_session.h"\n'
+        '#include "kid_app/growth_stage.h"\n'
         '#include "kid_app/care_calendar.h"\n'
         '#include "kid_app/care_phrases.h"\n'
         '#include "kid_app/memory_store.h"\n'
@@ -5209,8 +6728,10 @@ def patch_board(text: str) -> str:
         '#include <esp_timer.h>\n'
         '#include <freertos/queue.h>\n'
         '#include "kid_app/waveshare_story_sd.h"\n'
+        '#include "kid_app/sd_update.h"\n'
         '#include "kid_app/freertos_story_pcm_worker.h"\n'
         '#include "kid_app/book_reader.h"\n'
+        '#include "kid_app/book_shelf.h"\n'
         '#include "kid_app/memory_store.h"\n'
         '#include "kid_app/sound_view.h"\n'
         '#include "kid_app/parrot_session.h"\n'
@@ -5225,7 +6746,8 @@ def patch_board(text: str) -> str:
                 BOARD_WORKER.rstrip() + "\n\n    void InitializeButtons() {",
                 "board pet worker")
     text = once(text, "            app.ToggleChatState();",
-        """            if (DialPressHeld()) return;  // BOOT + dial = parent combo
+        """            if (epd_bench_active_.load()) return;
+            if (DialPressHeld()) return;  // BOOT + dial = parent combo
             if (ParentMenuOpen()) return;  // V3-06: BOOT does nothing in the parent menu
             if (pet_mode_.load()) {
                 // V6-01: on the pet home screen BOOT talks to XiaoZhi (press
@@ -5272,6 +6794,7 @@ def patch_board(text: str) -> str:
         StartPetInput();
 
         pwr_button_.OnClick([this]() {
+            if (epd_bench_active_.load()) return;
             if (pet_mode_.load()) {
                 // ADR-009: in Pet mode PWR never powers off directly; the
                 // same press reaches InputHub as SleepRequest (sleep flow).
@@ -5287,6 +6810,22 @@ def patch_board(text: str) -> str:
         // until AF/AIE are cleared; on the PMIC power-on pin that would read
         // as a long PWR press, so clear it before anything else.
         ClearRtcAlarm();
+        // Wake word acceptance: PSRAM headroom was only ever estimated. Log the
+        // free / lowest-ever-free / largest block after the audio engine is up
+        // (AfeAudioEngine "After AFE create" appears at ~21 s) and again later.
+        // Read-only heap queries; the task ends itself.
+        xTaskCreate(
+            [](void*) {
+                for (const uint32_t wait_ms : {30000u, 90000u}) {
+                    vTaskDelay(pdMS_TO_TICKS(wait_ms));
+                    ESP_LOGI(TAG, "PET_PSRAM_STATS free=%u min_free=%u largest=%u total=%u",
+                             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+                             static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)),
+                             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
+                             static_cast<unsigned>(heap_caps_get_total_size(MALLOC_CAP_SPIRAM)));
+                }
+                vTaskDelete(nullptr);
+            }, "pet_psram_stats", 3072, nullptr, 1, nullptr);
         // A single short-lived low-priority task repeats the marker after
         // serial monitoring can attach following esptool hard_reset.
         // No NVS, networking, GPIO, audio or EPD changes.
@@ -5312,10 +6851,19 @@ def patch_board(text: str) -> str:
 
 def patch_power_save_timer(text: str) -> str:
     """V3-03: in Pet mode PowerManager owns power-off (sleeping picture and
-    the RTC alarm for the next wake); XiaoZhi's 300 s timer only restarts."""
+    the RTC alarm for the next wake); XiaoZhi's 300 s timer only restarts.
+
+    V9 (voice baseline U1): the sleep step is switched off too
+    (seconds_to_sleep -1). Upstream's sleep step stops wake word detection and
+    the audio input and enables light sleep whenever cpu_max_freq is not -1;
+    this board passes -1 today so the step is inert, and this keeps it that
+    way. The 300 s shutdown (taken over above) is unchanged."""
+    text = once(text, "new PowerSaveTimer(-1, 100, 300);",
+                "new PowerSaveTimer(-1, -1, 300);  // no sleep step: AFE stays on",
+                "board PowerSaveTimer no sleep step")
     return once(text, "        power_save_timer_->OnShutdownRequest([this]() {\n",
         "        power_save_timer_->OnShutdownRequest([this]() {\n"
-        "            if (pet_mode_.load()) {\n"
+        "            if (epd_bench_active_.load() || pet_mode_.load()) {\n"
         "                power_save_timer_->WakeUp();\n"
         "                return;\n"
         "            }\n",
@@ -5327,6 +6875,7 @@ def patch_power_save_timer(text: str) -> str:
 # pack failed on the board ("Approved story .kpb absent") while the reader
 # placeholder hid it. Same setting as Waveshare's own SD example.
 SD_LONG_FILENAMES = ("CONFIG_FATFS_LFN_HEAP=y", "CONFIG_FATFS_MAX_LFN=255")
+USB_UPDATE_CONSOLE = "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y"
 
 # Build-time default OTA URL: our self-hosted pet server (CT 108). A runtime
 # value saved in NVS (Wi-Fi config portal, advanced options) still overrides it.
@@ -5337,14 +6886,49 @@ PET_OTA_URL = 'CONFIG_OTA_URL="http://192.168.1.110:8780/xiaozhi/ota/"'
 PET_SERVER_ORIGIN = 'CONFIG_KID_PET_SERVER_ORIGIN="https://pet.birdshao.cn:8443"'
 
 
-def patch_board_config(text: str) -> str:
-    """Append the Pet SD and OTA URL settings to the board's build (config.json)."""
+# Build-time wake word. "tuantuan" = MultiNet custom wake word "你好团团" (default);
+# "xiaozhi" = upstream default (WakeNet9 "你好小智", nothing overridden). Switch back
+# with PET_WAKE_WORD=xiaozhi, `p1_integrate.py --wake-word xiaozhi`, or by changing
+# WAKE_WORD_DEFAULT. The two detectors are mutually exclusive upstream
+# (afe_audio_engine.cc picks MultiNet when srmodels holds one, else WakeNet).
+WAKE_WORD_ENV = "PET_WAKE_WORD"
+WAKE_WORD_DEFAULT = "tuantuan"
+WAKE_WORD_PINYIN = "ni hao tuan tuan"
+WAKE_WORD_DISPLAY = "你好团团"
+WAKE_WORD_THRESHOLD = 20  # 1-99, smaller = more sensitive (and more false wakes)
+WAKE_WORD_PROFILES = {
+    "tuantuan": (
+        "CONFIG_USE_AFE_WAKE_WORD=n",
+        "CONFIG_USE_CUSTOM_WAKE_WORD=y",
+        # Upstream sdkconfig.defaults.esp32s3 enables this WakeNet model; keep it
+        # out of srmodels.bin so only MultiNet is packed.
+        "CONFIG_SR_WN_WN9_NIHAOXIAOZHI_TTS=n",
+        "CONFIG_SR_MN_CN_MULTINET7_QUANT=y",
+        f'CONFIG_CUSTOM_WAKE_WORD="{WAKE_WORD_PINYIN}"',
+        f'CONFIG_CUSTOM_WAKE_WORD_DISPLAY="{WAKE_WORD_DISPLAY}"',
+        f"CONFIG_CUSTOM_WAKE_WORD_THRESHOLD={WAKE_WORD_THRESHOLD}",
+    ),
+    "xiaozhi": (),
+}
+
+
+def resolve_wake_word(choice: "str | None" = None) -> str:
+    """Explicit argument, else $PET_WAKE_WORD, else WAKE_WORD_DEFAULT."""
+    name = (choice or os.environ.get(WAKE_WORD_ENV) or WAKE_WORD_DEFAULT).strip().lower()
+    if name not in WAKE_WORD_PROFILES:
+        raise RuntimeError(f"Unknown wake word {name!r}; choose one of {sorted(WAKE_WORD_PROFILES)}")
+    return name
+
+
+def patch_board_config(text: str, wake_word: "str | None" = None) -> str:
+    """Append the Pet SD, OTA URL and wake word settings to the board's build (config.json)."""
     config = json.loads(text)
     builds = config.get("builds") or []
     if len(builds) != 1:
         raise RuntimeError(f"Expected one board build in config.json, found {len(builds)}")
     append = builds[0].setdefault("sdkconfig_append", [])
-    for line in (*SD_LONG_FILENAMES, PET_OTA_URL, PET_SERVER_ORIGIN):
+    for line in (*SD_LONG_FILENAMES, USB_UPDATE_CONSOLE, PET_OTA_URL, PET_SERVER_ORIGIN,
+                 *WAKE_WORD_PROFILES[resolve_wake_word(wake_word)]):
         key = line.split("=", 1)[0]
         if any(item.split("=", 1)[0] == key for item in append):
             raise RuntimeError(f"Upstream board config already sets {key}")
@@ -5352,7 +6936,7 @@ def patch_board_config(text: str) -> str:
     return json.dumps(config, indent=4, ensure_ascii=False) + "\n"
 
 
-def run(source: Path) -> None:
+def run(source: Path, wake_word: "str | None" = None) -> None:
     git_head = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
     if git_head != MANIFEST["firmware"]["commit"]:
         raise RuntimeError(f"Wrong firmware commit: {git_head}")
@@ -5380,10 +6964,11 @@ def run(source: Path) -> None:
     # cannot leave half a patched source tree.
     patches = {
         cmake: patch_main_cmake(cmake.read_text(encoding="utf-8")),
-        header: patch_display_voice_h(patch_display_h(header.read_text(encoding="utf-8"))),
-        impl: patch_display_cc(impl.read_text(encoding="utf-8")),
+        header: patch_display_voice_h(patch_display_h(patch_display_transport_h(
+            header.read_text(encoding="utf-8")))),
+        impl: patch_display_cc(patch_display_transport_cc(impl.read_text(encoding="utf-8"))),
         board: patch_power_save_timer(patch_board(board.read_text(encoding="utf-8"))),
-        board_config: patch_board_config(board_config.read_text(encoding="utf-8")),
+        board_config: patch_board_config(board_config.read_text(encoding="utf-8"), wake_word),
         audio_h: v8_mic_frame_tap_patch.patch_audio_h(v4_mic_tap_patch.patch_audio_h(
             patch_audio_h(audio_h.read_text(encoding="utf-8")))),
         audio_cc: v8_mic_frame_tap_patch.patch_audio_cc(v4_mic_tap_patch.patch_audio_cc(
@@ -5404,9 +6989,11 @@ def run(source: Path) -> None:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--source", type=Path, required=True)
+    p.add_argument("--wake-word", choices=sorted(WAKE_WORD_PROFILES),
+                   help=f"default: ${WAKE_WORD_ENV} or {WAKE_WORD_DEFAULT}")
     args = p.parse_args()
     try:
-        run(args.source.resolve())
+        run(args.source.resolve(), args.wake_word)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as e:
         print(f"P1 integration rejected: {e}", file=sys.stderr)
         sys.exit(1)

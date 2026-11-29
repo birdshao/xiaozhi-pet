@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools import kpb2, make_branch_test_book, tuantuan_series  # noqa: E402
+from content_pipeline.bedtime_audio import RATE, read_pcm, silence  # noqa: E402
+from content_pipeline.schema import ContentError, write_json  # noqa: E402
+from tools import kpb2, make_branch_test_book, tuantuan_bedtime, tuantuan_series  # noqa: E402
 from tools.story_pack import make_pack  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "kpb2"
@@ -297,6 +299,38 @@ class TuanTuanSeriesTests(unittest.TestCase):
         like = [q for p in sleep["pages"] for q in p["questions"]]
         self.assertEqual(len(like), 1)
         self.assertEqual(like[0]["like_slot"], kpb2.PREFERENCE_TOPICS["favorite_toy"][0])
+
+    def test_sleep_review_follows_narration_and_excludes_the_preference_prompt(self):
+        sleep = next(story for story in tuantuan_series.load_stories() if story["book_id"] == "tuantuan_sleep")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = tuantuan_series.build_source(sleep, root / "draft", "tone").parent
+            stage = root / "review"
+            report = tuantuan_bedtime.prepare(source, stage)
+            self.assertEqual(report["pages"], 6)
+            self.assertEqual(report["pause_between_pages_ms"], 2500)
+            merged = read_pcm(stage / tuantuan_bedtime.CONTINUOUS)
+            offset = 0
+            for page in range(1, 7):
+                clip = read_pcm(stage / f"page_{page:02d}.wav")
+                if page > 1:
+                    pause = silence(2500)
+                    self.assertEqual(merged[offset:offset + len(pause)], pause)
+                    offset += len(pause)
+                self.assertEqual(merged[offset:offset + len(clip)], clip)
+                offset += len(clip)
+            self.assertEqual(offset, len(merged))
+            self.assertEqual(report["continuous_ms"], round(offset * 1000 / RATE))
+            review = stage / "review.template.json"
+            with self.assertRaisesRegex(ContentError, "complete adult review"):
+                tuantuan_bedtime.build(stage, review, root / "release")
+            values = json.loads(review.read_text(encoding="utf-8"))
+            self.assertFalse(any(values["attestations"].values()))
+            values.update(status="reviewed", reviewer="CI synthetic fixture")
+            values["attestations"] = dict.fromkeys(values["attestations"], True)
+            write_json(root / "fixture-review.json", values)
+            with self.assertRaisesRegex(ContentError, "test tones"):
+                tuantuan_bedtime.build(stage, root / "fixture-review.json", root / "release")
 
 
 if __name__ == "__main__":

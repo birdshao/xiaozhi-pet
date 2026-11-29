@@ -54,7 +54,8 @@ constexpr bool MicArtValid(uint16_t id) { return id >= 101 && id <= 105; }
 // V8 mini games (docs/V8_MINI_GAMES.md): pictures for the new learning
 // rounds and motion games. Not in kGameArtIds and not for KPG1 packs (a
 // pack may only name the catalogue above); append only, never renumber.
-// Simple pictures are 401..599 (201..223 are the care pictures, CareArt). Composite pictures encode their parts in
+// Simple pictures are 401..599 (601.. are the care pictures, CareArt; 201..204 the
+// menu pages, MenuArt). Composite pictures encode their parts in
 // the id (see the PlayArt* helpers) so a round stays four small numbers:
 //   0x2000 pattern strip   0x2800 spot-the-difference pair
 //   0x3000 sized shape     0x3100 size-order strip
@@ -192,6 +193,7 @@ struct GameView {
     uint8_t goal = 0;    // maze: where the carrot is
     uint8_t count = 0;   // wooden man: seconds held still so far
     bool night = false;  // day and night: the moon is up
+    uint32_t result_frame = 0;  // board acknowledgement token for a course result
 
     // Changes drawn below kGameRailTop.
     bool RailDiffers(const GameView& o) const {
@@ -208,7 +210,9 @@ struct GameView {
                sound != o.sound || sa != o.sa || sb != o.sb || sc != o.sc || sd != o.sd ||
                count != o.count || night != o.night;
     }
-    bool operator==(const GameView& o) const { return !RailDiffers(o) && !QuestionDiffers(o); }
+    bool operator==(const GameView& o) const {
+        return result_frame == o.result_frame && !RailDiffers(o) && !QuestionDiffers(o);
+    }
     bool operator!=(const GameView& o) const { return !(*this == o); }
 };
 

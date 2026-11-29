@@ -1,0 +1,80 @@
+{
+  "title": "坏脾气云",
+  "original_title": "Grumpy Cloud",
+  "content_id": 1304,
+  "revision": 1,
+  "source_url": "https://bookdash.org/books/grumpy-cloud/",
+  "license_id": "CC-BY-4.0",
+  "isbn": "978-1-77632-588-7",
+  "creators": {
+    "text": ["Oarabetse Ditlhareng"],
+    "illustration": ["Neil Badenhorst"],
+    "design": ["Mbali Magubane"],
+    "editing": ["Tiffany Mac Sherry"],
+    "translation": ["酷团团内容项目（AI 辅助）"],
+    "publisher": ["Book Dash"]
+  },
+  "voice_provider": "windows-sapi",
+  "voice": "Microsoft Huihui Desktop",
+  "skills": ["language.describe_picture", "social.notice_feelings", "social.ask_for_support"],
+  "pages": [
+    {"source_page": 0, "text": "坏脾气云。这是一个关于发发和一朵云的故事。"},
+    {"source_page": 4, "cards": [
+      {"box": [63, 82, 359, 204], "lines": ["在一个满是心情的地方，", "住着一个叫发发的男孩。"]}
+    ]},
+    {"source_page": 5, "cards": [
+      {"box": [69, 171, 346, 291], "lines": ["发发爱跑，也爱玩。", "他常常笑得很开心。"]}
+    ]},
+    {"source_page": 6, "cards": [
+      {"box": [461, 163, 761, 257], "lines": ["发发有个特别的本领。", "他的心情会跑出来。"]}
+    ]},
+    {"source_page": 7, "cards": [
+      {"box": [52, 128, 351, 272], "lines": ["有一天，发发醒来，", "心里不太痛快。", "一朵皱着眉的云，", "跟着他走了一整天。"]}
+    ]},
+    {"source_page": 8, "cards": [
+      {"box": [442, 75, 752, 176], "lines": ["发发想玩一会儿。", "云跟了过去，", "连玩耍也没那么开心了。"]}
+    ]},
+    {"source_page": 9, "cards": [
+      {"box": [442, 211, 762, 335], "lines": ["发发使劲甩了甩，", "想把云甩开。", "云还是跟着他。"]}
+    ]},
+    {"source_page": 10, "cards": [
+      {"box": [67, 158, 354, 254], "lines": ["发发跳起舞来。", "跳着跳着，云还在那里。"]}
+    ]},
+    {"source_page": 11, "cards": [
+      {"box": [481, 132, 776, 251], "lines": ["妈妈伸出手，", "给云挠了挠痒。", "云还是皱着眉。"]}
+    ]},
+    {"source_page": 12, "cards": [
+      {"box": [70, 117, 357, 245], "lines": ["妈妈又试了一下。", "云的嘴角动了动，", "可它还留在那里。"]}
+    ]},
+    {"source_page": 13, "cards": [
+      {"box": [27, 73, 362, 177], "lines": ["妈妈再挠了一下。", "咯咯！云笑出了声，", "轻轻地飘走了。"]}
+    ]},
+    {"source_page": 14, "cards": [
+      {"box": [450, 132, 761, 245], "lines": ["发发也笑了起来。", "你看，他的嘴角翘起来了。"]}
+    ]},
+    {"source_page": 15, "cards": [
+      {"box": [45, 61, 371, 174], "lines": ["发发想，", "不同的心情都可以有。"]},
+      {"box": [449, 63, 752, 137], "lines": ["笑容也会慢慢回来。"]}
+    ]}
+  ],
+  "activities": [
+    {
+      "title": "看看他们的脸",
+      "pages": [5, 12],
+      "prompt": "找找发发的眉毛和嘴角，再看看云。你从哪里看出他们的心情可能变了？",
+      "followup": "孩子也许会说发发累了、烦了，或只是安静。请他指给你看哪一处让他这么想。"
+    },
+    {
+      "title": "说说发发试过什么",
+      "pages": [8, 11],
+      "prompt": "发发跳舞以后，云还在吗？后来是谁陪着他？请孩子找一个画面，说一说接下来发生了什么。",
+      "followup": "故事里妈妈挠的是云。生活里想抱抱或碰别人，可以先问对方愿不愿意。"
+    },
+    {
+      "title": "试着开口请人陪一会儿",
+      "pages": [],
+      "prompt": "如果今天心里也像有朵云，你想自己待一会儿，还是想请人陪着？",
+      "followup": "可以和孩子轮流说一句「陪我坐一会儿，好吗？」或「我想先歇一会儿」。现在还说不出来，也可以先一起安静坐一会儿。"
+    }
+  ]
+}

@@ -6,6 +6,7 @@
 1. 插画：用 Pillow 画 800x480 的简笔插图（草稿，需要插画师/家长润色）；
 2. 朗读：`--tts edge` 走现有流水线 content_pipeline.speech 的 Edge TTS 草稿
    （需要 edge-tts 和 ffmpeg，晓晓 zh-CN-XiaoxiaoNeural，见 docs/LEARNING_REAL_ASSETS_TTS.md）；
+   `--tts windows-sapi` 用已安装的 Windows 普通话语音；
    `--tts tone` 只生成轻柔的占位音（测试用，不是朗读）；
 3. 写出 book.json 和 DRAFT_STATUS.json。**默认 approved 全为 false**：成人逐页、
    逐题、逐段录音审核后手工改成 true，再 `python -m tools.story_pack pack --reviewed`。
@@ -35,6 +36,7 @@ STORY_DIR = ROOT / "curriculum" / "stories" / "tuantuan"
 VOICE = "zh-CN-XiaoxiaoNeural"
 RATE = 24000
 W, H = 800, 480
+ICON_SIZE = 96
 
 # ------------------------------------------------------------ the pictures
 
@@ -87,13 +89,13 @@ class Art:
         self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=4)
         self.d.ellipse((x - s * 0.2, y - s * 1.1, x + s * 1.5, y + s * 0.7), fill=85)
 
-    def star(self, x, y, s):
+    def star(self, x, y, s, *, outline=170, width=1):
         pts = []
         for k in range(10):
             r = s if k % 2 == 0 else s * 0.45
             a = -math.pi / 2 + k * math.pi / 5
             pts.append((x + math.cos(a) * r, y + math.sin(a) * r))
-        self.d.polygon(pts, fill=255, outline=170)
+        self.d.polygon(pts, fill=255, outline=outline, width=width)
 
     def cloud(self, x, y, s):
         for dx, r in ((-s, 0.6), (0, 0.85), (s, 0.6)):
@@ -186,6 +188,160 @@ class Art:
                             x - s * 0.5 + k * s * 0.4 + s * 0.25, y - s * 0.05 - k * s * 0.15),
                            fill=255, outline=0, width=3)
 
+    def postbox(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .66, x + s, y + s * .66),
+                            s * .12, fill=235, outline=0, width=5)
+        d.rounded_rectangle((x - s * .59, y - s * .42, x + s * .59, y - s * .24),
+                            s * .06, fill=0)
+        d.rectangle((x - s * .35, y - s * .01, x + s * .35, y + s * .45),
+                    fill=255, outline=0, width=3)
+        d.line((x - s * .35, y, x, y + s * .24, x + s * .35, y), fill=0, width=3)
+
+    def night_window(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .72, x + s, y + s * .72),
+                            radius=14, fill=85, outline=0, width=5)
+        self.moon(x + s * .38, y - s * .05, s * .35)
+        self.star(x - s * .55, y - s * .30, s * .12)
+        self.star(x - s * .18, y + s * .26, s * .09)
+        d.line((x - s * 1.12, y + s * .75, x + s * 1.12, y + s * .75), fill=0, width=6)
+
+    def folded_towel(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .42, x + s, y + s * .42),
+                            radius=8, fill=255, outline=0, width=4)
+        d.line((x - s * .77, y + s * .18, x + s * .77, y + s * .18), fill=85, width=4)
+
+    def toy_basket(self, x, y, s):
+        d = self.d
+        d.arc((x - s * .75, y - s * .85, x + s * .75, y + s * .50), 175, 365, fill=0, width=5)
+        d.rounded_rectangle((x - s, y - s * .2, x + s, y + s * .60),
+                            radius=9, fill=255, outline=0, width=4)
+        for offset in (-.55, 0, .55):
+            d.line((x + s * offset, y + s * .05, x + s * offset, y + s * .40),
+                   fill=85, width=4)
+
+    def bed_cover(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .69),
+                            radius=17, fill=255, outline=0, width=5)
+        d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .02),
+                            radius=8, fill=85, outline=0, width=4)
+        for offset in (-.72, 0, .72):
+            self.star(x + s * offset, y + s * .34, s * .12, outline=85, width=3)
+
+    def wagon(self, x, y, s):
+        d = self.d
+        d.line((x - s * .82, y - s * .64, x - s * .60, y + s * .10), fill=0, width=5)
+        d.line((x - s * 1.04, y - s * .64, x - s * .64, y - s * .64), fill=0, width=5)
+        d.rounded_rectangle((x - s * .83, y - s * .13, x + s, y + s * .42),
+                            radius=s * .13, fill=255, outline=0, width=4)
+        d.line((x - s * .64, y + s * .13, x + s * .80, y + s * .13), fill=85, width=4)
+        for offset in (-.48, .59):
+            cx = x + s * offset
+            d.ellipse((cx - s * .21, y + s * .29, cx + s * .21, y + s * .71),
+                      fill=0, outline=255, width=2)
+            d.ellipse((cx - s * .072, y + s * .42, cx + s * .072, y + s * .56), fill=255)
+
+    def leaf(self, x, y, s):
+        d = self.d
+        d.polygon(((x - s, y + s * .66), (x - s * .85, y - s * .05),
+                   (x - s * .38, y - s * .63), (x + s, y - s * .86),
+                   (x + s * .71, y + s * .17), (x + s * .20, y + s * .59)),
+                  fill=255, outline=0, width=4)
+        d.line((x - s, y + s * .66, x + s * .66, y - s * .59), fill=0, width=4)
+        d.line((x - s * .05, y - s * .05, x - s * .12, y - s * .43), fill=0, width=3)
+
+    def pup(self, x, y, s):
+        self.d.ellipse((x - s * .69, y + s * .38, x + s * .69, y + s * 1.66),
+                       fill=255, outline=0, width=5)
+        self.d.arc((x + s * .38, y + s * .47, x + s * 1.20, y + s * 1.39),
+                   320, 100, fill=0, width=6)
+        self.d.line((x - s * .42, y + s * .77, x + s * .42, y + s * .77), fill=85, width=5)
+        self.dog(x, y, s)
+
+    def paw_right(self, x, y, s):
+        self._reach(x, y, s, 1)
+
+    def paw_left(self, x, y, s):
+        self._reach(x, y, s, -1)
+
+    def _reach(self, x, y, s, direction):
+        d = self.d
+        d.line((x - direction * s * .71, y + s * .26,
+                x + direction * s * .53, y - s * .18), fill=0, width=6)
+        end = x + direction * s * .60
+        d.ellipse((end - s * .20, y - s * .36, end + s * .20, y + s * .03),
+                  fill=255, outline=0, width=4)
+
+    def speech_bubble(self, x, y, s):
+        d = self.d
+        d.rounded_rectangle((x - s, y - s * .58, x + s, y + s * .48),
+                            radius=14, fill=255, outline=0, width=4)
+        d.polygon(((x - s * .46, y + s * .43), (x - s * .55, y + s * .75),
+                   (x - s * .08, y + s * .43)), fill=255, outline=0, width=3)
+        for offset in (-.43, 0, .43):
+            dot = x + offset * s
+            d.ellipse((dot - 4, y - 5, dot + 4, y + 3), fill=0)
+
+    def round_card(self, x, y, s):
+        self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
+
+    def square_card(self, x, y, s):
+        self.d.rectangle((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
+
+    def stamp(self, x, y, s):
+        self.star(x, y, s, outline=0, width=5)
+
+    def raindrop(self, x, y, s):
+        self.d.polygon([(x, y - s), (x - s * .4, y), (x + s * .4, y)], fill=0)
+        self.d.ellipse((x - s * .4, y - s * .3, x + s * .4, y + s * .53), fill=0)
+
+    def pot(self, x, y, s):
+        d = self.d
+        d.polygon([(x - s, y), (x - s * .67, y + s), (x + s * .67, y + s),
+                   (x + s, y)], fill=170, outline=0, width=4)
+        d.ellipse((x - s, y - s * .22, x + s, y + s * .22), fill=235, outline=0, width=4)
+
+    def bird(self, x, y, s):
+        d = self.d
+        d.polygon([(x - s * .5, y + s * .1), (x - s, y - s * .2),
+                   (x - s * .55, y + s * .52)], fill=170, outline=0, width=2)
+        d.ellipse((x - s * .65, y - s * .3, x + s * .66, y + s * .65),
+                  fill=255, outline=0, width=3)
+        d.ellipse((x + s * .08, y - s * .67, x + s * .77, y + s * .05),
+                  fill=255, outline=0, width=3)
+        d.polygon([(x + s * .73, y - s * .37), (x + s, y - s * .23),
+                   (x + s * .73, y - s * .13)], fill=0)
+        d.ellipse((x + s * .47, y - s * .43, x + s * .57, y - s * .3), fill=0)
+        d.arc((x - s * .48, y - s * .05, x + s * .22, y + s * .44),
+              12, 169, fill=0, width=3)
+
+    def dog(self, x, y, s):
+        d = self.d
+        d.ellipse((x - s * .73, y - s * .65, x + s * .73, y + s * .72),
+                  fill=255, outline=0, width=3)
+        for direction in (-1, 1):
+            cx = x + direction * s * .67
+            d.ellipse((cx - s * .24, y - s * .48, cx + s * .24, y + s * .46),
+                      fill=85, outline=0, width=3)
+            cx = x + direction * s * .28
+            d.ellipse((cx - s * .07, y - s * .15, cx + s * .07, y + s * .02), fill=0)
+        d.ellipse((x - s * .16, y + s * .09, x + s * .16, y + s * .27), fill=0)
+        d.arc((x - s * .23, y + s * .16, x + s * .23, y + s * .48),
+              12, 168, fill=0, width=3)
+
+    def awning(self, x, y, s):
+        self.d.rectangle((x - s, y - s * .12, x + s, y + s * .12),
+                         fill=85, outline=0, width=4)
+        self.d.line((x - s * .85, y + s * .12, x - s * .85, H), fill=85, width=5)
+
+    def tile(self, x, y, s):
+        self.d.polygon([(x - s * .7, y - s * .25), (x + s * .7, y - s * .25),
+                        (x + s, y + s * .25), (x - s, y + s * .25)],
+                       fill=235, outline=0, width=3)
+
     # the cat -------------------------------------------------------
     def tuantuan(self, x, y, s, mood="happy", turn=0):
         """TuanTuan: a round white cat. (x, y) = head centre, s = head radius."""
@@ -229,23 +385,26 @@ class Art:
 
 
 PROP_NAMES = ("sun", "moon", "star", "cloud", "tree", "flower", "butterfly", "ball", "path",
-              "bunny", "duck", "fish", "doll", "window", "bed", "basin")
+              "bunny", "duck", "fish", "doll", "window", "bed", "basin", "postbox",
+              "round_card", "square_card", "stamp", "raindrop", "pot", "bird", "dog", "awning",
+              "tile", "night_window", "folded_towel", "toy_basket", "bed_cover",
+              "wagon", "leaf", "pup", "paw_right", "paw_left", "speech_bubble")
 
 
 def render_page(art_spec: dict, target: Path) -> None:
     art = Art()
     art.background(art_spec["bg"])
-    for name, x, y, s in art_spec.get("props", []):
-        if name not in PROP_NAMES:
-            raise ValueError(f"unknown prop {name}")
-        getattr(art, name)(x, y, s)
-    cat = art_spec.get("cat")
-    if cat:
-        art.tuantuan(*cat)
+    for layer in ("props", "foreground"):
+        if layer == "foreground" and art_spec.get("cat"):
+            art.tuantuan(*art_spec["cat"])
+        for name, x, y, s in art_spec.get(layer, []):
+            if name not in PROP_NAMES:
+                raise ValueError(f"unknown prop {name}")
+            getattr(art, name)(x, y, s)
     art.save(target)
 
 
-def render_icon(kind: str, target: Path, size: int = 96) -> None:
+def render_icon(kind: str, target: Path, size: int = ICON_SIZE) -> None:
     image_mod, draw_mod = _pil()
     image = image_mod.new("L", (size, size), 255)
     d = draw_mod.Draw(image)
@@ -257,14 +416,21 @@ def render_icon(kind: str, target: Path, size: int = 96) -> None:
     elif kind == "right":
         d.polygon([(size - 14, c), (c, 16), (c, size - 16)], fill=0)
         d.rectangle((14, c - 10, c, c + 10), fill=0)
-    elif kind in ("ball", "doll"):
+    elif kind == "invite":
+        d.rounded_rectangle((17, 22, size - 17, size - 32), radius=10, outline=0, width=5)
+        d.line((35, size - 31, 31, size - 19, 50, size - 31), fill=0, width=4)
+        for delta in (-14, 0, 14):
+            d.ellipse((c + delta - 3, c - 9, c + delta + 3, c - 3), fill=0)
+    elif kind == "pause":
+        for delta in (-11, 11):
+            d.rounded_rectangle((c + delta - 5, 22, c + delta + 5, size - 22),
+                                radius=4, fill=0)
+    elif kind in ("ball", "doll", "bird", "dog", "wagon", "leaf"):
         art = Art()
         art.image = image
         art.d = d
-        if kind == "ball":
-            art.ball(c, c, 28)
-        else:
-            art.doll(c, c + 8, 28)
+        radius = 28 if kind in ("ball", "doll") else 35 if kind in ("wagon", "leaf") else 39
+        getattr(art, kind)(c, c + (8 if kind == "doll" else 0), radius)
     else:
         raise ValueError(f"unknown icon {kind}")
     image.save(target, format="PNG")
@@ -289,13 +455,20 @@ def tone(text: str, target: Path) -> None:
         wf.writeframes(bytes(pcm))
 
 
-def speak(text: str, target: Path, backend: str, max_seconds: int) -> None:
+def speak(text: str, target: Path, backend: str, max_seconds: int, *, slow: bool = False) -> None:
     if backend == "tone":
         tone(text, target)
         return
     from content_pipeline import speech
 
-    speech._generate(text, target, VOICE, synthesize=None, replace=True, max_seconds=max_seconds)
+    if backend == "windows-sapi":
+        from functools import partial
+
+        synthesize = partial(speech._windows_sapi_backend, rate=-2 if slow else 0)
+        voice = speech.WINDOWS_MANDARIN_VOICE
+    else:
+        synthesize, voice = None, VOICE
+    speech._generate(text, target, voice, synthesize=synthesize, replace=True, max_seconds=max_seconds)
 
 
 # ------------------------------------------------------------- the sources
@@ -308,27 +481,51 @@ def load_stories(directory: Path = STORY_DIR) -> list[dict]:
 
 def check_story(story: dict) -> None:
     """Script-level checks (the compiler and kpb2.parse repeat the hard ones)."""
+    book_id = story["book_id"]
+    if not isinstance(book_id, str) or len(book_id) > 63 or not kpb2.BOOK_RE.fullmatch(book_id):
+        raise ValueError("invalid story book_id")
     pages = story["pages"]
-    if not 5 <= len(pages) <= 8:
-        raise ValueError(f"{story['book_id']}: a story has 5..8 pages")
+    if not 5 <= len(pages) <= kpb2.MAX_PAGES:
+        raise ValueError(f"{book_id}: a story has 5..{kpb2.MAX_PAGES} pages")
+    if not 5 <= len(story["title"]) <= 20:
+        raise ValueError("title length")
+    revision = story.get("revision", 1)
+    if type(revision) is not int or not 1 <= revision <= 65535:
+        raise ValueError(f"{book_id}: invalid revision")
     for number, page in enumerate(pages, 1):
         if not page["text"].strip() or len(page["text"]) > 60:
-            raise ValueError(f"{story['book_id']} page {number}: text must be 1..60 characters")
-        if not 5 <= len(story["title"]) <= 20:
-            raise ValueError("title length")
-    series = story["series"]
-    kpb2.check_series(story["content_id"], (series["id"], series["index"], series["count"],
-                                            series["next_content_id"]))
+            raise ValueError(f"{book_id} page {number}: text must be 1..60 characters")
+        if "narration" in page:
+            from content_pipeline.bedtime_audio import check_cues
+
+            check_cues(page["text"], page["narration"])
+        if "question" in page:
+            for option in page["question"]["options"]:
+                kpb2._check_box(option["x"], option["y"], ICON_SIZE, ICON_SIZE)
+    if "series" in story:
+        series = story["series"]
+        kpb2.check_series(story["content_id"], (series["id"], series["index"], series["count"],
+                                                series["next_content_id"]))
 
 
 def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Path:
     check_story(story)
     out.mkdir(parents=True, exist_ok=True)
     pages = []
+    timing = {}
     icons: dict[str, str] = {}
     for number, page in enumerate(story["pages"], 1):
         render_page(page["art"], out / f"page_{number:02d}.png")
-        speak(page["text"], out / f"page_{number:02d}.wav", tts, 60)
+        audio = out / f"page_{number:02d}.wav"
+        if "narration" in page:
+            from content_pipeline.bedtime_audio import render_cues
+
+            timing[str(number)] = render_cues(
+                page["text"], page["narration"], audio,
+                lambda text, line: speak(text, line, tts, 60, slow=True),
+            )
+        else:
+            speak(page["text"], audio, tts, 60)
         entry = {"number": number, "text": page["text"], "approved": approve,
                  "image": f"page_{number:02d}.png", "image_mode": "grey",
                  "audio": f"page_{number:02d}.wav"}
@@ -358,15 +555,26 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
             entry["questions"] = [q]
         pages.append(entry)
     book = {"schema_version": 2, "package_type": "book", "book_id": story["book_id"],
-            "content_id": story["content_id"], "revision": 1, "title": story["title"],
+            "content_id": story["content_id"], "revision": story.get("revision", 1), "title": story["title"],
             "reviewer": "待成人审核" if not approve else "CI 草稿（未审核）",
-            "approved": approve, "series": story["series"], "pages": pages}
+            "approved": approve, "pages": pages}
+    if "series" in story:
+        book["series"] = story["series"]
     (out / "book.json").write_text(json.dumps(book, ensure_ascii=False, indent=1),
                                    encoding="utf-8")
+    audio_source = "tone_placeholder" if tts == "tone" else f"edge_tts_draft:{VOICE}"
+    if tts == "windows-sapi":
+        from content_pipeline.speech import WINDOWS_MANDARIN_VOICE
+
+        audio_source = f"windows_sapi_draft:{WINDOWS_MANDARIN_VOICE}"
+    if timing:
+        from content_pipeline.schema import write_json
+
+        write_json(out / "NARRATION_TIMING.json", {"pages": timing})
     status = {
         "status": "draft", "needs_adult_review": True,
         "images": "procedural_draft_needs_illustrator_polish",
-        "audio": "tone_placeholder" if tts == "tone" else f"edge_tts_draft:{VOICE}",
+        "audio": audio_source,
         "approved_flags_set": approve,
         "next": "docs/V8_STORY_REVIEW.md 的清单逐项过完，再把 book.json 里的 approved 改成 true",
     }
@@ -399,12 +607,18 @@ def main() -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     build = sub.add_parser("build")
     build.add_argument("--output", type=Path, required=True)
-    build.add_argument("--tts", choices=("edge", "tone"), default="edge")
+    build.add_argument("--tts", choices=("edge", "windows-sapi", "tone"), default="edge")
+    build.add_argument("--story", type=Path, help="Build a single standalone or series story source")
     pack = sub.add_parser("pack-draft")
     pack.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.cmd == "build":
-        for path in build_all(args.output, args.tts):
+        if args.story:
+            story = json.loads(args.story.read_text(encoding="utf-8"))
+            paths = [build_source(story, args.output / story["book_id"], args.tts)]
+        else:
+            paths = build_all(args.output, args.tts)
+        for path in paths:
             print("DRAFT_SOURCE", path)
     else:
         for result in pack_drafts(args.output):

@@ -1,4 +1,5 @@
 #include "kid_app/sound_pack_reader.h"
+#include "content_crc32.h"
 
 #include <algorithm>
 #include <cstring>
@@ -6,19 +7,6 @@
 
 namespace kid_app {
 namespace {
-// Table CRC-32 (zlib polynomial): a full pack is checked at open, so the
-// bitwise loop of the story reader would be ~8x slower on the ESP32-S3.
-constexpr std::array<uint32_t, 256> MakeCrcTable() {
-    std::array<uint32_t, 256> table{};
-    for (uint32_t i = 0; i < 256; ++i) {
-        uint32_t c = i;
-        for (int k = 0; k < 8; ++k) c = (c >> 1) ^ ((c & 1u) ? 0xEDB88320u : 0u);
-        table[i] = c;
-    }
-    return table;
-}
-constexpr std::array<uint32_t, 256> kCrcTable = MakeCrcTable();
-
 uint16_t U16(const uint8_t* d) { return static_cast<uint16_t>(d[0] | (d[1] << 8)); }
 uint32_t U32(const uint8_t* d) {
     return uint32_t(d[0]) | (uint32_t(d[1]) << 8) | (uint32_t(d[2]) << 16) |
@@ -40,9 +28,7 @@ bool ValidPackId(const char* value) {
 }  // namespace
 
 uint32_t SoundPackReader::Crc32(const uint8_t* data, size_t bytes, uint32_t prior) {
-    uint32_t crc = ~prior;
-    for (size_t i = 0; i < bytes; ++i) crc = kCrcTable[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
-    return ~crc;
+    return content_crc32::Update(data, bytes, prior);
 }
 
 bool SoundPackReader::Verified(StoryPackFile& file, const SoundClipInfo& clip) const {

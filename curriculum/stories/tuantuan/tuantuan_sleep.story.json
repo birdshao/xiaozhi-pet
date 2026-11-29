@@ -1,169 +1,235 @@
 {
- "status": "draft",
- "book_id": "tuantuan_sleep",
- "content_id": 1003,
- "title": "团团睡觉啦",
- "series": {
-  "id": 1,
-  "index": 3,
-  "count": 3,
-  "next_content_id": 0
- },
- "note": "睡前书；第 3 页是一道喜好题（最喜欢的玩具），睡前模式不会出这道题。",
- "pages": [
-  {
-   "text": "洗洗小手，洗洗小脸。团团准备睡觉啦。",
-   "art": {
-    "bg": "room",
-    "props": [
-     [
-      "basin",
-      560,
-      320,
-      80
-     ]
-    ],
-    "cat": [
-     260,
-     220,
-     95,
-     "happy"
-    ]
-   }
+  "status": "draft",
+  "book_id": "tuantuan_sleep",
+  "content_id": 1003,
+  "revision": 2,
+  "title": "团团睡觉啦",
+  "series": {
+    "id": 1,
+    "index": 3,
+    "count": 3,
+    "next_content_id": 0
   },
-  {
-   "text": "团团钻进软软的被窝。",
-   "art": {
-    "bg": "room",
-    "props": [
-     [
-      "bed",
-      400,
-      330,
-      120
-     ]
-    ],
-    "cat": [
-     300,
-     280,
-     85,
-     "happy"
-    ]
-   }
-  },
-  {
-   "text": "睡觉的时候，团团想抱着谁呢？",
-   "art": {
-    "bg": "room",
-    "props": [
-     [
-      "bed",
-      400,
-      230,
-      110
-     ]
-    ],
-    "cat": [
-     300,
-     150,
-     80,
-     "happy"
-    ]
-   },
-   "question": {
-    "prompt": "睡觉时，你想抱哪个？",
-    "like_topic": "favorite_toy",
-    "options": [
-     {
-      "key": "doll",
-      "label": "娃娃",
-      "icon": "doll",
-      "x": 192,
-      "y": 336,
-      "like": true
-     },
-     {
-      "key": "ball",
-      "label": "小球",
-      "icon": "ball",
-      "x": 512,
-      "y": 336,
-      "like": true
-     }
-    ]
-   }
-  },
-  {
-   "text": "团团抱着它，暖暖的。",
-   "art": {
-    "bg": "room",
-    "props": [
-     [
-      "bed",
-      400,
-      330,
-      120
-     ],
-     [
-      "doll",
-      480,
-      320,
-      45
-     ]
-    ],
-    "cat": [
-     300,
-     280,
-     85,
-     "sleepy"
-    ]
-   }
-  },
-  {
-   "text": "月亮在窗外，轻轻地笑。",
-   "art": {
-    "bg": "room",
-    "props": [
-     [
-      "window",
-      560,
-      190,
-      120
-     ],
-     [
-      "moon",
-      560,
-      190,
-      45
-     ]
-    ],
-    "cat": [
-     250,
-     280,
-     90,
-     "sleepy"
-    ]
-   }
-  },
-  {
-   "text": "团团闭上眼睛，呼噜，呼噜。明天见。晚安。",
-   "art": {
-    "bg": "room",
-    "props": [
-     [
-      "bed",
-      400,
-      330,
-      120
-     ]
-    ],
-    "cat": [
-     300,
-     280,
-     85,
-     "sleepy"
-    ]
-   }
-  }
- ]
+  "note": "睡前连听六页。第三页只有普通阅读时会另播选玩具的问题和选项。",
+  "pages": [
+    {
+      "text": "洗洗小手，再洗洗小脸。水珠滴下来，团团把手擦干了。",
+      "narration": [
+        {
+          "text": "洗洗小手，再洗洗小脸。"
+        },
+        {
+          "pause_ms": 280
+        },
+        {
+          "sound": "water"
+        },
+        {
+          "pause_ms": 280
+        },
+        {
+          "text": "水珠滴下来，团团把手擦干了。"
+        }
+      ],
+      "art": {
+        "bg": "room",
+        "props": [
+          ["basin", 484, 289, 102],
+          ["folded_towel", 645, 338, 58],
+          ["night_window", 619, 130, 79]
+        ],
+        "cat": [
+          265,
+          247,
+          101,
+          "happy",
+          1
+        ]
+      }
+    },
+    {
+      "text": "团团爬上小床。枕头软软的，被子还留着一个小角。",
+      "narration": [
+        {
+          "text": "团团爬上小床。"
+        },
+        {
+          "pause_ms": 480
+        },
+        {
+          "text": "枕头软软的，被子还留着一个小角。"
+        }
+      ],
+      "art": {
+        "bg": "room",
+        "props": [
+          ["bed", 430, 306, 120],
+          ["night_window", 617, 137, 79]
+        ],
+        "cat": [
+          300,
+          239,
+          92,
+          "happy"
+        ],
+        "foreground": [
+          ["bed_cover", 430, 344, 116]
+        ]
+      }
+    },
+    {
+      "text": "小篮子放在床边。团团把玩具安顿好。",
+      "narration": [
+        {
+          "text": "小篮子放在床边。"
+        },
+        {
+          "pause_ms": 360
+        },
+        {
+          "text": "团团把玩具安顿好。"
+        }
+      ],
+      "art": {
+        "bg": "room",
+        "props": [
+          ["night_window", 606, 117, 75],
+          ["toy_basket", 564, 224, 60],
+          ["bed", 399, 277, 67]
+        ],
+        "cat": [
+          313,
+          166,
+          76,
+          "happy",
+          1
+        ]
+      },
+      "question": {
+        "prompt": "娃娃和小球，你更喜欢哪个？",
+        "like_topic": "favorite_toy",
+        "options": [
+          {
+            "key": "doll",
+            "label": "娃娃",
+            "icon": "doll",
+            "x": 192,
+            "y": 336,
+            "like": true
+          },
+          {
+            "key": "ball",
+            "label": "小球",
+            "icon": "ball",
+            "x": 512,
+            "y": 336,
+            "like": true
+          }
+        ]
+      }
+    },
+    {
+      "text": "团团把被子拉到下巴边。小脚在被窝里，暖乎乎的。",
+      "narration": [
+        {
+          "text": "团团把被子拉到下巴边。"
+        },
+        {
+          "pause_ms": 520
+        },
+        {
+          "text": "小脚在被窝里，暖乎乎的。"
+        }
+      ],
+      "art": {
+        "bg": "room",
+        "props": [
+          ["bed", 395, 307, 125],
+          ["folded_towel", 442, 289, 72]
+        ],
+        "cat": [
+          355,
+          225,
+          93,
+          "sleepy"
+        ],
+        "foreground": [
+          ["bed_cover", 395, 344, 121]
+        ]
+      }
+    },
+    {
+      "text": "窗外有一弯月亮。团团朝窗外望了一会儿，眼皮慢慢沉了。",
+      "narration": [
+        {
+          "text": "窗外有一弯月亮。"
+        },
+        {
+          "pause_ms": 550
+        },
+        {
+          "text": "团团朝窗外望了一会儿，眼皮慢慢沉了。"
+        }
+      ],
+      "art": {
+        "bg": "room",
+        "props": [
+          ["night_window", 565, 166, 155],
+          ["bed", 353, 305, 113]
+        ],
+        "cat": [
+          245,
+          249,
+          79,
+          "sleepy",
+          1
+        ],
+        "foreground": [
+          ["bed_cover", 352, 344, 110]
+        ]
+      }
+    },
+    {
+      "text": "团团闭上眼睛，呼噜，呼噜。晚安。明天见。",
+      "narration": [
+        {
+          "text": "团团闭上眼睛，呼噜，呼噜。"
+        },
+        {
+          "pause_ms": 480
+        },
+        {
+          "sound": "purr"
+        },
+        {
+          "pause_ms": 480
+        },
+        {
+          "text": "晚安。"
+        },
+        {
+          "pause_ms": 420
+        },
+        {
+          "text": "明天见。"
+        }
+      ],
+      "art": {
+        "bg": "room",
+        "props": [
+          ["night_window", 657, 124, 67],
+          ["bed", 416, 299, 149]
+        ],
+        "cat": [
+          367,
+          219,
+          105,
+          "sleepy"
+        ],
+        "foreground": [
+          ["bed_cover", 416, 339, 145]
+        ]
+      }
+    }
+  ]
 }

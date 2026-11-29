@@ -4,22 +4,29 @@ All example images/audio here are synthetic local test fixtures, NOT child conte
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import struct
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
 from PIL import Image
 
 from content_pipeline.adapters import import_bookdash
+from content_pipeline.bookdash_preview import stage_bookdash_preview
 from content_pipeline.packaging import build_reviewed_book, stage_book
 from content_pipeline.review_packet import make_review_packet
 from content_pipeline.review_templates import make_review_template
-from content_pipeline.schema import ContentError, write_json
+from content_pipeline.schema import ContentError, validate_document, write_json
 from tools import kpb2
+from tools import learning_live_animal_sleep
+from tools import learning_live_counting_animals
+from tools import learning_live_grumpy_cloud
+from tools import learning_live_little_garden
 
 SHA = "b" * 40
 BOOK = """---
@@ -142,6 +149,80 @@ class Packaging(unittest.TestCase):
         with self.assertRaisesRegex(ContentError, "changed"):
             make_review_packet(self.stage)
 
+    def test_pdf_edition_binds_source_and_carries_publisher_credits(self):
+        edition = json.loads(learning_live_animal_sleep.EDITION_FILE.read_text(encoding="utf-8"))
+        source = b"PDF bytes fixture"
+        edition["source_sha256"] = hashlib.sha256(source).hexdigest()
+        edition["pages"] = edition["pages"][:2]
+        doc = learning_live_animal_sleep.book_draft(edition, source)
+        write_json(self.lcir, validate_document(doc))
+        stage_book(self.lcir, self.map_file, self.stage)
+        book = json.loads((self.stage / "book.json").read_text(encoding="utf-8"))
+        self.assertIn("文、编辑：Diane Awerbuck", book["pages"][-1]["text"])
+        self.assertIn("原版出版：Book Dash", book["pages"][-1]["text"])
+        self.assertIn("bookdash.org/books/how-do-you-sleep/", book["pages"][-1]["text"])
+
+        doc["transformations"][0]["source_digest"] = "a" * 64
+        with self.assertRaisesRegex(ContentError, "does not match pinned edition PDF"):
+            validate_document(doc)
+        doc["source"]["source_ref"] = "a" * 64
+        with self.assertRaisesRegex(ContentError, "pinned edition PDF is missing"):
+            validate_document(doc)
+
+    def test_wordless_pdf_stages_guidance_and_requires_offline_voice_attestation(self):
+        edition = json.loads(learning_live_little_garden.EDITION_FILE.read_text(encoding="utf-8"))
+        source = b"Wordless PDF bytes fixture"
+        edition["source_sha256"] = hashlib.sha256(source).hexdigest()
+        edition["pages"] = edition["pages"][:2]
+        doc = learning_live_little_garden.book_draft(edition, source)
+        (self.assets / "image_1.png").rename(self.assets / "page_01.png")
+        with patch.object(learning_live_little_garden, "render_pdf_page",
+                          return_value=Image.new("RGB", (800, 400), "darkgreen")):
+            learning_live_little_garden.render_spread(None, self.assets / "page_02.png")
+
+        with patch("content_pipeline.speech._windows_sapi_backend",
+                   side_effect=lambda text, output, voice: write_tone(output)) as synthesize:
+            staged, report = stage_bookdash_preview(edition, doc, self.root)
+        self.assertEqual(synthesize.call_count, 2)
+        self.assertEqual(report["narration_clips"], 2)
+        attribution = json.loads((staged / "attribution.json").read_text(encoding="utf-8"))
+        self.assertEqual(attribution["audio_provider"], "windows-sapi")
+        self.assertEqual(attribution["transformations"][0]["kind"], "reading_guidance")
+        book = json.loads((staged / "book.json").read_text(encoding="utf-8"))
+        self.assertIn("中文导读：酷团团内容项目", book["pages"][-1]["text"])
+        self.assertIn("新增导读", book["pages"][-1]["text"])
+        review = json.loads((staged / "review.template.json").read_text(encoding="utf-8"))
+        self.assertIs(review["attestations"]["voice_terms_cleared"], False)
+
+        doc["transformations"][0]["source_locale"] = "en"
+        with self.assertRaisesRegex(ContentError, "unsupported or unpinned adaptation"):
+            validate_document(doc)
+
+    def test_image_edition_checks_source_bytes_and_binds_translation(self):
+        tool = learning_live_grumpy_cloud
+        edition = json.loads(tool.EDITION_FILE.read_text(encoding="utf-8"))
+        media = json.loads(tool.MEDIA_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(set(media), {tool.LOGO} | {
+            tool.image_path(page["source_page"]) for page in edition["pages"]
+        })
+        doc = validate_document(tool.book_draft(edition, media))
+        digest = doc["source"]["source_ref"]
+        self.assertEqual(doc["transformations"][0]["source_digest"], digest)
+        self.assertIn({"path": tool.image_path(0), "sha256": media[tool.image_path(0)]},
+                      doc["source"]["source_files"])
+        doc["transformations"][0]["source_digest"] = "a" * 64
+        with self.assertRaisesRegex(ContentError, "does not match pinned image manifest"):
+            validate_document(doc)
+
+        original = b"illustration fixture"
+        file = self.root / Path(tool.image_path(0)).name
+        file.write_bytes(original)
+        pinned = hashlib.sha256(original).hexdigest()
+        self.assertEqual(tool.read_media(tool.image_path(0), pinned, self.root), original)
+        file.write_bytes(b"changed illustration")
+        with self.assertRaisesRegex(ContentError, "source digest changed"):
+            tool.read_media(tool.image_path(0), pinned, self.root)
+
     def test_modified_stage_rejected(self):
         candidate = stage_book(self.lcir, self.map_file, self.stage)
         review = self.review(candidate["checked_hash"])
@@ -158,8 +239,39 @@ class Packaging(unittest.TestCase):
         values = json.loads(template_file.read_text(encoding="utf-8"))
         self.assertEqual(values["status"], "review_pending")
         self.assertTrue(all(check is False for check in values["attestations"].values()))
+        self.assertIs(values["attestations"]["voice_terms_cleared"], False)
         with self.assertRaisesRegex(ContentError, "not approved"):
             build_reviewed_book(self.stage, template_file, self.root / "book.kpb")
+
+    def test_narrator_credit_visible_in_review_and_pack(self):
+        doc = json.loads(self.lcir.read_text(encoding="utf-8"))
+        doc["source"]["creators"]["narration"] = ["Test Narrator"]
+        write_json(self.lcir, doc)
+        candidate = stage_book(self.lcir, self.map_file, self.stage)
+        make_review_packet(self.stage)
+        self.assertIn("Test Narrator", (self.stage / "review/index.html").read_text(encoding="utf-8"))
+        build_reviewed_book(self.stage, self.review(candidate["checked_hash"]), self.root / "book.kpb")
+        manifest = json.loads((self.root / "book.manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["credits"]["creators"]["narration"], ["Test Narrator"])
+        self.assertIn("audio_transcoded", manifest["credits"]["modified"])
+
+    def test_counting_animals_rejects_swapped_narration(self):
+        source = json.loads(learning_live_counting_animals.SOURCE.read_text(encoding="utf-8"))
+        first, second = source["pages"][:2]
+        first["audio"], second["audio"] = second["audio"], first["audio"]
+        manifest = self.root / "swapped.json"
+        write_json(manifest, source)
+        markdown = ("# Counting Animals\n\n" + "\n\n".join("##\nPage " + str(n) for n in range(8)) +
+                    "\n\n##\n* License: CC-BY\n* Text: Writer\n"
+                    "* Illustration: Illustrator\n* Language: zh\n").encode("utf-8")
+        output = self.root / "output"
+        with patch.object(learning_live_counting_animals, "SOURCE", manifest), \
+                patch.object(learning_live_counting_animals, "_ffmpeg_binary", return_value="ffmpeg"), \
+                patch.object(learning_live_counting_animals, "fetch_pinned", return_value=markdown) as fetch:
+            with self.assertRaisesRegex(ContentError, "audio out of sequence on page 1"):
+                learning_live_counting_animals.build_preview(output)
+            fetch.assert_called_once_with(source["text"])
+        self.assertFalse(output.exists())
 
     def test_modified_epaper_preview_rejected(self):
         candidate = stage_book(self.lcir, self.map_file, self.stage)

@@ -5,6 +5,7 @@ Authentication is device-scoped, provisioned offline, and never managed by LLM.
 """
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
@@ -13,7 +14,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import distribution
+from . import chat_provider, distribution
+from .open_chat import OpenChat
 from .config import Settings
 from .auth import ParentAuth
 from . import pairing
@@ -25,7 +27,20 @@ from . import panel, profile, sync
 from .voice import VoiceTurns
 
 
+def _enable_voice_logging() -> None:
+    """uvicorn only configures its own loggers: without this the root logger sits at
+    WARNING and `voice_turn kind= reason= ms=` (INFO) never reaches the container log."""
+    logger = logging.getLogger("pet_learning")
+    if logger.level == logging.NOTSET:
+        logger.setLevel(logging.INFO)
+    if not logging.getLogger().handlers and not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        logger.addHandler(handler)
+
+
 def create_app(filename: str | Path | None = None, *, settings: Settings | None = None) -> FastAPI:
+    _enable_voice_logging()
     settings = settings or Settings.load()
     settings.validate()
     database = filename or settings.database
@@ -46,6 +61,8 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     app.state.quiz_engine = quiz
     app.state.story_reader = reader
     app.state.voice_turns = VoiceTurns(store, database, settings)
+    # S6: swappable provider (tests put a FakeChatProvider here); read on every turn.
+    app.state.chat_provider = chat_provider.from_settings(settings)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -96,6 +113,8 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     app.include_router(distribution.create_router(app, database))
     app.include_router(profile.create_router(app, database))
     app.include_router(panel.create_router(app, database))
+    app.state.voice_turns.open_chat = OpenChat(database, settings, lambda: app.state.chat_provider,
+                                               summary=app.state.state_sync.summary)
 
     return app
 

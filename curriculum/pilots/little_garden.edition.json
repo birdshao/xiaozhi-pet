@@ -1,0 +1,62 @@
+{
+  "title": "我的小花园",
+  "original_title": "My little garden",
+  "content_id": 1303,
+  "revision": 1,
+  "source_url": "https://bookdash.org/books/my-little-garden/",
+  "download_url": "https://data.booksie.org/book-dash/my-little-garden_krone-lotter-slater.pdf",
+  "source_item_id": "my-little-garden/ebook/en-english/my-little-garden_en.pdf",
+  "source_sha256": "4de80623c4c02c03322bb17ac46b10d67b385e77d3ae61d6034ef6e1e44b71f0",
+  "source_pdf_pages": 18,
+  "isbn": "978-1-77623-139-3",
+  "license_id": "CC-BY-4.0",
+  "creators": {
+    "text": ["Bridget Krone"],
+    "illustration": ["Megan Lötter"],
+    "design": ["Sarah Slater"],
+    "editing": ["Glynis Lloyd"],
+    "translation": [],
+    "publisher": ["Book Dash"],
+    "reading_guidance": ["酷团团内容项目（AI 辅助）"]
+  },
+  "voice_provider": "windows-sapi",
+  "voice": "Microsoft Huihui Desktop",
+  "skills": ["language.describe_picture", "language.story_sequence", "nature.observe_plants"],
+  "pages": [
+    {"pdf_page": 1, "guidance": "我的小花园。跟着小男孩和爸爸，一起去看看吧。"},
+    {"pdf_page": 5, "guidance": "小男孩和爸爸找到一块空地。你先看见了什么？"},
+    {"pdf_page": 6, "guidance": "小男孩捏住鼻子。爸爸拿着袋子，正收拾地上的垃圾。"},
+    {"pdf_page": 7, "guidance": "木箱留下来了。爸爸抱起一只旧轮胎，猜猜它能用来做什么？"},
+    {"pdf_page": 8, "guidance": "爸爸用铲子翻地。小男孩往木箱里装泥土。小猫也探出了头。"},
+    {"pdf_page": 9, "guidance": "小推车里装着好些植物。小男孩举着两片大叶子，像长出了一对翅膀。"},
+    {"pdf_page": 10, "guidance": "小男孩手里有一粒种子。看，他用手指在泥土里按了个小坑。"},
+    {"pdf_page": 11, "guidance": "小苗有了自己的地方。你找到轮胎里那棵小树了吗？"},
+    {"pdf_page": 12, "guidance": "水滴落下来啦！小男孩拿瓶子浇水。爸爸手里拿的是什么？"},
+    {"pdf_page": 13, "guidance": "爸爸还在种小苗。小男孩趴在地上，正推着一辆小小的玩具车。"},
+    {"pdf_page": 14, "guidance": "地里冒出了几株小苗。你还能找到那只小猫吗？"},
+    {"pdf_page": 15, "guidance": "地上长出了弯弯的藤。小男孩张开手，好像有了新发现。"},
+    {"pdf_page": 16, "guidance": "爸爸把小男孩举到肩上。空地变成了小花园！想起开头那块地了吗？哪里变了？"}
+  ],
+  "activities": [
+    {
+      "title": "看画面里的两个动作",
+      "page": 9,
+      "prompt": "请孩子指一指谁拿着瓶子、谁拿着浇水壶，再顺着水滴看它落到哪里。孩子指给你看时，可以请他用自己的话接一句。"
+    },
+    {
+      "title": "回到开头再看一次",
+      "page": 13,
+      "prompt": "先看第 2 页的空地，再对照这一页。你们各指出一处变化，也可以找一样前后都出现的东西，例如旧轮胎。"
+    },
+    {
+      "title": "在窗边找一片叶子",
+      "page": 12,
+      "prompt": "选一盆家里已有的植物。今天画下其中一片叶子，过几天回来看看。问问孩子哪一处跟上次一样，哪一处好像变了。"
+    }
+  ],
+  "sequence": [
+    {"page": 9, "caption": "甲 · 水滴落到泥土上"},
+    {"page": 13, "caption": "乙 · 花园长满了植物"},
+    {"page": 7, "caption": "丙 · 土里挖了个小坑"}
+  ]
+}

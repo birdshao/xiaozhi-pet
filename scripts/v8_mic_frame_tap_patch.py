@@ -11,8 +11,8 @@ is valid only during the call. PRIVACY (ADR-011, PRD section 2 item 7):
 * the patch never copies a frame anywhere itself, queues, encodes, stores or
   sends it: the sink (the parrot buffer on the board) is the only consumer;
 * AudioInputTask stays the only reader of the codec (no second I2S owner);
-* voice processing switching on clears the tap bit, so the microphone is
-  never shared with a voice session (the board also ends the activity);
+* a held recording takes precedence over idle wake-word detection; voice
+  processing switching on clears the tap bit and takes precedence over it;
 * the board arms the tap only while the child holds the dial in the parrot.
 
 tests/test_v8_parrot_privacy.py applies it to fixtures and to the real pinned
@@ -49,13 +49,16 @@ void AudioService::SetMicFrameTap(bool enable, MicFrameSink sink, void* context)
 
 TAP_FRAMES_ALONE = (
     "        /* V8 parrot: raw 10 ms mono frames, only while the board armed the tap. */\n"
-    "        if ((bits & AS_EVENT_MIC_FRAMES) && mic_frame_sink_) {\n"
+    "        if ((bits & AS_EVENT_MIC_FRAMES) && !(bits & AS_EVENT_AUDIO_PROCESSOR_RUNNING) &&\n"
+    "            mic_frame_sink_) {\n"
     "            std::vector<int16_t> data;\n"
     "            if (ReadAudioData(data, 16000, 160)) {\n"
     "                MicFrameDeliver(data, codec_->input_channels(), mic_frame_sink_,\n"
     "                                mic_frame_context_);\n"
-    "                continue;\n"
+    "            } else {\n"
+    "                vTaskDelay(pdMS_TO_TICKS(10));\n"
     "            }\n"
+    "            continue;\n"
     "        }\n\n"
 )
 
@@ -102,9 +105,8 @@ def patch_audio_cc(source: str) -> str:
         "                                                  AS_EVENT_MIC_FRAMES;\n",
         "AudioInputTask active bits")
     source = once(source,
-        "        /* V4-08: microphone games only need the loudness of each 10 ms frame. */\n",
-        TAP_FRAMES_ALONE +
-        "        /* V4-08: microphone games only need the loudness of each 10 ms frame. */\n",
+        "        /* Feed the selected audio engine */\n",
+        TAP_FRAMES_ALONE + "        /* Feed the selected audio engine */\n",
         "AudioInputTask frame read")
     # Never share the microphone with a voice session.
     source = once(source,

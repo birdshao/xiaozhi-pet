@@ -4,6 +4,8 @@
 #include "sdmmc_cmd.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "sdkconfig.h"
 
@@ -13,6 +15,8 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <new>
 
 namespace kid_app {
 namespace {
@@ -75,6 +79,104 @@ bool WaveshareStorySd::ContentBookPresent(uint16_t content_id) const {
     return stat(path, &info) == 0 && S_ISREG(info.st_mode);
 }
 
+bool WaveshareStorySd::SelectBook(const char* book_id) {
+    if (!mounted_ || !book_id) return false;
+    ready_ = false;
+    missing_ = BookMissing::NoBook;
+    if (!file_.OpenBook(kBooks, book_id)) {
+        reader_.Content().Close();
+        ESP_LOGW(kTag, "SHELF_BOOK_ABSENT id=%s", book_id);
+        return false;
+    }
+    if (!reader_.Open(file_)) {
+        file_.Close();
+        missing_ = BookMissing::BadBook;
+        ESP_LOGW(kTag, "SHELF_BOOK_BAD id=%s", book_id);
+        return false;
+    }
+    ready_ = true;
+    missing_ = BookMissing::None;
+    ESP_LOGI(kTag, "SHELF_BOOK_READY id=%s pages=%u", book_id,
+             static_cast<unsigned>(reader_.PageCount()));
+    return true;
+}
+
+size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
+                                   uint32_t budget_ms) const {
+    if (!mounted_ || !shelf || !thumb_pool) return 0;
+    const int64_t deadline = esp_timer_get_time() + static_cast<int64_t>(budget_ms) * 1000;
+    auto late = [deadline]() { return esp_timer_get_time() > deadline; };
+    DIR* dir = opendir(kBooks);
+    if (!dir) return 0;
+    // The reader holds the page tables (kilobytes): heap, not this task's stack.
+    std::unique_ptr<ContentPackReader> content(new (std::nothrow) ContentPackReader());
+    if (!content) {
+        closedir(dir);
+        ESP_LOGW(kTag, "SHELF_SCAN_NO_MEMORY");
+        return 0;
+    }
+    // Retain thumbnails by candidate until the shelf has been sorted. Each
+    // candidate's package is fully validated once while its file is open.
+    using Scratch = std::unique_ptr<uint8_t, decltype(&heap_caps_free)>;
+    constexpr size_t kReadAheadBytes = 32 * 1024;
+    Scratch scratch(static_cast<uint8_t*>(heap_caps_malloc(
+        ContentPackReader::kMonoBytes + BookShelf::kCollectMax * ShelfView::kThumbBytes,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
+    if (!scratch) ESP_LOGW(kTag, "SHELF_THUMB_NO_MEMORY");
+    Scratch read_ahead(static_cast<uint8_t*>(heap_caps_malloc(
+        kReadAheadBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
+    // KPB validation requests 512-byte chunks. Read sequential sectors into
+    // one block per request to the card, with an unbuffered fallback.
+    StoryPackFilePort port(read_ahead.get(), kReadAheadBytes);
+    while (const dirent* entry = readdir(dir)) {
+        ShelfBook book{};
+        if (!ShelfBookId(entry->d_name, book.id)) continue;
+        if (late()) {
+            ESP_LOGW(kTag, "SHELF_SCAN_TIMEOUT budget_ms=%u found=%u",
+                     static_cast<unsigned>(budget_ms), static_cast<unsigned>(shelf->Count()));
+            break;
+        }
+        if (!port.OpenBook(kBooks, book.id) || !content->Open(port)) {
+            ESP_LOGI(kTag, "SHELF_SKIP name=%s", entry->d_name);
+            continue;
+        }
+        book.entry.content_id = content->ContentId();
+        book.entry.series_id = content->SeriesId();
+        book.entry.series_index = content->SeriesIndex();
+        book.series_count = static_cast<uint8_t>(content->SeriesCount());
+        const size_t index = shelf->Count();
+        if (!shelf->Add(book)) {
+            ESP_LOGW(kTag, "SHELF_SKIP_FULL id=%s", book.id);
+            continue;
+        }
+        if (scratch && content->ReadMono(1, scratch.get(), ContentPackReader::kMonoBytes)) {
+            uint8_t* thumb = scratch.get() + ContentPackReader::kMonoBytes + index * ShelfView::kThumbBytes;
+            if (DownsampleThumb(scratch.get(), thumb)) shelf->SetThumb(index, thumb);
+        }
+    }
+    closedir(dir);
+    shelf->Sort();
+    for (size_t i = BookShelf::kMaxBooks; i < shelf->Count(); ++i)
+        ESP_LOGW(kTag, "SHELF_DROP id=%s (more than %u books)", shelf->At(i).id,
+                 static_cast<unsigned>(BookShelf::kMaxBooks));
+    shelf->Truncate(BookShelf::kMaxBooks);
+    // Move retained results into the board-owned thumbnail pool.
+    for (size_t i = 0; i < shelf->Count(); ++i) {
+        const ShelfBook& book = shelf->At(i);
+        if (scratch && book.thumb) {
+            uint8_t* slot = thumb_pool + i * ShelfView::kThumbBytes;
+            std::memcpy(slot, book.thumb, ShelfView::kThumbBytes);
+            shelf->SetThumb(i, slot);
+        }
+        ESP_LOGI(kTag, "SHELF_BOOK id=%s content=%u series=%u:%u/%u thumb=%d", book.id,
+                 static_cast<unsigned>(book.entry.content_id),
+                 static_cast<unsigned>(book.entry.series_id),
+                 static_cast<unsigned>(book.entry.series_index),
+                 static_cast<unsigned>(book.series_count), book.thumb ? 1 : 0);
+    }
+    return shelf->Count();
+}
+
 bool WaveshareStorySd::Initialize(const char* book_id) {
     if (ready_) return true;
     if (!book_id) return false;
@@ -82,8 +184,10 @@ bool WaveshareStorySd::Initialize(const char* book_id) {
     if (!mounted_) {
         esp_vfs_fat_sdmmc_mount_config_t config{};
         config.format_if_mount_failed = false;
-        // Book + narration + sound pack (V2-08) + game pack (V4-06).
-        config.max_files = 4;
+        // Book + narration + sound pack + game pack, plus the USB staging file.
+        // The boot quiz and three pilot readers may all stay open. Preserve
+        // the original allowance for the KPS, bookshelf and USB staging.
+        config.max_files = 8;
         config.allocation_unit_size = 16 * 1024;
         sdmmc_host_t host = SDMMC_HOST_DEFAULT();
         host.max_freq_khz = SDMMC_FREQ_DEFAULT; // conservative 20 MHz

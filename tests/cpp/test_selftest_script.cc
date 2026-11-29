@@ -308,6 +308,61 @@ int main() {
         assert(!script.Parse("PETSELFTEST1\ntwait 1 2\nend\n"));
     }
 
+    // The display trial runs in isolation, with only an optional idle wait.
+    {
+        SelfTestScript script;
+        assert(script.Parse("PETSELFTEST1\nepdbench\nend\n"));
+        assert(script.Count() == 1 && script.Steps()[0].op == SelfTestOp::EpdBench);
+        assert(script.TotalMs() == SelfTestScript::kEpdBenchBudgetMs);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench\nend\n"));
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench short\nend\n"));
+        assert(script.Steps()[1].op == SelfTestOp::EpdBench);
+        assert(std::strcmp(script.Steps()[1].name, "short") == 0);
+        assert(script.Count() == 2 && script.TotalMs() == 105000);
+        assert(script.Parse("PETSELFTEST1\nepdbench short4\nend\n"));
+        assert(std::strcmp(script.Steps()[0].name, "short4") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench hold4\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "hold4") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench hold4burst\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "hold4burst") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench hold4preview\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "hold4preview") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdcontrast\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdcontrast") == 0);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdloop\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdloop") == 0);
+        assert(script.TotalMs() == 60000 + SelfTestScript::kEpdLoopBudgetMs);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdforever\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdforever") == 0);
+        assert(script.Count() == 2 && script.TotalMs() == 60000);
+        assert(!script.Parse("PETSELFTEST1\nepdbench holdforever\npet\nend\n"));
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdgray\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdgray") == 0);
+        assert(script.Count() == 2 && script.TotalMs() == 60000);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdbias\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdbias") == 0);
+        assert(script.Count() == 2 && script.TotalMs() == 60000);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench holdblack\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "holdblack") == 0);
+        assert(script.Count() == 2 && script.TotalMs() == 60000);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench matrix\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "matrix") == 0);
+        assert(script.Count() == 2);
+        assert(script.TotalMs() == 60000 + SelfTestScript::kEpdMatrixBudgetMs);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench matrixexit\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "matrixexit") == 0);
+        assert(!script.Parse("PETSELFTEST1\nepdbench hold4burst 16\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench hold4\nwait 1000\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench short12\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench short 2\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench 1\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench\nepdbench\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\npet\nepdbench\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nepdbench\nwaitidle 60000\nend\n"));
+        assert(!script.Parse("PETSELFTEST1\nwaitidle 1000\nwaitidle 1000\nepdbench\nend\n"));
+        assert(script.Count() == 0);
+    }
+
     // Bounded: at most kMaxSteps steps.
     {
         std::string text = "PETSELFTEST1\n";

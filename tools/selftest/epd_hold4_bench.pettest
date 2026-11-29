@@ -1,0 +1,13 @@
+PETSELFTEST1
+# Factory, four-scan cold, then a single four-scan pair with analog held.
+# expect min:PET_EPD_POWER_BENCH_STAGE 2
+# expect min:PET_EPD_POWER_BENCH_HOLD 1
+# expect min:PET_EPD_OTP_BENCH_RAM 7
+# expect min:profile=held 4
+# expect none:PET_EPD_OTP_BENCH_RAM_MISMATCH 0
+# expect none:PET_SELFTEST_ABORT 0
+# expect selftest_done 1
+# expect commits 0
+waitidle 60000
+epdbench hold4
+end
