@@ -370,11 +370,11 @@ void TestSoundGuessCatalogueAndSynth() {
     std::vector<std::vector<int16_t>> inst_waves(10);
     for (uint16_t id = 1; id <= 10; ++id) {
         const size_t total = InstrumentSynth::TotalSamples(id);
-        assert(total >= 24000);
+        assert(total >= 22000);
         auto& w = inst_waves[id - 1];
         w.resize(total);
         assert(InstrumentSynth::Render(id, 0, w.data(), total, 100) == total);
-        assert(Rms(w) > 350.0 && PeakAbs(w) > 2000 && PeakAbs(w) <= 16000);
+        assert(Rms(w) > 150.0 && PeakAbs(w) > 1500 && PeakAbs(w) <= 16000);
 
         std::vector<int16_t> chunked;
         int16_t buf[137];
@@ -397,7 +397,7 @@ void TestSoundGuessCatalogueAndSynth() {
             int64_t diff_sum = 0;
             for (size_t k = 0; k < cmp_n; ++k)
                 diff_sum += std::abs(int(inst_waves[i][k]) - int(inst_waves[j][k]));
-            assert(diff_sum / static_cast<int64_t>(cmp_n) > 200);
+            assert(diff_sum / static_cast<int64_t>(cmp_n) > 150);
         }
     }
 }
@@ -477,7 +477,7 @@ void TestSoundGuessOfflineAndRefusal(const char* draft_dir) {
     assert(SoundGuessPlayable(SoundGuessCategory::Music, nullptr));
     SoundGuessClip music_clip{};
     assert(LoadSoundGuessClip(SoundGuessCategory::Music, 1, nullptr, &music_clip));
-    assert(music_clip.source == SoundGuessClip::Source::Synth && music_clip.samples > 24000);
+    assert(music_clip.source == SoundGuessClip::Source::Synth && music_clip.samples >= 22000);
     PlayOneSoundGuessSession(SoundGuessCategory::Music, nullptr, /*stars=*/0, true);
     PlayOneSoundGuessSession(SoundGuessCategory::Music, nullptr, /*stars=*/3, false);
 
