@@ -28,4 +28,8 @@ bool StoryPackReader::ReadFrame(uint16_t page, MonoFrame& frame) {
     return content_.ReadMono(page, frame.pixels_.data(), frame.pixels_.size());
 }
 
+bool StoryPackReader::ReadRevealFrame(uint16_t page, MonoFrame& frame) {
+    return content_.ReadRevealMono(page, frame.pixels_.data(), frame.pixels_.size());
+}
+
 }  // namespace kid_app

@@ -38,9 +38,13 @@ MAX_PACKAGE_BYTES = 64 * 1024 * 1024
 MONO_THRESHOLD = 170  # same luminance threshold as KPB1
 
 MAGIC = b"KPB2"
-VERSION = 2          # linear books: byte-identical to what shipped in V4
-VERSION_BRANCH = 3   # may branch (header flag) and/or belong to a series
+VERSION = 2              # linear books: byte-identical to what shipped in V4
+VERSION_BRANCH = 3       # may branch (header flag) and/or belong to a series
+VERSION_INTERACTIVE = 4  # V9 B3: in-page actions (shake / face_down / dial_turn) + reveal frame
 HEADER_FLAG_BRANCHING = 0x0001
+HEADER_FLAG_INTERACTIVE = 0x0002
+PAGE_ACTIONS = {"shake": 1, "face_down": 2, "dial_turn": 3}
+ACTION_NAMES: dict[int, str | None] = {0: None, 1: "shake", 2: "face_down", 3: "dial_turn"}
 # v3 page links (page record bytes 64..66): 0 = the next page (END after the
 # last), NEXT_END = an ending, NEXT_RESTART = back to page 1, else a page.
 NEXT_END, NEXT_RESTART = 0xFFFF, 0x8001
@@ -55,6 +59,7 @@ OPTION_FLAG_LIKE = 0x01
 
 HEADER = struct.Struct("<4s10H10I28sI")      # 96 B
 PAGE = struct.Struct("<4H3I3I3IIHH3I32s")    # 96 B
+PAGE_TAIL = struct.Struct("<HBB3I3I4s")      # 32 B: next, action, 0, reveal_mono, reveal_pcm, 0
 QUESTION = struct.Struct("<HBBBBH3I3I")      # 32 B, then 3 options + 16 B
 OPTION = struct.Struct("<HBB4H3I3I3I")       # 48 B
 QUESTION_BYTES = QUESTION.size + 3 * OPTION.size + 16  # 192 B
@@ -475,7 +480,8 @@ def load_source(source: Path) -> dict:
     total_questions = 0
     for i, raw in enumerate(pages, 1):
         page = _exact_keys(raw, {"number", "text", "approved", "image", "audio"},
-                           {"image_mode", "questions", "next"}, f"Page {i}")
+                           {"image_mode", "questions", "next",
+                            "action", "reveal_image", "reveal_audio"}, f"Page {i}")
         if type(page["number"]) is not int or page["number"] != i or \
                 page["approved"] is not True:
             raise ValueError("Every numbered page requires explicit review")
@@ -484,6 +490,27 @@ def load_source(source: Path) -> dict:
             raise ValueError("image_mode must be 'grey' or 'mono'")
         mono, grey = page_frames(asset_path(root, page["image"], (".png", ".pgm"), "Page image"),
                                  mode)
+        raw_action = page.get("action")
+        has_reveal_img = page.get("reveal_image") is not None
+        has_reveal_aud = page.get("reveal_audio") is not None
+        if raw_action is None:
+            if has_reveal_img or has_reveal_aud or "reveal_image" in page or "reveal_audio" in page:
+                raise ValueError(f"Page {i}: reveal_image/reveal_audio require an action")
+            action, reveal_mono, reveal_pcm = 0, None, None
+        else:
+            if not isinstance(raw_action, str) or raw_action not in PAGE_ACTIONS:
+                raise ValueError(
+                    f"Page {i}: action must be one of {', '.join(PAGE_ACTIONS)}")
+            if not has_reveal_img:
+                raise ValueError(f"Page {i}: interactive page requires reveal_image")
+            action = PAGE_ACTIONS[raw_action]
+            reveal_mono, _ = page_frames(
+                asset_path(root, page["reveal_image"], (".png", ".pgm"), "Reveal image"), mode)
+            reveal_pcm = (wav_pcm(asset_path(root, page["reveal_audio"], (".wav",), "Reveal audio"),
+                                  MAX_PAGE_PCM, "Reveal audio")
+                          if has_reveal_aud else None)
+            if "reveal_audio" in page and not has_reveal_aud:
+                raise ValueError(f"Page {i}: reveal_audio cannot be null")
         questions = page.get("questions", [])
         if not isinstance(questions, list) or len(questions) > MAX_QUESTIONS_PER_PAGE:
             raise ValueError(f"Page {i} may hold at most 2 questions")
@@ -497,6 +524,9 @@ def load_source(source: Path) -> dict:
             nxt = _int(nxt, 1, MAX_PAGES, f"Page {i} next")
         parsed.append({
             "next": nxt,
+            "action": action,
+            "reveal_mono": reveal_mono,
+            "reveal_pcm": reveal_pcm,
             "text": reviewed_text(page["text"], 320, "page text"),
             "mono": mono, "grey": grey,
             "pcm": wav_pcm(asset_path(root, page["audio"], (".wav",), "Page audio"),
@@ -541,6 +571,7 @@ def load_source(source: Path) -> dict:
         "reviewer": reviewed_text(doc["reviewer"], 40, "reviewer"),
         "pages": parsed,
         "branching": branching,
+        "interactive": any(p["action"] != 0 for p in parsed),
         "series": series,
     }
 
@@ -579,11 +610,15 @@ def build(book: dict) -> bytes:
         grey = data.add(page["grey"]) if page["grey"] is not None else (0, 0, 0)
         pcm = data.add(page["pcm"])
         text = data.add(page["text"].encode("utf-8"))
+        action = page.get("action", 0)
+        reveal_mono = data.add(page["reveal_mono"]) if action else (0, 0, 0)
+        reveal_pcm = (data.add(page["reveal_pcm"])
+                      if action and page.get("reveal_pcm") is not None else (0, 0, 0))
         page_records.append(PAGE.pack(
             number, PAGE_FLAG_GREY if page["grey"] is not None else 0,
             len(question_records), len(page["questions"]),
             *mono, *grey, *pcm, SAMPLE_RATE, 1, 16, *text,
-            struct.pack("<H", page["next"]).ljust(32, b"\0")))
+            PAGE_TAIL.pack(page["next"], action, 0, *reveal_mono, *reveal_pcm, b"\0\0\0\0")))
         for index, q in enumerate(page["questions"]):
             prompt_pcm = data.add(q["prompt_pcm"])
             prompt_text = data.add(q["prompt"].encode("utf-8"))
@@ -602,10 +637,14 @@ def build(book: dict) -> bytes:
     tables = b"".join(page_records) + b"".join(question_records)
     total = data_start + len(data.blob)
     series = book["series"]
+    interactive = bool(book.get("interactive"))
     v3 = book["branching"] or series != (0, 0, 0, 0)
-    head = HEADER.pack(MAGIC, VERSION_BRANCH if v3 else VERSION, HEADER.size,
+    version = VERSION_INTERACTIVE if interactive else (VERSION_BRANCH if v3 else VERSION)
+    hflags = ((HEADER_FLAG_BRANCHING if book["branching"] else 0) |
+              (HEADER_FLAG_INTERACTIVE if interactive else 0))
+    head = HEADER.pack(MAGIC, version, HEADER.size,
                        PACKAGE_TYPES["book"],
-                       HEADER_FLAG_BRANCHING if book["branching"] else 0,
+                       hflags,
                        WIDTH, HEIGHT, book["content_id"], book["revision"],
                        len(pages), len(questions),
                        page_table, len(page_records) * PAGE.size,
@@ -623,24 +662,31 @@ def sidecar(book: dict, blob: bytes, parsed: dict) -> dict:
     """Parent-readable record of exactly what went into the package."""
     pages = []
     for page, info in zip(book["pages"], parsed["pages"]):
-        pages.append({
+        entry = {
             "page": info["number"], "text": page["text"], "next": info["next"],
+            "action": ACTION_NAMES[info["action"]],
             "image_mode": "grey" if page["grey"] is not None else "mono",
             "mono_sha256": hashlib.sha256(page["mono"]).hexdigest(),
             "grey_sha256": hashlib.sha256(page["grey"]).hexdigest() if page["grey"] else None,
             "pcm_sha256": hashlib.sha256(page["pcm"]).hexdigest(),
             "duration_ms": len(page["pcm"]) * 1000 // 48000,
-            "questions": [{
-                "prompt": q["prompt"],
-                "answer": q["options"][q["correct"] - 1]["key"] if q["correct"] else None,
-                "like_topic": q["like_topic"], "like_slot": q["like_slot"],
-                "voice_answer": q["voice"], "branch": q["branch"],
-                "options": [{"key": o["key"], "label": o["label"], "id": o["id"],
-                             "writes_like": o["like"], "box": list(o["box"]),
-                             "goto": o["goto"]}
-                            for o in q["options"]],
-            } for q in page["questions"]],
-        })
+        }
+        if page.get("action"):
+            entry["reveal_mono_sha256"] = hashlib.sha256(page["reveal_mono"]).hexdigest()
+            rpcm = page.get("reveal_pcm")
+            entry["reveal_pcm_sha256"] = hashlib.sha256(rpcm).hexdigest() if rpcm else None
+            entry["reveal_duration_ms"] = len(rpcm) * 1000 // 48000 if rpcm else 0
+        entry["questions"] = [{
+            "prompt": q["prompt"],
+            "answer": q["options"][q["correct"] - 1]["key"] if q["correct"] else None,
+            "like_topic": q["like_topic"], "like_slot": q["like_slot"],
+            "voice_answer": q["voice"], "branch": q["branch"],
+            "options": [{"key": o["key"], "label": o["label"], "id": o["id"],
+                         "writes_like": o["like"], "box": list(o["box"]),
+                         "goto": o["goto"]}
+                        for o in q["options"]],
+        } for q in page["questions"]]
+        pages.append(entry)
     result = {"schema_version": 2, "format": "KPB2", "package_type": "book",
               "book_id": book["book_id"], "content_id": book["content_id"],
               "revision": book["revision"], "title": book["title"],
@@ -648,6 +694,7 @@ def sidecar(book: dict, blob: bytes, parsed: dict) -> dict:
               "width": WIDTH, "height": HEIGHT, "pages": pages,
               "question_count": parsed["question_count"],
               "branching": book["branching"],
+              "interactive": bool(book.get("interactive")),
               "series": ({"id": book["series"][0], "index": book["series"][1],
                           "count": book["series"][2], "next_content_id": book["series"][3]}
                          if book["series"][0] else None),
@@ -672,6 +719,10 @@ def compile_book(source: Path) -> tuple[bytes, dict, list[Path]]:
     assets = [source]
     for page in doc["pages"]:
         assets += [(root / page["image"]).resolve(), (root / page["audio"]).resolve()]
+        if page.get("reveal_image") is not None:
+            assets.append((root / page["reveal_image"]).resolve())
+        if page.get("reveal_audio") is not None:
+            assets.append((root / page["reveal_audio"]).resolve())
         for q in page.get("questions", []):
             assets.append((root / q["prompt_audio"]).resolve())
             for o in q["options"]:
@@ -811,14 +862,19 @@ def parse(blob: bytes) -> dict:
      count, questions, page_table, page_bytes, question_table, question_bytes,
      data_start, total) = h[:17]
     title, tables_crc, reserved, head_crc = _seg(h, 17), h[20], h[21], h[22]
-    v3 = version == VERSION_BRANCH
-    series = struct.unpack_from("<4H", reserved) if v3 else (0, 0, 0, 0)
-    reserved = reserved[8:] if v3 else reserved
-    branching = v3 and bool(flags & HEADER_FLAG_BRANCHING)
+    v3_plus = version in (VERSION_BRANCH, VERSION_INTERACTIVE)
+    v4 = version == VERSION_INTERACTIVE
+    series = struct.unpack_from("<4H", reserved) if v3_plus else (0, 0, 0, 0)
+    reserved = reserved[8:] if v3_plus else reserved
+    branching = v3_plus and bool(flags & HEADER_FLAG_BRANCHING)
+    interactive = v4 and bool(flags & HEADER_FLAG_INTERACTIVE)
+    allowed_flags = ((HEADER_FLAG_BRANCHING if v3_plus else 0) |
+                     (HEADER_FLAG_INTERACTIVE if v4 else 0))
     if ptype != PACKAGE_TYPES["book"]:
         raise ValueError("Package type is reserved or unknown; only books are read")
-    if version not in (VERSION, VERSION_BRANCH) or header_bytes != HEADER.size or \
-            flags & ~(HEADER_FLAG_BRANCHING if v3 else 0) or \
+    if version not in (VERSION, VERSION_BRANCH, VERSION_INTERACTIVE) or \
+            (v4 and not interactive) or header_bytes != HEADER.size or \
+            flags & ~allowed_flags or \
             (width, height) != (WIDTH, HEIGHT) or not content_id or not revision or \
             not 1 <= count <= MAX_PAGES or questions > MAX_QUESTIONS or \
             page_table != HEADER.size or page_bytes != count * PAGE.size or \
@@ -835,7 +891,7 @@ def parse(blob: bytes) -> dict:
     result = {"format": "KPB2", "package_type": "book", "content_id": content_id,
               "revision": revision, "title": chain.take(title, "Title").decode("utf-8"),
               "pages": [], "question_count": questions, "version": version,
-              "branching": branching,
+              "branching": branching, "interactive": interactive,
               "series": {"id": series[0], "index": series[1], "count": series[2],
                          "next_content_id": series[3]}}
     seen = 0
@@ -846,20 +902,34 @@ def parse(blob: bytes) -> dict:
         mono, grey, pcm = _seg(f, 4), _seg(f, 7), _seg(f, 10)
         rate, channels, bits = f[13:16]
         text = _seg(f, 16)
+        tail = PAGE_TAIL.unpack_from(f[19])
+        nxt_raw, action, act_res = tail[0], tail[1], tail[2]
+        reveal_mono = (tail[3], tail[4], tail[5])
+        reveal_pcm = (tail[6], tail[7], tail[8])
+        tail_res = tail[9]
         has_grey = bool(pflags & PAGE_FLAG_GREY)
+        bad_tail = ((nxt_raw and not branching) or (action and not interactive) or
+                    action not in ACTION_NAMES or act_res != 0 or any(tail_res) or
+                    (reveal_mono[1] != MONO_BYTES if action else any(reveal_mono)) or
+                    ((any(reveal_pcm) and not _pcm_ok(reveal_pcm, MAX_PAGE_PCM))
+                     if action else any(reveal_pcm)))
         if number != i + 1 or pflags & ~PAGE_FLAG_GREY or first != seen or \
                 qcount > MAX_QUESTIONS_PER_PAGE or seen + qcount > questions or \
-                any(f[19][2:] if branching else f[19]) or \
+                bad_tail or \
                 mono[1] != MONO_BYTES or \
                 (grey[1] != GREY_BYTES if has_grey else any(grey)) or \
                 (rate, channels, bits) != (SAMPLE_RATE, 1, 16) or \
                 not _pcm_ok(pcm, MAX_PAGE_PCM) or not _text_ok(text, MAX_PAGE_TEXT_BYTES):
             raise ValueError(f"Invalid KPB2 page record {i + 1}")
         page = {"number": number, "mono": chain.take(mono, "Mono page"),
-                "next": struct.unpack_from("<H", f[19])[0] if branching else 0}
+                "next": nxt_raw if branching else 0,
+                "action": action, "action_name": ACTION_NAMES[action]}
         page["grey"] = chain.take(grey, "Grey page") if has_grey else None
         chain.take(pcm, "Page audio")
         page["text"] = chain.take(text, "Page text").decode("utf-8")
+        page["reveal_mono"] = chain.take(reveal_mono, "Reveal page") if action else None
+        page["reveal_pcm"] = (chain.take(reveal_pcm, "Reveal audio")
+                              if action and any(reveal_pcm) else None)
         page["questions"] = []
         for j in range(qcount):
             at = question_table + (seen + j) * QUESTION_BYTES
@@ -883,6 +953,8 @@ def parse(blob: bytes) -> dict:
     explicit = check_story_graph(count, links)
     if branching and not explicit:
         raise ValueError("Branching flag set but no page has a link")
+    if interactive and not any(p["action"] for p in result["pages"]):
+        raise ValueError("Interactive flag set but no page has an action")
     return result
 
 
@@ -943,6 +1015,11 @@ def preview(package: Path, output: Path) -> list[Path]:
         target = output / f"page{n:02d}_mono.png"
         _png(target, WIDTH, HEIGHT, mono)
         written.append(target)
+        if page.get("reveal_mono") is not None:
+            reveal = bytes(255 * v for v in unpack_bits(page["reveal_mono"]))
+            target = output / f"page{n:02d}_reveal.png"
+            _png(target, WIDTH, HEIGHT, reveal)
+            written.append(target)
         for q in page["questions"]:
             canvas = bytearray(base)
             for o in q["options"]:

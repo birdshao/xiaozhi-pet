@@ -292,6 +292,8 @@ def main() -> None:
         if info["format"] == "KPB2":
             series = info["series"]
             extra = " branching=%d" % info["branching"]
+            if info.get("interactive"):
+                extra += " interactive=1"
             if series["id"]:
                 extra += " series=%d:%d/%d next=%d" % (series["id"], series["index"],
                                                       series["count"], series["next_content_id"])

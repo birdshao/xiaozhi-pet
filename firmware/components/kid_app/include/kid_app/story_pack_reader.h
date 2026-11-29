@@ -45,6 +45,12 @@ public:
     }
     // Direct EPD frame import: caller owns MonoFrame in PSRAM.
     bool ReadFrame(uint16_t page, MonoFrame& frame);
+    // V9 B3 (KPB2 v4): 1-bit reveal frame and optional reveal PCM16.
+    bool ReadRevealFrame(uint16_t page, MonoFrame& frame);
+    bool ReadRevealPcm(uint16_t page, uint32_t byte_offset, void* target,
+                       size_t bytes) {
+        return content_.ReadRevealPcm(page, byte_offset, target, bytes);
+    }
     // Streams packed signed little-endian PCM16 audio in bounded blocks.
     // byte_offset and length must be 2-byte aligned, as samples are 16-bit.
     bool ReadPcm(uint16_t page, uint32_t byte_offset, void* target,

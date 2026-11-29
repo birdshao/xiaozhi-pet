@@ -2289,6 +2289,8 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
     StatusBand(f, model.status);
 }
 
+#include "book_hint_draw.inc"  // V9 B3: corner action-hint icon on interactive pages
+
 void ReaderScene(MonoFrame& f, const SceneModel& model) {
     // Hardcover, two pages, shaded gutter and page edges at the bottom.
     FillRoundRect(f, 24, 18, 752, 446, 24);
@@ -2327,6 +2329,10 @@ void ReaderScene(MonoFrame& f, const SceneModel& model) {
         Stroke(f, 744, 343, 756, 355, 6);
         Stroke(f, 744, 367, 756, 355, 6);
     }
+    // V9 B3: corner action-hint badge when an unrevealed interactive page is shown.
+    const uint16_t r_overlay = static_cast<uint16_t>((model.book_page >> 8) & 0x3F);
+    if (r_overlay >= 13 && r_overlay <= 15)
+        DrawBookActionHintBadge(f, static_cast<uint8_t>(r_overlay - 12));
 }
 
 // No book to read (no fonts: the child reads the icons). TuanTuan wonders

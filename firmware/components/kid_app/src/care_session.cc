@@ -110,6 +110,84 @@ uint16_t GameToyArt(uint16_t game_id) {
     return 0;
 }
 
+CareWarmth HomeCompanionWarmth(Temperament t, DayPhase phase, uint8_t growth_stage,
+                               uint16_t today_cares, uint8_t today_books,
+                               uint8_t today_games, uint32_t seed) {
+    CareWarmth w{};
+    w.milestone_glow = growth_stage >= 2 || (today_cares >= 3 && (today_books || today_games));
+    if (phase == DayPhase::Night || phase == DayPhase::Nap) {
+        w.emotion = Emotion::Sleepy;
+        w.pose = ScenePose::Still;
+        return w;
+    }
+    const uint32_t h = Mix(seed ^ (static_cast<uint32_t>(t) << 8) ^
+                           (static_cast<uint32_t>(phase) << 4) ^ growth_stage);
+    if (phase == DayPhase::Morning) {
+        w.emotion = t == Temperament::Curious ? Emotion::Curious : Emotion::Happy;
+        w.pose = (h & 1u) ? ScenePose::Morning : ScenePose::Sunrise;
+        w.hearts = today_cares ? 1 : 0;
+        return w;
+    }
+    if (phase == DayPhase::Evening) {
+        w.emotion = (today_books || today_cares >= 2) ? Emotion::Happy : Emotion::Neutral;
+        w.pose = (h % 3u == 0) ? ScenePose::Blink : ScenePose::Still;
+        w.hearts = (today_books && today_cares) ? 2 : (today_books || today_cares ? 1 : 0);
+        return w;
+    }
+    // Daytime: temperament-distinct warmth and subtle animation pose.
+    switch (t) {
+        case Temperament::Curious:
+            w.emotion = today_books ? Emotion::Happy : Emotion::Curious;
+            w.pose = (h % 3u == 0) ? ScenePose::Wave : ScenePose::Blink;
+            break;
+        case Temperament::Gentle:
+            w.emotion = (today_cares || today_books) ? Emotion::Happy : Emotion::Neutral;
+            w.pose = today_cares >= 2 ? ScenePose::Hearts1
+                                      : ((h & 1u) ? ScenePose::Wave : ScenePose::Still);
+            break;
+        case Temperament::Lively:
+            w.emotion = (today_games && (h & 1u)) ? Emotion::Surprised : Emotion::Happy;
+            w.pose = ScenePose::Wave;
+            break;
+    }
+    w.hearts = static_cast<uint8_t>(std::min<unsigned>(
+        3u, (today_cares ? 1u : 0u) + (today_books ? 1u : 0u) + (today_games ? 1u : 0u)));
+    return w;
+}
+
+CareWarmth PostActivityWarmth(bool from_book, bool from_game, bool from_feed,
+                              Temperament t, DayPhase phase, uint8_t growth_stage,
+                              uint32_t seed) {
+    CareWarmth w{};
+    w.milestone_glow = growth_stage >= 2;
+    const uint32_t h = Mix(seed ^ (static_cast<uint32_t>(t) << 12) ^ growth_stage);
+    if (from_feed) {
+        w.emotion = Emotion::Happy;
+        w.pose = (growth_stage >= 1 || (h & 1u)) ? ScenePose::Hearts2 : ScenePose::Hearts1;
+        w.hearts = growth_stage >= 2 ? 3 : 2;
+        return w;
+    }
+    if (from_book) {
+        if (phase == DayPhase::Evening) {
+            w.emotion = t == Temperament::Curious ? Emotion::Curious : Emotion::Happy;
+            w.pose = ScenePose::Blink;
+        } else {
+            w.emotion = t == Temperament::Curious ? Emotion::Curious : Emotion::Happy;
+            w.pose = t == Temperament::Gentle ? ScenePose::Hearts1 : ScenePose::Wave;
+        }
+        w.hearts = t == Temperament::Curious ? 3 : 2;
+        return w;
+    }
+    if (from_game) {
+        w.emotion = (t == Temperament::Lively && (h & 1u)) ? Emotion::Surprised : Emotion::Happy;
+        w.pose = t == Temperament::Lively ? ScenePose::Wave
+                                          : ((h & 1u) ? ScenePose::Hearts1 : ScenePose::Wave);
+        w.hearts = t == Temperament::Lively ? 3 : 2;
+        return w;
+    }
+    return HomeCompanionWarmth(t, phase, growth_stage, 0, 0, 0, seed);
+}
+
 const char* CareKindName(CareKind kind) {
     switch (kind) {
         case CareKind::None: return "none";
@@ -172,6 +250,7 @@ bool CareSession::Start(CareKind kind, const CareContext& context, uint32_t now_
     variant_ = 0;
     feather_ = 0;
     laugh_ = false;
+    warmth_ = CareWarmth{};
     switch (kind) {
         case CareKind::Feed:
             // V9 C4: the seasonal foods first (out of season: the V8 six).
@@ -319,6 +398,7 @@ CareOutput CareSession::Input(GameInput input, uint32_t now_ms) {
         reacting_ = true;
         react_until_ms_ = now_ms + SelfTestClock::Scaled(kReactMs);
         hearts_ = 3;
+        warmth_ = {Emotion::Happy, ScenePose::Hearts2, 3, seed_ != 0};
         out = Record(CareEventKind::Brushed, MemorySource::Device, 0, 0);
         out.clip = CarePhraseId(CareLine::BrushDone, CheerArg(ctx_.day), t);
         return out;
@@ -402,6 +482,8 @@ CareOutput CareSession::Input(GameInput input, uint32_t now_ms) {
         const Taste taste = TasteOf(t, food);
         const bool wished = food == ctx_.wish;  // V9 C4: "how did you know!"
         hearts_ = wished ? 3 : static_cast<uint8_t>(static_cast<uint8_t>(taste) + 1);
+        warmth_ = {Emotion::Happy, hearts_ >= 3 ? ScenePose::Hearts2 : ScenePose::Hearts1,
+                   hearts_, wished};
         phase_ = 1;
         reacting_ = true;
         react_until_ms_ = now_ms + SelfTestClock::Scaled(kReactMs);
@@ -447,6 +529,11 @@ CareOutput CareSession::OnGesture(Gesture gesture, uint32_t now_ms) {
     }
     auto react = [&](CareEventKind kind, CareLine line, uint8_t arg) {
         hearts_ = 3;
+        warmth_ = {kind == CareEventKind::Lulled ? Emotion::Sleepy : Emotion::Happy,
+                   kind == CareEventKind::Tickled ? ScenePose::Giggle
+                   : kind == CareEventKind::Lulled ? ScenePose::Still
+                                                   : ScenePose::Hearts2,
+                   3, line == CareLine::TickleLaugh};
         reacting_ = true;
         react_until_ms_ = now_ms + SelfTestClock::Scaled(kReactMs);
         CareOutput r = Record(kind, MemorySource::Device, 0, 0);

@@ -177,12 +177,21 @@ bool SoundBank::LoadOption(uint8_t index, SoundClip* out) const {
 bool SoundBank::LoadPhrase(uint16_t phrase_id, SoundClip* out) const {
     if (!out) return false;
     const PhraseTemplate* phrase = Personality::FindPhrase(phrase_id);
-    if (!phrase) return false;
+    if (phrase) {
+        if (FromPack(phrase_id, out)) return true;
+        *out = SoundClip{};
+        out->source = SoundClip::Source::Chime;
+        out->chime_ = phrase->context;
+        out->samples = ChimeSamples(phrase->context);
+        return true;
+    }
+    const CompanionLine* comp = Personality::FindCompanionLine(phrase_id);
+    if (!comp) return false;
     if (FromPack(phrase_id, out)) return true;
     *out = SoundClip{};
     out->source = SoundClip::Source::Chime;
-    out->chime_ = phrase->context;
-    out->samples = ChimeSamples(phrase->context);
+    out->chime_ = comp->chime;
+    out->samples = ChimeSamples(comp->chime);
     return true;
 }
 

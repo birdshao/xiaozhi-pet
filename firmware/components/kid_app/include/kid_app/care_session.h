@@ -7,6 +7,8 @@
 #include "kid_app/care_view.h"
 #include "kid_app/gesture_detector.h"
 #include "kid_app/mini_game.h"
+#include "kid_app/rhythm_scheduler.h"
+#include "kid_app/scene_model.h"
 
 #include <array>
 #include <cstddef>
@@ -68,6 +70,29 @@ uint8_t WishPicture(Food food, Treat treat);
 // (GAME_COMPLETED option: 1..5 V4, 21..39 V8); 0 for packs / unknown ids.
 uint16_t GameToyArt(uint16_t game_id);
 
+// ---- V9 3D: daily companion warmth & subtle expression feedback ----
+struct CareWarmth {
+    Emotion emotion = Emotion::Neutral;
+    ScenePose pose = ScenePose::Still;
+    uint8_t hearts = 0;         // 0..3 subtle heart indicator
+    bool milestone_glow = false;
+
+    bool operator==(const CareWarmth& o) const {
+        return emotion == o.emotion && pose == o.pose && hearts == o.hearts &&
+               milestone_glow == o.milestone_glow;
+    }
+    bool operator!=(const CareWarmth& o) const { return !(*this == o); }
+};
+// Subtle expression & pose tendency on the home screen by temperament, day
+// phase, growth stage and today's companionship counters (pure, deterministic).
+CareWarmth HomeCompanionWarmth(Temperament t, DayPhase phase, uint8_t growth_stage,
+                               uint16_t today_cares, uint8_t today_books,
+                               uint8_t today_games, uint32_t seed);
+// Subtle welcome-back expression right after finishing a book, a game or a meal.
+CareWarmth PostActivityWarmth(bool from_book, bool from_game, bool from_feed,
+                              Temperament t, DayPhase phase, uint8_t growth_stage,
+                              uint32_t seed);
+
 struct CareOutput {
     bool redraw = false;
     uint16_t clip = 0;       // care phrase id (1000..1999) or a game tone
@@ -128,6 +153,7 @@ public:
     bool Active() const { return active_; }
     CareKind Kind() const { return kind_; }
     const WeeklyReview& Week() const { return ctx_.week; }
+    const CareWarmth& LastWarmth() const { return warmth_; }
     // Motion sessions want gestures (and lull resting windows).
     bool WantsMotion() const {
         return active_ && (kind_ == CareKind::Bath || kind_ == CareKind::Tickle ||
@@ -170,6 +196,7 @@ private:
     uint16_t variant_ = 0;
     uint8_t feather_ = 0;
     bool laugh_ = false;
+    CareWarmth warmth_{};
 };
 
 }  // namespace kid_app

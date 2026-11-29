@@ -765,5 +765,37 @@ class BranchBookImportTests(Base):
         self.assertEqual(self.client.get("/v1/parent/content").json()["packages"], [])
 
 
+class InteractiveBookImportTests(Base):
+    """V9 B3: KPB2 v4 interactive books import, approve and reject bad action records."""
+
+    def setUp(self):
+        super().setUp()
+        from tools import make_interactive_test_book
+        out = Path(self.tmp.name) / "interactive"
+        make_interactive_test_book.build(out)
+        self.interactive = (out / "books" / "interactive_test.kpb").read_bytes()
+
+    def test_interactive_v4_book_imports_and_approves(self):
+        meta = content.inspect(self.interactive)
+        self.assertEqual(
+            (meta["kind"], meta["content_id"], meta["version"], meta["interactive"]),
+            ("book", 905, 4, True),
+        )
+        response = self.upload(self.interactive)
+        self.assertEqual(response.status_code, 201, response.text)
+        pkg = response.json()["package"]
+        self.assertEqual((pkg["path"], pkg["status"]), ("/books/c905.kpb", "draft"))
+        self.assertEqual(self.approve(pkg["package_id"], self.interactive).status_code, 200)
+
+    def test_tampered_v4_action_is_pack_invalid(self):
+        blob = bytearray(self.interactive)
+        blob[96 + 66] = 9  # invalid PageAction
+        data_start = struct.unpack_from("<I", blob, 40)[0]
+        struct.pack_into("<I", blob, 60, kpb2.crc32(bytes(blob[96:data_start])))
+        struct.pack_into("<I", blob, 92, kpb2.crc32(bytes(blob[:92])))
+        response = self.upload(bytes(blob))
+        self.assertEqual((response.status_code, response.json()["detail"]), (422, "PACK_INVALID"))
+
+
 if __name__ == "__main__":
     unittest.main()

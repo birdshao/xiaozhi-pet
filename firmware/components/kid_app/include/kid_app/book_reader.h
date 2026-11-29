@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kid_app/content_pack_reader.h"
+#include "kid_app/gesture_detector.h"
 #include "kid_app/icon_choice.h"
 #include "kid_app/input_hub.h"
 #include "kid_app/rhythm_scheduler.h"
@@ -38,6 +39,8 @@ struct BookPageInfo {
     uint32_t narration_ms = 0;  // 24 kHz mono PCM16 length
     uint16_t next = 0;          // v3 link after this page (see ContentPage::next)
     uint8_t branch_q = 0xFF;    // 0-based branch question, 0xFF = none
+    PageAction action = PageAction::None;  // V9 B3 (KPB2 v4): in-page action
+    uint32_t reveal_ms = 0;     // V9 B3: optional reveal PCM16 length (0 = chime)
     std::array<BookQuestionInfo, ContentPackReader::kMaxQuestionsPerPage> questions{};
 };
 
@@ -46,6 +49,7 @@ struct BookOutline {
     uint16_t content_id = 0;  // KPB2 numeric id; 0 for KPB1
     bool kpb2 = false;
     bool branching = false;   // KPB2 v3 with links: history-based paging
+    bool interactive = false; // KPB2 v4 with in-page actions
     uint16_t series_id = 0;   // 0 = standalone
     uint16_t series_index = 0, series_count = 0;
     uint16_t series_next = 0;  // content id of the next book, 0 = none
@@ -56,6 +60,7 @@ struct BookOutline {
 
     uint16_t QuestionTotal() const;
     uint16_t GreyPages() const;
+    uint16_t InteractivePages() const;
 };
 
 // False (and an empty outline) unless the reader is open and every page and
@@ -68,6 +73,10 @@ struct BookView {
     uint8_t question = 0;   // 0 = plain page, else 1-based question on it
     uint8_t highlight = 0;  // 0-based option with the dial highlight
     bool marked = false;    // the answer is shown (reaction)
+    // V9 B3 (KPB2 v4): action_hint shows the corner icon before the action is
+    // performed; revealed = true switches to the page's second picture.
+    bool revealed = false;
+    PageAction action_hint = PageAction::None;
     // Not part of the identity (OnShown / refresh compare page + overlay):
     // bedtime = low-contrast page, next_hint = the end picture points to the
     // next book of the series.
@@ -76,13 +85,15 @@ struct BookView {
 
     bool operator==(const BookView& o) const {
         return page == o.page && question == o.question &&
-               highlight == o.highlight && marked == o.marked;
+               highlight == o.highlight && marked == o.marked &&
+               revealed == o.revealed && action_hint == o.action_hint;
     }
     bool operator!=(const BookView& o) const { return !(*this == o); }
 };
 
 // A Reader SceneModel carries the view in book_page: bits 0-7 the page,
-// bits 8-13 the question overlay (0 none, else 1 + q*6 + marked*3 + option),
+// bits 8-13 the overlay (0 plain, 1..12 question on base page, 13..15 corner
+// action hint, 16 revealed page, 17..28 question on revealed page),
 // bit 14 = next-book hint, bit 15 = bedtime mode, so the gate and the packed
 // scene word see every change. Pages are
 // <= 33, and the legacy durable active_page (always 1 now) decodes as a
@@ -90,8 +101,9 @@ struct BookView {
 SceneModel BookScene(const BookView& view, bool end);
 BookView BookViewOf(const SceneModel& scene);
 
-// Audio the board starts now, all from the same pack (24 kHz PCM16).
-enum class BookClipKind : uint8_t { None, Stop, Page, Prompt, Option };
+// Audio the board starts now, all from the same pack (24 kHz PCM16; Reveal
+// falls back to RenderBookRevealChime when reveal_pcm is absent).
+enum class BookClipKind : uint8_t { None, Stop, Page, Prompt, Option, Reveal };
 struct BookClip {
     BookClipKind kind = BookClipKind::None;
     uint16_t page = 0;
@@ -113,14 +125,15 @@ enum class BookAnswer : uint8_t { None, Choice, Right, Wrong };
 // memory goes through BookMemoryEvent + the ledger, "home" through the
 // durable StopStory action.
 struct BookStep {
-    bool publish = false;  // show Scene()
+    bool publish = false;   // show Scene()
     BookClip clip{};
     BookMemoryRequest memory{};
     BookAnswer answer = BookAnswer::None;
-    uint8_t chosen = 0;    // 0-based option the child pressed
-    bool home = false;     // long press: leave the book
-    bool sleep = false;    // bedtime story done: start the normal sleep flow
+    uint8_t chosen = 0;     // 0-based option the child pressed
+    bool home = false;      // long press: leave the book
+    bool sleep = false;     // bedtime story done: start the normal sleep flow
     bool bedtime_off = false;  // the dial turned: back to normal reading
+    bool revealed = false;  // V9 B3: in-page action revealed the second picture (no reward)
     uint8_t branch_ending = kNoBranchEnding;  // V9 B2: 0..7 when a branch ending is reached
 };
 
@@ -170,12 +183,18 @@ public:
     // missing: why there is no book when the outline is empty (None counts
     // as NoBook); ignored for a readable book.
     // bedtime: start in the low-contrast, auto-turning, question-free mode.
+    // motion_enabled: when false (parent switch), motion-action pages allow
+    // dial press / turn to trigger the reveal smoothly (never stuck).
     void Open(const BookOutline* outline, uint32_t now_ms,
-              BookMissing missing = BookMissing::None, bool bedtime = false);
+              BookMissing missing = BookMissing::None, bool bedtime = false,
+              bool motion_enabled = true);
     void Close();
     bool Active() const { return phase_ != Phase::Closed; }
+    void SetMotionEnabled(bool enabled) { motion_enabled_ = enabled; }
+    bool MotionEnabled() const { return motion_enabled_; }
 
     BookStep OnInput(InputKind kind, uint32_t now_ms);
+    BookStep OnGesture(Gesture gesture, uint32_t now_ms);
     // The ePaper task drew `view` from the card (only then may it speak).
     BookStep OnShown(const BookView& view, uint32_t now_ms);
     BookStep Tick(uint32_t now_ms);
@@ -184,6 +203,11 @@ public:
     bool AtEnd() const { return phase_ == Phase::End; }
     bool Asking() const { return phase_ == Phase::Question; }
     bool Bedtime() const { return bedtime_; }
+    // True while waiting on an unrevealed KPB2 v4 interactive page.
+    bool WaitingForAction() const;
+    // True when the open page expects an IMU gesture (Shake / FaceDown) in
+    // normal reading with motion enabled.
+    bool WantsMotion() const;
     // Content id of the next book of the series at the end picture, else 0
     // (also 0 when that book is not on the card).
     uint16_t NextBookId() const;
@@ -203,7 +227,8 @@ private:
         bool restart = false;
     };
     const BookPageInfo* PageInfo() const;
-    BookStep OnInputCore(InputKind kind, uint32_t now_ms);
+    BookStep OnInputCore(InputKind kind, uint32_t now_ms, bool left_bedtime);
+    BookStep Reveal(uint32_t now_ms);
     Target NextTarget() const;
     Target OptionTarget(const BookQuestionInfo& info, uint8_t option) const;
     BookStep Forward(uint32_t now_ms);
@@ -233,6 +258,8 @@ private:
     uint8_t history_n_ = 0;
     Target branch_target_{};      // where the answered branch question leads
     bool bedtime_ = false;
+    bool motion_enabled_ = true;
+    bool face_down_armed_ = false;
     bool auto_due_ = false;       // bedtime: turn the page at auto_at_ms_
     uint32_t auto_at_ms_ = 0;
     bool end_sleep_armed_ = false;
@@ -270,6 +297,18 @@ bool ComposeBookOverlay(ContentPackReader& reader, const BookView& view,
 // card may be grey) and an earlier question's cards elsewhere are cleared.
 bool ForceBookOverlay(ContentPackReader& reader, const BookView& view,
                       const MonoFrame& next, MonoFrame& previous);
+
+// V9 B3: corner action-hint icon for an unrevealed interactive page, and its
+// partial-refresh forcing helper (clears the badge cleanly onto the reveal
+// frame even when the initial page was 4-grey).
+PageRect BookActionHintRect();
+bool ComposeBookActionHint(PageAction action, MonoFrame& frame);
+void ForceBookActionHint(const MonoFrame& next, MonoFrame& previous);
+
+// V9 B3: built-in joyful 24 kHz mono PCM16 chime when an interactive page has
+// no custom reveal_audio WAV in the pack (~420 ms rising motif).
+constexpr size_t kBookRevealChimeSamples = 10080;
+size_t RenderBookRevealChime(size_t sample_offset, int16_t* out, size_t max_samples);
 
 // Waveshare 3.97 4-grey RAM planes (official EPD_3IN97_Display_4Gray): with
 // level 0 black .. 3 white, RAM 0x24 bit = 1 for levels 0 and 2 (= NOT lo),

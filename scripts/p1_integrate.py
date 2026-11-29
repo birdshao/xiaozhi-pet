@@ -1689,7 +1689,9 @@ BOARD_WORKER = r'''
         // V4-05: in the reader the dial drives the open book (UI-only, like
         // the home rail); only "home" becomes a durable action (StopStory).
         if (pet_event_mode_.load() == kid_app::PetMode::Story && book_.Active()) {
+            book_.SetMotionEnabled(motion_enabled_.load());
             ApplyBookStep(book_.OnInput(event.kind, NowMs()), "input");
+            book_motion_.store(book_.WantsMotion());
             return;
         }
         // V9: the bookshelf takes the dial until a book is picked.
@@ -2439,6 +2441,8 @@ BOARD_WORKER = r'''
     std::atomic<int> bedtime_story_pick_{-1};      // V9 B4: book index picked by bedtime ritual
     std::atomic<bool> bedtime_story_force_{false}; // V9 B4: open next book in bedtime mode
     kid_app::BookReader book_;                 // pet_input task only
+    std::atomic<bool> book_motion_{false};     // V9 B3: interactive page expects gesture
+    std::atomic<uint8_t> book_gesture_{0};     // pet_boot_diag -> pet_input
     std::atomic<uint32_t> book_scene_{0};      // packed; scene_state_mutex_
     std::atomic<uint32_t> book_shown_{0};      // kid_epd -> pet_input
     // kid_epd only (pet_screen_mutex_): page picture, panel picture, next.
@@ -2462,6 +2466,8 @@ BOARD_WORKER = r'''
     void UpdateBook() {
         const uint32_t now = NowMs();
         if (pet_event_mode_.load() != kid_app::PetMode::Story) {
+            book_motion_.store(false);
+            book_gesture_.store(0);
             if (story_phase_.load() != static_cast<uint8_t>(StoryPhase::Pick))
                 SetStoryPhase(StoryPhase::Pick);  // V9: the next visit starts on the shelf
             if (book_.Active()) {
@@ -2474,8 +2480,10 @@ BOARD_WORKER = r'''
         }
         // Timers wait while asleep, napping, in the parent menu or out of
         // Pet mode; the picture comes back from last_pet_scene_.
-        if (!pet_mode_.load() || sleep_active_.load() || napping_.load() || ParentMenuOpen())
+        if (!pet_mode_.load() || sleep_active_.load() || napping_.load() || ParentMenuOpen()) {
+            book_motion_.store(false);
             return;
+        }
         if (!book_.Active()) {
             if (!book_outline_ready_.load()) return;
             if (UpdateShelfPhase()) return;  // V9: the shelf is on, the dial picks
@@ -2489,14 +2497,17 @@ BOARD_WORKER = r'''
                 force_bedtime ||
                 (phase >= 0 && kid_app::BedtimeAvailable(static_cast<kid_app::DayPhase>(phase)));
             book_.Open(&book_outline_, now, book_missing_, bedtime);
+            book_.SetMotionEnabled(motion_enabled_.load());
+            book_gesture_.store(0);
             book_shown_.store(0);
             ESP_LOGI(TAG,
                      "PET_BOOK_OPEN book=%s pages=%u grey=%u questions=%u kpb2=%d branching=%d "
-                     "series=%u:%u/%u bedtime=%d",
+                     "interactive=%d series=%u:%u/%u bedtime=%d",
                      BookLogId(), static_cast<unsigned>(book_outline_.pages),
                      static_cast<unsigned>(book_outline_.GreyPages()),
                      static_cast<unsigned>(book_outline_.QuestionTotal()),
                      book_outline_.kpb2 ? 1 : 0, book_outline_.branching ? 1 : 0,
+                     book_outline_.interactive ? 1 : 0,
                      static_cast<unsigned>(book_outline_.series_id),
                      static_cast<unsigned>(book_outline_.series_index),
                      static_cast<unsigned>(book_outline_.series_count),
@@ -2510,10 +2521,17 @@ BOARD_WORKER = r'''
             open.publish = true;
             ApplyBookStep(open, "open");
         }
+        book_.SetMotionEnabled(motion_enabled_.load());
+        book_motion_.store(book_.WantsMotion());
+        const uint8_t pending_gesture = book_gesture_.exchange(0);
+        if (pending_gesture)
+            ApplyBookStep(
+                book_.OnGesture(static_cast<kid_app::Gesture>(pending_gesture), now), "gesture");
         const uint32_t shown = book_shown_.exchange(0);
         if (shown) ApplyBookStep(book_.OnShown(kid_app::BookViewOf(UnpackPetScene(shown)), now),
                                  "shown");
         ApplyBookStep(book_.Tick(now), "tick");
+        book_motion_.store(book_.WantsMotion());
     }
 
     void ApplyBookStep(const kid_app::BookStep& step, const char* why) {
@@ -2542,6 +2560,8 @@ BOARD_WORKER = r'''
         if (step.branch_ending != kid_app::kNoBranchEnding ||
             step.memory.kind == kid_app::BookMemoryKind::Finished)
             RecordBookAchievements(step);
+        if (step.revealed)
+            ESP_LOGI(TAG, "PET_BOOK_REVEAL page=%u", static_cast<unsigned>(book_.View().page));
         if (step.bedtime_off) ESP_LOGI(TAG, "PET_BOOK_BEDTIME off=dial");
         if (book_.NextBookId() != 0 && step.publish)
             ESP_LOGI(TAG, "PET_BOOK_NEXT content=%u", static_cast<unsigned>(book_.NextBookId()));
@@ -2572,8 +2592,9 @@ BOARD_WORKER = r'''
         if (sleep_active_.load()) return;
         const auto kind = clip.kind == kid_app::BookClipKind::Page     ? kid_app::StoryClip::Page
                           : clip.kind == kid_app::BookClipKind::Prompt ? kid_app::StoryClip::Prompt
+                          : clip.kind == kid_app::BookClipKind::Reveal ? kid_app::StoryClip::Reveal
                                                                        : kid_app::StoryClip::Option;
-        static const char* const kKind[] = {"page", "prompt", "option"};
+        static const char* const kKind[] = {"page", "prompt", "option", "reveal"};
         story_pcm_.RequestClip(kind, clip.page, clip.question, clip.option);
         ESP_LOGI(TAG, "PET_BOOK_AUDIO kind=%s page=%u q=%u option=%u",
                  kKind[static_cast<int>(kind)], static_cast<unsigned>(clip.page),
@@ -2703,20 +2724,67 @@ BOARD_WORKER = r'''
         const char* how = "partial";
         if (!same_page || (!view.question && book_panel_.question)) {
             book_panel_valid_ = false;
-            if (!story_sd_.Reader()->ReadFrame(view.page, *book_base_)) return false;
-            bool okay = false;
-            how = "mono";
-            if (page.has_grey && kBookGreyEnabled) {
-                okay = ShowBookGreyLocked(content, view.page, view.bedtime);
-                how = okay ? "grey" : "mono_after_grey";
+            if (view.revealed) {
+                if (!story_sd_.Reader()->ReadRevealFrame(view.page, *book_base_)) return false;
+                if (!display_->ShowBookMono(book_base_->Data().data())) return false;
+                how = "reveal_mono";
+                *mode = kid_app::RefreshMode::Full;
+                *book_panel_frame_ = *book_base_;
+                book_panel_ = kid_app::BookView{};
+                book_panel_.page = view.page;
+                book_panel_.revealed = true;
+                book_panel_valid_ = true;
+            } else {
+                if (!story_sd_.Reader()->ReadFrame(view.page, *book_base_)) return false;
+                bool okay = false;
+                how = "mono";
+                const bool with_hint = view.action_hint != kid_app::PageAction::None;
+                if (page.has_grey && kBookGreyEnabled) {
+                    okay = ShowBookGreyLocked(content, view.page, view.bedtime);
+                    how = okay ? "grey" : "mono_after_grey";
+                    if (okay) {
+                        *book_panel_frame_ = *book_base_;
+                        if (with_hint) {
+                            *book_next_ = *book_base_;
+                            kid_app::ComposeBookActionHint(view.action_hint, *book_next_);
+                            kid_app::ForceBookActionHint(*book_next_, *book_panel_frame_);
+                            if (!display_->ShowBookPartial(book_next_->Data().data(),
+                                                           book_panel_frame_->Data().data()))
+                                return false;
+                            *book_panel_frame_ = *book_next_;
+                        }
+                    }
+                }
+                if (!okay) {
+                    *book_next_ = *book_base_;
+                    if (with_hint) kid_app::ComposeBookActionHint(view.action_hint, *book_next_);
+                    okay = display_->ShowBookMono(book_next_->Data().data());
+                    if (!okay) return false;
+                    *book_panel_frame_ = *book_next_;
+                }
+                *mode = kid_app::RefreshMode::Full;
+                book_panel_ = kid_app::BookView{};
+                book_panel_.page = view.page;
+                book_panel_.action_hint = view.action_hint;
+                book_panel_valid_ = true;
             }
-            if (!okay) okay = display_->ShowBookMono(book_base_->Data().data());
-            if (!okay) return false;
-            *mode = kid_app::RefreshMode::Full;
-            *book_panel_frame_ = *book_base_;
-            book_panel_ = kid_app::BookView{};
-            book_panel_.page = view.page;
-            book_panel_valid_ = true;
+        } else if (view.revealed && !book_panel_.revealed) {
+            if (!story_sd_.Reader()->ReadRevealFrame(view.page, *book_base_)) {
+                book_panel_valid_ = false;
+                return false;
+            }
+            *book_next_ = *book_base_;
+            kid_app::ForceBookActionHint(*book_next_, *book_panel_frame_);
+            if (!display_->ShowBookPartial(book_next_->Data().data(),
+                                           book_panel_frame_->Data().data())) {
+                book_panel_valid_ = false;
+                return false;
+            }
+            *book_panel_frame_ = *book_next_;
+            book_panel_.revealed = true;
+            book_panel_.action_hint = kid_app::PageAction::None;
+            how = "reveal";
+            *mode = kid_app::RefreshMode::Partial;
         } else {
             *mode = kid_app::RefreshMode::Partial;
         }
@@ -3782,6 +3850,16 @@ BOARD_WORKER = r'''
             return;
         }
         if (gesture == kid_app::Gesture::FaceDown) face_down_.store(true);
+        // V9 B3: an interactive KPB2 v4 book page takes gentle shake and face-down/up.
+        if (book_motion_.load() && motion_enabled_.load() &&
+            (gesture == kid_app::Gesture::GentleShake ||
+             gesture == kid_app::Gesture::FaceDown || gesture == kid_app::Gesture::FaceUp)) {
+            book_gesture_.store(static_cast<uint8_t>(gesture));
+            if (power_save_timer_) power_save_timer_->WakeUp();
+            power_poke_.store(true);
+            ESP_LOGI(TAG, "PET_GESTURE kind=%s src=%s acted=1 book=1", GestureName(gesture), source);
+            return;
+        }
         // V8 shake dice / tree: a shake only rolls; the dial answer is the reward.
         if (play_shake_.load() && motion_enabled_.load() &&
             (gesture == kid_app::Gesture::GentleShake || gesture == kid_app::Gesture::HardShake)) {

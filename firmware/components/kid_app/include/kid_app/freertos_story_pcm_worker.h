@@ -22,9 +22,9 @@ struct StoryPcmHooks {
     void (*cancel)(void* ctx) = nullptr;
 };
 
-// V4-05: besides page narration, a question's prompt or one option's name
-// from the same book (question and option are 0-based).
-enum class StoryClip : uint8_t { Page, Prompt, Option };
+// V4-05 / V9 B3: besides page narration, a question's prompt, one option's
+// name, or an interactive page's reveal audio / built-in joyful chime.
+enum class StoryClip : uint8_t { Page, Prompt, Option, Reveal };
 
 class FreertosStoryPcmWorker {
 public:

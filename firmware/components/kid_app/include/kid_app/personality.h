@@ -4,6 +4,7 @@
 #include "kid_app/memory_store.h"
 #include "kid_app/pet_controller.h"
 #include "kid_app/rhythm_scheduler.h"
+#include "kid_app/scene_model.h"
 
 #include <array>
 #include <cstddef>
@@ -42,6 +43,70 @@ struct PersonalityParams {
     std::array<uint8_t, HomeMenu::kItemCount> proposal_weights;
 };
 
+// V9 3D: richer daily companion moments across day phases, growth stages,
+// milestones, motion gestures and returning home from a book or game.
+enum class CompanionMoment : uint8_t {
+    Pickup,       // picked up on the home screen
+    GentleShake,  // gentle shake (rough shakes are never rewarded)
+    AfterFeed,    // right after a meal
+    AfterBook,    // returning home after reading a picture book
+    AfterGame,    // returning home after playing a mini game
+    PhaseIdle,    // morning / daytime / evening ambient companionship
+    Milestone,    // growth stage & companionship milestones
+};
+constexpr size_t kCompanionMomentCount = 7;
+
+enum class CompanionMilestone : uint8_t {
+    None = 0,
+    FirstSteps = 1,   // >= 1 active day with a book, game or care
+    StoryFriend = 2,  // >= 5 books finished
+    PlayPartner = 3,  // >= 5 games completed
+    CaringHeart = 4,  // >= 10 cares or >= 3-day habit streak
+    BestCaptain = 5,  // growth stage 3 ("captain TuanTuan") or >= 30 active days
+};
+
+struct CompanionState {
+    Temperament temperament = Temperament::Gentle;
+    DayPhase phase = DayPhase::Day;
+    uint8_t growth_stage = 0;  // 0..3 (growth_stage.h)
+    CompanionMilestone milestone = CompanionMilestone::None;
+};
+
+// Companion ids 401..499 are TTS drafts until an adult listens to each clip
+// (kept out of default.kps so KPS1 stays well within its 256-clip cap;
+// SoundBank::LoadPhrase plays the pack clip when present, else `chime`).
+constexpr uint16_t kFirstCompanionId = 401;
+constexpr uint16_t kLastCompanionId = 499;
+constexpr bool CompanionPhraseDraft(uint16_t id) {
+    return id >= kFirstCompanionId && id <= kLastCompanionId;
+}
+
+struct CompanionLine {
+    uint16_t id;
+    Temperament temperament;
+    CompanionMoment moment;
+    int8_t phase;                  // -1 = any awake phase, else DayPhase value
+    uint8_t min_stage;             // 0..3 growth stage threshold
+    CompanionMilestone milestone;  // None = general, else milestone-specific
+    Emotion emotion;               // subtle facial feedback
+    ScenePose pose;                // subtle body pose feedback
+    PhraseContext chime;           // built-in SoundBank motif fallback
+    uint8_t weight;
+    const char* text;              // reviewed UTF-8 copy
+};
+
+struct CompanionReaction {
+    uint16_t id = 0;
+    Emotion emotion = Emotion::Neutral;
+    ScenePose pose = ScenePose::Still;
+    PhraseContext chime = PhraseContext::Greeting;
+    const char* text = nullptr;
+};
+
+CompanionMilestone DeriveCompanionMilestone(uint16_t active_days, uint16_t books,
+                                            uint16_t games, uint16_t cares,
+                                            uint8_t habit_streak, uint8_t growth_stage);
+
 // V5-01: fixed, reviewed, deterministic. Same inputs -> same outputs; no
 // randomness source, no model. The caller supplies `seed` (e.g. ledger
 // generation) to rotate between equally valid choices.
@@ -67,6 +132,15 @@ public:
     static const PhraseTemplate* FindPhrase(uint16_t id);
     static size_t PhraseCount();
     static const PhraseTemplate& PhraseAt(size_t index);
+
+    // V9 3D: deterministic daily companion reaction (phrase + subtle face/pose)
+    // across temperament, day phase, growth stage and milestones.
+    static CompanionReaction ReactCompanion(CompanionMoment moment,
+                                            const CompanionState& state,
+                                            uint32_t seed);
+    static const CompanionLine* FindCompanionLine(uint16_t id);
+    static size_t CompanionLineCount();
+    static const CompanionLine& CompanionLineAt(size_t index);
 };
 
 }  // namespace kid_app

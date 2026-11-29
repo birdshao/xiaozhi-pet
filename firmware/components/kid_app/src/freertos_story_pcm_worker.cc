@@ -1,4 +1,5 @@
 #include "kid_app/freertos_story_pcm_worker.h"
+#include "kid_app/book_reader.h"
 
 #include "esp_log.h"
 #include <algorithm>
@@ -81,6 +82,14 @@ uint32_t FreertosStoryPcmWorker::ClipBytes(const Request& request,
             return 0;
         return info.pcm_bytes;
     }
+    if (request.clip == StoryClip::Reveal) {
+        ContentPage p{};
+        if (!reader_.Content().Page(request.page, &p) || p.action == PageAction::None)
+            return 0;
+        return p.reveal_pcm.bytes
+                   ? p.reveal_pcm.bytes
+                   : static_cast<uint32_t>(kBookRevealChimeSamples * sizeof(int16_t));
+    }
     // KPB2 prompts and option names are 24 kHz mono PCM16 by format (V4-04).
     if (!reader_.Content().Question(request.page, request.question, question))
         return 0;
@@ -100,6 +109,17 @@ bool FreertosStoryPcmWorker::ReadClip(const Request& request,
         case StoryClip::Option:
             return reader_.Content().ReadOptionPcm(question, request.option, offset,
                                                    target, bytes);
+        case StoryClip::Reveal: {
+            ContentPage p{};
+            if (!reader_.Content().Page(request.page, &p) || p.action == PageAction::None)
+                return false;
+            if (p.reveal_pcm.bytes)
+                return reader_.Content().ReadRevealPcm(request.page, offset, target, bytes);
+            if ((offset & 1u) != 0 || (bytes & 1u) != 0) return false;
+            const size_t want = bytes / sizeof(int16_t);
+            return RenderBookRevealChime(offset / sizeof(int16_t),
+                                         static_cast<int16_t*>(target), want) == want;
+        }
     }
     return false;
 }

@@ -65,8 +65,11 @@ def inspect(blob: bytes, pack_id: str | None = None) -> dict:
             meta = {"kind": "book", "content_id": parsed["content_id"],
                     "revision": parsed["revision"], "title": parsed["title"],
                     "path": f"/books/c{parsed['content_id']}.kpb", "parsed": parsed,
-                    # V8: KPB2 v3 story graph and series, already validated by kpb2.parse
-                    "branching": parsed["branching"], "series": parsed["series"]}
+                    # V8/V9: KPB2 v3/v4 story graph, series and in-page actions
+                    "version": parsed["version"],
+                    "branching": parsed["branching"],
+                    "interactive": parsed.get("interactive", False),
+                    "series": parsed["series"]}
         elif magic == b"KPG1":
             parsed = game_pack.parse(blob)
             slug = pack_id or f"g{parsed['content_id']}"
