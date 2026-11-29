@@ -16,15 +16,18 @@ ParentCare Sanitize(const ParentCare& c) {
     if (out.habit > kHabits) out.habit = 0;
     if (!DaysIn(out.birth_month) || out.birth_day < 1 || out.birth_day > DaysIn(out.birth_month))
         out.birth_month = out.birth_day = 0;
+    if (out.age_band > kChildAgeBandCount) out.age_band = 0;
     return out;
 }
 }  // namespace
 
-void ParentMenu::Open(const ParentSettings& current, uint32_t now_ms, const ParentCare& care) {
+void ParentMenu::Open(const ParentSettings& current, uint32_t now_ms, const ParentCare& care,
+                      const ParentOverview& overview) {
     settings_ = ValidParentSettings(current) ? current : ParentSettings{};
     draft_ = settings_;
     care_ = Sanitize(care);
     care_draft_ = care_;
+    overview_ = overview;
     open_ = true;
     editing_ = false;
     cursor_ = 0;
@@ -37,6 +40,7 @@ ParentView ParentMenu::View() const {
     view.editing = editing_;
     view.settings = editing_ ? draft_ : settings_;
     view.care = editing_ ? care_draft_ : care_;
+    view.overview = overview_;
     return view;
 }
 
@@ -68,6 +72,7 @@ bool ParentMenu::Step(int direction) {
         case ParentItem::QuietVolume: volume = &draft_.quiet_volume_pct; break;
         case ParentItem::Nap:
         case ParentItem::Motion:
+        case ParentItem::MicActivity:
         case ParentItem::Server: return false;  // switches flip on a press; Server opens a page
         case ParentItem::Habit: {  // none, then the presets; the ends stay put
             const int next = care_draft_.habit + direction;
@@ -90,6 +95,12 @@ bool ParentMenu::Step(int direction) {
             const int next = care_draft_.birth_day + direction;
             if (next < 1 || next > DaysIn(care_draft_.birth_month)) return false;
             care_draft_.birth_day = static_cast<uint8_t>(next);
+            return true;
+        }
+        case ParentItem::AgeBand: {  // 0 = unset, then 3, 4, 5, 6+
+            const int next = care_draft_.age_band + direction;
+            if (next < 0 || next > kChildAgeBandCount) return false;
+            care_draft_.age_band = static_cast<uint8_t>(next);
             return true;
         }
     }
@@ -122,14 +133,15 @@ ParentMenuAction ParentMenu::OnInput(InputKind kind, uint32_t now_ms) {
             const bool up = kind == InputKind::DialUp;
             if (editing_) return Step(up ? +1 : -1) ? ParentMenuAction::Redraw
                                                     : ParentMenuAction::None;
-            if (up ? cursor_ == 0 : cursor_ + 1 >= kParentItemCount) return ParentMenuAction::None;
+            if (up ? cursor_ == 0 : cursor_ >= kParentOverviewCursor) return ParentMenuAction::None;
             cursor_ = static_cast<uint8_t>(up ? cursor_ - 1 : cursor_ + 1);
             return ParentMenuAction::Redraw;
         }
         case InputKind::DialPress:
+            if (cursor_ >= kParentOverviewCursor) return ParentMenuAction::None;  // page 3: read-only
             if (editing_) {
                 editing_ = false;
-                if (care_draft_ != care_) {  // V8 page 2
+                if (care_draft_ != care_) {  // V8/V9 page 2
                     care_ = care_draft_;
                     return ParentMenuAction::SavedCare;
                 }
@@ -141,6 +153,11 @@ ParentMenuAction ParentMenu::OnInput(InputKind kind, uint32_t now_ms) {
             if (Selected() == ParentItem::Server) return ParentMenuAction::OpenLink;
             draft_ = settings_;
             care_draft_ = care_;
+            if (Selected() == ParentItem::MicActivity) {
+                care_.mic_enabled = !care_.mic_enabled;
+                care_draft_ = care_;
+                return ParentMenuAction::SavedCare;
+            }
             if (Selected() == ParentItem::Nap || Selected() == ParentItem::Motion) {
                 if (Selected() == ParentItem::Nap)
                     draft_.schedule.nap_enabled = !draft_.schedule.nap_enabled;
@@ -172,6 +189,7 @@ ParentMenuAction ParentMenu::Tick(uint32_t now_ms) {
 }
 
 const char* ParentItemName(ParentItem item) {
+    if (static_cast<uint8_t>(item) == kParentOverviewCursor) return "overview";
     switch (item) {
         case ParentItem::Wake: return "wake";
         case ParentItem::Evening: return "evening";
@@ -185,6 +203,8 @@ const char* ParentItemName(ParentItem item) {
         case ParentItem::Habit: return "habit";
         case ParentItem::BirthMonth: return "birth_month";
         case ParentItem::BirthDay: return "birth_day";
+        case ParentItem::AgeBand: return "age_band";
+        case ParentItem::MicActivity: return "mic_activity";
     }
     return "unknown";
 }

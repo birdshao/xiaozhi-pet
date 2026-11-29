@@ -19,11 +19,7 @@ bool Allowed(const Activity& a, const RecommendInput& in) {
     if (a.id == GameChoice::Songs) return false;  // a player, not a game
     if (a.needs == ActivityNeeds::Motion && !in.motion_ok) return false;
     if (a.needs == ActivityNeeds::Mic && !in.mic_ok) return false;
-    if (in.age != AgeBand::All) {
-        const PlayGameInfo* info = FindPlayGame(PlayGameOf(a.id));
-        if (info && info->min_age > static_cast<uint8_t>(in.age)) return false;
-    }
-    return true;
+    return ActivitySuitsAge(a.id, in.age);
 }
 
 // xorshift32: the shuffle of one category on one day.
@@ -108,6 +104,33 @@ GameChoice GameChoiceOfMemoryId(uint16_t id) {
     for (size_t i = 0; i < n; ++i)
         if (games[i].id == id) return GameChoiceOf(games[i].game);
     return GameChoice::None;
+}
+
+bool ActivitySuitsAge(GameChoice game, AgeBand age) {
+    if (age == AgeBand::All) return true;
+    const PlayGameInfo* info = FindPlayGame(PlayGameOf(game));
+    return !info || info->min_age <= static_cast<uint8_t>(age);
+}
+
+void OrderByAgeBand(GameChoice* games, size_t count, ChildAgeBand band) {
+    if (!games || count <= 1) return;
+    const AgeBand age = AgeBandOf(band);
+    if (age == AgeBand::All) return;
+    std::stable_partition(games, games + count,
+                          [age](GameChoice c) { return ActivitySuitsAge(c, age); });
+}
+
+size_t CategoryActivitiesForAge(ActivityCategory category, ChildAgeBand band, GameChoice* out,
+                                size_t max_out) {
+    if (!out || max_out == 0) return 0;
+    size_t n = 0;
+    const size_t total = ActivityCountIn(category);
+    for (size_t i = 0; i < total && n < max_out; ++i) {
+        const Activity* a = ActivityInCategory(category, i);
+        if (a) out[n++] = a->id;
+    }
+    OrderByAgeBand(out, n, band);
+    return n;
 }
 
 }  // namespace kid_app

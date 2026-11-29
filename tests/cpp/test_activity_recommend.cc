@@ -172,6 +172,81 @@ void TestMemoryIdMapping() {
     assert(GameChoiceOfMemoryId(999) == GameChoice::None);
 }
 
+void TestV9AgeHelpers() {
+    // ChildAgeBand -> AgeBand mapping.
+    static_assert(AgeBandOf(ChildAgeBand::Unset) == AgeBand::All, "");
+    static_assert(AgeBandOf(ChildAgeBand::Age3) == AgeBand::Three, "");
+    static_assert(AgeBandOf(ChildAgeBand::Age4) == AgeBand::Four, "");
+    static_assert(AgeBandOf(ChildAgeBand::Age5) == AgeBand::Five, "");
+    static_assert(AgeBandOf(ChildAgeBand::Age6Plus) == AgeBand::All, "");
+
+    // Starting difficulty boost: 5 and 6+ start one tier up; younger / unset stay at 0.
+    static_assert(AgeDifficultyBoost(ChildAgeBand::Unset) == 0, "");
+    static_assert(AgeDifficultyBoost(ChildAgeBand::Age3) == 0, "");
+    static_assert(AgeDifficultyBoost(ChildAgeBand::Age4) == 0, "");
+    static_assert(AgeDifficultyBoost(ChildAgeBand::Age5) == 1, "");
+    static_assert(AgeDifficultyBoost(ChildAgeBand::Age6Plus) == 1, "");
+
+    // Clock is a min_age=5 game; Shapes is min_age=3; Quiz has no PlayGameInfo (all ages).
+    assert(ActivitySuitsAge(GameChoice::Shapes, ChildAgeBand::Age3));
+    assert(ActivitySuitsAge(GameChoice::Quiz, ChildAgeBand::Age3));
+    assert(!ActivitySuitsAge(GameChoice::Clock, ChildAgeBand::Age3));
+    assert(!ActivitySuitsAge(GameChoice::Clock, ChildAgeBand::Age4));
+    assert(ActivitySuitsAge(GameChoice::Clock, ChildAgeBand::Age5));
+    assert(ActivitySuitsAge(GameChoice::Clock, ChildAgeBand::Age6Plus));
+    assert(ActivitySuitsAge(GameChoice::Clock, ChildAgeBand::Unset));
+
+    // Category ordering: above-age games move after suited ones in stable order,
+    // and NONE are hidden (count and set of games stay identical).
+    for (ActivityCategory cat : {ActivityCategory::Brain, ActivityCategory::Move,
+                                 ActivityCategory::Sound}) {
+        const size_t expected_n = ActivityCountIn(cat);
+        std::array<GameChoice, 32> base{};
+        assert(CategoryActivitiesForAge(cat, ChildAgeBand::Unset, base.data(), base.size()) ==
+               expected_n);
+        std::array<GameChoice, 32> age6{};
+        assert(CategoryActivitiesForAge(cat, ChildAgeBand::Age6Plus, age6.data(), age6.size()) ==
+               expected_n);
+        assert(base == age6);
+
+        for (ChildAgeBand band : {ChildAgeBand::Age3, ChildAgeBand::Age4, ChildAgeBand::Age5}) {
+            std::array<GameChoice, 32> ordered{}, ordered2{};
+            const size_t n = CategoryActivitiesForAge(cat, band, ordered.data(), ordered.size());
+            const size_t n2 =
+                CategoryActivitiesForAge(cat, band, ordered2.data(), ordered2.size());
+            assert(n == expected_n && n == n2 && ordered == ordered2);  // deterministic, none lost
+            std::set<uint8_t> orig_set, ord_set;
+            for (size_t i = 0; i < n; ++i) {
+                orig_set.insert(static_cast<uint8_t>(base[i]));
+                ord_set.insert(static_cast<uint8_t>(ordered[i]));
+            }
+            assert(orig_set == ord_set);
+            // Every suited game precedes every above-age game, keeping relative order in each half.
+            bool seen_above = false;
+            std::array<GameChoice, 32> suited_in_base{}, above_in_base{};
+            size_t ns = 0, na = 0;
+            for (size_t i = 0; i < n; ++i) {
+                if (ActivitySuitsAge(base[i], band)) suited_in_base[ns++] = base[i];
+                else above_in_base[na++] = base[i];
+            }
+            for (size_t i = 0; i < n; ++i) {
+                const bool suits = ActivitySuitsAge(ordered[i], band);
+                if (!suits) seen_above = true;
+                else assert(!seen_above);
+            }
+            for (size_t i = 0; i < ns; ++i) assert(ordered[i] == suited_in_base[i]);
+            for (size_t i = 0; i < na; ++i) assert(ordered[ns + i] == above_in_base[i]);
+        }
+    }
+    // Brain at age 3 specifically puts Clock after all age-3 games while still keeping it.
+    std::array<GameChoice, 32> brain3{};
+    const size_t bn =
+        CategoryActivitiesForAge(ActivityCategory::Brain, ChildAgeBand::Age3, brain3.data(),
+                                 brain3.size());
+    assert(bn == ActivityCountIn(ActivityCategory::Brain));
+    assert(brain3[bn - 1] == GameChoice::Clock);
+}
+
 }  // namespace
 
 int main() {
@@ -182,6 +257,7 @@ int main() {
     TestSwitchesAndLastGame();
     TestAgeBand();
     TestMemoryIdMapping();
+    TestV9AgeHelpers();
     std::cout << "activity recommend tests passed\n";
     return 0;
 }

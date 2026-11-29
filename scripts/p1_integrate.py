@@ -1333,7 +1333,9 @@ BOARD_WORKER = r'''
         if (new_stickers && event.kind != kid_app::CareEventKind::FestivalSeen)
             self->sticker_news_.store(true);
         if ((event.kind == kid_app::CareEventKind::HabitSet ||
-             event.kind == kid_app::CareEventKind::BirthdaySet) &&
+             event.kind == kid_app::CareEventKind::BirthdaySet ||
+             event.kind == kid_app::CareEventKind::AgeBandSet ||
+             event.kind == kid_app::CareEventKind::MicEnabledSet) &&
             result != kid_app::CommitResult::Committed && result != kid_app::CommitResult::Duplicate)
             self->parent_care_failed_.store(true);
         ESP_LOGI(TAG, "PET_CARE_RESULT kind=%u result=%d new_stickers=0x%x",
@@ -4219,8 +4221,8 @@ BOARD_WORKER = r'''
         if (story_pcm_.Ready()) story_pcm_.Stop();
         Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
         EndGame("parent", false);  // V4-06
-        parent_care_ = ParentCareNow();  // V8 page 2: habit and birthday
-        parent_menu_.Open(ParentSettingsNow(), NowMs(), parent_care_);
+        parent_care_ = ParentCareNow();  // V8/V9 page 2: habit, birthday, age, mic
+        parent_menu_.Open(ParentSettingsNow(), NowMs(), parent_care_, ParentOverviewNow());
         // D5: a request from the parent panel is shown first.
         parent_page_ = kid_app::ParentPage::Menu;
         link_input_ms_ = NowMs();
@@ -4503,16 +4505,20 @@ BOARD_WORKER = r'''
     void StartGame() {
         kid_app::MicGameKind mic_kind{};
         if (PickMicGame(&mic_kind)) {  // self-test `micgame` only: straight into the game
+            if (!MicEnabledNow()) {
+                ESP_LOGI(TAG, "PET_GAME_REFUSED reason=mic_off");
+                return;
+            }
             StartMicGame(mic_kind);
             return;
         }
         OpenGameMenu(0);
     }
 
-    // pet_input: today's pick, the play menu's first card (V9 1A,
+    // pet_input: today's pick, the play menu's first card (V9 1A/2D,
     // activity_recommend.h). A pure function of the day, the day phase, the
-    // boredom on the home face, the game played last and the parent's motion
-    // switch; the age band stays "all" until the parent age setting exists.
+    // boredom on the home face, the game played last and the parent's age band
+    // and motion/microphone switches.
     void RefreshGamePick() {
         kid_app::RecommendInput in{};
         in.day = local_day_.load();
@@ -4527,7 +4533,10 @@ BOARD_WORKER = r'''
                                      ? static_cast<kid_app::DayPhase>(phase)
                                      : kid_app::DayPhase::Day).bored;
         in.last_game = kid_app::GameChoiceOfMemoryId(pet_service_.MemoryNow().Today().last_game);
+        const auto care = pet_service_.CareNow();
+        in.age = kid_app::AgeBandOf(care.GetAgeBand());
         in.motion_ok = motion_enabled_.load();
+        in.mic_ok = care.MicEnabled();
         game_menu_.SetRecommendation(kid_app::RecommendToday(in));
     }
 
@@ -4581,6 +4590,15 @@ BOARD_WORKER = r'''
         }
         if (out.chosen != kid_app::GameChoice::None) {
             ESP_LOGI(TAG, "PET_GAME_CHOICE game=%s", kid_app::GameChoiceName(out.chosen));
+            const kid_app::Activity* chosen_row = kid_app::FindActivity(out.chosen);
+            if (chosen_row && chosen_row->needs == kid_app::ActivityNeeds::Mic && !MicEnabledNow()) {
+                ESP_LOGI(TAG, "PET_GAME_REFUSED reason=mic_off");
+                if (chosen_row->group == kid_app::ActivityGroup::Care)
+                    OpenCareMenu(kid_app::ActivityIndexOf(out.chosen));
+                else
+                    OpenGameMenuOn(out.chosen);
+                return;
+            }
             const kid_app::PilotCourse course = kid_app::PilotCourseOf(out.chosen);
             if (out.chosen == kid_app::GameChoice::Quiz || course != kid_app::PilotCourse::Boot) {
                 StartQuiz(course);
@@ -5190,16 +5208,27 @@ BOARD_WORKER = r'''
         }
     }
 
+    bool MicEnabledNow() const { return pet_service_.CareNow().MicEnabled(); }
+
     kid_app::ParentCare ParentCareNow() const {
         const auto care = pet_service_.CareNow();
         kid_app::ParentCare out{};
         out.habit = static_cast<uint8_t>(care.GetHabit().habit);
         out.birth_month = care.BirthMonth();
         out.birth_day = care.BirthDay();
+        out.age_band = static_cast<uint8_t>(care.GetAgeBand());
+        out.mic_enabled = care.MicEnabled();
         return out;
     }
 
-    // pet_input: the parent changed the habit or the birthday (page 2).
+    kid_app::ParentOverview ParentOverviewNow() const {
+        const auto care = pet_service_.CareNow();
+        const auto memory = pet_service_.MemoryNow();
+        return kid_app::MakeParentOverview(care, memory, local_day_.load(),
+                                           kid_app::GrowthStageNow(care, memory));
+    }
+
+    // pet_input: the parent changed habit, birthday, age band or mic switch (page 2).
     void SaveParentCare(const kid_app::ParentCare& next) {
         bool posted = true;
         if (next.habit != parent_care_.habit) {
@@ -5217,15 +5246,31 @@ BOARD_WORKER = r'''
             e.option = next.birth_day;
             posted = pet_service_.PostCare(e) && posted;
         }
+        if (next.age_band != parent_care_.age_band) {
+            kid_app::CareEvent e{};
+            e.kind = kid_app::CareEventKind::AgeBandSet;
+            e.source = kid_app::MemorySource::Parent;
+            e.option = next.age_band;
+            posted = pet_service_.PostCare(e) && posted;
+        }
+        if (next.mic_enabled != parent_care_.mic_enabled) {
+            kid_app::CareEvent e{};
+            e.kind = kid_app::CareEventKind::MicEnabledSet;
+            e.source = kid_app::MemorySource::Parent;
+            e.option = next.mic_enabled ? 1 : 0;
+            posted = pet_service_.PostCare(e) && posted;
+        }
         if (!posted) {
             parent_menu_.RevertCare(parent_care_);
             ESP_LOGW(TAG, "PET_PARENT_SAVE_FAILED item=care");
             return;
         }
         parent_care_ = next;
-        ESP_LOGI(TAG, "PET_PARENT_SAVED item=care habit=%u birthday=%u-%u",
+        ESP_LOGI(TAG, "PET_PARENT_SAVED item=care habit=%u birthday=%u-%u age=%s mic=%d",
                  static_cast<unsigned>(next.habit), static_cast<unsigned>(next.birth_month),
-                 static_cast<unsigned>(next.birth_day));
+                 static_cast<unsigned>(next.birth_day),
+                 kid_app::ChildAgeBandName(static_cast<kid_app::ChildAgeBand>(next.age_band)),
+                 next.mic_enabled ? 1 : 0);
     }
 
     // pet_boot_diag (UpdateRhythm): needs from the RTC minute, today's

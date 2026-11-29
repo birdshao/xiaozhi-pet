@@ -484,10 +484,44 @@ int main() {
                 case ParentItem::Habit: changed.care.habit = 6; break;
                 case ParentItem::BirthMonth: changed.care.birth_month = 12; break;
                 case ParentItem::BirthDay: changed.care.birth_day = 25; break;
+                case ParentItem::AgeBand: changed.care.age_band = 3; break;
+                case ParentItem::MicActivity: changed.care.mic_enabled = false; break;
             }
             render(changed, f);
             const int slot = row % kid_app::kParentRowsPerPage;
             assert(only_rows(page_base, f, top + slot * row_h, top + (slot + 1) * row_h));
+        }
+        // V9 2D: every age band value (0..4) looks distinct in its own row, and
+        // page 3 renders the weekly overview without touching status corners.
+        {
+            std::vector<MonoFrame> ages(5);
+            for (uint8_t b = 0; b <= 4; ++b) {
+                ParentView v = view;
+                v.cursor = static_cast<uint8_t>(ParentItem::AgeBand);
+                v.care.age_band = b;
+                render(v, ages[b]);
+                for (uint8_t j = 0; j < b; ++j) assert(ages[b].Data() != ages[j].Data());
+            }
+            ParentView ov_base = view;
+            ov_base.cursor = kid_app::kParentOverviewCursor;
+            MonoFrame ov0, ov1;
+            render(ov_base, ov0);
+            assert(ov0.Data() != base.Data());
+            ParentView ov_changed = ov_base;
+            ov_changed.overview.week_masks = {0x01, 0x02, 0x04, 0x08, 0x05, 0x0A, 0x0F};
+            ov_changed.overview.books = 12;
+            ov_changed.overview.games = 34;
+            ov_changed.overview.cares = 125;
+            ov_changed.overview.total_stars = 18;
+            ov_changed.overview.growth_stage = 2;
+            render(ov_changed, ov1);
+            assert(ov1.Data() != ov0.Data());
+            // Overview body changes stay strictly below the header and never touch InStatusBox.
+            for (int y = 0; y < MonoFrame::kHeight; ++y)
+                for (int x = 0; x < MonoFrame::kWidth; ++x)
+                    if (SceneComposer::InStatusBox(x, y))
+                        assert(ov0.IsBlack(x, y) == ov1.IsBlack(x, y) &&
+                               ov0.IsBlack(x, y) == base.IsBlack(x, y));
         }
         // Moving the highlight redraws the two rows involved.
         ParentView moved = view;

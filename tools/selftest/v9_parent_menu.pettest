@@ -1,0 +1,81 @@
+PETSELFTEST1
+# V9 2D parent menu: page-2 age band (unset / 3 / 4 / 5 / 6+) and microphone
+# activity switch, plus the read-only page-3 weekly overview. Sets age to 3,
+# switches microphone activities off, verifies page 3 is read-only and walks
+# back, checks that a mic game is refused with reason=mic_off, then restores
+# age=unset and mic=on before leaving. Counted from "mark begin".
+# expect commits 0
+# expect min:PET_PARENT_OPEN 2
+# expect min:PET_PARENT_SAVED 4
+# expect min:age=3 1
+# expect min:age=unset 1
+# expect min:mic=0 1
+# expect min:mic=1 1
+# expect min:item=overview 1
+# expect min:parent_exit=long 2
+# expect min:reason=mic_off 1
+# expect none:PET_PARENT_SAVE_FAILED 0
+# expect none:PET_PARENT_REFUSED 0
+# expect none:PET_SELFTEST_ABORT 0
+# expect selftest_done 1
+# expect max_partial_ms 2500
+phase day
+volume 15
+waitidle 60000
+pet
+wait 6000
+# Normalize restored pet state to "home, neutral".
+tap press 6000
+hold press 1500 6000
+mark begin
+# 1) Open parent menu, walk to AgeBand (row 12), set age=3, flip mic off,
+#    step onto page-3 overview (read-only), step back, long-press home.
+combo 5500 7000
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap press 2000
+tap up 2000
+tap press 2500
+tap down 1200
+tap press 2500
+tap down 2000
+tap press 1500
+tap up 2000
+hold press 1500 7000
+# 2) Rail Story(1) -> Game(2): mic game is refused while mic switch is off.
+tap down 2000
+micgame candle
+tap press 3000
+# 3) Reopen parent menu, restore age=unset and mic=on, then leave cleanly.
+combo 5500 7000
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap press 2000
+tap down 2000
+tap press 2500
+tap down 1200
+tap press 2500
+hold press 1500 7000
+pet
+wait 4000
+end

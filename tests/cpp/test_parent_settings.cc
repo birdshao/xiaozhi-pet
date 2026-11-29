@@ -249,10 +249,15 @@ void TestMenuNavigation() {
         assert(menu.OnInput(InputKind::DialDown, 1100) == Action::Redraw);
         assert(menu.View().cursor == i && !menu.View().editing);
     }
-    assert(menu.Selected() == ParentItem::BirthDay);  // V8 page 2 is the end
-    assert(menu.OnInput(InputKind::DialDown, 1200) == Action::None);
-    for (int i = 0; i < 3; ++i) assert(menu.OnInput(InputKind::DialUp, 1210) == Action::Redraw);
-    assert(menu.Selected() == ParentItem::Server);
+    assert(menu.Selected() == ParentItem::MicActivity);  // V9 page 2 last row
+    // One more step down reaches V9 page 3 (read-only weekly overview).
+    assert(menu.OnInput(InputKind::DialDown, 1150) == Action::Redraw);
+    assert(menu.OnOverview() && menu.Page() == 2 && menu.View().cursor == kParentOverviewCursor);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "overview") == 0);
+    assert(menu.OnInput(InputKind::DialPress, 1160) == Action::None && !menu.Editing());
+    assert(menu.OnInput(InputKind::DialDown, 1170) == Action::None);
+    for (int i = 0; i < 6; ++i) assert(menu.OnInput(InputKind::DialUp, 1210) == Action::Redraw);
+    assert(!menu.OnOverview() && menu.Page() == 0 && menu.Selected() == ParentItem::Server);
     // The Server row opens the pairing page: no editing, settings unchanged.
     assert(menu.OnInput(InputKind::DialPress, 1250) == Action::OpenLink);
     assert(menu.IsOpen() && !menu.Editing() && menu.Settings() == ParentSettings{});
@@ -538,6 +543,100 @@ void TestLedgerParentReplayAndGuards() {
     assert(fallback.Snapshot().interaction_count == 0);  // the slot before feed 9
 }
 
+void TestV9AgeMicAndOverview() {
+    ParentMenu menu;
+    ParentOverview ov{};
+    ov.week_masks = {0x01, 0x02, 0x04, 0x08, 0x03, 0x07, 0x0F};
+    ov.books = 5;
+    ov.games = 11;
+    ov.cares = 23;
+    ov.total_stars = 9;
+    ov.growth_stage = 2;
+    menu.Open(ParentSettings{}, 100, ParentCare{}, ov);
+    assert(menu.Care().age_band == 0 && menu.Care().mic_enabled);
+    assert(menu.View().overview == ov);
+
+    // Walk to AgeBand (row 12): dial edits 0..4, clamps at both ends, saves as SavedCare.
+    for (uint8_t i = 0; i < static_cast<uint8_t>(ParentItem::AgeBand); ++i)
+        assert(menu.OnInput(InputKind::DialDown, 110) == Action::Redraw);
+    assert(menu.Selected() == ParentItem::AgeBand && menu.Page() == 1);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "age_band") == 0);
+    assert(menu.OnInput(InputKind::DialPress, 120) == Action::Redraw && menu.Editing());
+    assert(menu.OnInput(InputKind::DialDown, 130) == Action::None);  // clamped at 0 (Unset)
+    for (uint8_t b = 1; b <= 4; ++b) {
+        assert(menu.OnInput(InputKind::DialUp, 140) == Action::Redraw);
+        assert(menu.View().care.age_band == b && menu.Care().age_band == 0);
+    }
+    assert(menu.OnInput(InputKind::DialUp, 150) == Action::None);  // clamped at 4 (6+)
+    assert(menu.OnInput(InputKind::DialDown, 160) == Action::Redraw);
+    assert(menu.View().care.age_band == 3);
+    assert(menu.OnInput(InputKind::DialPress, 170) == Action::SavedCare && !menu.Editing());
+    assert(menu.Care().age_band == 3 && menu.Settings() == ParentSettings{});
+
+    // MicActivity (row 13): a switch that flips immediately on press without editing.
+    assert(menu.OnInput(InputKind::DialDown, 180) == Action::Redraw);
+    assert(menu.Selected() == ParentItem::MicActivity);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "mic_activity") == 0);
+    assert(menu.OnInput(InputKind::DialPress, 190) == Action::SavedCare);
+    assert(!menu.Editing() && !menu.Care().mic_enabled && !menu.View().care.mic_enabled);
+    assert(menu.OnInput(InputKind::DialPress, 200) == Action::SavedCare);
+    assert(menu.Care().mic_enabled && menu.View().care.mic_enabled);
+
+    // Page 3 overview: read-only, dial up returns to MicActivity, idle timeout exits.
+    assert(menu.OnInput(InputKind::DialDown, 210) == Action::Redraw);
+    assert(menu.OnOverview() && menu.Page() == 2);
+    assert(menu.OnInput(InputKind::DialPress, 220) == Action::None && !menu.Editing());
+    assert(menu.Tick(220 + ParentMenu::kIdleExitMs - 1) == Action::None);
+    assert(menu.Tick(220 + ParentMenu::kIdleExitMs) == Action::Exit && !menu.IsOpen());
+
+    // Sanitize clamps out-of-range age_band and preserves mic_enabled = false.
+    ParentCare out_of_range{};
+    out_of_range.age_band = 99;
+    out_of_range.mic_enabled = false;
+    menu.Open(ParentSettings{}, 0, out_of_range);
+    assert(menu.Care().age_band == 0 && !menu.Care().mic_enabled);
+
+    // Ledger round-trip + ADR-012 source guards + MakeParentOverview extraction.
+    FakeNvs disk;
+    Ledger ledger(disk);
+    assert(ledger.Load() == Ledger::LoadResult::Empty && ledger.InitializeFresh());
+    for (MemorySource bad_src : {MemorySource::Voice, MemorySource::Network, MemorySource::Device,
+                                 MemorySource::DialChoice, MemorySource::Button}) {
+        const int w = disk.writes;
+        CareEvent bad_age{100 + static_cast<uint64_t>(bad_src), CareEventKind::AgeBandSet,
+                          bad_src, 0, 0, 2};
+        CareEvent bad_mic{200 + static_cast<uint64_t>(bad_src), CareEventKind::MicEnabledSet,
+                          bad_src, 0, 0, 0};
+        assert(ledger.RecordCare(bad_age) == CommitResult::Rejected);
+        assert(ledger.RecordCare(bad_mic) == CommitResult::Rejected);
+        assert(disk.writes == w);
+    }
+    assert(ledger.RecordCare({10, CareEventKind::AgeBandSet, MemorySource::Parent, 0, 0, 3}) ==
+           CommitResult::Committed);
+    assert(ledger.RecordCare({11, CareEventKind::MicEnabledSet, MemorySource::Parent, 0, 0, 0}) ==
+           CommitResult::Committed);
+    const uint32_t day = 20410;
+    const uint32_t min0 = day * 1440u + 480u;
+    assert(ledger.RecordCare({12, CareEventKind::Fed, MemorySource::DialChoice, min0, 0, 1}) ==
+           CommitResult::Committed);
+    assert(ledger.RecordCare({13, CareEventKind::ToothBrushed, MemorySource::Device, min0 + 10,
+                              0, 0}) == CommitResult::Committed);
+    MemoryEvent book_ev{14, MemoryEventKind::BookFinished, MemorySource::Device, day, 0, 3};
+    MemoryEvent game_ev{15, MemoryEventKind::GameCompleted, MemorySource::Device, day, 0, 1};
+    assert(ledger.RecordMemory(book_ev, min0 + 20) == CommitResult::Committed);
+    assert(ledger.RecordMemory(game_ev, min0 + 30) == CommitResult::Committed);
+
+    Ledger reloaded(disk);
+    assert(reloaded.Load() == Ledger::LoadResult::Ready);
+    assert(reloaded.Care().GetAgeBand() == ChildAgeBand::Age5);
+    assert(!reloaded.Care().MicEnabled());
+    const ParentOverview built = MakeParentOverview(reloaded.Care(), reloaded.Memory(), day, 1);
+    assert(built.books == 1 && built.games == 1 && built.cares == 2);
+    assert(built.total_stars == 1 && built.growth_stage == 1);
+    assert(built.week_masks[6] == (kWeekEat | kWeekCare | kWeekPlay));
+    for (size_t d = 0; d < 6; ++d) assert(built.week_masks[d] == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -553,6 +652,7 @@ int main() {
     TestMenuVolumesAndSwitches();
     TestLedgerV3MigratesV2();
     TestLedgerParentReplayAndGuards();
+    TestV9AgeMicAndOverview();
     std::cout << "PASS: parent settings codec, volume cap, parent menu, ledger v3 + v2 migration\n";
     return 0;
 }
