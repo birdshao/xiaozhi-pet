@@ -74,6 +74,9 @@ struct RecommendInput {
     AgeBand age = AgeBand::All;
     bool motion_ok = true;  // parent motion switch
     bool mic_ok = true;
+    // V9-3C: bitmask of playable SoundGuess themes (bit 0..3 = Animals..Home;
+    // bit 2 Music is always playable offline via InstrumentSynth).
+    uint8_t sound_guess_mask = 0x0Fu;
 };
 
 constexpr uint8_t kRecommendCount = 3;

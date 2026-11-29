@@ -17,6 +17,12 @@ struct Pool {
 
 bool Allowed(const Activity& a, const RecommendInput& in) {
     if (a.id == GameChoice::Songs) return false;  // a player, not a game
+    if (IsSoundGuessChoice(a.id)) {
+        const uint8_t bit = static_cast<uint8_t>(static_cast<uint8_t>(a.id) -
+                                                 static_cast<uint8_t>(GameChoice::SoundAnimals));
+        if (a.id != GameChoice::SoundMusic && ((in.sound_guess_mask >> bit) & 1u) == 0)
+            return false;
+    }
     if (a.needs == ActivityNeeds::Motion && !in.motion_ok) return false;
     if (a.needs == ActivityNeeds::Mic && !in.mic_ok) return false;
     return ActivitySuitsAge(a.id, in.age);
@@ -97,6 +103,11 @@ GameChoice GameChoiceOfMemoryId(uint16_t id) {
         case 3: return GameChoice::Clap;
         case 4: return GameChoice::Ball;
         case 5: return GameChoice::Peekaboo;
+        case 40: return GameChoice::SoundAnimals;
+        case 41: return GameChoice::SoundVehicles;
+        case 42: return GameChoice::SoundMusic;
+        case 43: return GameChoice::SoundHome;
+        case 44: return GameChoice::RhythmBand;
         default: break;
     }
     size_t n = 0;
@@ -108,6 +119,7 @@ GameChoice GameChoiceOfMemoryId(uint16_t id) {
 
 bool ActivitySuitsAge(GameChoice game, AgeBand age) {
     if (age == AgeBand::All) return true;
+    if (game == GameChoice::SoundHome) return static_cast<uint8_t>(age) >= 4;
     const PlayGameInfo* info = FindPlayGame(PlayGameOf(game));
     return !info || info->min_age <= static_cast<uint8_t>(age);
 }

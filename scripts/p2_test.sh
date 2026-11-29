@@ -725,3 +725,27 @@ PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/
   "$ROOT/tests/cpp/test_v10_brain_games.cc" \
   -o "$BUILD/test_v10_brain_games"
 "$BUILD/test_v10_brain_games"
+
+# V9 slice 3BC: Rhythm Band (S2, deterministic percussion PCM synth, +-200 ms
+# follow-along, gentle shake, phase-only refresh), Sound Guess 4 themes (G3,
+# offline instrument synth + strict real-recording refusal + KPS1 draft E2E),
+# and built-in public-domain song catalogue doubling (10 melodies).
+PYTHONPATH="$ROOT" python3 -m tools.make_sound_guess_draft --output "$BUILD/sound-guess-draft" >/dev/null
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$ROOT/firmware/components/kid_app/src/rhythm_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_guess.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_view.cc" \
+  "$ROOT/firmware/components/kid_app/src/melody_synth.cc" \
+  "$ROOT/firmware/components/kid_app/src/song_player.cc" \
+  "$ROOT/firmware/components/kid_app/src/activity_recommend.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_content.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/firmware/components/kid_app/src/refresh_planner.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_controller.cc" \
+  "$ROOT/tests/cpp/test_rhythm_and_sound_guess.cc" \
+  -o "$BUILD/test_rhythm_and_sound_guess"
+"$BUILD/test_rhythm_and_sound_guess" "$BUILD/sound-guess-draft/sounds"

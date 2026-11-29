@@ -40,6 +40,11 @@ EXPECTED = {
     637: "箭头指向哪一边，就选哪一边。",
     638: "现在是这个时间，我们该做什么？",
     639: "今天天气这样，团团该穿什么？",
+    640: "竖起小耳朵听一听，是哪只小动物在叫？",
+    641: "听一听，这是什么车发出的声音？",
+    642: "仔细听，这是哪种好听的乐器？",
+    643: "听一听，这是家里的什么声音？",
+    644: "先听团团敲几下，再跟着节奏敲一敲。",
     660: "看盘子里的变化，数一数现在有几个？",
     661: "比一比篮子里的东西，找出符合提示的一篮。",
     662: "看一看这三样东西，哪一个和大家不一样？",
@@ -60,7 +65,7 @@ class RuleTableTests(unittest.TestCase):
 
     def test_ids_follow_game_ids_in_the_free_range(self):
         rows = game_prompts.table()
-        self.assertEqual(len(rows), 25)
+        self.assertEqual(len(rows), 30)
         self.assertEqual([r.id for r in rows], sorted(r.id for r in rows))
         for r in rows:
             self.assertTrue(600 <= r.id <= 999, r)
@@ -70,6 +75,7 @@ class RuleTableTests(unittest.TestCase):
         games = sorted(g for r in rows for g in r.games)
         self.assertEqual(games, [21, 22, 23, 24, 25, 26, 27, 28, 29,
                                  31, 32, 33, 34, 35, 36, 37, 38, 39,
+                                 40, 41, 42, 43, 44,
                                  60, 61, 62, 63, 64, 65, 66, 67])
 
     def test_ids_match_the_firmware_header(self):
@@ -77,13 +83,14 @@ class RuleTableTests(unittest.TestCase):
         self.assertIn("kGameRuleKpsBase = 600;", h)
         self.assertEqual(game_prompts.KPS_BASE, 600)
         for name, value in (("kGameRuleFirstId", 21), ("kGameRuleV8LastId", 39),
+                            ("kGameRuleSoundFirstId", 40), ("kGameRuleSoundLastId", 44),
                             ("kGameRuleV10FirstId", 60), ("kGameRuleLastId", 67),
                             ("kGameRuleNoId", 30), ("kGameRuleMemory4", 21),
                             ("kGameRuleMemory6", 22)):
             self.assertRegex(h, rf"{name} = {value}\b")
-        # Every game of play_content.cc's table has a rule, and only those.
+        # Every game of play_content.cc's table + V9-3BC sound games has a rule.
         ids = {int(i) for i in re.findall(r'\{PlayGame::\w+, (\d+), "', PLAY_CONTENT_CC.read_text(
-            encoding="utf-8"))}
+            encoding="utf-8"))} | set(game_prompts.SOUND_GAME_IDS.values())
         self.assertEqual(ids, {g for r in game_prompts.table() for g in r.games})
 
     def test_text_is_short_and_child_friendly(self):
@@ -95,7 +102,7 @@ class RuleTableTests(unittest.TestCase):
 
     def test_one_source_for_the_wording(self):
         # The review checklist generator and this tool read the same strings.
-        spoken = {t for _, t in v8_quiz_content.play_prompts()}
+        spoken = {t for _, t in v8_quiz_content.play_prompts() + game_prompts.sound_game_prompts()}
         self.assertEqual(spoken, set(EXPECTED.values()))
 
     def test_games_without_a_rule_are_rejected(self):

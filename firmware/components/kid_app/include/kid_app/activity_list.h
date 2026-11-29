@@ -41,11 +41,17 @@ enum class GameChoice : uint8_t {
     // V8 sound (session 3, sound_view.h): ids 31..34, pictures SoundArt 701..705.
     Parrot = 31, Songs = 32, ToothBrush = 33, HandWash = 34,
     PostOffice = 35, AnimalSounds = 36, PictureCount = 37,
-    // V10 cognitive, math, logic, emotion & daily safety card games (56..63, memory ids 60..67;
-    // 51..55 reserved for V9 3B/3C sound & rhythm games).
+    // V9-3BC: sound guess (51..54) and rhythm band (55).
+    SoundAnimals = 51, SoundVehicles = 52, SoundMusic = 53, SoundHome = 54,
+    RhythmBand = 55,
+    // V10 cognitive, math, logic, emotion & daily safety card games (56..63, memory ids 60..67).
     AddSub = 56, CountCompare = 57, OddOneOut = 58, HalfMatch = 59,
     SequenceNext = 60, WhereIsIt = 61, EmotionMatch = 62, DailySafety = 63,
 };
+
+constexpr bool IsSoundGuessChoice(GameChoice choice) {
+    return choice >= GameChoice::SoundAnimals && choice <= GameChoice::SoundHome;
+}
 
 enum class ActivityGroup : uint8_t { Play, Care };
 enum class ActivityNeeds : uint8_t { None, Motion, Mic };
@@ -174,6 +180,17 @@ constexpr Activity kActivities[] = {
      ActivityNeeds::None, "animal_listen", ActivityCategory::Courses},
     {GameChoice::PictureCount, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Dots3),
      ActivityNeeds::None, "picture_count", ActivityCategory::Courses},
+    // V9-3BC: sound guess four themes (51..54) and rhythm band (55).
+    {GameChoice::SoundAnimals, ActivityGroup::Play, static_cast<uint16_t>(SoundArt::AnimalEar),
+     ActivityNeeds::None, "sound_animals", ActivityCategory::Sound},
+    {GameChoice::SoundVehicles, ActivityGroup::Play, static_cast<uint16_t>(SoundArt::CarHorn),
+     ActivityNeeds::None, "sound_vehicles", ActivityCategory::Sound},
+    {GameChoice::SoundMusic, ActivityGroup::Play, static_cast<uint16_t>(SoundArt::Xylophone),
+     ActivityNeeds::None, "sound_music", ActivityCategory::Sound},
+    {GameChoice::SoundHome, ActivityGroup::Play, static_cast<uint16_t>(SoundArt::Bell),
+     ActivityNeeds::None, "sound_home", ActivityCategory::Sound},
+    {GameChoice::RhythmBand, ActivityGroup::Play, static_cast<uint16_t>(SoundArt::Drum),
+     ActivityNeeds::None, "rhythm_band", ActivityCategory::Sound},
     // V10 cognitive, math, logic, emotion & safety card games (age / level order).
     {GameChoice::EmotionMatch, ActivityGroup::Play, static_cast<uint16_t>(PlayArt::FaceHappy),
      ActivityNeeds::None, "emotion_match", ActivityCategory::Brain},

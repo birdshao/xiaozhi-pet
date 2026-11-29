@@ -79,6 +79,7 @@ std::vector<int16_t> Ramp(size_t n, int16_t start) {
 
 constexpr uint16_t kIds[] = {21, 22, 23, 24, 25, 26, 27, 28, 29,
                              31, 32, 33, 34, 35, 36, 37, 38, 39,
+                             40, 41, 42, 43, 44,
                              60, 61, 62, 63, 64, 65, 66, 67};
 
 void TestIdMapping() {
@@ -95,7 +96,7 @@ void TestIdMapping() {
     assert(GameRuleClip(60) == 0x4C3C && GameRuleClip(67) == 0x4C43);
     assert(GameRuleKpsId(60) == 660 && GameRuleKpsId(67) == 667);
     // No rule: the older games, pack content ids, gaps and zero.
-    for (uint16_t id : {0, 1, 2, 5, 20, 30, 40, 59, 68, 99, 100, 201, 4000}) {
+    for (uint16_t id : {0, 1, 2, 5, 20, 30, 45, 59, 68, 99, 100, 201, 4000}) {
         assert(!GameHasRule(static_cast<uint16_t>(id)));
         assert(GameRuleKpsId(static_cast<uint16_t>(id)) == 0);
         assert(GameRuleClip(static_cast<uint16_t>(id)) == 0);
@@ -105,7 +106,7 @@ void TestIdMapping() {
                           GameArtTone(41), GameArtTone(530),
                           static_cast<uint16_t>(kGameRuleClipBase - 1),
                           static_cast<uint16_t>(kGameRuleClipBase + 30),
-                          static_cast<uint16_t>(kGameRuleClipBase + 40)}) {
+                          static_cast<uint16_t>(kGameRuleClipBase + 45)}) {
         assert(!IsGameRuleClip(clip) && GameRuleGameId(clip) == 0);
     }
     // Rule clips never collide with a tone: the player must not beep them.

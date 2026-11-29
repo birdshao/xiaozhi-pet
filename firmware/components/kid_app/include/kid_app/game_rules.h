@@ -24,6 +24,8 @@ constexpr uint16_t kGameRuleKpsBase = 600;
 constexpr uint16_t kGameRuleClipBase = 0x4C00;
 constexpr uint16_t kGameRuleFirstId = 21;
 constexpr uint16_t kGameRuleV8LastId = 39;
+constexpr uint16_t kGameRuleSoundFirstId = 40;  // V9-3BC: SoundGuess 40..43, RhythmBand 44
+constexpr uint16_t kGameRuleSoundLastId = 44;
 constexpr uint16_t kGameRuleV10FirstId = 60;
 constexpr uint16_t kGameRuleLastId = 67;
 constexpr uint16_t kGameRuleNoId = 30;
@@ -32,6 +34,7 @@ constexpr uint16_t kGameRuleMemory4 = 21, kGameRuleMemory6 = 22;
 constexpr bool GameHasRule(uint16_t game_id) {
     return (game_id >= kGameRuleFirstId && game_id <= kGameRuleV8LastId &&
             game_id != kGameRuleNoId) ||
+           (game_id >= kGameRuleSoundFirstId && game_id <= kGameRuleSoundLastId) ||
            (game_id >= kGameRuleV10FirstId && game_id <= kGameRuleLastId);
 }
 
@@ -58,7 +61,7 @@ constexpr uint16_t GameRuleClip(uint16_t game_id) {
 
 constexpr bool IsGameRuleClip(uint16_t clip) {
     return clip >= kGameRuleClipBase + kGameRuleFirstId &&
-           clip <= kGameRuleClipBase + kGameRuleLastId &&
+           clip <= kGameRuleClipBase + 99 &&
            GameHasRule(static_cast<uint16_t>(clip - kGameRuleClipBase));
 }
 

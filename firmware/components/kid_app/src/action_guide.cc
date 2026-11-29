@@ -214,6 +214,11 @@ ActionHint InferSceneActionHint(const SceneModel& scene, const GuideEnv& env) {
                            ? ActionHint::PressToStart
                            : ActionHint::None;
             }
+            if (g.sound == kSoundRhythm) {
+                return static_cast<RhythmPhase>(g.sa) == RhythmPhase::Listen
+                           ? ActionHint::PressToStart
+                           : ActionHint::None;
+            }
             if (g.motion == 1) {
                 return env.motion_enabled ? ActionHint::TiltBoard : ActionHint::DialPressHoldBack;
             }

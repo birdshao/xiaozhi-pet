@@ -1346,6 +1346,7 @@ void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true);  // V
 
 void CareArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V8, below
 void SoundArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V8 sound, below
+bool SoundGuessArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V9-3C, below
 void SoundScene(MonoFrame& f, const GameView& g);
 
 void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
@@ -1362,7 +1363,7 @@ void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         return;
     }
     if (PlayArtValid(art)) {
-        PlayArtIcon(f, art, cx, cy, r);
+        if (!SoundGuessArtIcon(f, art, cx, cy, r)) PlayArtIcon(f, art, cx, cy, r);
         return;
     }
     if (MicArtValid(art)) {
@@ -2473,6 +2474,11 @@ void HandWashIcon(MonoFrame& f, int cx, int cy, int r) {
     Ring(f, cx + p(62), cy + p(50), p(10), p(10), std::max(3, r / 16));
 }
 
+void PressCue(MonoFrame& f, int cx, int cy, bool filled);  // below
+
+#include "rhythm_draw.inc"       // V9-3B: rhythm band scene & SoundArt 706..712
+#include "sound_guess_art.inc"   // V9-3C: sound guess PlayArt 514..544
+
 void SoundArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     switch (static_cast<SoundArt>(art)) {
         case SoundArt::Parrot: GameArtIcon(f, static_cast<uint16_t>(GameArt::Bird), cx, cy, r); break;
@@ -2480,6 +2486,14 @@ void SoundArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         case SoundArt::Lullaby: MoonIcon(f, cx, cy, r); break;
         case SoundArt::ToothBrush: ToothBrushIcon(f, cx, cy, r); break;
         case SoundArt::HandWash: HandWashIcon(f, cx, cy, r); break;
+        case SoundArt::Drum: DrumArtIcon(f, cx, cy, r); break;
+        case SoundArt::Maraca: MaracaArtIcon(f, cx, cy, r); break;
+        case SoundArt::Horn: HornArtIcon(f, cx, cy, r); break;
+        case SoundArt::Bell: BellArtIcon(f, cx, cy, r); break;
+        case SoundArt::Xylophone: XylophoneArtIcon(f, cx, cy, r); break;
+        case SoundArt::AnimalEar: AnimalSoundCardIcon(f, cx, cy, r); break;
+        case SoundArt::CarHorn: VehicleSoundCardIcon(f, cx, cy, r); break;
+        default: break;
     }
 }
 
@@ -2521,6 +2535,10 @@ void PressCue(MonoFrame& f, int cx, int cy, bool filled) {
 void SoundScene(MonoFrame& f, const GameView& g) {
     if (g.sound == kSoundParrot) {  // V9
         ParrotScene(f, g);
+        return;
+    }
+    if (g.sound == kSoundRhythm) {  // V9-3B
+        RhythmScene(f, g);
         return;
     }
     constexpr int kCardX = 336, kCardY = 26, kCardW = 292, kCardH = 252, kCx = 482, kCy = 152;

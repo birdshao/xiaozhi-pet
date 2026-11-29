@@ -30,6 +30,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAY_CONTENT_CC = ROOT / "firmware/components/kid_app/src/play_content.cc"
+SOUND_GUESS_CC = ROOT / "firmware/components/kid_app/src/sound_guess.cc"
+RHYTHM_GAME_CC = ROOT / "firmware/components/kid_app/src/rhythm_game.cc"
 GAME_RULES_H = ROOT / "firmware/components/kid_app/include/kid_app/game_rules.h"
 KPS_BASE = 600          # kGameRuleKpsBase
 MEMORY4, MEMORY6 = 21, 22  # kGameRuleMemory4 / kGameRuleMemory6: one shared clip
@@ -37,13 +39,29 @@ MAX_SECONDS = 8
 DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"  # same as the care lines until the audition
 
 _GAME_ROW = re.compile(r'\{PlayGame::(\w+), (\d+), "(\w+)"')
-# Game names for the review list, by PlayGame enumerator.
+_SOUND_CASE = re.compile(
+    r'case SoundGuessCategory::(\w+):\s*return\s*"([^"]+)";'
+)
+_RHYTHM_PROMPT = re.compile(
+    r'const char\*\s+RhythmBandPromptText\(\)\s*\{\s*return\s*"([^"]+)";\s*\}', re.S
+)
+SOUND_GAME_IDS = {
+    "SoundAnimals": 40,
+    "SoundVehicles": 41,
+    "SoundMusic": 42,
+    "SoundHome": 43,
+    "RhythmBand": 44,
+}
+# Game names for the review list, by PlayGame / sound-game enumerator.
 NAMES = {
     "Memory4": "记忆翻牌（4 张）", "Memory6": "记忆翻牌（6 张）", "Maze": "迷宫", "Dice": "摇骰子",
     "Tree": "摇果树", "Statue": "木头人", "DayNight": "天黑天亮", "Shapes": "找形状",
     "Counting": "数数", "SpotDiff": "找不同", "MamaBaby": "妈妈宝宝", "SizeOrder": "大小排队",
     "Pattern": "找规律", "Classify": "分类", "Shadow": "找影子", "LeftRight": "左右",
     "Clock": "认时钟", "Weather": "天气穿衣",
+    "SoundAnimals": "声音猜猜看：小动物", "SoundVehicles": "声音猜猜看：交通工具",
+    "SoundMusic": "声音猜猜看：小小乐器", "SoundHome": "声音猜猜看：生活声音",
+    "RhythmBand": "节奏乐队",
     "AddSub": "加一加少一少", "CountCompare": "比多少", "OddOneOut": "谁和大家不一样",
     "HalfMatch": "拼出另一半", "SequenceNext": "先做什么再做什么", "WhereIsIt": "空间方位小侦探",
     "EmotionMatch": "懂情绪好朋友", "DailySafety": "安全好习惯小卫士",
@@ -63,12 +81,35 @@ def kps_id(game_id: int) -> int:
     return KPS_BASE + (MEMORY4 if game_id == MEMORY6 else game_id)
 
 
+def sound_game_prompts(
+    sound_guess_cc: Path = SOUND_GUESS_CC,
+    rhythm_game_cc: Path = RHYTHM_GAME_CC,
+) -> list[tuple[str, str]]:
+    """(name, text) of V9-3BC SoundGuess (40..43) and RhythmBand (44) spoken rules."""
+    out: list[tuple[str, str]] = []
+    sg_text = sound_guess_cc.read_text(encoding="utf-8")
+    body = sg_text[sg_text.index("const char* SoundGuessPromptText"):]
+    body = body[:body.index("\n}\n")]
+    for cat, text in _SOUND_CASE.findall(body):
+        out.append((f"Sound{cat}", text))
+    rg_text = rhythm_game_cc.read_text(encoding="utf-8")
+    m = _RHYTHM_PROMPT.search(rg_text)
+    if not m:
+        raise ValueError("RhythmBandPromptText not found in rhythm_game.cc")
+    out.append(("RhythmBand", m.group(1)))
+    return out
+
+
 def table(source: Path = PLAY_CONTENT_CC, play_prompts: list[tuple[str, str]] | None = None
           ) -> list[Rule]:
     """One row per distinct clip, in id order."""
     from tools import v8_quiz_content
     ids = {name: int(i) for name, i, _ in _GAME_ROW.findall(source.read_text(encoding="utf-8"))}
-    prompts = play_prompts if play_prompts is not None else v8_quiz_content.play_prompts()
+    if play_prompts is not None:
+        prompts = play_prompts
+    else:
+        ids.update(SOUND_GAME_IDS)
+        prompts = v8_quiz_content.play_prompts() + sound_game_prompts()
     said = dict(prompts)
     if set(said) != set(ids):
         raise ValueError(f"games without a rule (or rule without a game): "

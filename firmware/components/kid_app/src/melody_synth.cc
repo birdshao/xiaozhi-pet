@@ -211,7 +211,7 @@ MelodyStreamer::Result MelodyStreamer::Step(PushFn push, void* context) {
 // tune is traditional or by a composer dead for well over 70 years; the
 // source of each is noted at its table and in BuiltinMelody::source.
 namespace {
-constexpr uint8_t G3 = 55;
+constexpr uint8_t G3 = 55, A3 = 57;
 constexpr uint8_t C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, B4 = 71;
 constexpr uint8_t C5 = 72;
 
@@ -270,6 +270,65 @@ constexpr Note kBrahms[] = {
     {G4, 8}, {D4, 4}, {C4, 12},
 };
 
+// London Bridge Is Falling Down: traditional English nursery rhyme (earliest
+// printed words 1744 in Tommy Thumb's Pretty Song Book), public domain.
+constexpr Note kLondonBridge[] = {
+    {G4, 6}, {A4, 2}, {G4, 4}, {F4, 4}, {E4, 4}, {F4, 4}, {G4, 8},
+    {D4, 4}, {E4, 4}, {F4, 8}, {E4, 4}, {F4, 4}, {G4, 8},
+    {G4, 6}, {A4, 2}, {G4, 4}, {F4, 4}, {E4, 4}, {F4, 4}, {G4, 8},
+    {D4, 8}, {G4, 8}, {E4, 4}, {C4, 12},
+};
+
+// Ode to Joy (An die Freude): Ludwig van Beethoven, Symphony No. 9 in D minor,
+// op. 125, fourth movement (1824; composer d. 1827), transposed to C, public domain.
+constexpr Note kOdeToJoy[] = {
+    {E4, 4}, {E4, 4}, {F4, 4}, {G4, 4}, {G4, 4}, {F4, 4}, {E4, 4}, {D4, 4},
+    {C4, 4}, {C4, 4}, {D4, 4}, {E4, 4}, {E4, 6}, {D4, 2}, {D4, 8},
+    {E4, 4}, {E4, 4}, {F4, 4}, {G4, 4}, {G4, 4}, {F4, 4}, {E4, 4}, {D4, 4},
+    {C4, 4}, {C4, 4}, {D4, 4}, {E4, 4}, {D4, 6}, {C4, 2}, {C4, 8},
+    {D4, 4}, {D4, 4}, {E4, 4}, {C4, 4}, {D4, 4}, {E4, 2}, {F4, 2}, {E4, 4}, {C4, 4},
+    {D4, 4}, {E4, 2}, {F4, 2}, {E4, 4}, {D4, 4}, {C4, 4}, {D4, 4}, {G3, 8},
+    {E4, 4}, {E4, 4}, {F4, 4}, {G4, 4}, {G4, 4}, {F4, 4}, {E4, 4}, {D4, 4},
+    {C4, 4}, {C4, 4}, {D4, 4}, {E4, 4}, {D4, 6}, {C4, 2}, {C4, 8},
+};
+
+// Row, Row, Row Your Boat: traditional American folk round (earliest printing
+// 1852, Eliphalet Oram Lyte's edition 1881, d. 1913), public domain.
+constexpr Note kRowBoat[] = {
+    {C4, 6}, {C4, 6}, {C4, 4}, {D4, 2}, {E4, 6},
+    {E4, 4}, {D4, 2}, {E4, 4}, {F4, 2}, {G4, 12},
+    {C5, 2}, {C5, 2}, {C5, 2}, {G4, 2}, {G4, 2}, {G4, 2},
+    {E4, 2}, {E4, 2}, {E4, 2}, {C4, 2}, {C4, 2}, {C4, 2},
+    {G4, 4}, {F4, 2}, {E4, 4}, {D4, 2}, {C4, 12},
+};
+
+// Old MacDonald Had a Farm: traditional English/American folk tune (roots in
+// Thomas d'Urfey 1706; modern form collected 1917), public domain.
+constexpr Note kOldMacDonald[] = {
+    {C4, 4}, {C4, 4}, {C4, 4}, {G3, 4}, {A3, 4}, {A3, 4}, {G3, 8},
+    {E4, 4}, {E4, 4}, {D4, 4}, {D4, 4}, {C4, 12}, {G3, 4},
+    {C4, 4}, {C4, 4}, {C4, 4}, {G3, 4}, {A3, 4}, {A3, 4}, {G3, 8},
+    {E4, 4}, {E4, 4}, {D4, 4}, {D4, 4}, {C4, 12}, {G3, 2}, {G3, 2},
+    {C4, 4}, {C4, 4}, {C4, 4}, {G3, 2}, {G3, 2}, {C4, 4}, {C4, 4}, {C4, 8},
+    {C4, 2}, {C4, 2}, {C4, 4}, {C4, 2}, {C4, 2}, {C4, 4},
+    {C4, 2}, {C4, 2}, {C4, 2}, {C4, 2}, {C4, 4}, {C4, 4},
+    {C4, 4}, {C4, 4}, {C4, 4}, {G3, 4}, {A3, 4}, {A3, 4}, {G3, 8},
+    {E4, 4}, {E4, 4}, {D4, 4}, {D4, 4}, {C4, 16},
+};
+
+// Schubert's Lullaby (Wiegenlied, D. 498, op. 98 no. 2): Franz Schubert, 1816
+// (d. 1828), public domain. 4/4, transposed to C: eight calm 16-tick bars.
+constexpr Note kSchubertLullaby[] = {
+    {E4, 6}, {F4, 2}, {E4, 4}, {G4, 4},
+    {D4, 4}, {E4, 2}, {F4, 2}, {E4, 8},
+    {E4, 4}, {G4, 4}, {C5, 4}, {B4, 4},
+    {A4, 4}, {G4, 4}, {D4, 8},
+    {E4, 6}, {F4, 2}, {E4, 4}, {G4, 4},
+    {D4, 4}, {E4, 2}, {F4, 2}, {E4, 8},
+    {E4, 4}, {A4, 4}, {G4, 6}, {F4, 2},
+    {E4, 4}, {D4, 4}, {C4, 8},
+};
+
 template <size_t N>
 constexpr Melody Tune(const Note (&notes)[N], uint16_t bpm) {
     return Melody{notes, N, bpm};
@@ -291,6 +350,21 @@ const BuiltinMelody kBuiltins[] = {
     {"lullaby_bolamusi", true,
      "Brahms, Wiegenlied op. 49 no. 4 (1868; d. 1897), public domain", Tune(kBrahms, 66),
      Timbre::Soft},
+    {"song_lundunqiao", false,
+     "London Bridge Is Falling Down (English folk, printed 1744), public domain",
+     Tune(kLondonBridge, 112), Timbre::Pluck},
+    {"song_huanlesong", false,
+     "Beethoven, Symphony No. 9 op. 125 Ode to Joy (1824; d. 1827), public domain",
+     Tune(kOdeToJoy, 120), Timbre::Soft},
+    {"song_huaxiaochuan", false,
+     "Row, Row, Row Your Boat (American round, printed 1852), public domain",
+     Tune(kRowBoat, 92), Timbre::Bell},
+    {"song_wanglaoxiansheng", false,
+     "Old MacDonald Had a Farm (traditional folk, 1706/1917), public domain",
+     Tune(kOldMacDonald, 120), Timbre::Pluck},
+    {"lullaby_shubote", true,
+     "Schubert, Wiegenlied D. 498 op. 98 no. 2 (1816; d. 1828), public domain",
+     Tune(kSchubertLullaby, 64), Timbre::Soft},
 };
 }  // namespace
 
