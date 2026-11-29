@@ -152,6 +152,8 @@ constexpr bool PlayArtValid(uint16_t id) {
            PlaySideArtValid(id) || PlayDiceArtValid(id);
 }
 
+constexpr size_t kMaxPlayCells = 30;  // up to 6x5 maze (V9 G2)
+
 // How TuanTuan reacts in the question area. Right is the only reward
 // (hearts, happy face) and only follows a correct dial answer.
 enum class GameFeedback : uint8_t { None, Right, TryAgain, Reveal };
@@ -168,6 +170,7 @@ struct GameView {
     GameFeedback feedback = GameFeedback::None;
     uint16_t question_art = 0;  // GameArt id; 0 = Listen
     std::array<uint16_t, 3> options{};
+    std::array<uint8_t, 3> option_stars{};  // V9 G2: 0..3 earned stars on play menu game cards
     // V4-07 motion games (0 = the V4-06 answer cards above).
     // 1 = tilt ball: the track under the line, `ball` rolls towards `hole`
     // (cells 0..kBallCells-1). 2 = peekaboo: `hidden` while the board lies
@@ -187,7 +190,7 @@ struct GameView {
     // (1 up, 2 right, 4 down, 8 left) of each cell, row by row.
     uint8_t play = 0;
     uint8_t cols = 0, rows = 0;
-    std::array<uint8_t, 24> cells{};
+    std::array<uint8_t, kMaxPlayCells> cells{};
     uint8_t cursor = 0;  // memory: card under the dial
     uint8_t pos = 0;     // maze: where TuanTuan is
     uint8_t goal = 0;    // maze: where the carrot is
@@ -198,6 +201,7 @@ struct GameView {
     // Changes drawn below kGameRailTop.
     bool RailDiffers(const GameView& o) const {
         return option_count != o.option_count || highlight != o.highlight || options != o.options ||
+               option_stars != o.option_stars ||
                motion != o.motion || ball != o.ball || hole != o.hole || hidden != o.hidden ||
                sound != o.sound || sa != o.sa || sb != o.sb || sc != o.sc || sd != o.sd ||
                play != o.play || cols != o.cols || rows != o.rows || cells != o.cells ||

@@ -14,7 +14,7 @@ namespace kid_app {
 // goes back. Only the parent's "forget everything" starts again from 0,
 // exactly like the stickers.
 //
-//   score = active days + cares / 10 + books + games
+//   score = active days + cares / 10 + books + games + stars
 //
 // An ordinary day (one book, two games, five cares) is about 4.5 points:
 // stage 1 after about a week, 2 after about a month, 3 after three months.
@@ -22,8 +22,8 @@ constexpr uint8_t kGrowthStages = 4;
 constexpr uint32_t kGrowthStageScore[kGrowthStages] = {0, 25, 120, 380};
 
 constexpr uint32_t GrowthScore(uint32_t active_days, uint32_t books, uint32_t games,
-                               uint32_t cares) {
-    return active_days + cares / 10 + books + games;
+                               uint32_t cares, uint32_t stars = 0) {
+    return active_days + cares / 10 + books + games + stars;
 }
 constexpr uint8_t GrowthStageOf(uint32_t score) {
     uint8_t stage = 0;

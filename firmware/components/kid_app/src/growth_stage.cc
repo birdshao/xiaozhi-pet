@@ -9,7 +9,8 @@ uint32_t Sub(uint32_t a, uint32_t b) { return a > b ? a - b : 0; }
 
 uint32_t GrowthScoreNow(const CareStore& care, const MemoryStore& memory) {
     const MemoryStore::Growth& g = memory.GetGrowth();
-    return GrowthScore(g.active_days, g.books_finished, g.games_completed, care.GetTotals().All());
+    return GrowthScore(g.active_days, g.books_finished, g.games_completed, care.GetTotals().All(),
+                       care.TotalStars());
 }
 
 uint8_t GrowthStageNow(const CareStore& care, const MemoryStore& memory) {
@@ -24,6 +25,7 @@ uint8_t GrewOn(const CareStore& care, const MemoryStore& memory, uint32_t day,
     const MemoryStore::Growth& g = memory.GetGrowth();
     uint32_t active = g.active_days, books = g.books_finished, games = g.games_completed;
     uint32_t cares = care.GetTotals().All();
+    const uint32_t stars = care.TotalStars();
     for (const MemoryStore::Day* m : {&memory.Today(), &memory.Yesterday()}) {
         if (!held(m->day)) continue;
         if (m->Active()) active = Sub(active, 1);
@@ -33,7 +35,7 @@ uint8_t GrewOn(const CareStore& care, const MemoryStore& memory, uint32_t day,
     const CareStore::Today& c = care.GetToday();
     if (held(c.day)) cares = Sub(cares, c.Cares());
     const uint8_t now = GrowthStageNow(care, memory);
-    return now > GrowthStageOf(GrowthScore(active, books, games, cares)) ? now : 0;
+    return now > GrowthStageOf(GrowthScore(active, books, games, cares, stars)) ? now : 0;
 }
 
 }  // namespace kid_app

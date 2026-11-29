@@ -56,10 +56,30 @@ bool IsCardGame(PlayGame game);  // Shapes .. Weather: GameSession over a bank
 // nullptr for the PlaySession games.
 const GameRound* PlayBank(PlayGame game, size_t* count);
 
+// V9 G2: deterministic card-game progression from earned stars (0..3,
+// monotone, never decreases, no penalty):
+//  - 0 stars: full bank, 3 rounds.
+//  - 1..2 stars: harder back half of the bank (when large enough), 3 rounds.
+//  - 3 stars: harder back half of the bank, 4 rounds.
+// Works on V8 PlayBank tables as well as V4 mini_game BuiltinGameRounds() /
+// BuiltinGameBank() / KPG1 packs.
+struct StarCardPool {
+    const GameRound* pool = nullptr;
+    size_t count = 0;
+    uint8_t rounds = GameSession::kDefaultRounds;
+};
+constexpr uint8_t CardGameRoundsForStars(uint8_t stars) {
+    return stars >= 3 ? 4 : GameSession::kDefaultRounds;
+}
+StarCardPool SelectPoolForStars(const GameRound* bank, size_t bank_count, uint8_t stars);
+StarCardPool PlayPoolForStars(PlayGame game, uint8_t stars);
+
 // Clock: the face shows hour24:minute rounded down to the hour or half hour;
 // when the clock is not set (`clock_ok` false) the first round is a fixed
 // 8 o'clock one. Fills 3 rounds (the first is "now"), returns 3.
 size_t BuildClockPool(bool clock_ok, uint8_t hour24, uint8_t minute, GameRound out[3]);
+size_t BuildClockPool(bool clock_ok, uint8_t hour24, uint8_t minute, uint8_t stars,
+                      GameRound out[4]);
 // What the clock round answers: PlayArt::Eat / Sleep / Play / Bath.
 PlayArt ClockActivity(uint8_t hour24, bool half);
 
@@ -69,6 +89,7 @@ PlayArt ClockActivity(uint8_t hour24, bool half);
 constexpr int kWeatherHotC10 = 260;
 constexpr int kWeatherColdC10 = 180;
 size_t BuildWeatherPool(bool sensor_ok, int temp_c10, GameRound out[3]);
+size_t BuildWeatherPool(bool sensor_ok, int temp_c10, uint8_t stars, GameRound out[4]);
 
 // Prompt wording for the reviewers (and the TTS tool): the text a grown-up
 // would say for a game's question, i.e. the spoken rule of V9 1E (G4,

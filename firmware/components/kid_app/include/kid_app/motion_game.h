@@ -129,6 +129,9 @@ private:
 // GameChoice now lives in activity_list.h.
 constexpr uint8_t kGameChoiceCount = 5;  // the V4 built-in games (ids 1..5)
 const char* GameChoiceName(GameChoice choice);
+// Built-in growth memory game id (GAME_COMPLETED option: 1..5, 21..29, 31..39)
+// of a menu card, or 0 for category pages, album, courses, songs/parrot, care.
+uint16_t GameMemoryIdOfChoice(GameChoice choice);
 
 enum class MenuLevel : uint8_t { Top, Games };
 
@@ -144,12 +147,28 @@ class GameMenu {
 public:
     static constexpr uint32_t kIdleExitMs = 60000;
     static constexpr uint8_t kPickCount = 3;
+    static constexpr uint16_t kMaxStarGameId = 64;
 
     // Today's pick (activity_recommend.h), shown as the first top card and
     // as its page. Empty (all None, the default) hides that card. Survives
     // Start; a stale pick is the board's to refresh before opening.
     void SetRecommendation(const std::array<GameChoice, kPickCount>& pick) { pick_ = pick; }
     void SetCourseAvailability(uint8_t available) { courses_available_ = available; }
+    // V9 G2: earned game stars (0..3 per built-in game id), shown on level-two
+    // play game cards (categories, album, courses, parrot/songs and care = 0).
+    void ClearGameStars() { stars_.fill(0); }
+    void SetGameStar(uint16_t game_id, uint8_t stars) {
+        if (game_id > 0 && game_id < kMaxStarGameId) stars_[game_id] = stars > 3 ? 3 : stars;
+    }
+    template <typename Fn>
+    void SetGameStars(Fn&& lookup) {
+        stars_.fill(0);
+        for (uint16_t id = 1; id < kMaxStarGameId; ++id) {
+            const uint8_t s = static_cast<uint8_t>(lookup(id));
+            stars_[id] = s > 3 ? 3 : s;
+        }
+    }
+    uint8_t StarsOf(GameChoice choice) const;
 
     // Play group: opens level one, highlight on top card `start` (0-based;
     // the first card is today's pick when there is one). Care group: opens
@@ -190,6 +209,7 @@ private:
     bool HasPick() const;
 
     std::array<GameChoice, kPickCount> pick_{};
+    std::array<uint8_t, kMaxStarGameId> stars_{};
     uint8_t courses_available_ = 0;
     uint8_t index_ = 0;  // 0-based card in the current list
     ActivityGroup group_ = ActivityGroup::Play;

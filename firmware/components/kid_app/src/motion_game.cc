@@ -1,5 +1,6 @@
 #include "kid_app/motion_game.h"
 
+#include "kid_app/play_content.h"
 #include "kid_app/selftest_clock.h"
 
 #include <algorithm>
@@ -30,6 +31,22 @@ const char* GameChoiceName(GameChoice choice) {
     if (choice == GameChoice::None) return "none";
     const Activity* a = FindActivity(choice);
     return a ? a->name : "unknown";
+}
+
+uint16_t GameMemoryIdOfChoice(GameChoice choice) {
+    switch (choice) {
+        case GameChoice::Quiz: return kBuiltinGameId;
+        case GameChoice::Candle: return 2;
+        case GameChoice::Clap: return 3;
+        case GameChoice::Ball: return kBallGameId;
+        case GameChoice::Peekaboo: return kPeekabooGameId;
+        default: break;
+    }
+    if (GameChoiceIsPlay(choice)) {
+        const PlayGameInfo* info = FindPlayGame(PlayGameOf(choice));
+        return info ? info->id : 0;
+    }
+    return 0;
 }
 
 // ---- TiltTracker ----
@@ -453,6 +470,11 @@ void GameMenu::Interrupt() {
     end_ = GameEnd::Interrupted;
 }
 
+uint8_t GameMenu::StarsOf(GameChoice choice) const {
+    const uint16_t id = GameMemoryIdOfChoice(choice);
+    return (id > 0 && id < kMaxStarGameId) ? stars_[id] : 0;
+}
+
 GameView GameMenu::View() const {
     GameView v{};
     if (!active_) return v;
@@ -464,7 +486,11 @@ GameView GameMenu::View() const {
     v.question_art = A(GameArt::Heart);
     const uint8_t first = index_ == 0 ? 0 : std::min<uint8_t>(index_ - 1, n - shown);
     v.highlight = static_cast<uint8_t>(index_ - first);
-    for (uint8_t i = 0; i < shown; ++i) v.options[i] = ArtAt(first + i);
+    const bool show_stars = group_ == ActivityGroup::Play && level_ == MenuLevel::Games;
+    for (uint8_t i = 0; i < shown; ++i) {
+        v.options[i] = ArtAt(first + i);
+        if (show_stars) v.option_stars[i] = StarsOf(ChoiceAt(first + i));
+    }
     return v;
 }
 

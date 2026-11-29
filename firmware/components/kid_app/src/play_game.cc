@@ -4,6 +4,7 @@
 #include "kid_app/selftest_clock.h"
 
 #include <algorithm>
+#include <cassert>
 
 namespace kid_app {
 namespace {
@@ -33,16 +34,18 @@ uint32_t PlaySession::Next() {
     return rng_;
 }
 
-bool PlaySession::Start(PlayGame game, uint32_t seed, uint32_t now_ms, GameOutput* out) {
+bool PlaySession::Start(PlayGame game, uint32_t seed, uint32_t now_ms, GameOutput* out,
+                        uint8_t stars) {
     if (!out) return false;
     const PlayGameInfo* info = FindPlayGame(game);
     if (!info || IsCardGame(game)) return false;
     *out = {};
     game_ = game;
+    stars_ = std::min<uint8_t>(stars, 3);
     rng_ = seed ? seed : 0x9E3779B9u;
     result_ = {};
     result_.game_id = info->id;
-    result_.rounds = game == PlayGame::Memory4   ? 2
+    result_.rounds = game == PlayGame::Memory4   ? static_cast<uint8_t>(stars_ >= 2 ? 3 : 2)
                      : game == PlayGame::Memory6 ? 3
                      : game == PlayGame::Maze    ? kMazeRounds
                                                  : kDefaultRounds;
@@ -71,6 +74,7 @@ void PlaySession::BeginRound(uint32_t now_ms, GameOutput* out) {
                 std::swap(faces[i], faces[i + Next() % (9 - i)]);
             cells_.fill(0);
             const uint8_t total = static_cast<uint8_t>(pairs * 2);
+            assert(total <= kMaxCells);
             for (uint8_t i = 0; i < total; ++i) cells_[i] = faces[i / 2];
             for (uint8_t i = total; i > 1; --i) std::swap(cells_[i - 1], cells_[Next() % i]);
             cursor_ = 0;
@@ -108,17 +112,22 @@ void PlaySession::BeginRound(uint32_t now_ms, GameOutput* out) {
 // every cell, the carrot included, can be reached). The carrot goes to the
 // cell farthest from the start by walking distance.
 void PlaySession::BuildMaze() {
-    cols_ = result_.played == 0 ? 4 : 5;
-    rows_ = result_.played == 0 ? 3 : 4;
+    const bool promoted = stars_ >= 2;
+    cols_ = result_.played == 0 ? static_cast<uint8_t>(promoted ? 5 : 4)
+                                : static_cast<uint8_t>(promoted ? 6 : 5);
+    rows_ = result_.played == 0 ? static_cast<uint8_t>(promoted ? 4 : 3)
+                                : static_cast<uint8_t>(promoted ? 5 : 4);
     cells_.fill(0);
     const uint8_t total = static_cast<uint8_t>(cols_ * rows_);
-    std::array<bool, 24> seen{};
-    std::array<uint8_t, 24> stack{};
+    assert(total > 0 && total <= kMaxCells);
+    std::array<bool, kMaxCells> seen{};
+    std::array<uint8_t, kMaxCells> stack{};
     uint8_t depth = 0;
     stack[depth++] = 0;
     seen[0] = true;
     while (depth > 0) {
         const uint8_t cell = stack[depth - 1];
+        assert(cell < total);
         const uint8_t r = cell / cols_, c = cell % cols_;
         // Unvisited neighbours: bit, delta cell.
         uint8_t bit[4], to[4], n = 0;
@@ -131,6 +140,7 @@ void PlaySession::BuildMaze() {
             continue;
         }
         const uint8_t pick = static_cast<uint8_t>(Next() % n);
+        assert(to[pick] < total && depth < kMaxCells);
         cells_[cell] |= bit[pick];
         const uint8_t opposite = bit[pick] == 1 ? 4 : bit[pick] == 4 ? 1 : bit[pick] == 2 ? 8 : 2;
         cells_[to[pick]] |= opposite;
@@ -138,20 +148,25 @@ void PlaySession::BuildMaze() {
         stack[depth++] = to[pick];
     }
     // Breadth-first distance from the start.
-    std::array<int8_t, 24> dist{};
+    std::array<int8_t, kMaxCells> dist{};
     dist.fill(-1);
-    std::array<uint8_t, 24> queue{};
+    std::array<uint8_t, kMaxCells> queue{};
     uint8_t head = 0, tail = 0;
     queue[tail++] = 0;
     dist[0] = 0;
     while (head < tail) {
         const uint8_t cell = queue[head++];
+        assert(cell < total);
         const uint8_t r = cell / cols_, c = cell % cols_;
         const uint8_t w = cells_[cell];
         auto go = [&](bool open, int next) {
-            if (open && dist[next] < 0) {
-                dist[next] = static_cast<int8_t>(dist[cell] + 1);
-                queue[tail++] = static_cast<uint8_t>(next);
+            if (open) {
+                assert(next >= 0 && static_cast<size_t>(next) < total);
+                if (dist[next] < 0) {
+                    assert(tail < kMaxCells);
+                    dist[next] = static_cast<int8_t>(dist[cell] + 1);
+                    queue[tail++] = static_cast<uint8_t>(next);
+                }
             }
         };
         go((w & 1) && r > 0, cell - cols_);
@@ -162,6 +177,7 @@ void PlaySession::BuildMaze() {
     goal_ = 0;
     for (uint8_t i = 0; i < total; ++i)
         if (dist[i] > dist[goal_]) goal_ = i;
+    assert(goal_ < total);
     pos_ = 0;
 }
 
@@ -328,11 +344,13 @@ GameOutput PlaySession::OnGesture(Gesture gesture, uint32_t now_ms) {
         if (!armed_) return out;  // held tilt: one cell per tilt
         armed_ = false;
         last_input_ms_ = now_ms;
+        assert(pos_ < cols_ * rows_ && pos_ < kMaxCells);
         if (!(cells_[pos_] & bit)) return out;  // a wall
         pos_ = static_cast<uint8_t>(bit == 1   ? pos_ - cols_
                                     : bit == 2 ? pos_ + 1
                                     : bit == 4 ? pos_ + cols_
                                                : pos_ - 1);
+        assert(pos_ < cols_ * rows_ && pos_ < kMaxCells);
         out.redraw = true;
         out.clip = kClipStep;
         if (pos_ == goal_) Win(now_ms, &out);

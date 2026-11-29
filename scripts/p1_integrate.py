@@ -4463,7 +4463,7 @@ BOARD_WORKER = r'''
     std::mutex play_window_mutex_;
     kid_app::MotionStats::Summary play_windows_[4];
     uint8_t play_window_count_ = 0;
-    std::array<kid_app::GameRound, 3> live_pool_{};  // clock / weather rounds of this game
+    std::array<kid_app::GameRound, 4> live_pool_{};  // clock / weather rounds of this game
     std::atomic<int> live_hour_{-1};            // RTC hour, -1 = clock not set (pet_boot_diag)
     std::atomic<int> live_minute_{0};
     std::atomic<bool> live_temp_ok_{false};     // SHTC3 reading (pet_boot_diag)
@@ -4636,9 +4636,19 @@ BOARD_WORKER = r'''
         return true;
     }
 
+    uint8_t GameStarsNow(uint16_t game_id) const {
+        return pet_service_.CareNow().GameStars(game_id);
+    }
+
+    void RefreshGameStars() {
+        const auto care = pet_service_.CareNow();
+        game_menu_.SetGameStars([&care](uint16_t id) { return care.GameStars(id); });
+    }
+
     // Opens the play menu's first level (the pages); `start` is the top card.
     void OpenGameMenu(uint8_t start) {
         RefreshGamePick();
+        RefreshGameStars();
         game_menu_.SetCourseAvailability(pilot_courses_available_.load());
         const auto out = game_menu_.Start(NowMs(), start);
         if (!ShowGameMenu(out)) return;
@@ -4650,6 +4660,7 @@ BOARD_WORKER = r'''
     // game's own page with the highlight on its card.
     void OpenGameMenuOn(kid_app::GameChoice game) {
         RefreshGamePick();
+        RefreshGameStars();
         game_menu_.SetCourseAvailability(pilot_courses_available_.load());
         const auto out = game_menu_.StartOn(NowMs(), game);
         if (!ShowGameMenu(out)) return;
@@ -4862,27 +4873,29 @@ BOARD_WORKER = r'''
             EndGame("start_failed");
             return;
         }
+        const uint8_t stars = GameStarsNow(info->id);
         uint32_t seed = game_seed_.exchange(0);
         if (!seed) seed = esp_random();
         kid_app::GameOutput out{};
         if (kid_app::IsCardGame(game)) {
-            size_t count = 0;
-            const kid_app::GameRound* pool = kid_app::PlayBank(game, &count);
+            const kid_app::StarCardPool selected = kid_app::PlayPoolForStars(game, stars);
+            const kid_app::GameRound* pool = selected.pool;
+            size_t count = selected.count;
             if (game == kid_app::PlayGame::Clock) {
                 const int hour = live_hour_.load();
                 count = kid_app::BuildClockPool(hour >= 0, static_cast<uint8_t>(hour < 0 ? 0 : hour),
-                                                static_cast<uint8_t>(live_minute_.load()),
+                                                static_cast<uint8_t>(live_minute_.load()), stars,
                                                 live_pool_.data());
                 pool = live_pool_.data();
             } else if (game == kid_app::PlayGame::Weather) {
                 const int heat = on_battery_.load() ? kid_app::EnvTipPolicy::kBatteryHeatC10
                                                     : kid_app::EnvTipPolicy::kUsbHeatC10;
                 count = kid_app::BuildWeatherPool(live_temp_ok_.load(),
-                                                  live_temp_c10_.load() - heat, live_pool_.data());
+                                                  live_temp_c10_.load() - heat, stars,
+                                                  live_pool_.data());
                 pool = live_pool_.data();
             }
-            if (!pool || !game_.Start(pool, count, info->id, seed,
-                                      kid_app::GameSession::kDefaultRounds, NowMs(), &out)) {
+            if (!pool || !game_.Start(pool, count, info->id, seed, selected.rounds, NowMs(), &out)) {
                 ESP_LOGW(TAG, "PET_GAME_START_FAILED src=play game=%s", info->name);
                 EndGame("start_failed");
                 return;
@@ -4900,7 +4913,7 @@ BOARD_WORKER = r'''
             PostGameClip(out.clip);
             return;
         }
-        if (!play_.Start(game, seed, NowMs(), &out)) {
+        if (!play_.Start(game, seed, NowMs(), &out, stars)) {
             ESP_LOGW(TAG, "PET_GAME_START_FAILED src=play game=%s", info->name);
             EndGame("start_failed");
             return;
@@ -4933,13 +4946,15 @@ BOARD_WORKER = r'''
             EndGame("course_unavailable");
             return;
         }
-        const kid_app::GameRound* pool = pack ? pack->Rounds() : kid_app::BuiltinGameRounds();
-        const size_t count = pack ? pack->RoundCount() : kid_app::BuiltinGameRoundCount();
+        const kid_app::GameRound* base_pool = pack ? pack->Rounds() : kid_app::BuiltinGameRounds();
+        const size_t base_count = pack ? pack->RoundCount() : kid_app::BuiltinGameRoundCount();
         const uint16_t id = pack ? pack->ContentId() : kid_app::kBuiltinGameId;
+        const kid_app::StarCardPool selected =
+            kid_app::SelectPoolForStars(base_pool, base_count, GameStarsNow(id));
         uint32_t seed = game_seed_.exchange(0);
         if (!seed) seed = esp_random();
         kid_app::GameOutput out{};
-        if (!game_.Start(pool, count, id, seed, kid_app::GameSession::kDefaultRounds, NowMs(),
+        if (!game_.Start(selected.pool, selected.count, id, seed, selected.rounds, NowMs(),
                          &out)) {
             ESP_LOGW(TAG, "PET_GAME_START_FAILED src=%s", pack ? "pack" : "builtin");
             EndGame("start_failed");
