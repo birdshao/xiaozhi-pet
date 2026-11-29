@@ -6,6 +6,20 @@ const char* RoutineKindName(RoutineKind kind) {
     return kind == RoutineKind::Brush ? "brush" : "wash";
 }
 
+bool RoutineCareEvent(const RoutineCareRecord& record, uint64_t event_id, uint32_t care_minute,
+                      CareEvent* out) {
+    if (!out || event_id == 0) return false;
+    if (record.kind != RoutineKind::Brush && record.kind != RoutineKind::Wash) return false;
+    if (record.seconds != RoutineTimer::TotalMs(record.kind) / 1000u) return false;
+    CareEvent e{};
+    e.id = event_id;
+    e.kind = RoutineCareEventKind(record.kind);
+    e.source = MemorySource::Device;
+    e.minute = care_minute;
+    *out = e;
+    return true;
+}
+
 uint8_t RoutineTimer::StepAt(uint32_t now_ms) const {
     const uint32_t total = TotalMs(kind_);
     uint32_t elapsed = now_ms - started_ms_;
@@ -13,11 +27,13 @@ uint8_t RoutineTimer::StepAt(uint32_t now_ms) const {
     return static_cast<uint8_t>(elapsed / FrameMs(kind_));
 }
 
-bool RoutineTimer::Open(RoutineKind kind, uint32_t now_ms, bool silent, RoutineOutput* out) {
+bool RoutineTimer::Open(RoutineKind kind, uint32_t now_ms, bool silent, RoutineOutput* out,
+                        bool habit_link) {
     if (Active()) return false;
     kind_ = kind;
     phase_ = RoutinePhase::Ready;
     silent_ = silent;
+    habit_link_ = habit_link;
     middle_said_ = false;
     record_ready_ = false;
     opened_ms_ = now_ms;
@@ -39,6 +55,11 @@ RoutineOutput RoutineTimer::End(bool leave) {
 RoutineOutput RoutineTimer::Input(GameInput input, uint32_t now_ms) {
     RoutineOutput out;
     if (input == GameInput::Long) return Active() ? End(true) : out;
+    if (phase_ == RoutinePhase::Praise && input == GameInput::Press) {
+        out = End(true);
+        out.tick_habit = habit_link_;
+        return out;
+    }
     if (input != GameInput::Press || phase_ != RoutinePhase::Ready) return out;
     phase_ = RoutinePhase::Running;
     started_ms_ = now_ms;
@@ -78,7 +99,11 @@ RoutineOutput RoutineTimer::Tick(uint32_t now_ms) {
             break;
         }
         case RoutinePhase::Praise:
-            if (static_cast<uint32_t>(now_ms - praise_ms_) >= kPraiseMs) return End(true);
+            if (static_cast<uint32_t>(now_ms - praise_ms_) >= kPraiseMs) {
+                out = End(true);
+                out.prompt_habit = habit_link_;
+                return out;
+            }
             break;
         case RoutinePhase::Idle:
         case RoutinePhase::Done:

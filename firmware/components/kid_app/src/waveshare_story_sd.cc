@@ -144,6 +144,9 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
         book.entry.series_id = content->SeriesId();
         book.entry.series_index = content->SeriesIndex();
         book.series_count = static_cast<uint8_t>(content->SeriesCount());
+        book.page_count = static_cast<uint8_t>(content->PageCount());
+        book.question_count = static_cast<uint8_t>(content->QuestionCount());
+        book.branching = content->Branching();
         const size_t index = shelf->Count();
         if (!shelf->Add(book)) {
             ESP_LOGW(kTag, "SHELF_SKIP_FULL id=%s", book.id);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kid_app/care_store.h"
 #include "kid_app/mini_game.h"
 #include "kid_app/personality.h"
 
@@ -52,7 +53,9 @@ struct RoutineOutput {
     bool redraw = false;                // draw View() now (one partial refresh)
     RoutineCue cue = RoutineCue::None;  // speak this (never set when silent)
     bool completed = false;             // true once: ran the full time
-    bool leave = false;                 // go back home
+    bool leave = false;                 // go back home (or hand off to habit check)
+    bool prompt_habit = false;          // V9 C2: praise finished, open CareKind::Habit to confirm
+    bool tick_habit = false;            // V9 C2: dial press on Praise confirms matching habit
 };
 
 struct RoutineView {
@@ -63,12 +66,32 @@ struct RoutineView {
     uint16_t seconds_left = 0;
 };
 
-// What the care store (V8-01) receives. The proposed interface (PR notes):
-// one Device-source event per completion, never from Voice/Network.
+// What the care store (V8-01 / V9 C2) receives: one Device-source event per
+// natural completion, never from Voice/Network.
 struct RoutineCareRecord {
     RoutineKind kind = RoutineKind::Brush;
     uint32_t seconds = 0;  // the planned length that was fully served
 };
+
+constexpr CareEventKind RoutineCareEventKind(RoutineKind kind) {
+    return kind == RoutineKind::Brush ? CareEventKind::ToothBrushed : CareEventKind::HandWashed;
+}
+
+constexpr Habit RoutineMatchingHabit(RoutineKind kind) {
+    return kind == RoutineKind::Brush ? Habit::BrushTeeth : Habit::WashHands;
+}
+
+// V9 C2: true when the finished routine matches today's unticked parent habit
+// preset and the wall clock is known (streaks need a date).
+constexpr bool RoutineLinksHabit(RoutineKind kind, Habit preset, bool habit_done_today,
+                                 bool clock_known = true) {
+    return clock_known && !habit_done_today && preset == RoutineMatchingHabit(kind);
+}
+
+// Builds the Device-sourced CareEvent for PetAtomicLedger::RecordCare from a
+// natural completion record. False for zero event_id or incomplete records.
+bool RoutineCareEvent(const RoutineCareRecord& record, uint64_t event_id, uint32_t care_minute,
+                      CareEvent* out);
 
 class RoutineTimer {
 public:
@@ -80,10 +103,12 @@ public:
     static constexpr uint32_t kPraiseMs = 5000;
 
     // False when a routine is already open. `silent`: quiet hours (display
-    // only, no cue sounds).
-    bool Open(RoutineKind kind, uint32_t now_ms, bool silent, RoutineOutput* out);
-    // Dial: Press starts a Ready routine; Long = home. Up/Down do nothing
-    // (nothing to choose; the child cannot lose a routine by fidgeting).
+    // only, no cue sounds). `habit_link`: matching parent habit not ticked yet.
+    bool Open(RoutineKind kind, uint32_t now_ms, bool silent, RoutineOutput* out,
+              bool habit_link = false);
+    // Dial: Press starts a Ready routine (or confirms the linked habit during
+    // Praise); Long = home. Up/Down do nothing (nothing to choose; the child
+    // cannot lose a routine by fidgeting).
     RoutineOutput Input(GameInput input, uint32_t now_ms);
     // Call about once a second; cheap.
     RoutineOutput Tick(uint32_t now_ms);
@@ -95,6 +120,7 @@ public:
         return phase_ == RoutinePhase::Ready || phase_ == RoutinePhase::Running ||
                phase_ == RoutinePhase::Praise;
     }
+    bool HabitLinked() const { return habit_link_; }
     RoutineView View(uint32_t now_ms) const;
     // The care record of the last completion; true exactly once.
     bool TakeRecord(RoutineCareRecord* out);
@@ -111,6 +137,7 @@ private:
     RoutineKind kind_ = RoutineKind::Brush;
     RoutinePhase phase_ = RoutinePhase::Idle;
     bool silent_ = false;
+    bool habit_link_ = false;
     bool middle_said_ = false;
     bool record_ready_ = false;
     uint32_t opened_ms_ = 0;

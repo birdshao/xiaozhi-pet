@@ -2109,7 +2109,13 @@ void AlbumScene(MonoFrame& f, const CareView& c) {
     }
 }
 
+#include "care_week_draw.inc"  // V9 C5: Sunday weekly review diary page
+
 void DiaryScene(MonoFrame& f, const CareView& c) {
+    if (c.page == 1) {
+        WeekDiaryScene(f, c);
+        return;
+    }
     CatHead(f, 150, 190, 60, Emotion::Happy, Eyes::Laugh);
     Accessories(f, c.worn, 0, 150, 190, 60);
     // The page: one row per thing that happened today.
@@ -2132,6 +2138,7 @@ void DiaryScene(MonoFrame& f, const CareView& c) {
         Moon(f, 530, 220, 60, true);
         Sparkle(f, 640, 140, 16);
     }
+    if (c.pages == 2) DiaryPageDots(f, 0);
 }
 
 #include "care_draw_v9.inc"  // V9: daily care variations, growth, seasonal foods

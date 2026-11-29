@@ -2296,6 +2296,20 @@ BOARD_WORKER = r'''
     bool UpdateShelfPhase() {
         const auto phase = static_cast<StoryPhase>(story_phase_.load());
         if (phase == StoryPhase::Pick) {
+            const int bed_pick = bedtime_story_pick_.exchange(-1);
+            if (bed_pick >= 0 && static_cast<size_t>(bed_pick) < shelf_.Count()) {
+                if (story_sd_.Ready() && book_outline_.pages > 0 &&
+                    std::strcmp(BookLogId(), shelf_.At(static_cast<size_t>(bed_pick)).id) == 0) {
+                    story_phase_.store(static_cast<uint8_t>(StoryPhase::Book));
+                    return false;
+                }
+                OpenShelfBook(static_cast<uint8_t>(bed_pick));
+                return true;
+            }
+            if (bedtime_story_force_.load()) {
+                story_phase_.store(static_cast<uint8_t>(StoryPhase::Book));
+                return false;
+            }
             if (!shelf_.UseShelf()) {
                 story_phase_.store(static_cast<uint8_t>(StoryPhase::Book));
                 return false;
@@ -2418,6 +2432,8 @@ BOARD_WORKER = r'''
     kid_app::BookOutline book_outline_;        // written once before ready
     kid_app::BookMissing book_missing_ = kid_app::BookMissing::NoCard;  // with it
     std::atomic<bool> book_outline_ready_{false};
+    std::atomic<int> bedtime_story_pick_{-1};      // V9 B4: book index picked by bedtime ritual
+    std::atomic<bool> bedtime_story_force_{false}; // V9 B4: open next book in bedtime mode
     kid_app::BookReader book_;                 // pet_input task only
     std::atomic<uint32_t> book_scene_{0};      // packed; scene_state_mutex_
     std::atomic<uint32_t> book_shown_{0};      // kid_epd -> pet_input
@@ -2464,8 +2480,10 @@ BOARD_WORKER = r'''
             // turn by themselves, no questions, then the normal sleep flow.
             // Any dial turn drops back to normal reading (BookStep.bedtime_off).
             const int phase = day_phase_.load();
+            const bool force_bedtime = bedtime_story_force_.exchange(false);
             const bool bedtime =
-                phase >= 0 && kid_app::BedtimeAvailable(static_cast<kid_app::DayPhase>(phase));
+                force_bedtime ||
+                (phase >= 0 && kid_app::BedtimeAvailable(static_cast<kid_app::DayPhase>(phase)));
             book_.Open(&book_outline_, now, book_missing_, bedtime);
             book_shown_.store(0);
             ESP_LOGI(TAG,
@@ -2517,6 +2535,9 @@ BOARD_WORKER = r'''
                      static_cast<unsigned>(book_.View().question));
         }
         if (step.memory.kind != kid_app::BookMemoryKind::None) RecordBookMemory(step.memory);
+        if (step.branch_ending != kid_app::kNoBranchEnding ||
+            step.memory.kind == kid_app::BookMemoryKind::Finished)
+            RecordBookAchievements(step);
         if (step.bedtime_off) ESP_LOGI(TAG, "PET_BOOK_BEDTIME off=dial");
         if (book_.NextBookId() != 0 && step.publish)
             ESP_LOGI(TAG, "PET_BOOK_NEXT content=%u", static_cast<unsigned>(book_.NextBookId()));
@@ -2576,6 +2597,53 @@ BOARD_WORKER = r'''
         else
             ESP_LOGI(TAG, "PET_BOOK_MEMORY kind=finished book=%u posted=%d",
                      static_cast<unsigned>(event.option), posted ? 1 : 0);
+    }
+
+    // V9 B2: Device-sourced reading achievements (branch ending mask and full
+    // series completion) go through their kid_app guards and PostCare.
+    void RecordBookAchievements(const kid_app::BookStep& step) {
+        if (step.branch_ending != kid_app::kNoBranchEnding) {
+            kid_app::CareEvent care_event{};
+            if (kid_app::BookBranchEndingEvent(book_outline_, step.branch_ending,
+                                               kid_app::kLocalEventBit, 0, &care_event)) {
+                care_event.id = 0;
+                care_event.minute = 0;
+                const bool posted = pet_service_.PostCare(care_event);
+                ESP_LOGI(TAG, "PET_BOOK_BRANCH_ENDING book=%u ending=%u posted=%d",
+                         static_cast<unsigned>(care_event.slot),
+                         static_cast<unsigned>(care_event.option), posted ? 1 : 0);
+            }
+        }
+        if (step.memory.kind == kid_app::BookMemoryKind::Finished &&
+            book_outline_.series_id != 0) {
+            uint16_t recent[kid_app::MemoryStore::kRecentBookCapacity] = {};
+            size_t recent_count = 0;
+            {
+                const auto memory = pet_service_.MemoryNow();
+                recent_count = memory.RecentBookCount();
+                for (size_t i = 0; i < recent_count && i < kid_app::MemoryStore::kRecentBookCapacity;
+                     ++i)
+                    recent[i] = memory.RecentBookAt(i);
+            }
+            if (kid_app::IsSeriesFinished(shelf_, book_outline_.series_id,
+                                          static_cast<uint8_t>(book_outline_.series_count), recent,
+                                          recent_count, book_outline_.content_id)) {
+                kid_app::CareEvent series_event{};
+                if (kid_app::BookSeriesFinishedEvent(book_outline_.series_id,
+                                                     kid_app::kLocalEventBit, 0, &series_event)) {
+                    series_event.id = 0;
+                    series_event.minute = 0;
+                    const bool posted = pet_service_.PostCare(series_event);
+                    ESP_LOGI(TAG, "PET_BOOK_SERIES_DONE series=%u posted=%d",
+                             static_cast<unsigned>(book_outline_.series_id), posted ? 1 : 0);
+                    if (posted && !selftest_seen_.load()) {
+                        const uint16_t done_clip = kid_app::CarePhraseId(
+                            kid_app::CareLine::SeriesDone, 0, pet_service_.TemperamentNow());
+                        PostCareLines(&done_clip, 1);
+                    }
+                }
+            }
+        }
     }
 
     bool AllocBookFrames() {
@@ -5497,6 +5565,36 @@ BOARD_WORKER = r'''
         return found;
     }
 
+    bool BedtimeBookAvailable() const {
+        if (shelf_.Count() > 0) return true;
+        return book_outline_ready_.load() && story_sd_.Ready() && book_outline_.pages > 0;
+    }
+
+    bool StartBedtimeStory() {
+        if (!BedtimeBookAvailable()) return false;
+        int pick = -1;
+        if (shelf_.Count() > 0) {
+            uint16_t recent[kid_app::MemoryStore::kRecentBookCapacity] = {};
+            const auto memory = pet_service_.MemoryNow();
+            const size_t recent_count = memory.RecentBookCount();
+            for (size_t i = 0; i < recent_count && i < kid_app::MemoryStore::kRecentBookCapacity; ++i)
+                recent[i] = memory.RecentBookAt(i);
+            pick = kid_app::PickBedtimeBook(shelf_, recent, recent_count);
+            if (pick < 0) return false;
+        }
+        care_motion_.store(false);
+        EndGame("bedtime_story", false);
+        bedtime_story_force_.store(true);
+        bedtime_story_pick_.store(pick);
+        if (!pet_service_.PostLocal(kid_app::PetAction::StartStory)) {
+            bedtime_story_force_.store(false);
+            bedtime_story_pick_.store(-1);
+            return false;
+        }
+        ESP_LOGI(TAG, "PET_CARE_BEDTIME_STORY pick=%d", pick);
+        return true;
+    }
+
     // pet_input: from the care / play menu or the bedtime ritual.
     void StartCare(kid_app::CareKind kind) {
         const auto care = pet_service_.CareNow();
@@ -5522,15 +5620,21 @@ BOARD_WORKER = r'''
             ctx.day = day;
             ctx.dirty = needs.dirty;
             ctx.diary.grew = kid_app::GrewOn(care, memory, day, false);
-            if (day) {  // C4: the seasonal foods and today's wish
+            if (day) {  // C4: seasonal foods and wish; C5: Sunday weekly review
                 const auto today = kid_app::CivilFromEpoch(static_cast<int64_t>(day) * 86400 + 12 * 3600);
                 ctx.season = kid_app::SeasonOn(today, true);
                 ctx.wish = kid_app::TodayWish(day, ctx.temperament, ctx.season);
                 ctx.diary.treat = ctx.season.treat;
+                if (kind == kid_app::CareKind::Diary)
+                    ctx.week = kid_app::MakeWeeklyReview(care, today, true);
             }
         }
         ctx.toy_art = kid_app::GameToyArt(ctx.diary.last_game);
-        if (kind == kid_app::CareKind::Diary && !battery_.LowPower()) ctx.lullaby = LullabyAvailable();
+        if ((kind == kid_app::CareKind::Diary || kind == kid_app::CareKind::Bedsong) &&
+            !battery_.LowPower()) {
+            ctx.lullaby = LullabyAvailable();
+            ctx.bedtime_book = BedtimeBookAvailable();
+        }
         kid_app::CareOutput out{};
         if (!care_.Start(kind, ctx, NowMs(), &out)) {
             ESP_LOGW(TAG, "PET_CARE_START_FAILED kind=%s", kid_app::CareKindName(kind));
@@ -5586,6 +5690,17 @@ BOARD_WORKER = r'''
 
     void ApplyCareOutput(const kid_app::CareOutput& out) {
         PostCareClip(out.clip);
+        if (out.week_lines) {
+            uint16_t ids[kid_app::kMaxDiaryLines] = {};
+            const size_t n = kid_app::ComposeWeeklyReview(care_.Week(), pet_service_.TemperamentNow(),
+                                                          ids, kid_app::kMaxDiaryLines);
+            PostCareLines(ids, n);
+            ESP_LOGI(TAG, "PET_CARE_WEEK lines=%u eat=%u care=%u play=%u habit=%u",
+                     static_cast<unsigned>(n), static_cast<unsigned>(care_.Week().eat_days),
+                     static_cast<unsigned>(care_.Week().care_days),
+                     static_cast<unsigned>(care_.Week().play_days),
+                     static_cast<unsigned>(care_.Week().habit_days));
+        }
         if (out.record) {
             kid_app::CareEvent e = out.event;
             e.id = 0;       // the Pet worker assigns the next local id
@@ -5610,6 +5725,10 @@ BOARD_WORKER = r'''
             if (out.song) {  // V9 S4: the child chose the lullaby (10 min, then sleep)
                 care_motion_.store(false);
                 if (!StartSound(SoundKind::Songs, true)) StartCare(kid_app::CareKind::Lull);
+                return;
+            }
+            if (out.story) {  // V9 B4: the child chose the bedtime story (bedtime mode, then sleep)
+                if (!StartBedtimeStory()) StartCare(kid_app::CareKind::Lull);
                 return;
             }
             const bool bedtime = out.sleep && BedtimeRitualAllowed();
@@ -5824,16 +5943,22 @@ BOARD_WORKER = r'''
                 break;
             }
             case SoundKind::Brush:
-            case SoundKind::Wash:
+            case SoundKind::Wash: {
                 name = kind == SoundKind::Brush ? "brush" : "wash";
                 if (battery_.LowPower()) {
                     ESP_LOGI(TAG, "PET_SOUND_REFUSED kind=%s reason=low_battery", name);
                     break;
                 }
-                ok = routine_.Open(kind == SoundKind::Brush ? kid_app::RoutineKind::Brush
-                                                            : kid_app::RoutineKind::Wash,
-                                   now, quiet_hours_.load(), &routine_out);
+                const auto rkind = kind == SoundKind::Brush ? kid_app::RoutineKind::Brush
+                                                            : kid_app::RoutineKind::Wash;
+                const auto care = pet_service_.CareNow();
+                const uint32_t day = local_day_.load();
+                const bool habit_link = kid_app::RoutineLinksHabit(
+                    rkind, care.GetHabit().habit, day && care.GetHabit().last_day == day,
+                    local_minute_.load() != 0);
+                ok = routine_.Open(rkind, now, quiet_hours_.load(), &routine_out, habit_link);
                 break;
+            }
             case SoundKind::None:
                 break;
         }
@@ -6087,15 +6212,36 @@ BOARD_WORKER = r'''
         if (out.cue != kid_app::RoutineCue::None) PostGameClip(RoutineCueTone(out.cue));
         if (out.completed) {
             // One Device-source care interaction (the dial press started it).
-            // The care store (V8-01) takes this record; until it is wired
-            // it is only logged. Voice / Network never produce one.
+            // Voice / Network never produce one.
             kid_app::RoutineCareRecord record;
-            if (routine_.TakeRecord(&record))
-                ESP_LOGI(TAG, "PET_CARE_ROUTINE kind=%s seconds=%u source=device posted=0",
+            if (routine_.TakeRecord(&record)) {
+                kid_app::CareEvent care_event{};
+                bool posted = false;
+                if (kid_app::RoutineCareEvent(record, kid_app::kLocalEventBit, 0, &care_event)) {
+                    care_event.id = 0;
+                    care_event.minute = 0;
+                    posted = pet_service_.PostCare(care_event);
+                }
+                ESP_LOGI(TAG, "PET_CARE_ROUTINE kind=%s seconds=%u source=device posted=%d",
                          kid_app::RoutineKindName(record.kind),
-                         static_cast<unsigned>(record.seconds));
+                         static_cast<unsigned>(record.seconds), posted ? 1 : 0);
+            }
         }
-        if (out.leave && game_active_.load()) EndGame("routine_done");
+        if (out.leave && game_active_.load()) {
+            if (out.tick_habit || out.prompt_habit) {
+                StopSound();
+                StartCare(kid_app::CareKind::Habit);
+                if (out.tick_habit && care_.Active())
+                    ApplyCareOutput(care_.Input(kid_app::GameInput::Press, NowMs()));
+                return;
+            }
+            EndGame("routine_done");
+            if (sticker_news_.exchange(false)) {
+                const uint16_t news = kid_app::CarePhraseId(kid_app::CareLine::StickerNew, 0,
+                                                            pet_service_.TemperamentNow());
+                PostCareLines(&news, 1);
+            }
+        }
     }
 
     // pet_input: the dial while a sound activity runs.

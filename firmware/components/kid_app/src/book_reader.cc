@@ -1,5 +1,6 @@
 #include "kid_app/book_reader.h"
 
+#include "kid_app/care_store.h"
 #include "kid_app/memory_store.h"
 
 namespace kid_app {
@@ -11,6 +12,13 @@ constexpr uint16_t kHintBit = 0x40;      // overlay byte: next-book hint
 constexpr uint16_t kBedtimeBit = 0x80;   // overlay byte: bedtime mode
 constexpr uint16_t kOverlayMask = 0x3F;
 constexpr uint8_t kNoQuestion = 0xFF;
+
+bool IsOutlineEndingPage(const BookOutline& outline, uint16_t page) {
+    if (page == 0 || page > outline.pages || page > outline.page.size()) return false;
+    const BookPageInfo& p = outline.page[page - 1];
+    if (p.branch_q != kNoQuestion) return false;
+    return p.next == ContentPackReader::kNextEnd || (p.next == 0 && page == outline.pages);
+}
 
 }  // namespace
 
@@ -165,6 +173,7 @@ BookStep BookReader::GoTo(uint16_t page) {
     view_ = BookView{};
     view_.page = page;
     view_.bedtime = bedtime_;
+    last_ending_ = kNoBranchEnding;
     auto_due_ = false;
     end_sleep_armed_ = false;
     narrated_ = false;
@@ -239,6 +248,7 @@ BookStep BookReader::Retreat() {
 }
 
 BookStep BookReader::Finish(uint32_t now_ms) {
+    const uint16_t ending_page = view_.page;
     PushHistory(view_.page);
     BookStep step = GoTo(static_cast<uint16_t>(outline_->pages + 1));
     phase_ = Phase::End;
@@ -253,6 +263,17 @@ BookStep BookReader::Finish(uint32_t now_ms) {
     if (!bedtime_ && !finished_ && outline_->kpb2 && outline_->content_id) {
         finished_ = true;
         step.memory.kind = BookMemoryKind::Finished;
+    }
+    if (!bedtime_ && outline_->kpb2 && outline_->content_id && outline_->branching) {
+        const int idx = BranchEndingIndex(*outline_, ending_page);
+        if (idx >= 0 && idx < 8) {
+            last_ending_ = static_cast<uint8_t>(idx);
+            const uint8_t bit = static_cast<uint8_t>(1u << idx);
+            if (!(endings_seen_ & bit)) {
+                endings_seen_ = static_cast<uint8_t>(endings_seen_ | bit);
+                step.branch_ending = static_cast<uint8_t>(idx);
+            }
+        }
     }
     return step;
 }
@@ -429,6 +450,39 @@ BookStep BookReader::Tick(uint32_t now_ms) {
         step.publish = true;
     }
     return step;
+}
+
+uint8_t BranchEndingCount(const BookOutline& outline) {
+    if (!outline.kpb2 || !outline.branching || outline.content_id == 0) return 0;
+    uint8_t n = 0;
+    for (uint16_t p = 1; p <= outline.pages; ++p)
+        if (IsOutlineEndingPage(outline, p) && n < 8) ++n;
+    return n;
+}
+
+int BranchEndingIndex(const BookOutline& outline, uint16_t ending_page) {
+    if (!outline.kpb2 || !outline.branching || outline.content_id == 0) return -1;
+    if (!IsOutlineEndingPage(outline, ending_page)) return -1;
+    uint8_t idx = 0;
+    for (uint16_t p = 1; p < ending_page; ++p)
+        if (IsOutlineEndingPage(outline, p)) ++idx;
+    return idx < 8 ? static_cast<int>(idx) : -1;
+}
+
+bool BookBranchEndingEvent(const BookOutline& outline, uint8_t ending_idx, uint64_t event_id,
+                           uint32_t care_minute, CareEvent* out) {
+    if (!out || event_id == 0 || !outline.kpb2 || !outline.branching || outline.content_id == 0 ||
+        ending_idx > 7 || ending_idx >= BranchEndingCount(outline))
+        return false;
+    CareEvent e{};
+    e.id = event_id;
+    e.kind = CareEventKind::BranchEnding;
+    e.source = MemorySource::Device;
+    e.minute = care_minute;
+    e.slot = outline.content_id;
+    e.option = ending_idx;
+    *out = e;
+    return true;
 }
 
 bool BookMemoryEvent(const BookOutline& outline, const BookMemoryRequest& request,

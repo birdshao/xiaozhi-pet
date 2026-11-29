@@ -12,7 +12,10 @@
 
 namespace kid_app {
 
+struct CareEvent;
 struct MemoryEvent;
+
+constexpr uint8_t kNoBranchEnding = 0xFF;
 
 // V4-05 picture-book reader. Everything the dial needs about one book,
 // read once from the validated pack (no file IO afterwards), so the input
@@ -118,6 +121,7 @@ struct BookStep {
     bool home = false;     // long press: leave the book
     bool sleep = false;    // bedtime story done: start the normal sleep flow
     bool bedtime_off = false;  // the dial turned: back to normal reading
+    uint8_t branch_ending = kNoBranchEnding;  // V9 B2: 0..7 when a branch ending is reached
 };
 
 // Bedtime story mode (docs/V8_BOOKS.md): offered in the evening day phase.
@@ -183,6 +187,8 @@ public:
     // Content id of the next book of the series at the end picture, else 0
     // (also 0 when that book is not on the card).
     uint16_t NextBookId() const;
+    // V9 B2: 0..7 while at the end of a branching book (normal reading), else kNoBranchEnding.
+    uint8_t LastEnding() const { return last_ending_; }
     // None while a readable book is open (or closed).
     BookMissing Missing() const { return missing_; }
     SceneModel Scene() const {
@@ -231,11 +237,21 @@ private:
     uint32_t auto_at_ms_ = 0;
     bool end_sleep_armed_ = false;
     uint32_t end_sleep_at_ms_ = 0;
+    uint8_t endings_seen_ = 0;
+    uint8_t last_ending_ = kNoBranchEnding;
     BookMissing missing_ = BookMissing::None;
 };
 
 // Log name of a missing-book reason: none, no_card, no_book, bad_book.
 const char* BookMissingName(BookMissing reason);
+
+// V9 B2: 0-based index (0..7) among the ending pages of a branching KPB2 book
+// in ascending page order; -1 for non-branching books, non-ending pages, or
+// endings past the 8-bit CareStore mask.
+uint8_t BranchEndingCount(const BookOutline& outline);
+int BranchEndingIndex(const BookOutline& outline, uint16_t ending_page);
+bool BookBranchEndingEvent(const BookOutline& outline, uint8_t ending_idx, uint64_t event_id,
+                           uint32_t care_minute, CareEvent* out);
 
 // ADR-012 / V5-03: turns a reader memory request into the ledger event. A
 // like goes ONLY through ChoiceMemoryEvent (source DialChoice), and only for
