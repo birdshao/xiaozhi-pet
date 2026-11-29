@@ -1,0 +1,5 @@
+PETSELFTEST1
+# Trigger DialLong during an active scan burst and verify full recovery.
+waitidle 60000
+epdbench matrixmidexit
+end

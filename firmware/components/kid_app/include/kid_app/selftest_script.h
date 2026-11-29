@@ -82,9 +82,10 @@ namespace kid_app {
 //                           story (auto-turn, no questions), night is also
 //                           quiet hours; off hands back the RTC. Scenarios
 //                           that depend on the time of day say it first.
-//   epdbench [short|short4|hold4|hold4burst|hold4preview|holdcontrast|holdloop|holdforever|holdgray|holdbias|holdblack]
+//   epdbench [short|short4|hold4|hold4burst|hold4preview|holdcontrast|holdloop|holdforever|holdgray|holdbias|holdblack|matrix|matrixexit|matrixmidexit]
 //            holdforever, holdgray, holdbias and holdblack repeat until a long dial-centre press.
-//            matrix runs two complete passes and restores the saved display.
+//            matrix runs two complete passes and restores the saved display;
+//            matrixexit / matrixmidexit inject DialLong (wait vs active burst).
 //                           alone or after one waitidle
 //   end                     required: a truncated script is rejected
 //

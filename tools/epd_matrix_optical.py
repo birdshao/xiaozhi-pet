@@ -23,6 +23,9 @@ WIDTH, HEIGHT = 800, 480
 FIXED_WHITE = (368, 188)
 FIXED_BLACK = (432, 188)
 MIN_CONTRAST = 18.0
+ACCUMULATION_BURSTS = {17: 8, 21: 2, 22: 4, 23: 6}
+ACCUMULATION_CURVE_POINTS = ((8, 1, 8), (21, 2, 16), (22, 4, 32), (23, 6, 48), (17, 8, 64))
+DYNAMIC_BLACK_CASES = (7, 18, 19, 20)
 
 
 def ordered_quad(points: np.ndarray) -> np.ndarray:
@@ -100,7 +103,7 @@ def compare_static(before: dict, after: dict) -> dict:
 
 
 def sample_regions(case: int) -> list[tuple[str, tuple[int, int], tuple[int, int]]]:
-    if case in (3, 4, 8, 17):
+    if case in (3, 4, 8, *ACCUMULATION_BURSTS):
         return [("outer_cells", (364, 244), (436, 244)),
                 ("unchanged_cells", (388, 244), (412, 244))]
     corners = {"top_left": (0, 0), "top_right": (704, 0),
@@ -216,6 +219,11 @@ def parse_events(events: list[dict]) -> list[dict]:
                                   "step": fields.get("step")})
         else:
             row[marker[1].lower()] = host
+            if marker[1] == "OFF" and "frames" in fields:
+                try:
+                    row["off_frames"] = int(fields["frames"])
+                except ValueError:
+                    pass
     return list(groups.values())
 
 
@@ -238,7 +246,7 @@ def annotate(panel: np.ndarray, case: int, title: str, measurements: dict) -> np
 
 def observed_switches(video: Video, row: dict, case: int, span: float) -> dict:
     pairs = [region for region in sample_regions(case) if region[0] not in ("guards", "unchanged_cells")]
-    if not row["frames"] or not pairs or case in (3, 4, 17):
+    if not row["frames"] or not pairs or case in (3, 4, *ACCUMULATION_BURSTS):
         return {"status": "not_applicable"}
     first = video.host_time(row["frames"][0]["host_unix"]) - 0.9
     last = video.host_time(row["frames"][-1]["host_unix"]) + 0.9
@@ -284,7 +292,14 @@ def analyze_manifest(timing_path: Path, videos: dict[str, Path], output: Path,
                 results.append({**{name: row[name] for name in ("run", "cycle", "case", "burst")},
                                 "status": "inconclusive", "reason": "matrix OFF marker is missing; case incomplete"})
                 continue
-            if row["case"] == 17 and row["burst"] < 8:
+            if row["case"] != 1 and row.get("off_frames", 8) < 8:
+                results.append({**{name: row[name] for name in ("run", "cycle", "case", "burst")},
+                                "status": "inconclusive",
+                                "reason": f"case aborted mid-scan after {row['off_frames']} of 8 frames",
+                                "static_reference": None})
+                continue
+            final_burst = ACCUMULATION_BURSTS.get(row["case"])
+            if final_burst is not None and row["burst"] < final_burst:
                 results.append({**{name: row[name] for name in ("run", "cycle", "case", "burst")},
                                 "status": "inconclusive",
                                 "reason": "only 50 ms between accumulation bursts; stable post-OFF window overlaps the next burst",
@@ -328,7 +343,8 @@ def analyze_manifest(timing_path: Path, videos: dict[str, Path], output: Path,
                 record["reason"] = str(error)
             results.append(record)
         coverage = {}
-        for case in range(1, 18):
+        max_case = 23 if any(row["case"] > 17 for row in groups) else 17
+        for case in range(1, max_case + 1):
             measured = [row for row in results if row["case"] == case and row["status"] == "measured"]
             coverage[str(case)] = {"measured_passes": sorted(set(row["cycle"] for row in measured)),
                                    "two_passes_measured": len(set(row["cycle"] for row in measured)) >= 2}
@@ -337,8 +353,8 @@ def analyze_manifest(timing_path: Path, videos: dict[str, Path], output: Path,
                   "post_window_after_off_s": [0.2, 0.7],
                   "optical_settling_under_100ms": "not_established"},
                   "notes": ["Raw luma uses the camera grayscale scale 0..255.",
-                            "Accumulation case 17 is measured only at burst 8 against the first full-refresh baseline.",
-                            "Case 17 intermediate OFF intervals are 50 ms; stable per-burst contrast retention is inconclusive.",
+                            "Accumulation cases (21/22/23/17 = 16/32/48/64 frames) are measured at their final burst against each case's fresh baseline.",
+                            "Intermediate accumulation OFF intervals are 50 ms; stable per-burst contrast retention is inconclusive.",
                             "Exposure, white balance, focus and illumination changes can confound physical fading.",
                             "Measured status establishes usable video samples, not a display quality acceptance."],
                   "videos": {label: {"path": str(video.path.resolve()), "fps": video.fps,
@@ -349,12 +365,37 @@ def analyze_manifest(timing_path: Path, videos: dict[str, Path], output: Path,
                              "timing_note": "duration difference includes both start and stop button latency"}
                              for label, video in opened.items()},
                   "coverage": coverage, "measurements": results}
-        report["accumulation_trends"] = [{"cycle": cycle, "bursts": [
+        accum_cases = [case for case in (21, 22, 23, 17)
+                       if any(row["case"] == case for row in results)]
+        report["accumulation_trends"] = [{"cycle": cycle, "case": case,
+            "total_frames": ACCUMULATION_BURSTS[case] * 8, "bursts": [
             {"burst": row["burst"], "status": row["status"],
              "reason": row.get("reason"), "static_reference": row.get("static_reference"),
              "after_regions": row.get("after_regions")}
-            for row in results if row["case"] == 17 and row["cycle"] == cycle]}
-            for cycle in sorted(set(row["cycle"] for row in results if row["case"] == 17))]
+            for row in results if row["case"] == case and row["cycle"] == cycle]}
+            for cycle in sorted(set(row["cycle"] for row in results if row["case"] in ACCUMULATION_BURSTS))
+            for case in accum_cases
+            if any(row["case"] == case and row["cycle"] == cycle for row in results)]
+        report["accumulation_curve"] = [{"cycle": cycle, "endpoints": [
+            {"frames": frames, "case": case, "burst": burst, "status": match["status"],
+             "contrast_retention": (match.get("static_reference") or {}).get("contrast_retention"),
+             "after_regions": match.get("after_regions")}
+            for case, burst, frames in ACCUMULATION_CURVE_POINTS
+            for match in [next((row for row in results
+                                if row["cycle"] == cycle and row["case"] == case and row["burst"] == burst), None)]
+            if match is not None]}
+            for cycle in sorted(set(row["cycle"] for row in results))]
+        report["dynamic_black_candidates"] = [{"cycle": cycle, "candidates": [
+            {"case": case, "status": match["status"],
+             "static_contrast_retention": (match.get("static_reference") or {}).get("contrast_retention"),
+             "pair_contrast_fraction_of_pre_reference":
+             ((match.get("after_regions") or {}).get("pair") or {}).get("contrast_fraction_of_pre_reference")}
+            for case in DYNAMIC_BLACK_CASES
+            for match in [next((row for row in results
+                                if row["cycle"] == cycle and row["case"] == case and row["burst"] == 1), None)]
+            if match is not None]}
+            for cycle in sorted(set(row["cycle"] for row in results
+                                    if row["case"] in DYNAMIC_BLACK_CASES))]
         (output / "optical-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         return report
     finally:

@@ -133,3 +133,90 @@ def test_motion_window_includes_camera_start_uncertainty_and_skips_accumulation(
     sampled.clear()
     assert epd_matrix_optical.observed_switches(MotionVideo(), row, 17, 140)["status"] == "not_applicable"
     assert not sampled
+    for accum_case in (21, 22, 23):
+        assert epd_matrix_optical.observed_switches(MotionVideo(), row, accum_case, 140)["status"] == "not_applicable"
+    assert not sampled
+    for cand_case in (18, 19, 20):
+        assert epd_matrix_optical.observed_switches(MotionVideo(), row, cand_case, 140)["status"] == "observed"
+
+
+def test_round2_accumulation_curve_candidates_and_midscan_abort_optical(tmp_path, monkeypatch):
+    panel = np.full((480, 800, 3), 175, np.uint8)
+    cv2.rectangle(panel, (200, 45), (580, 70), (35, 35, 35), -1)
+    cv2.rectangle(panel, (416, 176), (447, 199), (35, 35, 35), -1)
+    # Paint dark new-written patch at (368, 244) for Pair candidates.
+    cv2.rectangle(panel, (352, 232), (383, 255), (55, 55, 55), -1)
+
+    class Capture:
+        def release(self):
+            pass
+
+    class FakeVideo:
+        def __init__(self, path, start, delay):
+            self.path, self.start, self.delay = path, start, delay
+            self.fps, self.duration, self.capture = 60, 180, Capture()
+
+        def host_time(self, timestamp):
+            return timestamp
+
+        def at(self, seconds):
+            return panel
+
+        def window(self, host, start, end):
+            measure = references(panel)
+            measure.update(temporal_black_range=0, temporal_white_range=0)
+            return panel, measure
+
+    monkeypatch.setattr(epd_matrix_optical, "Video", FakeVideo)
+    events = []
+    t = 5.0
+    # Dynamic blackness candidates 7, 18, 19, 20 and baseline 8-frame FourState (case 8).
+    for case_id in (7, 8, 18, 19, 20):
+        events.append({"run": "matrix", "host_unix": t,
+                       "line": f"PET_EPD_MATRIX_LABEL cycle=1 case={case_id} burst=1 ok=1"})
+        events.append({"run": "matrix", "host_unix": t + 3.1,
+                       "line": f"PET_EPD_MATRIX_FRAME cycle=1 case={case_id} burst=1 step=1 after=b t_us=100000"})
+        events.append({"run": "matrix", "host_unix": t + 4.0,
+                       "line": f"PET_EPD_MATRIX_OFF cycle=1 case={case_id} burst=1 ok=1 frames=8"})
+        t += 7.0
+    # Accumulation cases: 21 (2 bursts=16f), 22 (4 bursts=32f), 23 (6 bursts=48f), 17 (8 bursts=64f).
+    for case_id, bursts in ((21, 2), (22, 4), (23, 6), (17, 8)):
+        events.append({"run": "matrix", "host_unix": t,
+                       "line": f"PET_EPD_MATRIX_LABEL cycle=1 case={case_id} burst=1 ok=1"})
+        for burst in range(1, bursts + 1):
+            events.append({"run": "matrix", "host_unix": t + 3.0 + burst,
+                           "line": f"PET_EPD_MATRIX_OFF cycle=1 case={case_id} burst={burst} ok=1 frames=8"})
+        t += 15.0
+    # Separate mid-scan aborted run (stopped after 4 of 8 frames): must remain inconclusive.
+    events.extend([
+        {"run": "midscan-exit", "host_unix": t,
+         "line": "PET_EPD_MATRIX_LABEL cycle=1 case=5 burst=1 ok=1"},
+        {"run": "midscan-exit", "host_unix": t + 3.5,
+         "line": "PET_EPD_MATRIX_OFF cycle=1 case=5 burst=1 ok=1 frames=4"},
+    ])
+    timing = tmp_path / "timing.json"
+    timing.write_text(json.dumps({
+        "clips": [{"label": "matrix-pass-1", "host_start": 0, "host_stop": 180}],
+        "events": events,
+    }), encoding="utf-8")
+    report = epd_matrix_optical.analyze_manifest(
+        timing, {"matrix-pass-1": tmp_path / "native.mp4"}, tmp_path / "report"
+    )
+    assert set(report["coverage"]) == {str(c) for c in range(1, 24)}
+    curve = report["accumulation_curve"][0]["endpoints"]
+    assert [pt["frames"] for pt in curve] == [8, 16, 32, 48, 64]
+    assert all(pt["status"] == "measured" and pt["contrast_retention"] == 1.0 for pt in curve)
+    trends = {(item["case"], item["total_frames"]): item["bursts"]
+              for item in report["accumulation_trends"]}
+    assert sorted(trends) == [(17, 64), (21, 16), (22, 32), (23, 48)]
+    for (_, total_frames), bursts in trends.items():
+        assert len(bursts) == total_frames // 8
+        assert all(b["status"] == "inconclusive" for b in bursts[:-1])
+        assert bursts[-1]["status"] == "measured"
+    cands = report["dynamic_black_candidates"][0]["candidates"]
+    assert [c["case"] for c in cands] == [7, 18, 19, 20]
+    assert all(c["pair_contrast_fraction_of_pre_reference"] == pytest.approx(120 / 140) for c in cands)
+    aborted = [m for m in report["measurements"] if m["run"] == "midscan-exit"]
+    assert len(aborted) == 1
+    assert aborted[0]["status"] == "inconclusive"
+    assert "aborted mid-scan after 4 of 8 frames" in aborted[0]["reason"]
