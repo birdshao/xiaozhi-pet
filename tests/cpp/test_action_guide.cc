@@ -1,0 +1,545 @@
+// V10 child action guidance engine, two-syllable synth fallback, and visual
+// hint badge tests (action_guide.{h,cc}, guide_draw.inc, sound_bank.cc).
+#include "kid_app/action_guide.h"
+
+#include "kid_app/activity_list.h"
+#include "kid_app/book_shelf.h"
+#include "kid_app/care_phrases.h"
+#include "kid_app/game_rules.h"
+#include "kid_app/motion_game.h"
+#include "kid_app/pet_refresh_gate.h"
+#include "kid_app/refresh_planner.h"
+#include "kid_app/scene_model.h"
+#include "kid_app/selftest_clock.h"
+#include "kid_app/sound_bank.h"
+#include "kid_app/sound_view.h"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <set>
+#include <vector>
+
+using namespace kid_app;
+
+namespace {
+
+class MemorySoundPackFile final : public StoryPackFile {
+public:
+    explicit MemorySoundPackFile(std::vector<uint8_t> bytes) : bytes_(std::move(bytes)) {}
+    uint64_t Size() const override { return bytes_.size(); }
+    bool ReadAt(uint32_t offset, void* out, size_t size) override {
+        if (static_cast<uint64_t>(offset) + size > bytes_.size()) return false;
+        std::memcpy(out, bytes_.data() + offset, size);
+        return true;
+    }
+
+private:
+    std::vector<uint8_t> bytes_;
+};
+
+void Put16(std::vector<uint8_t>& buf, size_t at, uint16_t v) {
+    buf[at] = static_cast<uint8_t>(v & 0xFFu);
+    buf[at + 1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+}
+
+void Put32(std::vector<uint8_t>& buf, size_t at, uint32_t v) {
+    for (size_t i = 0; i < 4; ++i) buf[at + i] = static_cast<uint8_t>((v >> (8 * i)) & 0xFFu);
+}
+
+std::vector<uint8_t> BuildSingleClipKps1(uint16_t clip_id, const std::vector<int16_t>& samples) {
+    const uint32_t pcm_bytes = static_cast<uint32_t>(samples.size() * 2u);
+    const uint32_t data_offset = 32u + 16u;
+    const uint32_t total = data_offset + pcm_bytes;
+    std::vector<uint8_t> blob(total, 0);
+    std::memcpy(blob.data(), "KPS1", 4);
+    Put16(blob, 4, 1);      // version
+    Put16(blob, 6, 1);      // clip count
+    Put32(blob, 8, 24000);  // sample rate
+    Put32(blob, 12, 1);     // revision
+    Put32(blob, 16, data_offset);
+    Put32(blob, 20, total);
+
+    for (size_t i = 0; i < samples.size(); ++i) {
+        Put16(blob, data_offset + i * 2u, static_cast<uint16_t>(samples[i]));
+    }
+    const uint32_t pcm_crc = SoundPackReader::Crc32(blob.data() + data_offset, pcm_bytes);
+    Put16(blob, 32, clip_id);
+    Put16(blob, 34, 0);
+    Put32(blob, 36, data_offset);
+    Put32(blob, 40, pcm_bytes);
+    Put32(blob, 44, pcm_crc);
+
+    const uint32_t table_crc = SoundPackReader::Crc32(blob.data() + 32, 16);
+    Put32(blob, 24, table_crc);
+    const uint32_t head_crc = SoundPackReader::Crc32(blob.data(), 28);
+    Put32(blob, 28, head_crc);
+    return blob;
+}
+
+void AssertStatusAndBottomCornersClear(const MonoFrame& f) {
+    for (int y = 0; y < SceneComposer::kStatusBottom; ++y) {
+        for (int x = 0; x < MonoFrame::kWidth; ++x) {
+            assert(!SceneComposer::InStatusBox(x, y) || !f.IsBlack(x, y));
+        }
+    }
+    for (int y = MonoFrame::kHeight - 12; y < MonoFrame::kHeight; ++y) {
+        for (int x : {0, 1, 2, 3, MonoFrame::kWidth - 4, MonoFrame::kWidth - 1}) {
+            assert(!f.IsBlack(x, y));
+        }
+    }
+}
+
+int InkInRect(const MonoFrame& f, int x0, int y0, int x1, int y1) {
+    int count = 0;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            if (f.IsBlack(x, y)) ++count;
+        }
+    }
+    return count;
+}
+
+void TestIdsAndPhraseCatalog() {
+    assert(ActionHintArtId(ActionHint::None) == 0);
+    assert(!ActionHintArtValid(209) && !ActionHintArtValid(250));
+
+    std::set<uint16_t> art_ids;
+    for (size_t i = 1; i < kActionHintCount; ++i) {
+        const auto hint = static_cast<ActionHint>(i);
+        const uint16_t art = ActionHintArtId(hint);
+        assert(art >= kActionHintArtFirst && art <= kActionHintArtLast);
+        assert(ActionHintArtValid(art));
+        assert(ActionHintFromArtId(art) == hint);
+        assert(std::strlen(ActionHintName(hint)) > 0);
+        assert(art_ids.insert(art).second);
+        // Exclusive block 210..249: never overlaps any card/scene picture space.
+        assert(!GameArtIsQuestion(art));
+        assert(!MicArtValid(art));
+        assert(!MenuArtValid(art));
+        assert(!PlayArtValid(art));
+        assert(!CareArtValid(art));
+        assert(!SoundArtValid(art));
+    }
+
+    size_t phrase_count = 0;
+    const GuidePhrase* phrases = GuidePhrases(&phrase_count);
+    assert(phrases != nullptr);
+    assert(phrase_count >= 16 && phrase_count <= 20);
+
+    std::set<uint16_t> clip_ids;
+    for (size_t i = 0; i < phrase_count; ++i) {
+        const GuidePhrase& p = phrases[i];
+        assert(p.id >= kGuideClipFirst && p.id <= kGuideClipLast);
+        assert(IsGuideClipId(p.id));
+        assert(FindGuidePhrase(p.id) == &p);
+        assert(p.hint != ActionHint::None);
+        assert(p.slug && std::strlen(p.slug) > 0);
+        assert(p.text && std::strlen(p.text) > 6);
+        assert(clip_ids.insert(p.id).second);
+        if (i > 0) assert(phrases[i - 1].id < p.id);
+        // Disjoint from spoken game rules (600 + game_id) and care phrases (1000..1999).
+        assert(FindCarePhrase(p.id) == nullptr);
+        for (uint16_t gid = 1; gid <= 64; ++gid) {
+            assert(GameRuleKpsId(gid) != p.id);
+        }
+    }
+    assert(!IsGuideClipId(749) && !IsGuideClipId(765) && !IsGuideClipId(800));
+    assert(FindGuidePhrase(749) == nullptr);
+}
+
+void TestTwoSyllableFallbackAndSoundBank() {
+    size_t phrase_count = 0;
+    const GuidePhrase* phrases = GuidePhrases(&phrase_count);
+
+    SoundBank bank_no_pack;
+    SoundClip bad_clip{};
+    assert(!bank_no_pack.LoadGuideClip(0, &bad_clip));
+    assert(!bank_no_pack.LoadGuideClip(749, &bad_clip));
+    assert(!bank_no_pack.LoadGuideClip(800, &bad_clip));
+
+    for (size_t i = 0; i < phrase_count; ++i) {
+        const uint16_t id = phrases[i].id;
+        const size_t total = GuideFallbackSamples(id);
+        assert(total > 2400 && total < 24000);  // 0.1 s .. 1.0 s
+
+        std::vector<int16_t> direct(total, 0);
+        assert(RenderGuideFallbackPcm(id, 0, direct.data(), total) == total);
+
+        // Two non-silent syllables separated by a silent gap.
+        const GuideTonePair pair = GuideFallbackTones(id);
+        const size_t n1 = 24000u * pair.ms1 / 1000u;
+        const size_t gap = 24000u * pair.gap_ms / 1000u;
+        bool energy1 = false, energy2 = false;
+        int32_t peak = 0;
+        for (size_t k = 0; k < n1; ++k) {
+            if (direct[k] != 0) energy1 = true;
+            peak = std::max<int32_t>(peak, std::abs(static_cast<int>(direct[k])));
+        }
+        for (size_t k = n1; k < n1 + gap; ++k) {
+            assert(direct[k] == 0);
+        }
+        for (size_t k = n1 + gap; k < total; ++k) {
+            if (direct[k] != 0) energy2 = true;
+            peak = std::max<int32_t>(peak, std::abs(static_cast<int>(direct[k])));
+        }
+        assert(energy1 && energy2);
+        assert(peak > 1500 && peak < 9000);  // gentle volume
+
+        // SoundBank without a pack streams deterministic GuideTone chunks.
+        SoundClip clip{};
+        assert(bank_no_pack.LoadGuideClip(id, &clip));
+        assert(clip.source == SoundClip::Source::GuideTone);
+        assert(std::strcmp(SoundSourceName(clip.source), "guide_tone") == 0);
+        assert(clip.samples == total);
+
+        std::vector<int16_t> chunked;
+        int16_t frame[480]{};
+        size_t offset = 0;
+        while (const size_t got = clip.Copy(offset, frame, 480)) {
+            chunked.insert(chunked.end(), frame, frame + got);
+            offset += got;
+        }
+        assert(chunked.size() == total);
+        assert(clip.Copy(total, frame, 480) == 0);
+    }
+
+    // With a verified KPS1 pack containing clip 755, LoadGuideClip prefers the
+    // pack recording while unrecorded clip 756 still falls back to GuideTone.
+    std::vector<int16_t> recorded(3600, 1234);
+    MemorySoundPackFile mem_file(BuildSingleClipKps1(kGuideClipTiltBoard, recorded));
+    SoundPackReader reader;
+    assert(reader.Open(mem_file));
+    SoundBank bank_with_pack;
+    bank_with_pack.UsePack(&reader);
+
+    SoundClip from_pack{};
+    assert(bank_with_pack.LoadGuideClip(kGuideClipTiltBoard, &from_pack));
+    assert(from_pack.source == SoundClip::Source::Pack);
+    assert(from_pack.samples == recorded.size());
+    int16_t sample_check[8]{};
+    assert(from_pack.Copy(0, sample_check, 8) == 8 && sample_check[0] == 1234);
+
+    SoundClip fallback{};
+    assert(bank_with_pack.LoadGuideClip(kGuideClipShakeGentle, &fallback));
+    assert(fallback.source == SoundClip::Source::GuideTone);
+    assert(fallback.samples == GuideFallbackSamples(kGuideClipShakeGentle));
+}
+
+void TestFirstEntryAndQuietHours() {
+    ActionGuideTracker tracker;
+    const GuideEnv normal{};
+    const GuideEnv quiet{true, true, true};
+
+    // First entry into each ActionHint (1..11) speaks once per boot.
+    for (size_t i = 1; i < kActionHintCount; ++i) {
+        const auto hint = static_cast<ActionHint>(i);
+        assert(!tracker.HasSeen(hint));
+        const GuideDecision first =
+            tracker.EnterMode(hint, GuideIdleArea::None, static_cast<uint32_t>(i * 1000u), normal);
+        assert(first.reason == GuideReason::FirstEntry);
+        assert(first.hint == hint);
+        assert(first.clip_id == FirstEntryGuideClip(hint));
+        assert(tracker.HasSeen(hint));
+
+        // Leaving and re-entering the same mode in this boot does not re-speak.
+        tracker.EnterMode(ActionHint::None, GuideIdleArea::None,
+                          static_cast<uint32_t>(i * 1000u + 200u), normal);
+        const GuideDecision again = tracker.EnterMode(
+            hint, GuideIdleArea::None, static_cast<uint32_t>(i * 1000u + 500u), normal);
+        assert(again.reason == GuideReason::None && again.clip_id == 0 && again.hint == hint);
+    }
+
+    // Quiet hours: first entry still marks the hint and exposes visual hint,
+    // but suppresses audio (clip_id == 0).
+    tracker.Reset();
+    const GuideDecision q =
+        tracker.EnterMode(ActionHint::TiltBoard, GuideIdleArea::None, 5000, quiet);
+    assert(q.reason == GuideReason::FirstEntry);
+    assert(q.hint == ActionHint::TiltBoard);
+    assert(q.clip_id == 0);
+}
+
+void TestWrongInputCorrectionAndCooldown() {
+    SelfTestClock::SetForSelfTest(SelfTestClock::kRealPct);
+
+    struct Case {
+        SceneModel scene;
+        ActionHint expected_hint;
+        uint16_t expected_clip;
+    };
+
+    SceneModel ball{};
+    ball.kind = SceneKind::Game;
+    ball.game.motion = 1;
+    ball.game.rounds = 3;
+
+    SceneModel maze{};
+    maze.kind = SceneKind::Game;
+    maze.game.play = 4;
+    maze.game.rounds = 2;
+
+    SceneModel peek_down{};
+    peek_down.kind = SceneKind::Game;
+    peek_down.game.motion = 2;
+    peek_down.game.hidden = false;
+
+    SceneModel day_up{};
+    day_up.kind = SceneKind::Game;
+    day_up.game.play = 7;
+    day_up.game.night = true;
+
+    SceneModel dice{};
+    dice.kind = SceneKind::Game;
+    dice.game.play = 5;
+    dice.game.question_art = static_cast<uint16_t>(PlayArt::ShakeMe);
+
+    SceneModel bath{};
+    bath.kind = SceneKind::Care;
+    bath.care.kind = CareKind::Bath;
+
+    SceneModel candle{};
+    candle.kind = SceneKind::Game;
+    candle.game.rounds = 1;
+    candle.game.question_art = static_cast<uint16_t>(MicArt::Blow);
+
+    SceneModel clap{};
+    clap.kind = SceneKind::Game;
+    clap.game.rounds = 2;
+    clap.game.question_art = static_cast<uint16_t>(MicArt::Hand);
+
+    const Case cases[] = {
+        {ball, ActionHint::TiltBoard, kGuideClipCorrectTilt},
+        {maze, ActionHint::TiltBoard, kGuideClipCorrectTilt},
+        {peek_down, ActionHint::FlipFaceDown, kGuideClipCorrectFlipDown},
+        {day_up, ActionHint::FlipFaceUp, kGuideClipCorrectFlipUp},
+        {dice, ActionHint::ShakeGentle, kGuideClipCorrectShake},
+        {bath, ActionHint::ShakeGentle, kGuideClipCorrectShake},
+        {candle, ActionHint::MicBlow, kGuideClipCorrectBlow},
+        {clap, ActionHint::MicClap, kGuideClipCorrectClap},
+    };
+
+    for (const Case& tc : cases) {
+        ActionGuideTracker tracker;
+        const GuideEnv env{};
+        const GuideDecision enter = tracker.OnScene(tc.scene, 1000, env);
+        assert(enter.hint == tc.expected_hint);
+
+        // DialLong never counts as a wrong operation.
+        GuideDecision d = tracker.OnInput(InputKind::DialLong, 1200, env);
+        assert(d.reason == GuideReason::None && tracker.WrongStreak() == 0);
+
+        // 1st wrong dial: streak = 1, no coaching yet.
+        d = tracker.OnInput(InputKind::DialUp, 1500, env);
+        assert(d.reason == GuideReason::None && d.clip_id == 0 && !d.redraw);
+        assert(tracker.WrongStreak() == 1);
+
+        // 2nd consecutive wrong dial: triggers gentle coaching + visual emphasis.
+        d = tracker.OnInput(InputKind::DialPress, 1800, env);
+        assert(d.reason == GuideReason::WrongInput);
+        assert(d.hint == tc.expected_hint);
+        assert(d.clip_id == tc.expected_clip);
+        assert(d.emphasis && d.redraw);
+        assert(tracker.WrongStreak() == 0 && tracker.Emphasis());
+
+        // Inside the 10 s cooldown window: repeated dial presses never spam EPD or audio.
+        for (uint32_t dt : {2000u, 4000u, 7000u, 9999u}) {
+            tracker.OnInput(InputKind::DialDown, 1800 + dt - 100, env);
+            const GuideDecision throttled = tracker.OnInput(InputKind::DialPress, 1800 + dt, env);
+            assert(throttled.reason == GuideReason::None);
+            assert(throttled.clip_id == 0 && !throttled.redraw);
+        }
+
+        // A real gesture clears emphasis; after >= 10 s cooldown, 2 wrong dials coach again.
+        tracker.OnGesture(Gesture::GentleShake, 8000);
+        assert(!tracker.Emphasis());
+        tracker.OnInput(InputKind::DialUp, 11700, env);
+        const GuideDecision after_cooldown = tracker.OnInput(InputKind::DialDown, 11800, env);
+        assert(after_cooldown.reason == GuideReason::WrongInput);
+        assert(after_cooldown.clip_id == tc.expected_clip && after_cooldown.redraw);
+    }
+
+    // Accessibility red line: motion off / mic off never nags the child to tilt or blow.
+    {
+        ActionGuideTracker tracker;
+        const GuideEnv no_motion_mic{false, false, false};
+        tracker.OnScene(ball, 1000, no_motion_mic);
+        assert(tracker.CurrentHint() == ActionHint::DialPressHoldBack);
+        tracker.OnInput(InputKind::DialUp, 1100, no_motion_mic);
+        const GuideDecision d = tracker.OnInput(InputKind::DialPress, 1200, no_motion_mic);
+        assert(d.reason == GuideReason::None && d.clip_id == 0 && !d.redraw);
+
+        tracker.OnScene(candle, 2000, no_motion_mic);
+        assert(tracker.CurrentHint() == ActionHint::DialPressHoldBack);
+        tracker.OnInput(InputKind::DialUp, 2100, no_motion_mic);
+        const GuideDecision d2 = tracker.OnInput(InputKind::DialPress, 2200, no_motion_mic);
+        assert(d2.reason == GuideReason::None && d2.clip_id == 0 && !d2.redraw);
+    }
+
+    // Quiet hours: WrongInput shows visual emphasis without sound, and handles uint32 wrap.
+    {
+        ActionGuideTracker tracker;
+        const GuideEnv quiet{true, true, true};
+        const uint32_t t0 = 0xFFFFF000u;
+        tracker.OnScene(ball, t0, quiet);
+        tracker.OnInput(InputKind::DialUp, t0 + 200u, quiet);
+        const GuideDecision d = tracker.OnInput(InputKind::DialPress, t0 + 500u, quiet);
+        assert(d.reason == GuideReason::WrongInput && d.clip_id == 0 && d.redraw && d.emphasis);
+    }
+}
+
+void TestIdleReminderAndQuietHours() {
+    ActionGuideTracker tracker;
+    const GuideEnv normal{};
+    const GuideEnv quiet{true, true, true};
+
+    // 1. Play menu: 10 s idle -> kGuideClipIdleSelect once.
+    GameMenu menu;
+    menu.Start(1000);
+    SceneModel menu_scene{};
+    menu_scene.kind = SceneKind::Game;
+    menu_scene.game = menu.View();
+
+    tracker.OnScene(menu_scene, 1000, normal);
+    assert(tracker.Tick(10999, normal).reason == GuideReason::None);
+    GuideDecision remind = tracker.Tick(11000, normal);
+    assert(remind.reason == GuideReason::IdleRemind);
+    assert(remind.clip_id == kGuideClipIdleSelect);
+    assert(remind.redraw && remind.emphasis);
+    // Does not repeat while still untouched.
+    assert(tracker.Tick(25000, normal).reason == GuideReason::None);
+
+    // Dial move resets idle timer; another 10 s idle reminds again.
+    tracker.OnInput(InputKind::DialDown, 26000, normal);
+    assert(!tracker.Emphasis());
+    assert(tracker.Tick(35999, normal).reason == GuideReason::None);
+    remind = tracker.Tick(36000, normal);
+    assert(remind.reason == GuideReason::IdleRemind && remind.clip_id == kGuideClipIdleSelect);
+
+    // 2. Bookshelf in quiet hours: 10 s idle -> visual emphasis only (clip_id == 0).
+    SceneModel shelf_scene{};
+    shelf_scene.kind = SceneKind::Shelf;
+    shelf_scene.shelf.count = 3;
+    shelf_scene.shelf.cards[0].present = true;
+    tracker.OnScene(shelf_scene, 50000, quiet);
+    remind = tracker.Tick(60000, quiet);
+    assert(remind.reason == GuideReason::IdleRemind);
+    assert(remind.clip_id == 0);
+    assert(remind.redraw && remind.emphasis);
+
+    // 3. Care feed picker (normal hours): 10 s idle -> kGuideClipIdleSelect.
+    SceneModel feed_scene{};
+    feed_scene.kind = SceneKind::Care;
+    feed_scene.care.kind = CareKind::Feed;
+    feed_scene.care.option_count = 3;
+    tracker.OnScene(feed_scene, 80000, normal);
+    remind = tracker.Tick(90000, normal);
+    assert(remind.reason == GuideReason::IdleRemind && remind.clip_id == kGuideClipIdleSelect);
+
+    // 4. Home and Sleep never trigger menu/shelf idle reminders.
+    tracker.OnScene(SceneModel{SceneKind::Home}, 100000, normal);
+    assert(tracker.Tick(130000, normal).reason == GuideReason::None);
+}
+
+void TestGuideDrawSafetyAndDistinctGlyphs() {
+    // Every ActionHint (1..11) renders a distinct glyph in the safe zone and
+    // never touches SceneComposer::InStatusBox or the rail band.
+    std::vector<MonoFrame> hint_frames;
+    SceneModel blank_game{};
+    blank_game.kind = SceneKind::Game;
+    MonoFrame base_frame;
+    SceneComposer::Render(blank_game, base_frame);
+    AssertStatusAndBottomCornersClear(base_frame);
+
+    for (size_t i = 1; i < kActionHintCount; ++i) {
+        SceneModel m = blank_game;
+        m.hint = static_cast<ActionHint>(i);
+        MonoFrame f;
+        SceneComposer::Render(m, f);
+        AssertStatusAndBottomCornersClear(f);
+        assert(f.Data() != base_frame.Data());
+        // Badge ink sits inside [742..790] x [54..106], strictly above kGameRailTop.
+        assert(InkInRect(f, 742, 54, 790, 106) > 35);
+        for (int y = SceneComposer::kGameRailTop; y < MonoFrame::kHeight; ++y) {
+            for (int x = 0; x < MonoFrame::kWidth; ++x) {
+                assert(f.IsBlack(x, y) == base_frame.IsBlack(x, y));
+            }
+        }
+        for (const MonoFrame& prev : hint_frames) {
+            assert(f.Data() != prev.Data());
+        }
+        hint_frames.push_back(f);
+    }
+
+    // Emphasis adds a visible pill border and plans as a Partial pet-region refresh.
+    SceneModel normal_m = blank_game;
+    normal_m.hint = ActionHint::TiltBoard;
+    SceneModel emph_m = normal_m;
+    emph_m.guide_emphasis = true;
+    MonoFrame fn, fe;
+    SceneComposer::Render(normal_m, fn);
+    SceneComposer::Render(emph_m, fe);
+    AssertStatusAndBottomCornersClear(fe);
+    assert(InkInRect(fe, 740, 52, 792, 108) > InkInRect(fn, 740, 52, 792, 108) + 80);
+
+    RefreshPlanner planner;
+    assert(planner.Plan(normal_m) == RefreshMode::Full);
+    planner.Completed(normal_m, RefreshMode::Full, true);
+    assert(planner.Plan(emph_m) == RefreshMode::Partial);
+    planner.Completed(emph_m, RefreshMode::Partial, true);
+    assert(planner.PetPartials() == 1 && planner.RailPartials() == 0 &&
+           planner.StatusPartials() == 0);
+
+    PetRefreshGate gate(0);
+    SceneModel acquired{};
+    assert(gate.Request(normal_m) && gate.Acquire(0, &acquired));
+    gate.Complete(true, 0);
+    assert(!gate.Request(normal_m));
+    assert(gate.Request(emph_m));
+
+    // Across Home, Shelf, Care (including Diary), Routine and Sound scenes:
+    // status corners and bottom corners stay completely clear.
+    SceneModel home{SceneKind::Home};
+    home.hint = ActionHint::BootTalk;
+    MonoFrame fh;
+    SceneComposer::Render(home, fh);
+    AssertStatusAndBottomCornersClear(fh);
+
+    SceneModel diary{};
+    diary.kind = SceneKind::Care;
+    diary.care.kind = CareKind::Diary;
+    diary.guide_emphasis = true;
+    MonoFrame fd;
+    SceneComposer::Render(diary, fd);
+    AssertStatusAndBottomCornersClear(fd);
+    assert(InkInRect(fd, 30, 52, 78, 104) > 80);
+
+    RoutineView rv{};
+    rv.kind = RoutineKind::Brush;
+    rv.phase = RoutinePhase::Ready;
+    rv.steps = 10;
+    SceneModel routine_scene{};
+    routine_scene.kind = SceneKind::Game;
+    routine_scene.game = RoutineGameView(rv);
+    MonoFrame fr;
+    SceneComposer::Render(routine_scene, fr);
+    AssertStatusAndBottomCornersClear(fr);
+    assert(InkInRect(fr, 742, 54, 790, 106) > 35);
+}
+
+}  // namespace
+
+int main() {
+    TestIdsAndPhraseCatalog();
+    TestTwoSyllableFallbackAndSoundBank();
+    TestFirstEntryAndQuietHours();
+    TestWrongInputCorrectionAndCooldown();
+    TestIdleReminderAndQuietHours();
+    TestGuideDrawSafetyAndDistinctGlyphs();
+    std::puts("PASS: V10 action guide tracker, fallback chimes, and safe hint badges");
+    return 0;
+}

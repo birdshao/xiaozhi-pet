@@ -13,7 +13,9 @@ bool RefreshPlanner::TouchesPet(const SceneModel& a, const SceneModel& b) {
            a.parent != b.parent ||  // parent menu rows share the pet budget
            a.game.QuestionDiffers(b.game) ||  // so does the game question area
            a.care.TopDiffers(b.care) ||       // and the V8 care picture
-           a.look != b.look;                  // and the V8 home look (clothes, needs)
+           a.look != b.look ||                // and the V8 home look (clothes, needs)
+           a.hint != b.hint ||                // V10 action guide badge above the rail
+           a.guide_emphasis != b.guide_emphasis;
 }
 
 bool RefreshPlanner::TouchesStatus(const SceneModel& a, const SceneModel& b) {

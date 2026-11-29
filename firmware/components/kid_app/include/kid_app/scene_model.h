@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "kid_app/action_guide.h"
 #include "kid_app/care_view.h"
 #include "kid_app/game_view.h"
 #include "kid_app/parent_menu.h"
@@ -71,6 +72,11 @@ struct SceneModel {
     // Not packed: the board keeps it in its own word (PackLook) and fills
     // it in when it draws a Home scene, like the status band.
     HomeLook look{};
+    // V10 child action guidance overlay (RAM only, never packed). When None,
+    // SceneComposer infers the scene's default compact gesture/key badge; set
+    // explicitly for overrides (e.g. BootTalk on Home) or coaching emphasis.
+    ActionHint hint = ActionHint::None;
+    bool guide_emphasis = false;
 };
 
 // Why the reader has no book to show: no card mounted, the book file is not

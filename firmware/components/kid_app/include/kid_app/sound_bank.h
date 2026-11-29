@@ -20,7 +20,7 @@ constexpr uint16_t OptionClipId(uint8_t index) {
 // One clip to stream: same Copy() contract as WavClip, whatever its source.
 class SoundClip {
 public:
-    enum class Source : uint8_t { None, Pack, Embedded, Chime };
+    enum class Source : uint8_t { None, Pack, Embedded, Chime, GuideTone };
 
     Source source = Source::None;
     size_t samples = 0;
@@ -34,6 +34,7 @@ private:
     SoundPackReader* pack_ = nullptr;
     SoundClipInfo info_{};
     PhraseContext chime_ = PhraseContext::Greeting;
+    uint16_t guide_id_ = 0;
 };
 
 const char* SoundSourceName(SoundClip::Source source);
@@ -64,6 +65,10 @@ public:
     // pack really holds it. False without a pack, for a game that has no
     // rule, or when not recorded: the game then plays its old prompt tone.
     bool LoadGameRule(uint16_t game_id, SoundClip* out) const;
+    // V10 UX guide (action_guide.h, KPS1 ids 750..799): loads the reviewed TF
+    // pack clip when present, otherwise falls back to a gentle two-syllable
+    // built-in synth cue so offline / cardless play still hears the rhythm.
+    bool LoadGuideClip(uint16_t guide_id, SoundClip* out) const;
 
 private:
     bool FromPack(uint16_t id, SoundClip* out) const;
