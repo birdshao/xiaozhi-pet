@@ -48,8 +48,10 @@ public:
     // Day and night: stay face down this long before "day" is called.
     static constexpr uint32_t kNightMinMs = 3000, kNightMaxMs = 5000;
     static constexpr uint32_t kNightHiddenMaxMs = 120000;  // face down, never flipped
+    static constexpr size_t kMaxCells = kMaxPlayCells;
+    static_assert(kMaxCells >= 30, "6x5 promoted maze needs at least 30 cells");
 
-    bool Start(PlayGame game, uint32_t seed, uint32_t now_ms, GameOutput* out);
+    bool Start(PlayGame game, uint32_t seed, uint32_t now_ms, GameOutput* out, uint8_t stars = 0);
     GameOutput Input(GameInput input, uint32_t now_ms);
     // GentleShake / HardShake (dice, tree), FaceDown / FaceUp (day and night),
     // TiltLeft / TiltRight / TiltUp / TiltDown / Level (maze).
@@ -107,8 +109,9 @@ private:
     bool repeated_ = false;
 
     // Memory flip
+    uint8_t stars_ = 0;
     uint8_t cols_ = 0, rows_ = 0;
-    std::array<uint8_t, 24> cells_{};  // memory: face | 0x80 up | 0x40 matched; maze: walls
+    std::array<uint8_t, kMaxCells> cells_{};  // memory: face | 0x80 up | 0x40 matched; maze: walls
     uint8_t cursor_ = 0;
     int8_t first_ = -1, second_ = -1;
     // Maze

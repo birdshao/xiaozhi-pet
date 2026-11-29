@@ -622,3 +622,26 @@ PYTHONPATH="$ROOT" python3 -m tools.tuantuan_series pack-draft --output "$BUILD/
   "$ROOT/tests/cpp/test_v9_2c_care_books.cc" \
   -o "$BUILD/test_v9_2c_care_books"
 "$BUILD/test_v9_2c_care_books" "$BUILD/branch-test/books" "$BUILD/series-test"
+
+# V9 slice 2B: game stars & auto-progression (card pools, 6-card memory4, 6x5
+# maze), play menu card stars & 3-star double border, growth stage star score.
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$SRC" "$ROOT/firmware/components/kid_app/src/pet_persistence.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_atomic_ledger.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/growth_stage.cc" \
+  "$ROOT/firmware/components/kid_app/src/parent_settings.cc" \
+  "$ROOT/firmware/components/kid_app/src/rhythm_scheduler.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_content.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/motion_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/firmware/components/kid_app/src/refresh_planner.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_refresh_gate.cc" \
+  "$ROOT/tests/cpp/test_v9_2b_stars.cc" \
+  -o "$BUILD/test_v9_2b_stars"
+"$BUILD/test_v9_2b_stars"

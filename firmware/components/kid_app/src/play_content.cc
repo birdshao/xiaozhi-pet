@@ -113,9 +113,10 @@ struct Banks {
     }
 
     // A strip of three sizes with one hidden: which size fits?
+    // Ascending first (easier), descending in the back half (harder, V9 G2).
     void BuildOrder() {
-        for (uint8_t shape = 0; shape < 5; ++shape) {
-            for (uint8_t dir = 0; dir < 2; ++dir) {
+        for (uint8_t dir = 0; dir < 2; ++dir) {
+            for (uint8_t shape = 0; shape < 5; ++shape) {
                 for (uint8_t hidden = 0; hidden < 3; ++hidden) {
                     const uint8_t want = dir ? static_cast<uint8_t>(2 - hidden) : hidden;
                     const uint8_t o1 = static_cast<uint8_t>((want + 1) % 3),
@@ -158,6 +159,7 @@ struct Banks {
     }
 
     // Which one can be eaten / cannot be eaten?
+    // Positive ("can eat") in the front half, negative ("cannot eat") in the back half.
     void BuildClassify() {
         const uint16_t edible[4] = {U(PlayArt::Apple), U(PlayArt::Carrot), U(PlayArt::Cake),
                                     U(PlayArt::Bread)};
@@ -169,6 +171,11 @@ struct Banks {
                 classify.Add(Round(GameKind::Classify, U(PlayArt::EatYes), edible[i],
                                    inedible[pair[0]], inedible[pair[1]],
                                    static_cast<uint8_t>((i + k) % 3)));
+            }
+        }
+        for (uint8_t i = 0; i < 4; ++i) {
+            for (uint8_t k = 0; k < 3; ++k) {
+                const uint8_t* pair = kPairs[(i * 2 + k) % 6];
                 classify.Add(Round(GameKind::Classify, U(PlayArt::EatNo), inedible[i],
                                    edible[pair[0]], edible[pair[1]],
                                    static_cast<uint8_t>((i + k + 1) % 3)));
@@ -176,25 +183,33 @@ struct Banks {
         }
     }
 
-    // Nine solid pictures, the wrong shadows rotate.
+    // Nine solid pictures, the wrong shadows rotate; geometric shapes first,
+    // everyday objects in the back half.
     void BuildShadow() {
         const uint16_t base[9] = {4, 5, 3, U(PlayArt::Apple), U(PlayArt::Carrot),
                                   U(PlayArt::Bread), U(PlayArt::Shoe), U(PlayArt::Hat),
                                   U(PlayArt::Cup)};
-        for (uint8_t i = 0; i < 27; ++i) {
-            const uint8_t q = i % 9, step = static_cast<uint8_t>(1 + i / 9 * 2 + (i % 2));
-            const uint8_t a = static_cast<uint8_t>((q + step) % 9),
-                          b = static_cast<uint8_t>((q + step + 3) % 9);
-            if (a == q || b == q || a == b) continue;
-            shadow.Add(Round(GameKind::Shadow, base[q], PlayShadowArt(base[q]),
-                             PlayShadowArt(base[a]), PlayShadowArt(base[b]),
-                             static_cast<uint8_t>(i % 3)));
+        for (uint8_t q = 0; q < 9; ++q) {
+            for (uint8_t k = 0; k < 3; ++k) {
+                const uint8_t a = static_cast<uint8_t>((q + 1 + k * 2) % 9),
+                              b = static_cast<uint8_t>((q + 4 + k * 2) % 9);
+                shadow.Add(Round(GameKind::Shadow, base[q], PlayShadowArt(base[q]),
+                                 PlayShadowArt(base[a]), PlayShadowArt(base[b]),
+                                 static_cast<uint8_t>((q + k) % 3)));
+            }
         }
     }
 
     // Left, right, middle: an arrow with a shape, the box that has the shape
-    // on that side.
+    // on that side. Two-card rounds first, three-card (with middle) in the back half.
     void BuildSide() {
+        for (uint8_t shape = 0; shape < 5; ++shape) {  // two cards: left or right only
+            for (uint8_t dir = 0; dir < 2; ++dir)
+                side.Add(Round(GameKind::LeftRight, PlayArrowArt(dir, shape),
+                               PlaySideArt(dir, shape),
+                               PlaySideArt(static_cast<uint8_t>(1 - dir), shape), 0,
+                               static_cast<uint8_t>((shape + dir) % 2)));
+        }
         for (uint8_t shape = 0; shape < 5; ++shape) {
             for (uint8_t dir = 0; dir < 3; ++dir) {
                 const uint8_t o1 = static_cast<uint8_t>((dir + 1) % 3),
@@ -203,13 +218,6 @@ struct Banks {
                                PlaySideArt(dir, shape), PlaySideArt(o1, shape),
                                PlaySideArt(o2, shape), static_cast<uint8_t>((shape + dir) % 3)));
             }
-        }
-        for (uint8_t shape = 0; shape < 5; ++shape) {  // two cards: left or right only
-            for (uint8_t dir = 0; dir < 2; ++dir)
-                side.Add(Round(GameKind::LeftRight, PlayArrowArt(dir, shape),
-                               PlaySideArt(dir, shape),
-                               PlaySideArt(static_cast<uint8_t>(1 - dir), shape), 0,
-                               static_cast<uint8_t>((shape + dir) % 2)));
         }
     }
 
@@ -299,6 +307,20 @@ const GameRound* PlayBank(PlayGame game, size_t* count) {
     return bank->rounds;
 }
 
+StarCardPool SelectPoolForStars(const GameRound* bank, size_t bank_count, uint8_t stars) {
+    const uint8_t rounds = CardGameRoundsForStars(stars);
+    if (!bank || bank_count == 0) return {nullptr, 0, rounds};
+    if (stars == 0 || bank_count <= rounds) return {bank, bank_count, rounds};
+    const size_t offset = std::min(bank_count / 2, bank_count - static_cast<size_t>(rounds));
+    return {bank + offset, bank_count - offset, rounds};
+}
+
+StarCardPool PlayPoolForStars(PlayGame game, uint8_t stars) {
+    size_t count = 0;
+    const GameRound* bank = PlayBank(game, &count);
+    return SelectPoolForStars(bank, count, stars);
+}
+
 PlayArt ClockActivity(uint8_t hour24, bool half) {
     (void)half;
     if (hour24 >= 6 && hour24 <= 8) return PlayArt::Eat;      // breakfast
@@ -322,6 +344,21 @@ size_t BuildClockPool(bool clock_ok, uint8_t hour24, uint8_t minute, GameRound o
     return 3;
 }
 
+size_t BuildClockPool(bool clock_ok, uint8_t hour24, uint8_t minute, uint8_t stars,
+                      GameRound out[4]) {
+    if (stars == 0) return BuildClockPool(clock_ok, hour24, minute, out);
+    const uint8_t now_hour = clock_ok && hour24 < 24 ? hour24 : 8;
+    const bool now_half = clock_ok && minute >= 30;
+    out[0] = ClockRound(now_hour, now_half, now_hour);
+    const uint8_t a = now_hour == 8 ? 12 : 8, b = now_hour == 20 ? 13 : 20;
+    out[1] = ClockRound(a, true, a);
+    out[2] = ClockRound(b, true, b);
+    if (stars < 3) return 3;
+    const uint8_t c = now_hour == 19 ? 15 : 19;
+    out[3] = ClockRound(c, true, c);
+    return 4;
+}
+
 size_t BuildWeatherPool(bool sensor_ok, int temp_c10, GameRound out[3]) {
     const bool hot = sensor_ok && temp_c10 >= kWeatherHotC10;
     const bool cold = sensor_ok && temp_c10 <= kWeatherColdC10;
@@ -339,6 +376,24 @@ size_t BuildWeatherPool(bool sensor_ok, int temp_c10, GameRound out[3]) {
     out[2] = Round(GameKind::Weather, U(PlayArt::Snow), U(PlayArt::Scarf),
                    U(PlayArt::Sunglasses), U(PlayArt::Tshirt), 0);
     return 3;
+}
+
+size_t BuildWeatherPool(bool sensor_ok, int temp_c10, uint8_t stars, GameRound out[4]) {
+    BuildWeatherPool(sensor_ok, temp_c10, out);
+    if (stars == 0) return 3;
+    const bool hot = sensor_ok && temp_c10 >= kWeatherHotC10;
+    const bool cold = sensor_ok && temp_c10 <= kWeatherColdC10;
+    out[1] = Round(GameKind::Weather, hot ? U(PlayArt::Sun) : U(PlayArt::ThermoHot),
+                   U(PlayArt::Sunglasses), U(PlayArt::Scarf), U(PlayArt::Umbrella), 2);
+    out[2] = Round(GameKind::Weather, cold ? U(PlayArt::Snow) : U(PlayArt::ThermoCold),
+                   U(PlayArt::Gloves), U(PlayArt::Tshirt), U(PlayArt::Sunglasses), 1);
+    if (stars < 3) return 3;
+    out[3] = (hot || cold)
+                 ? Round(GameKind::Weather, U(PlayArt::Rain), U(PlayArt::Umbrella),
+                         U(PlayArt::Gloves), U(PlayArt::Sunglasses), 0)
+                 : Round(GameKind::Weather, U(PlayArt::Sun), U(PlayArt::Tshirt),
+                         U(PlayArt::Scarf), U(PlayArt::Gloves), 0);
+    return 4;
 }
 
 const char* PlayGamePromptText(PlayGame game) {

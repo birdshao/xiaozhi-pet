@@ -1488,6 +1488,9 @@ void PeekabooCard(MonoFrame& f, const GameView& g) {
     }
 }
 
+void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink);  // V8, below
+#include "stars_draw_v9.inc"  // V9 2B: game card stars and 3-star double border
+
 void GameScene(MonoFrame& f, const GameView& g) {
     if (g.sound) {  // V8: parrot, songs, brushing, washing
         SoundScene(f, g);
@@ -1548,8 +1551,7 @@ void GameScene(MonoFrame& f, const GameView& g) {
     const uint8_t n = std::min<uint8_t>(g.option_count, 3);
     for (uint8_t i = 0; i < n; ++i) {
         const int x = GameCardX(i, n);
-        RoundRectRing(f, x, kGameCardY, kGameCardW, kGameCardH, 24, 5);
-        GameArtIcon(f, g.options[i], x + kGameCardW / 2, kGameCardY + kGameCardH / 2, 58);
+        DrawGameAnswerCard(f, x, g.options[i], g.option_stars[i]);
         if (i == g.highlight)
             RoundRectRing(f, x - kGameFrame, kGameCardY - kGameFrame, kGameCardW + 2 * kGameFrame,
                           kGameCardH + 2 * kGameFrame, 24 + kGameFrame, 10);
