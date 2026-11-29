@@ -2046,6 +2046,36 @@ void StickerBadge(MonoFrame& f, uint8_t id, bool earned, int cx, int cy) {
             FillRect(f, cx - 14, cy + 22, 28, 8);
             break;
         case 18: FilledStar(f, cx, cy, 46); break;  // care star
+        case 19:  // first tooth: toothbrush
+            FillRect(f, cx - 34, cy - 4, 58, 12);
+            FillRect(f, cx + 10, cy - 22, 24, 18);
+            break;
+        case 20:  // tooth 7: brush + mini star
+            FillRect(f, cx - 34, cy + 8, 58, 10);
+            FillRect(f, cx + 10, cy - 8, 22, 16);
+            FilledStar(f, cx - 14, cy - 22, 16);
+            break;
+        case 21:  // ten stars: big star + twin mini stars
+            FilledStar(f, cx, cy + 6, 30);
+            FilledStar(f, cx - 28, cy - 24, 12);
+            FilledStar(f, cx + 28, cy - 24, 12);
+            break;
+        case 22:  // category stars: crown over star
+            FillRect(f, cx - 26, cy + 8, 52, 12);
+            FillRect(f, cx - 26, cy - 10, 10, 18);
+            FillRect(f, cx - 5, cy - 18, 10, 26);
+            FillRect(f, cx + 16, cy - 10, 10, 18);
+            FilledStar(f, cx, cy - 30, 12);
+            break;
+        case 23:  // series done: stacked books
+            FillRect(f, cx - 28, cy - 24, 56, 14);
+            FillRect(f, cx - 22, cy - 6, 56, 14);
+            FillRect(f, cx - 28, cy + 12, 56, 14);
+            break;
+        case 24:  // explorer: flag
+            FillRect(f, cx - 22, cy - 34, 8, 68);
+            FillRect(f, cx - 14, cy - 34, 42, 26);
+            break;
         default: QuestionMark(f, cx, cy - 6, 20, 8); break;
     }
 }
@@ -2054,7 +2084,7 @@ void AlbumScene(MonoFrame& f, const CareView& c) {
     const int per_page = 6;
     for (int i = 0; i < per_page; ++i) {
         const int id = c.page * per_page + i;
-        if (id >= 19) break;  // kStickerCount
+        if (id >= 25) break;  // kStickerCount
         const int cx = 170 + (i % 3) * 230, cy = 132 + (i / 3) * 180;
         StickerBadge(f, static_cast<uint8_t>(id), (c.stickers >> id) & 1u, cx, cy);
     }

@@ -55,11 +55,33 @@ enum class Sticker : uint8_t {
     FirstBook, FiveBooks, TenBooks, FirstGame, TenGames, FirstLike, SevenDays,
     FirstFeed, TenFeeds, FirstBath, FirstBrush, FirstTickle, FirstLull,
     Habit3, Habit7, Habit14, Birthday, Festival, CareStar,
+    // V9 Batch 2 (ledger v5, bits 19..24):
+    FirstTooth, Tooth7, TenStars, CategoryStars, SeriesDone, Explorer,
 };
-constexpr uint8_t kStickerCount = 19;
+constexpr uint8_t kV4StickerCount = 19;
+constexpr uint32_t kV4AllStickers = (1u << kV4StickerCount) - 1;
+constexpr uint8_t kStickerCount = 25;
 constexpr uint32_t kAllStickers = (1u << kStickerCount) - 1;
 constexpr uint32_t StickerBit(Sticker s) { return 1u << static_cast<uint8_t>(s); }
 const char* StickerName(Sticker s);
+
+// ---- V9 Batch 2: child age band, weekly review bits, game stars (ledger v5 +32 B) ----
+enum class ChildAgeBand : uint8_t { Unset = 0, Age3 = 1, Age4 = 2, Age5 = 3, Age6Plus = 4 };
+constexpr uint8_t kChildAgeBandCount = 4;
+const char* ChildAgeBandName(ChildAgeBand band);
+
+constexpr uint8_t kWeekEat = 1u << 0;
+constexpr uint8_t kWeekCare = 1u << 1;
+constexpr uint8_t kWeekPlay = 1u << 2;
+constexpr uint8_t kWeekHabit = 1u << 3;
+constexpr uint8_t kWeekAllBits = 0x0Fu;
+constexpr uint8_t kWeekDays = 7;
+
+constexpr size_t kStarSlotCount = 24;
+constexpr uint8_t kMaxGameStars = 3;
+// Maps a built-in GAME_COMPLETED memory id (1..5, 21..29, 31..39) to its
+// star slot 0..22; returns -1 for unknown / external pack ids.
+int StarSlotOfGameId(uint16_t game_id);
 
 // ---- Wardrobe and the little room ----
 enum class WearSlot : uint8_t { Head, Neck, Face, Bed, Lamp };
@@ -104,6 +126,13 @@ enum class CareEventKind : uint8_t {
     HabitSet,      // option = Habit (parent menu)
     BirthdaySet,   // slot = month (0 clears), option = day
     FestivalSeen,  // option = Festival (care_calendar.h), the device saw it
+    // V9 Batch 2 (ledger v5):
+    ToothBrushed,    // tooth-brushing routine finished (Device)
+    HandWashed,      // hand-washing routine finished (Device)
+    SeriesFinished,  // option = series id >= 1 (Device)
+    BranchEnding,    // slot = book id >= 1, option = ending index 0..7 (Device)
+    AgeBandSet,      // option = ChildAgeBand 0..4 (Parent)
+    MicEnabledSet,   // option = 0 (off) or 1 (on) (Parent)
 };
 
 struct CareEvent {
@@ -119,7 +148,8 @@ enum class CareResult : uint8_t { Applied, Rejected };
 
 class CareStore {
 public:
-    static constexpr size_t kBytes = 96;   // stable LE encoding (ledger v4)
+    static constexpr size_t kBytes = 96;       // stable LE encoding (ledger v4 base)
+    static constexpr size_t kV5ExtBytes = 32;  // stable LE encoding (ledger v5 extension)
     static constexpr uint8_t kTodayCap = 250;
     // Need growth per level (minutes). Slow on purpose: the pet "asks",
     // never suffers.
@@ -161,11 +191,17 @@ public:
     // Books and games keep the pet from getting bored (same commit as the
     // MemoryEvent). minute 0 = unknown: nothing changes.
     void NotePlay(uint32_t minute);
+    // V9 Batch 2: GAME_COMPLETED{Device} advances the game's star count (0..3,
+    // never decreases), resets boredom if minute != 0, and marks the 7-day
+    // review play bit for `day ? day : CareDay(minute)`.
+    void NoteGameCompleted(uint16_t game_id, uint32_t minute, uint32_t day = 0);
+    // Marks one or more kWeek* bits for civil `day` (no-op when day == 0).
+    void NoteWeekActivity(uint32_t day, uint8_t bits);
     // Sticky: a sticker once earned stays (only a parent memory wipe clears
     // it). Returns the newly earned bits.
     uint32_t EarnStickers(const MemoryStore::Growth& growth);
     // Parent "forget everything": back to just met, the parent's choices
-    // (habit preset, birthday) are kept.
+    // (habit preset, birthday, age band, mic switch) are kept.
     void WipeChildData();
 
     NeedLevels Needs(uint32_t minute, DayPhase phase) const;
@@ -184,9 +220,32 @@ public:
     uint8_t BirthMonth() const { return birth_month_; }
     uint8_t BirthDay() const { return birth_day_; }
 
+    // V9 Batch 2 (ledger v5 extension) accessors:
+    ChildAgeBand GetAgeBand() const { return age_band_; }
+    bool MicEnabled() const { return mic_enabled_; }
+    uint16_t BranchBookId() const { return branch_book_id_; }
+    uint8_t BranchEndingsMask() const { return branch_endings_mask_; }
+    uint8_t GameStars(uint16_t game_id) const;
+    uint8_t StarAt(size_t slot) const;
+    uint16_t TotalStars() const;
+    bool AnyCategoryAllStarred() const;
+    uint16_t ToothBrushes() const { return tooth_brushes_; }
+    uint16_t HandWashes() const { return hand_washes_; }
+    uint16_t ToothStreak() const { return tooth_streak_; }
+    uint16_t ToothBest() const { return tooth_best_; }
+    uint32_t ToothLastDay() const { return tooth_last_day_; }
+    uint32_t WeekAnchorDay() const { return week_anchor_day_; }
+    uint32_t WeekBits() const { return week_bits_; }
+    // 4-bit kWeek* mask for civil `day` if within [anchor-6, anchor], else 0.
+    uint8_t WeekMaskOn(uint32_t day) const;
+    bool HasV5Data() const;
+
     bool Encode(uint8_t* out, size_t size) const;
-    // Strict canonical decode; false leaves *out unchanged.
+    // Strict canonical decode of the 96-byte v4 base section; false leaves *out unchanged.
     static bool Decode(const uint8_t* in, size_t size, CareStore* out);
+    bool EncodeV5Ext(uint8_t* out, size_t size) const;
+    // Strict canonical decode of the 32-byte v5 extension onto *this; false leaves *this unchanged.
+    bool DecodeV5Ext(const uint8_t* in, size_t size);
     bool operator==(const CareStore& o) const;
     bool operator!=(const CareStore& o) const { return !(*this == o); }
 
@@ -195,6 +254,7 @@ private:
     void RollTo(uint32_t day);
     bool CountsToday(uint32_t day) const { return !day || day == today_.day; }
     void SeedAnchors(uint32_t minute);
+    void MarkWeek(uint32_t day, uint8_t bits);
 
     uint8_t birth_month_ = 0, birth_day_ = 0;
     std::array<uint8_t, kWearSlots> wear_{};
@@ -205,6 +265,19 @@ private:
     HabitTrack habit_{};
     Totals totals_{};
     Today today_{};
+    // V9 Batch 2 (ledger v5 +32 B extension):
+    ChildAgeBand age_band_ = ChildAgeBand::Unset;
+    bool mic_enabled_ = true;
+    uint16_t branch_book_id_ = 0;
+    uint8_t branch_endings_mask_ = 0;
+    std::array<uint8_t, kStarSlotCount> stars_{};  // 0..3 per slot, packed 2-bit in wire form
+    uint16_t tooth_brushes_ = 0;
+    uint16_t hand_washes_ = 0;
+    uint16_t tooth_streak_ = 0;
+    uint16_t tooth_best_ = 0;
+    uint32_t tooth_last_day_ = 0;
+    uint32_t week_anchor_day_ = 0;
+    uint32_t week_bits_ = 0;  // 7 days x 4 bits (bits 0..27; slot 0 = anchor_day)
 };
 
 bool ValidBirthday(uint8_t month, uint8_t day);

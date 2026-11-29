@@ -851,11 +851,12 @@ void TestSeasonalStore() {
         e.source = src;
         assert(c.Apply(e) == CareResult::Rejected);
     }
-    // Round trip: the same 96 bytes decode back, strictly.
-    uint8_t b[CareStore::kBytes];
-    assert(c.Encode(b, sizeof(b)));
+    // Round trip: the 96-byte base and 32-byte v5 extension decode back strictly.
+    uint8_t b[CareStore::kBytes], ext[CareStore::kV5ExtBytes];
+    assert(c.Encode(b, sizeof(b)) && c.EncodeV5Ext(ext, sizeof(ext)));
     CareStore back{};
-    assert(CareStore::Decode(b, sizeof(b), &back) && back == c);
+    assert(CareStore::Decode(b, sizeof(b), &back) && back.DecodeV5Ext(ext, sizeof(ext)) &&
+           back == c);
     // A last food beyond 8 is still refused.
     uint8_t bad[CareStore::kBytes];
     std::memcpy(bad, b, sizeof(b));

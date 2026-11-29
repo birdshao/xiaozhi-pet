@@ -21,8 +21,11 @@ constexpr size_t kParentOffset = kMemoryOffset + MemoryStore::kBytes;
 static_assert(kParentOffset + ParentSettingsCodec::kBytes + 4 == Ledger::kV3Bytes,
               "v3 appends the parent settings before the CRC");
 constexpr size_t kCareOffset = kParentOffset + ParentSettingsCodec::kBytes;
-static_assert(kCareOffset + CareStore::kBytes + 4 == Ledger::kBytes,
+static_assert(kCareOffset + CareStore::kBytes + 4 == Ledger::kV4Bytes,
               "v4 appends the care store before the CRC");
+constexpr size_t kCareV5Offset = kCareOffset + CareStore::kBytes;
+static_assert(kCareV5Offset + CareStore::kV5ExtBytes + 4 == Ledger::kBytes,
+              "v5 appends the 32 byte care v5 extension before the CRC");
 constexpr uint64_t kMaxSeq = static_cast<uint64_t>(INT64_MAX);
 
 void Put16(Blob& b, size_t p, uint16_t n) {
@@ -48,7 +51,7 @@ uint64_t Get64(const Blob& b, size_t p) {
     for (size_t i=0;i<8;++i) n |= uint64_t(b[p+i]) << (8*i);
     return n;
 }
-// CRC over bytes [0, length-4) of a v1..v3 (prefix) or v4 blob.
+// CRC over bytes [0, length-4) of a v1..v4 (prefix) or v5 blob.
 uint32_t Crc32(const Blob& b, size_t length) {
     uint32_t crc=0xFFFFFFFFu;
     for (size_t i=0;i<length-4;++i) {
@@ -59,8 +62,8 @@ uint32_t Crc32(const Blob& b, size_t length) {
     return ~crc;
 }
 size_t LengthOf(uint16_t version) {
-    return version==4 ? Ledger::kBytes : version==3 ? Ledger::kV3Bytes :
-           version==2 ? Ledger::kV2Bytes :
+    return version==5 ? Ledger::kBytes : version==4 ? Ledger::kV4Bytes :
+           version==3 ? Ledger::kV3Bytes : version==2 ? Ledger::kV2Bytes :
            version==1 ? Ledger::kV1Bytes : 0;
 }
 // Same replay window bookkeeping as PetController::Remember.
@@ -120,6 +123,8 @@ bool PetAtomicLedger::Encode(const PetCheckpoint& pet,
     if (version<3 && parent!=ParentSettings{}) return false;
     // v1..v3 have no care section; only an empty care store round-trips them.
     if (version<4 && care!=CareStore{}) return false;
+    // v4 has no v5 care extension and only v4 stickers (bits 0..18).
+    if (version<5 && (care.HasV5Data() || (care.Stickers() & ~kV4AllStickers))) return false;
 
     PetCheckpointCodec::Blob pet_blob{};
     if (!PetCheckpointCodec::Encode(pet,generation,&pet_blob)) return false;
@@ -149,8 +154,10 @@ bool PetAtomicLedger::Encode(const PetCheckpoint& pet,
     if (version>=3 &&
         !ParentSettingsCodec::Encode(parent,b.data()+kParentOffset,
                                      ParentSettingsCodec::kBytes)) return false;
-    if (version==4 &&
+    if (version>=4 &&
         !care.Encode(b.data()+kCareOffset,CareStore::kBytes)) return false;
+    if (version==5 &&
+        !care.EncodeV5Ext(b.data()+kCareV5Offset,CareStore::kV5ExtBytes)) return false;
     Put32(b,length-4,Crc32(b,length));
     *output=b;
     return true;
@@ -160,8 +167,9 @@ bool PetAtomicLedger::Decode(const Blob& b, size_t length, PetCheckpoint* pet,
                              PetDeviceBridge::State* queue, MemoryStore* memory,
                              ParentSettings* parent, CareStore* care,
                              uint64_t* generation) {
-    const uint16_t version=length==kBytes ? 4 : length==kV3Bytes ? 3 :
-                           length==kV2Bytes ? 2 : length==kV1Bytes ? 1 : 0;
+    const uint16_t version=length==kBytes ? 5 : length==kV4Bytes ? 4 :
+                           length==kV3Bytes ? 3 : length==kV2Bytes ? 2 :
+                           length==kV1Bytes ? 1 : 0;
     if (!pet || !queue || !memory || !parent || !care || !generation || !version ||
         b[0]!='K'||b[1]!='P'||b[2]!='A'||b[3]!='J' ||
         Get16(b,4)!=version || Get16(b,6)!=length ||
@@ -204,8 +212,14 @@ bool PetAtomicLedger::Decode(const Blob& b, size_t length, PetCheckpoint* pet,
         return false;
     // v3 -> v4 migration: nothing cared for yet, so an empty care store.
     CareStore cs{};
-    if (version==4 &&
+    if (version>=4 &&
         !CareStore::Decode(b.data()+kCareOffset,CareStore::kBytes,&cs))
+        return false;
+    // v4 blobs may only hold v4 stickers (bits 0..18).
+    if (version==4 && (cs.Stickers() & ~kV4AllStickers)) return false;
+    // v4 -> v5 migration: v4 blobs keep default v5 extension fields; v5 decodes them.
+    if (version==5 &&
+        !cs.DecodeV5Ext(b.data()+kCareV5Offset,CareStore::kV5ExtBytes))
         return false;
     Blob check{};
     if (!Encode(candidate,q,mem,settings,cs,version,gen,&check)) return false;
@@ -286,7 +300,7 @@ bool PetAtomicLedger::Commit(const PetCheckpoint& pet,
     const ParentSettings& parent=next_parent ? *next_parent : parent_;
     const CareStore& care=next_care ? *next_care : care_;
     Blob next{};
-    if (!Encode(pet,queue,memory,parent,care,4,generation_+1,&next)) return false;
+    if (!Encode(pet,queue,memory,parent,care,5,generation_+1,&next)) return false;
     const unsigned slot=active_slot_==0 ? 1u : 0u;
     if (!store_.Write(slot,next)) return false;
     // Save order: commit single storage blob before acknowledging in memory.
@@ -370,6 +384,7 @@ CommitResult PetAtomicLedger::ApplyDurably(const PetEvent& event,
     memory.NotePetAction(event.action,day);
     // A new active day may finish a growth milestone: its sticker too.
     CareStore care=care_;
+    if (event.action==PetAction::Feed && day) care.NoteWeekActivity(day,kWeekEat);
     care.EarnStickers(memory.GetGrowth());
 
     // One physical NVS commit contains both updated controller checkpoint
@@ -395,9 +410,12 @@ CommitResult PetAtomicLedger::RecordMemory(const MemoryEvent& event,
     if (event.kind==MemoryEventKind::MemoryCleared) {
         care.WipeChildData();  // V8: forgetting the child forgets the care too
     } else {
-        if (event.kind==MemoryEventKind::BookFinished ||
-            event.kind==MemoryEventKind::GameCompleted)
+        if (event.kind==MemoryEventKind::GameCompleted) {
+            care.NoteGameCompleted(event.option,care_minute,event.day);
+        } else if (event.kind==MemoryEventKind::BookFinished) {
             care.NotePlay(care_minute);
+            if (event.day) care.NoteWeekActivity(event.day,kWeekPlay);
+        }
         care.EarnStickers(memory.GetGrowth());
     }
     Remember(&pet,event.id);

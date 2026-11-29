@@ -14,6 +14,7 @@ namespace {
 //   68 today day u32  72 foods mask  73 last food  74 feeds  75 baths
 //   76 brushes  77 tickles  78 lulls  79 habit done  80..95 0
 constexpr uint8_t kFormat = 1;
+constexpr uint8_t kV5ExtFormat = 1;
 constexpr size_t kWearAt = 4;
 constexpr size_t kAnchorsAt = 12;
 constexpr size_t kFoodsAt = 28;
@@ -22,6 +23,34 @@ constexpr size_t kHabitAt = 44;
 constexpr size_t kTotalsAt = 56;
 constexpr size_t kTodayAt = 68;
 static_assert(kTodayAt + 12 <= CareStore::kBytes, "care layout overflow");
+
+// V5 extension layout (32 bytes LE, appended after CareStore base in ledger v5):
+//   0 format=1   1 age_band (0..4)   2 flags (bit0=mic_disabled, bits1..7=0)
+//   3 branch_endings_mask (u8)   4..5 branch_book_id (u16)
+//   6..11 stars (24 x 2 bits = 6 B)
+//   12..13 tooth_brushes (u16)   14..15 hand_washes (u16)
+//   16..19 week_anchor_day (u32) 20..23 week_bits (u32, 7x4 bits in 0..27)
+//   24..25 tooth_streak (u16)    26..27 tooth_best (u16)
+//   28..31 tooth_last_day (u32)
+constexpr size_t kV5StarsAt = 6;
+constexpr size_t kV5ToothAt = 12;
+constexpr size_t kV5HandAt = 14;
+constexpr size_t kV5WeekAnchorAt = 16;
+constexpr size_t kV5WeekBitsAt = 20;
+constexpr size_t kV5ToothStreakAt = 24;
+constexpr size_t kV5ToothBestAt = 26;
+constexpr size_t kV5ToothLastDayAt = 28;
+static_assert(kV5ToothLastDayAt + 4 == CareStore::kV5ExtBytes, "care v5 layout must be 32 bytes");
+constexpr uint32_t kWeekBitsMask = 0x0FFFFFFFu;
+
+uint8_t Popcount8(uint8_t x) {
+    uint8_t n = 0;
+    while (x) {
+        n += static_cast<uint8_t>(x & 1u);
+        x >>= 1;
+    }
+    return n;
+}
 
 void Put16(uint8_t* b, size_t p, uint16_t n) {
     b[p] = static_cast<uint8_t>(n);
@@ -108,9 +137,23 @@ const char* StickerName(Sticker s) {
     static const char* const kNames[kStickerCount] = {
         "first_book", "five_books", "ten_books", "first_game", "ten_games", "first_like",
         "seven_days", "first_feed", "ten_feeds", "first_bath", "first_brush", "first_tickle",
-        "first_lull", "habit_3", "habit_7", "habit_14", "birthday", "festival", "care_star"};
+        "first_lull", "habit_3", "habit_7", "habit_14", "birthday", "festival", "care_star",
+        "first_tooth", "tooth_7", "ten_stars", "category_stars", "series_done", "explorer"};
     const uint8_t i = static_cast<uint8_t>(s);
     return i < kStickerCount ? kNames[i] : "unknown";
+}
+
+const char* ChildAgeBandName(ChildAgeBand band) {
+    static const char* const kNames[kChildAgeBandCount + 1] = {"unset", "3", "4", "5", "6+"};
+    const uint8_t i = static_cast<uint8_t>(band);
+    return i <= kChildAgeBandCount ? kNames[i] : "unset";
+}
+
+int StarSlotOfGameId(uint16_t game_id) {
+    if (game_id >= 1 && game_id <= 5) return static_cast<int>(game_id - 1);
+    if (game_id >= 21 && game_id <= 29) return static_cast<int>(5 + (game_id - 21));
+    if (game_id >= 31 && game_id <= 39) return static_cast<int>(14 + (game_id - 31));
+    return -1;
 }
 
 const char* HabitName(Habit h) {
@@ -168,14 +211,49 @@ bool CareStore::SourceAllowed(CareEventKind kind, MemorySource source) {
         case CareEventKind::Tickled:
         case CareEventKind::Lulled:
         case CareEventKind::FestivalSeen:
+        case CareEventKind::ToothBrushed:
+        case CareEventKind::HandWashed:
+        case CareEventKind::SeriesFinished:
+        case CareEventKind::BranchEnding:
             return source == MemorySource::Device;  // on-device session rules
         case CareEventKind::HabitDone:
             return source == MemorySource::DialChoice || source == MemorySource::Button;
         case CareEventKind::HabitSet:
         case CareEventKind::BirthdaySet:
+        case CareEventKind::AgeBandSet:
+        case CareEventKind::MicEnabledSet:
             return source == MemorySource::Parent;
     }
     return false;  // Voice / Network never write care or growth.
+}
+
+void CareStore::MarkWeek(uint32_t day, uint8_t bits) {
+    bits &= kWeekAllBits;
+    if (!day || !bits) return;
+    if (!week_anchor_day_) {
+        week_anchor_day_ = day;
+        week_bits_ = bits;
+        return;
+    }
+    if (day == week_anchor_day_) {
+        week_bits_ |= bits;
+        return;
+    }
+    if (day > week_anchor_day_) {
+        const uint32_t delta = day - week_anchor_day_;
+        if (delta >= kWeekDays) week_bits_ = bits;
+        else week_bits_ = ((week_bits_ << (delta * 4)) & kWeekBitsMask) | bits;
+        week_anchor_day_ = day;
+        return;
+    }
+    const uint32_t back = week_anchor_day_ - day;
+    if (back < kWeekDays) {
+        week_bits_ |= (uint32_t(bits) << (back * 4)) & kWeekBitsMask;
+    } else {
+        // Large backward clock correction: reset rolling window like RollTo.
+        week_anchor_day_ = day;
+        week_bits_ = bits;
+    }
 }
 
 void CareStore::RollTo(uint32_t day) {
@@ -213,6 +291,7 @@ CareResult CareStore::Apply(const CareEvent& e) {
         Saturate(total);
         if (anchor && dated) *anchor = e.minute;
         next.SeedAnchors(e.minute);
+        next.MarkWeek(day, kWeekCare);
         return true;
     };
     switch (e.kind) {
@@ -228,6 +307,7 @@ CareResult CareStore::Apply(const CareEvent& e) {
             Saturate(&next.totals_.feeds);
             if (dated) next.fed_at_ = e.minute;
             next.SeedAnchors(e.minute);
+            next.MarkWeek(day, kWeekEat);
             break;
         }
         case CareEventKind::Bathed:
@@ -267,6 +347,7 @@ CareResult CareStore::Apply(const CareEvent& e) {
             h.last_day = day;
             next.RollTo(day);
             if (next.today_.day == day) next.today_.habit_done = true;
+            next.MarkWeek(day, kWeekHabit);
             break;
         }
         case CareEventKind::Dressed: {
@@ -303,6 +384,54 @@ CareResult CareStore::Apply(const CareEvent& e) {
                                   ? StickerBit(Sticker::Birthday)
                                   : StickerBit(Sticker::Festival);
             break;
+        case CareEventKind::ToothBrushed:
+            if (e.slot || e.option) return CareResult::Rejected;
+            Saturate(&next.tooth_brushes_);
+            if (dated) {
+                if (next.tooth_last_day_ != day) {
+                    if (next.tooth_last_day_ && next.tooth_last_day_ + 1 == day)
+                        Saturate(&next.tooth_streak_);
+                    else
+                        next.tooth_streak_ = 1;
+                    if (next.tooth_streak_ > next.tooth_best_)
+                        next.tooth_best_ = next.tooth_streak_;
+                    next.tooth_last_day_ = day;
+                }
+                next.RollTo(day);
+                next.MarkWeek(day, kWeekCare);
+            }
+            break;
+        case CareEventKind::HandWashed:
+            if (e.slot || e.option) return CareResult::Rejected;
+            Saturate(&next.hand_washes_);
+            if (dated) {
+                next.RollTo(day);
+                next.MarkWeek(day, kWeekCare);
+            }
+            break;
+        case CareEventKind::SeriesFinished:
+            if (e.slot || e.option == 0) return CareResult::Rejected;
+            next.stickers_ |= StickerBit(Sticker::SeriesDone);
+            if (dated) next.MarkWeek(day, kWeekPlay);
+            break;
+        case CareEventKind::BranchEnding:
+            if (e.slot == 0 || e.option > 7) return CareResult::Rejected;
+            if (next.branch_book_id_ != e.slot) {
+                next.branch_book_id_ = e.slot;
+                next.branch_endings_mask_ = 0;
+            }
+            next.branch_endings_mask_ = static_cast<uint8_t>(
+                next.branch_endings_mask_ | (1u << e.option));
+            if (dated) next.MarkWeek(day, kWeekPlay);
+            break;
+        case CareEventKind::AgeBandSet:
+            if (e.slot || e.option > kChildAgeBandCount) return CareResult::Rejected;
+            next.age_band_ = static_cast<ChildAgeBand>(e.option);
+            break;
+        case CareEventKind::MicEnabledSet:
+            if (e.slot || e.option > 1) return CareResult::Rejected;
+            next.mic_enabled_ = e.option == 1;
+            break;
         default:
             return CareResult::Rejected;
     }
@@ -314,6 +443,19 @@ void CareStore::NotePlay(uint32_t minute) {
     if (!minute) return;
     played_at_ = minute;
     SeedAnchors(minute);
+    MarkWeek(CareDay(minute), kWeekPlay);
+}
+
+void CareStore::NoteGameCompleted(uint16_t game_id, uint32_t minute, uint32_t day) {
+    const int slot = StarSlotOfGameId(game_id);
+    if (slot >= 0 && stars_[slot] < kMaxGameStars) ++stars_[slot];
+    NotePlay(minute);
+    const uint32_t d = day ? day : CareDay(minute);
+    if (d) MarkWeek(d, kWeekPlay);
+}
+
+void CareStore::NoteWeekActivity(uint32_t day, uint8_t bits) {
+    MarkWeek(day, bits);
 }
 
 uint32_t CareStore::EarnStickers(const MemoryStore::Growth& g) {
@@ -337,6 +479,11 @@ uint32_t CareStore::EarnStickers(const MemoryStore::Growth& g) {
     earn(habit_.best >= 7, Sticker::Habit7);
     earn(habit_.best >= 14, Sticker::Habit14);
     earn(totals_.All() >= 20, Sticker::CareStar);
+    earn(tooth_brushes_ >= 1, Sticker::FirstTooth);
+    earn(tooth_best_ >= 7, Sticker::Tooth7);
+    earn(TotalStars() >= 10, Sticker::TenStars);
+    earn(AnyCategoryAllStarred(), Sticker::CategoryStars);
+    earn(Popcount8(branch_endings_mask_) >= 2, Sticker::Explorer);
     const uint32_t added = s & ~stickers_;
     stickers_ = s;
     return added;
@@ -347,6 +494,8 @@ void CareStore::WipeChildData() {
     blank.birth_month_ = birth_month_;
     blank.birth_day_ = birth_day_;
     blank.habit_.habit = habit_.habit;
+    blank.age_band_ = age_band_;
+    blank.mic_enabled_ = mic_enabled_;
     *this = blank;
 }
 
@@ -407,6 +556,54 @@ CareStore::Today CareStore::TodayOn(uint32_t day) const {
 uint16_t CareStore::FoodCount(Food f) const {
     const uint8_t i = static_cast<uint8_t>(f);
     return i >= 1 && i <= kFoodCount ? food_counts_[i - 1] : 0;
+}
+
+uint8_t CareStore::GameStars(uint16_t game_id) const {
+    const int slot = StarSlotOfGameId(game_id);
+    return slot >= 0 ? stars_[slot] : 0;
+}
+
+uint8_t CareStore::StarAt(size_t slot) const {
+    return slot < kStarSlotCount ? stars_[slot] : 0;
+}
+
+uint16_t CareStore::TotalStars() const {
+    uint16_t total = 0;
+    for (uint8_t s : stars_) total = static_cast<uint16_t>(total + s);
+    return total;
+}
+
+bool CareStore::AnyCategoryAllStarred() const {
+    static constexpr uint16_t kBrainIds[] = {
+        1, 21, 22, 28, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39};
+    static constexpr uint16_t kMoveIds[] = {4, 5, 23, 24, 25, 26, 27};
+    static constexpr uint16_t kSoundIds[] = {2, 3};
+    auto all_one = [&](const uint16_t* ids, size_t count) {
+        for (size_t i = 0; i < count; ++i)
+            if (GameStars(ids[i]) < 1) return false;
+        return true;
+    };
+    return all_one(kBrainIds, sizeof(kBrainIds) / sizeof(kBrainIds[0])) ||
+           all_one(kMoveIds, sizeof(kMoveIds) / sizeof(kMoveIds[0])) ||
+           all_one(kSoundIds, sizeof(kSoundIds) / sizeof(kSoundIds[0]));
+}
+
+uint8_t CareStore::WeekMaskOn(uint32_t day) const {
+    if (!day || !week_anchor_day_ || day > week_anchor_day_) return 0;
+    const uint32_t back = week_anchor_day_ - day;
+    if (back >= kWeekDays) return 0;
+    return static_cast<uint8_t>((week_bits_ >> (back * 4)) & kWeekAllBits);
+}
+
+bool CareStore::HasV5Data() const {
+    if (age_band_ != ChildAgeBand::Unset || !mic_enabled_ || branch_book_id_ != 0 ||
+        branch_endings_mask_ != 0 || tooth_brushes_ != 0 || hand_washes_ != 0 ||
+        tooth_streak_ != 0 || tooth_best_ != 0 || tooth_last_day_ != 0 ||
+        week_anchor_day_ != 0 || week_bits_ != 0)
+        return true;
+    for (uint8_t s : stars_)
+        if (s != 0) return true;
+    return false;
 }
 
 bool CareStore::Encode(uint8_t* b, size_t size) const {
@@ -504,9 +701,67 @@ bool CareStore::Decode(const uint8_t* b, size_t size, CareStore* out) {
     return true;
 }
 
+bool CareStore::EncodeV5Ext(uint8_t* b, size_t size) const {
+    if (!b || size != kV5ExtBytes) return false;
+    std::memset(b, 0, size);
+    b[0] = kV5ExtFormat;
+    b[1] = static_cast<uint8_t>(age_band_);
+    b[2] = mic_enabled_ ? 0 : 1;
+    b[3] = branch_endings_mask_;
+    Put16(b, 4, branch_book_id_);
+    for (size_t i = 0; i < kStarSlotCount; ++i) {
+        b[kV5StarsAt + i / 4] |= static_cast<uint8_t>((stars_[i] & 3u) << ((i % 4) * 2));
+    }
+    Put16(b, kV5ToothAt, tooth_brushes_);
+    Put16(b, kV5HandAt, hand_washes_);
+    Put32(b, kV5WeekAnchorAt, week_anchor_day_);
+    Put32(b, kV5WeekBitsAt, week_bits_ & kWeekBitsMask);
+    Put16(b, kV5ToothStreakAt, tooth_streak_);
+    Put16(b, kV5ToothBestAt, tooth_best_);
+    Put32(b, kV5ToothLastDayAt, tooth_last_day_);
+    return true;
+}
+
+bool CareStore::DecodeV5Ext(const uint8_t* b, size_t size) {
+    if (!b || size != kV5ExtBytes || b[0] != kV5ExtFormat || b[1] > kChildAgeBandCount ||
+        (b[2] & ~1u) != 0)
+        return false;
+    CareStore next = *this;
+    next.age_band_ = static_cast<ChildAgeBand>(b[1]);
+    next.mic_enabled_ = (b[2] & 1u) == 0;
+    next.branch_endings_mask_ = b[3];
+    next.branch_book_id_ = Get16(b, 4);
+    for (size_t i = 0; i < kStarSlotCount; ++i) {
+        next.stars_[i] = static_cast<uint8_t>((b[kV5StarsAt + i / 4] >> ((i % 4) * 2)) & 3u);
+    }
+    next.tooth_brushes_ = Get16(b, kV5ToothAt);
+    next.hand_washes_ = Get16(b, kV5HandAt);
+    next.week_anchor_day_ = Get32(b, kV5WeekAnchorAt);
+    next.week_bits_ = Get32(b, kV5WeekBitsAt);
+    next.tooth_streak_ = Get16(b, kV5ToothStreakAt);
+    next.tooth_best_ = Get16(b, kV5ToothBestAt);
+    next.tooth_last_day_ = Get32(b, kV5ToothLastDayAt);
+
+    if ((next.branch_book_id_ == 0) != (next.branch_endings_mask_ == 0)) return false;
+    if ((next.week_bits_ & ~kWeekBitsMask) != 0 ||
+        (next.week_anchor_day_ == 0) != (next.week_bits_ == 0))
+        return false;
+    if (next.tooth_streak_ > next.tooth_best_ || next.tooth_best_ > next.tooth_brushes_ ||
+        (next.tooth_streak_ == 0) != (next.tooth_last_day_ == 0) ||
+        (next.tooth_last_day_ != 0 && next.tooth_brushes_ == 0))
+        return false;
+    uint8_t check[kV5ExtBytes];
+    if (!next.EncodeV5Ext(check, sizeof(check)) || std::memcmp(check, b, kV5ExtBytes) != 0)
+        return false;
+    *this = next;
+    return true;
+}
+
 bool CareStore::operator==(const CareStore& o) const {
-    uint8_t a[kBytes], b[kBytes];
-    return Encode(a, kBytes) && o.Encode(b, kBytes) && std::memcmp(a, b, kBytes) == 0;
+    uint8_t a[kBytes], b[kBytes], av[kV5ExtBytes], bv[kV5ExtBytes];
+    return Encode(a, kBytes) && o.Encode(b, kBytes) && std::memcmp(a, b, kBytes) == 0 &&
+           EncodeV5Ext(av, kV5ExtBytes) && o.EncodeV5Ext(bv, kV5ExtBytes) &&
+           std::memcmp(av, bv, kV5ExtBytes) == 0;
 }
 
 }  // namespace kid_app
