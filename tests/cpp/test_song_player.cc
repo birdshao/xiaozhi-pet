@@ -350,7 +350,7 @@ int main() {
             std::snprintf(name, sizeof(name), "lullaby_b%02zu", i);
             assert(c.OfferBuiltin(static_cast<uint8_t>(i), name));
         }
-        assert(!c.OfferBuiltin(9, "lullaby_b99"));  // only kMaxBuiltinSongs of them
+        assert(!c.OfferBuiltin(static_cast<uint8_t>(kMaxBuiltinSongs), "lullaby_b99"));  // only kMaxBuiltinSongs of them
         assert(c.Count() == kMaxSongs);
         size_t builtin = 0;
         for (size_t i = 0; i < c.Count(); ++i) builtin += c.At(i).builtin ? 1 : 0;

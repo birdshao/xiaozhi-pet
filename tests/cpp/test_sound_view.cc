@@ -74,7 +74,7 @@ int main() {
     assert(!SoundArtValid(401) && PlayArtValid(401));
 
     // Every card picture draws something.
-    for (uint16_t art = 701; art <= 705; ++art) {
+    for (uint16_t art = 701; art <= 712; ++art) {
         assert(SoundArtValid(art));
         GameView g;
         g.question_art = art;

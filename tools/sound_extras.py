@@ -90,6 +90,7 @@ PACKS: dict[str, list[Item]] = {
     "guess_music": _sounds([
         ("drum", "小鼓"), ("piano", "钢琴"), ("violin", "小提琴"), ("guitar", "吉他"),
         ("trumpet", "小号"), ("bell", "铃铛"), ("flute", "笛子"), ("xylophone", "木琴"),
+        ("triangle", "三角铁"), ("wind_chime", "风铃"),
     ]),
     "guess_daily": _sounds([
         ("doorbell", "门铃"), ("phone", "电话"), ("water", "流水"), ("alarm_clock", "闹钟"),

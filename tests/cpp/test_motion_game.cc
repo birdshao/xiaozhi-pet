@@ -511,7 +511,7 @@ void TestCategories() {
     }
     assert(brain + move + sound + album + courses == ActivityCount(ActivityGroup::Play));
     assert(ActivityCountIn(ActivityCategory::Brain) == brain && brain == 22);
-    assert(move == 7 && sound == 4 && album == 1);
+    assert(move == 7 && sound == 9 && album == 1);
     assert(courses == 3);
     // Motion games live under "move", the album alone under "album".
     for (const Activity& a : kActivities)

@@ -278,34 +278,50 @@ int main() {
         first("song_xiaoyanggao", {64, 62, 60, 62, 64, 64, 64, 62});    // Mary's lamb
         first("song_xiaoyazi", {60, 62, 64, 65, 67, 67, 69, 69});       // Little ducks
         first("lullaby_bolamusi", {64, 64, 67, 64, 64, 67, 64, 67});    // Brahms
-        // Every tune starts and ends on the tonic C.
+        first("song_lundunqiao", {67, 69, 67, 65, 64, 65, 67, 62});     // London Bridge
+        first("song_huanlesong", {64, 64, 65, 67, 67, 65, 64, 62});     // Ode to Joy
+        first("song_huaxiaochuan", {60, 60, 60, 62, 64, 64, 62, 64});   // Row Your Boat
+        first("song_wanglaoxiansheng", {60, 60, 60, 55, 57, 57, 55, 64});  // Old MacDonald
+        first("lullaby_shubote", {64, 65, 64, 67, 62, 64, 65, 64});     // Schubert's Lullaby
+        // Every tune ends on the tonic C.
         for (size_t i = 0; i < BuiltinMelodyCount(); ++i) {
             const Melody& m = BuiltinMelodyAt(i).melody;
             assert(m.notes[m.count - 1].pitch % 12 == 0);
         }
         // Brahms: 4 ticks of pickup, then bars of 12 ticks (a phrase may end in
-        // a short bar that the next pickup of 4 completes).
+        // a short bar that the next pickup of 4 completes). Schubert: eight
+        // calm 4/4 bars of 16 ticks.
         for (size_t i = 0; i < BuiltinMelodyCount(); ++i) {
             const BuiltinMelody& b = BuiltinMelodyAt(i);
             if (!b.lullaby) continue;
-            // Pickup, 3 whole bars, a short bar of 8; again; then pickup + 2 bars.
-            const unsigned bars[] = {4, 12, 12, 12, 8, 4, 12, 12, 12, 8, 4, 12, 12};
-            size_t j = 0;
-            unsigned acc = 0;
-            for (size_t k = 0; k < b.melody.count; ++k) {
-                acc += b.melody.notes[k].ticks;
-                assert(j < sizeof(bars) / sizeof(bars[0]) && acc <= bars[j]);  // no note crosses a bar
-                if (acc == bars[j]) { acc = 0; ++j; }
+            if (std::strcmp(b.id, "lullaby_bolamusi") == 0) {
+                const unsigned bars[] = {4, 12, 12, 12, 8, 4, 12, 12, 12, 8, 4, 12, 12};
+                size_t j = 0;
+                unsigned acc = 0;
+                for (size_t k = 0; k < b.melody.count; ++k) {
+                    acc += b.melody.notes[k].ticks;
+                    assert(j < sizeof(bars) / sizeof(bars[0]) && acc <= bars[j]);
+                    if (acc == bars[j]) { acc = 0; ++j; }
+                }
+                assert(acc == 0 && j == sizeof(bars) / sizeof(bars[0]));
+            } else if (std::strcmp(b.id, "lullaby_shubote") == 0) {
+                unsigned acc = 0, bar_count = 0;
+                for (size_t k = 0; k < b.melody.count; ++k) {
+                    acc += b.melody.notes[k].ticks;
+                    assert(acc <= 16);
+                    if (acc == 16) { acc = 0; ++bar_count; }
+                }
+                assert(acc == 0 && bar_count == 8);
             }
-            assert(acc == 0 && j == sizeof(bars) / sizeof(bars[0]));
         }
     }
 
-    // The built-in songs: 4..6 tunes, valid ids, public-domain source noted,
-    // audible, not clipped, a sensible length, at least one lullaby.
+    // The built-in songs: 10 tunes (doubled from V9-3A), valid ids,
+    // public-domain source noted, audible, not clipped, a sensible length,
+    // at least two lullabies.
     {
         const size_t n = BuiltinMelodyCount();
-        assert(n >= 4 && n <= kMaxBuiltinSongs);
+        assert(n == 10 && n <= kMaxBuiltinSongs);
         int lullabies = 0;
         SongCatalog catalog;
         for (size_t i = 0; i < n; ++i) {
@@ -319,7 +335,7 @@ int main() {
             const auto v = RenderAll(b.melody, b.timbre, 100, 480);
             assert(v.size() == total && Peak(v) > 3000 && Peak(v) < 16000);
         }
-        assert(lullabies >= 1);
+        assert(lullabies >= 2);
         assert(catalog.Count() == n);  // ids are unique
         // Lullabies only (quiet hours) keeps the built-in index.
         SongPlayer p;

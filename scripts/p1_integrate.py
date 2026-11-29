@@ -3869,6 +3869,15 @@ BOARD_WORKER = r'''
             ESP_LOGI(TAG, "PET_GESTURE kind=%s src=%s acted=1 game=1", GestureName(gesture), source);
             return;
         }
+        // V9-3B rhythm band: optional gentle shake tap (hard shakes ignored).
+        if (rhythm_shake_.load() && motion_enabled_.load() &&
+            gesture == kid_app::Gesture::GentleShake) {
+            motion_gesture_.store(static_cast<uint8_t>(gesture));
+            if (power_save_timer_) power_save_timer_->WakeUp();
+            power_poke_.store(true);
+            ESP_LOGI(TAG, "PET_GESTURE kind=%s src=%s acted=1 game=1", GestureName(gesture), source);
+            return;
+        }
         bool acted = false;
         // V3-06: parents can switch motion off; the parent menu ignores it.
         const bool motion_off = !motion_enabled_.load();
@@ -4528,7 +4537,9 @@ BOARD_WORKER = r'''
     // V4-07: the Game rail item first opens game_menu_ (quiz / tilt ball /
     // peekaboo); the quiz is game_, the other two are motion_. game_mode_
     // says which one owns the dial and the screen.
-    enum class GameMode : uint8_t { None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound };
+    enum class GameMode : uint8_t {
+        None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound, Rhythm, SoundGuess
+    };
     kid_app::GameMenu game_menu_;              // pet_input only
     kid_app::QuizResultMenu quiz_result_;      // pet_input only
     uint32_t quiz_result_frame_ = 0;           // pet_input only
@@ -4554,6 +4565,7 @@ BOARD_WORKER = r'''
     kid_app::TiltTracker maze_tracker_{MazeTiltConfig()};  // pet_boot_diag only
     std::atomic<bool> play_tilt_{false};        // the maze: pet_boot_diag feeds four-way tilt
     std::atomic<bool> play_shake_{false};       // dice / tree: shakes reach the game
+    std::atomic<bool> rhythm_shake_{false};     // V9-3B rhythm band: gentle shake only
     std::atomic<bool> play_window_{false};      // wooden man: pet_boot_diag queues IMU windows
     std::mutex play_window_mutex_;
     kid_app::MotionStats::Summary play_windows_[4];
@@ -4654,6 +4666,8 @@ BOARD_WORKER = r'''
                      : game_mode_ == GameMode::Motion ? motion_.View()
                      : game_mode_ == GameMode::Play   ? play_.View()  // V8
                      : game_mode_ == GameMode::Sound  ? PublishableSoundView()  // V8 sound
+                     : game_mode_ == GameMode::Rhythm ? kid_app::RhythmGameView(rhythm_band_.View())  // V9-3B
+                     : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()  // V9-3C
                      : mic_session_                   ? mic_game_.View()  // V4-08
                                                       : game_.View();
         if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
@@ -4707,6 +4721,7 @@ BOARD_WORKER = r'''
         in.age = kid_app::AgeBandOf(care.GetAgeBand());
         in.motion_ok = motion_enabled_.load();
         in.mic_ok = care.MicEnabled();
+        in.sound_guess_mask = SoundGuessMaskNow();
         game_menu_.SetRecommendation(kid_app::RecommendToday(in));
     }
 
@@ -4811,6 +4826,10 @@ BOARD_WORKER = r'''
                 StartSound(SoundKind::Parrot);
             } else if (out.chosen == kid_app::GameChoice::Songs) {
                 StartSound(SoundKind::Songs);
+            } else if (out.chosen == kid_app::GameChoice::RhythmBand) {  // V9-3B
+                StartRhythmBand();
+            } else if (kid_app::IsSoundGuessChoice(out.chosen)) {  // V9-3C
+                StartSoundGuess(out.chosen);
             } else if (out.chosen == kid_app::GameChoice::ToothBrush) {
                 StartSound(SoundKind::Brush);
             } else if (out.chosen == kid_app::GameChoice::HandWash) {
@@ -5161,6 +5180,10 @@ BOARD_WORKER = r'''
         else if (game_mode_ == GameMode::Play) ApplyPlayOutput(play_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::Care) ApplyCareOutput(care_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::Sound) HandleSoundInput(input);  // V8 sound
+        else if (game_mode_ == GameMode::Rhythm)
+            ApplyRhythmOutput(rhythm_band_.Input(input, NowMs()));
+        else if (game_mode_ == GameMode::SoundGuess)
+            ApplySoundGuessOutput(sound_guess_.Input(input, NowMs()));
     }
 
     void HandleQuizInput(kid_app::InputKind kind) {
@@ -5200,6 +5223,11 @@ BOARD_WORKER = r'''
         }
         if (state != kDeviceStateIdle) {  // BOOT: TuanTuan listens instead
             EndGame("voice");
+            return;
+        }
+        if (quiet_hours_.load() &&
+            (game_mode_ == GameMode::Rhythm || game_mode_ == GameMode::SoundGuess)) {
+            EndGame("quiet");
             return;
         }
         switch (game_mode_) {
@@ -5254,6 +5282,18 @@ BOARD_WORKER = r'''
             case GameMode::Sound:
                 UpdateSound();  // V8
                 break;
+            case GameMode::Rhythm: {  // V9-3B
+                const uint8_t pending = motion_gesture_.exchange(0);
+                if (pending)
+                    ApplyRhythmOutput(
+                        rhythm_band_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                if (game_active_.load() && game_mode_ == GameMode::Rhythm)
+                    ApplyRhythmOutput(rhythm_band_.Tick(NowMs()));
+                break;
+            }
+            case GameMode::SoundGuess:  // V9-3C
+                ApplySoundGuessOutput(sound_guess_.Tick(NowMs()));
+                break;
             case GameMode::None:
                 break;
         }
@@ -5293,6 +5333,19 @@ BOARD_WORKER = r'''
                 StopSound();  // V8: wipes the parrot recording, stops songs
                 mode = "sound";
                 break;
+            case GameMode::Rhythm:
+                StopRhythmSoundAudio();
+                rhythm_band_.Interrupt();
+                result = rhythm_band_.Result();
+                mode = "rhythm_band";
+                break;
+            case GameMode::SoundGuess:
+                StopRhythmSoundAudio();
+                CloseSoundGuessPack();
+                sound_guess_.Interrupt();
+                result = sound_guess_.Result();
+                mode = kid_app::SoundGuessCategoryName(sound_guess_.Category());
+                break;
             case GameMode::QuizResult:
                 quiz_result_.Close();
                 quiz_result_voice_pending_ = false;
@@ -5319,6 +5372,7 @@ BOARD_WORKER = r'''
             motion_tilt_.store(false);
             play_tilt_.store(false);
             play_shake_.store(false);
+            rhythm_shake_.store(false);  // V9-3B
             play_window_.store(false);
             care_motion_.store(false);  // V8
             pet_mailbox_.game_only.store(false);
@@ -6707,6 +6761,390 @@ BOARD_WORKER = r'''
         if (game_active_.load()) PublishGameSceneLocked();
     }
 
+    // ---- V9-3BC rhythm band & sound guess ----
+    enum class RsndKind : uint8_t { None = 0, DrumHit = 1, DrumDemo = 2, GuessSound = 3 };
+    struct RhythmSoundJob {
+        RsndKind kind = RsndKind::None;
+        uint32_t gen = 0;
+        kid_app::DrumVoice drum_voice = kid_app::DrumVoice::None;
+        kid_app::RhythmPattern pattern{};
+        kid_app::SoundGuessCategory guess_cat = kid_app::SoundGuessCategory::Music;
+        uint16_t guess_clip = 0;
+        bool after_clip = false;
+    };
+
+    kid_app::RhythmSession rhythm_band_;          // pet_input only
+    kid_app::SoundGuessSession sound_guess_;      // pet_input only
+    kid_app::PercussionSynth perc_synth_;         // pet_rsnd only
+    kid_app::SoundPackFilePort guess_file_;       // under rsnd_pack_mutex_
+    kid_app::SoundPackReader guess_pack_;         // under rsnd_pack_mutex_
+    std::mutex rsnd_pack_mutex_;
+    QueueHandle_t rsnd_queue_ = nullptr;
+    bool rsnd_worker_started_ = false;
+    std::atomic<uint32_t> rsnd_gen_{0};
+    std::atomic<bool> rsnd_playing_{false};
+    std::atomic<uint8_t> sound_guess_mask_{0xFFu};
+    uint8_t rhythm_round_logged_ = 0;
+    uint8_t guess_round_logged_ = 0;
+
+    void EnsureRhythmSoundWorker() {
+        if (rsnd_worker_started_) return;
+        if (!rsnd_queue_) rsnd_queue_ = xQueueCreate(1, sizeof(RhythmSoundJob));
+        if (!rsnd_queue_) return;
+        if (xTaskCreate([](void* context) {
+                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RhythmSoundAudioLoop();
+            }, "pet_rsnd", 4096, this, 2, nullptr) == pdPASS) {
+            rsnd_worker_started_ = true;
+        } else {
+            ESP_LOGW(TAG, "PET_RSND_TASK_FAILED");
+        }
+    }
+
+    void StopRhythmSoundAudio() {
+        rsnd_gen_.fetch_add(1);
+        if (rsnd_playing_.exchange(false))
+            Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
+    }
+
+    void CloseSoundGuessPack() {
+        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+        guess_pack_.Close();
+        guess_file_.Close();
+    }
+
+    uint8_t SoundGuessMaskNow() {
+        const uint8_t cached = sound_guess_mask_.load();
+        if (cached != 0xFFu) return cached;
+        uint8_t mask = static_cast<uint8_t>(
+            1u << static_cast<uint8_t>(kid_app::SoundGuessCategory::Music));
+        const uint8_t sd = sound_sd_.load();
+        if (sd == kSoundSdMounted) {
+            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+            for (uint8_t c = 0; c < kid_app::kSoundGuessCategoryCount; ++c) {
+                const auto cat = static_cast<kid_app::SoundGuessCategory>(c);
+                if (cat == kid_app::SoundGuessCategory::Music) continue;
+                guess_pack_.Close();
+                guess_file_.Close();
+                if (guess_file_.Open("/sdcard/sounds", kid_app::SoundGuessPackName(cat)) &&
+                    guess_pack_.Open(guess_file_) && kid_app::SoundGuessPlayable(cat, &guess_pack_)) {
+                    mask = static_cast<uint8_t>(mask | (1u << c));
+                }
+            }
+            guess_pack_.Close();
+            guess_file_.Close();
+            sound_guess_mask_.store(mask);
+        } else if (sd == kSoundSdAbsent) {
+            sound_guess_mask_.store(mask);
+        }
+        return mask;
+    }
+
+    void QueueRhythmHit(kid_app::DrumVoice voice) {
+        if (!rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false)) return;
+        RhythmSoundJob job{};
+        job.kind = RsndKind::DrumHit;
+        job.gen = rsnd_gen_.fetch_add(1) + 1;
+        job.drum_voice = voice;
+        xQueueOverwrite(rsnd_queue_, &job);
+    }
+
+    void QueueRhythmDemo(const kid_app::RhythmPattern& pattern) {
+        if (!rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false)) return;
+        RhythmSoundJob job{};
+        job.kind = RsndKind::DrumDemo;
+        job.gen = rsnd_gen_.fetch_add(1) + 1;
+        job.pattern = pattern;
+        xQueueOverwrite(rsnd_queue_, &job);
+    }
+
+    void QueueGuessSound(kid_app::SoundGuessCategory cat, uint16_t clip_id, bool after_clip) {
+        if (!rsnd_queue_ || !clip_id || quiet_hours_.load() || !PromptAllowed(false)) return;
+        RhythmSoundJob job{};
+        job.kind = RsndKind::GuessSound;
+        job.gen = rsnd_gen_.fetch_add(1) + 1;
+        job.guess_cat = cat;
+        job.guess_clip = clip_id;
+        job.after_clip = after_clip;
+        xQueueOverwrite(rsnd_queue_, &job);
+    }
+
+    void LogRhythmRound() {
+        const auto view = rhythm_band_.View();
+        if (view.round == 0 || view.round == rhythm_round_logged_) return;
+        rhythm_round_logged_ = view.round;
+        ESP_LOGI(TAG, "PET_RHYTHM_ROUND n=%u/%u beats=%u",
+                 static_cast<unsigned>(view.round), static_cast<unsigned>(view.rounds),
+                 static_cast<unsigned>(view.beat_count));
+    }
+
+    void LogSoundGuessRound() {
+        const auto view = sound_guess_.View();
+        if (view.round == 0 || view.round == guess_round_logged_) return;
+        guess_round_logged_ = view.round;
+        ESP_LOGI(TAG, "PET_SOUND_GUESS_ROUND n=%u/%u cat=%s clip=%u answer=%u",
+                 static_cast<unsigned>(view.round), static_cast<unsigned>(view.rounds),
+                 kid_app::SoundGuessCategoryName(sound_guess_.Category()),
+                 static_cast<unsigned>(sound_guess_.CurrentSoundClipId()),
+                 static_cast<unsigned>(sound_guess_.CorrectOption()));
+    }
+
+    void StartRhythmBand() {
+        StopRhythmSoundAudio();
+        EnsureRhythmSoundWorker();
+        uint32_t seed = game_seed_.exchange(0);
+        if (!seed) seed = esp_random();
+        const uint8_t stars = GameStarsNow(kid_app::kRhythmBandGameId);
+        kid_app::RhythmOutput out{};
+        if (!rhythm_band_.Start(seed, NowMs(), &out, stars)) {
+            ESP_LOGW(TAG, "PET_GAME_START_FAILED src=rhythm_band");
+            EndGame("start_failed");
+            return;
+        }
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            game_mode_ = GameMode::Rhythm;
+            motion_gesture_.store(0);
+            rhythm_shake_.store(true);
+            game_active_.store(true);
+            pet_mailbox_.game_only.store(true);
+            {
+                SceneStateLock anim_lock(anim_mutex_);
+                anim_director_.Reset(NowMs());
+            }
+            PublishGameSceneLocked();
+        }
+        rhythm_round_logged_ = 0;
+        ESP_LOGI(TAG, "PET_GAME_START src=rhythm_band rounds=%u stars=%u",
+                 static_cast<unsigned>(rhythm_band_.View().rounds), static_cast<unsigned>(stars));
+        LogRhythmRound();
+        ApplyRhythmOutput(out, /*published=*/true);
+    }
+
+    void ApplyRhythmOutput(const kid_app::RhythmOutput& out, bool published = false) {
+        if (out.finished) StopRhythmSoundAudio();
+        if (out.clip) PostGameClip(out.clip);
+        if (out.finished) {
+            EndGame(kid_app::GameEndName(rhythm_band_.Result().end));
+            return;
+        }
+        if (out.play_hit != kid_app::DrumVoice::None) {
+            QueueRhythmHit(out.play_hit);
+        } else if (out.play_demo) {
+            QueueRhythmDemo(rhythm_band_.CurrentPattern());
+        }
+        if (!out.redraw) return;
+        LogRhythmRound();
+        if (!published) {
+            SceneStateLock lock(scene_state_mutex_);
+            if (game_active_.load()) PublishGameSceneLocked();
+        }
+    }
+
+    void StartSoundGuess(kid_app::GameChoice chosen) {
+        const auto category = static_cast<kid_app::SoundGuessCategory>(
+            static_cast<uint8_t>(chosen) - static_cast<uint8_t>(kid_app::GameChoice::SoundAnimals));
+        StopRhythmSoundAudio();
+        EnsureRhythmSoundWorker();
+        bool pack_ready = false;
+        {
+            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+            guess_pack_.Close();
+            guess_file_.Close();
+            if (sound_sd_.load() == kSoundSdMounted &&
+                guess_file_.Open("/sdcard/sounds", kid_app::SoundGuessPackName(category)) &&
+                guess_pack_.Open(guess_file_)) {
+                pack_ready = true;
+            } else {
+                guess_pack_.Close();
+                guess_file_.Close();
+            }
+        }
+        uint32_t seed = game_seed_.exchange(0);
+        if (!seed) seed = esp_random();
+        const uint16_t game_id = kid_app::SoundGuessGameId(category);
+        const uint8_t stars = GameStarsNow(game_id);
+        kid_app::SoundGuessOutput out{};
+        if (!sound_guess_.Start(category, pack_ready ? &guess_pack_ : nullptr, seed, NowMs(),
+                                &out, stars)) {
+            CloseSoundGuessPack();
+            if (out.refusal == kid_app::SoundGuessRefusal::NoContent) {
+                ESP_LOGI(TAG, "PET_GAME_REFUSED reason=no_content game=%s pack=%s",
+                         kid_app::GameChoiceName(chosen), kid_app::SoundGuessPackName(category));
+                OpenGameMenuOn(chosen);
+            } else {
+                ESP_LOGW(TAG, "PET_GAME_START_FAILED src=sound_guess");
+                EndGame("start_failed");
+            }
+            return;
+        }
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            game_mode_ = GameMode::SoundGuess;
+            game_active_.store(true);
+            pet_mailbox_.game_only.store(true);
+            {
+                SceneStateLock anim_lock(anim_mutex_);
+                anim_director_.Reset(NowMs());
+            }
+            PublishGameSceneLocked();
+        }
+        guess_round_logged_ = 0;
+        ESP_LOGI(TAG, "PET_GAME_START src=sound_guess category=%s pack=%d stars=%u",
+                 kid_app::SoundGuessCategoryName(category), pack_ready ? 1 : 0,
+                 static_cast<unsigned>(stars));
+        LogSoundGuessRound();
+        ApplySoundGuessOutput(out, /*published=*/true);
+    }
+
+    void ApplySoundGuessOutput(const kid_app::SoundGuessOutput& out, bool published = false) {
+        if (out.stop_sound || out.finished) StopRhythmSoundAudio();
+        if (out.clip &&
+            (!rsnd_playing_.load() || out.stop_sound || out.finished || out.play_sound != 0)) {
+            PostGameClip(out.clip);
+        }
+        if (out.finished) {
+            EndGame(kid_app::GameEndName(sound_guess_.Result().end));
+            return;
+        }
+        if (out.play_sound != 0)
+            QueueGuessSound(sound_guess_.Category(), out.play_sound, out.sound_after_clip);
+        if (!out.redraw) return;
+        LogSoundGuessRound();
+        if (!published) {
+            SceneStateLock lock(scene_state_mutex_);
+            if (game_active_.load()) PublishGameSceneLocked();
+        }
+    }
+
+    void RhythmSoundAudioLoop() {
+        auto& audio = Application::GetInstance().GetAudioService();
+        int16_t pcm_chunk[480];
+        RhythmSoundJob job{};
+        for (;;) {
+            if (xQueueReceive(rsnd_queue_, &job, portMAX_DELAY) != pdTRUE) continue;
+            if (rsnd_gen_.load() != job.gen || quiet_hours_.load() || !PromptAllowed(false))
+                continue;
+
+            const uint64_t session = (uint64_t{0x52534E44u} << 32) | job.gen;  // "RSND"
+            if (job.kind == RsndKind::DrumHit) {
+                if (!perc_synth_.StartHit(job.drum_voice, 100)) continue;
+                audio.CancelLocalStoryPcm();
+                rsnd_playing_.store(true);
+                if (audio.BeginLocalStoryPcm(session)) {
+                    while (!perc_synth_.Done() && rsnd_gen_.load() == job.gen &&
+                           !quiet_hours_.load() && PromptAllowed(false)) {
+                        const size_t got = perc_synth_.Render(pcm_chunk, 240);
+                        if (got == 0) break;
+                        const uint8_t vol = PromptVolumePct();
+                        kid_app::ScalePcm(pcm_chunk, got, vol);
+                        int stalls = 0;
+                        while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
+                            if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                                !PromptAllowed(false) || ++stalls > 30) {
+                                perc_synth_.Reset();
+                                break;
+                            }
+                            vTaskDelay(pdMS_TO_TICKS(10));
+                        }
+                    }
+                }
+                rsnd_playing_.store(false);
+                continue;
+            }
+
+            if (job.kind == RsndKind::DrumDemo) {
+                if (!perc_synth_.StartDemo(job.pattern, 100, true)) continue;
+                bool begun = false;
+                for (int i = 0; i < 200 && !begun; ++i) {
+                    if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                        !PromptAllowed(false))
+                        break;
+                    begun = audio.BeginLocalStoryPcm(session);
+                    if (!begun) vTaskDelay(pdMS_TO_TICKS(15));
+                }
+                if (!begun) {
+                    perc_synth_.Reset();
+                    continue;
+                }
+                rsnd_playing_.store(true);
+                while (!perc_synth_.Done() && rsnd_gen_.load() == job.gen &&
+                       !quiet_hours_.load() && PromptAllowed(false)) {
+                    const size_t got = perc_synth_.Render(pcm_chunk, 480);
+                    if (got == 0) break;
+                    const uint8_t vol = PromptVolumePct();
+                    kid_app::ScalePcm(pcm_chunk, got, vol);
+                    int stalls = 0;
+                    while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
+                        if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                            !PromptAllowed(false) || ++stalls > 50) {
+                            perc_synth_.Reset();
+                            break;
+                        }
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                    }
+                }
+                rsnd_playing_.store(false);
+                continue;
+            }
+
+            if (job.kind == RsndKind::GuessSound) {
+                if (job.after_clip) vTaskDelay(pdMS_TO_TICKS(80));
+                kid_app::SoundGuessClip clip{};
+                bool loaded = false;
+                {
+                    std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                    if (rsnd_gen_.load() == job.gen) {
+                        loaded = kid_app::LoadSoundGuessClip(job.guess_cat, job.guess_clip,
+                                                             &guess_pack_, &clip);
+                    }
+                }
+                if (!loaded || clip.samples == 0) continue;
+                bool begun = false;
+                for (int i = 0; i < 400 && !begun; ++i) {
+                    if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                        !PromptAllowed(false))
+                        break;
+                    begun = audio.BeginLocalStoryPcm(session);
+                    if (!begun) vTaskDelay(pdMS_TO_TICKS(15));
+                }
+                if (!begun) continue;
+                rsnd_playing_.store(true);
+                ESP_LOGI(TAG, "PET_SOUND_GUESS_PLAY cat=%s clip=%u src=%s",
+                         kid_app::SoundGuessCategoryName(job.guess_cat),
+                         static_cast<unsigned>(job.guess_clip),
+                         kid_app::SoundGuessClipSourceName(clip.source));
+                size_t offset = 0;
+                while (offset < clip.samples && rsnd_gen_.load() == job.gen &&
+                       !quiet_hours_.load() && PromptAllowed(false)) {
+                    size_t got = 0;
+                    if (clip.source == kid_app::SoundGuessClip::Source::Pack) {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        if (rsnd_gen_.load() == job.gen)
+                            got = clip.Copy(offset, pcm_chunk, 480);
+                    } else {
+                        got = clip.Copy(offset, pcm_chunk, 480);
+                    }
+                    if (got == 0) break;
+                    const uint8_t vol = PromptVolumePct();
+                    kid_app::ScalePcm(pcm_chunk, got, vol);
+                    int stalls = 0;
+                    bool aborted = false;
+                    while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
+                        if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                            !PromptAllowed(false) || ++stalls > 50) {
+                            aborted = true;
+                            break;
+                        }
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                    }
+                    if (aborted) break;
+                    offset += got;
+                }
+                rsnd_playing_.store(false);
+            }
+        }
+    }
+
     // ---- Host-scripted self-test (unattended hardware trials) ----
     // The host writes a PETSELFTEST1 script into the last 4 KiB of ota_1
     // (beyond the app image) before a trial and erases it afterwards. The
@@ -7225,6 +7663,8 @@ def patch_board(text: str) -> str:
         '#include "kid_app/song_player.h"\n'
         '#include "kid_app/routine_timer.h"\n'
         '#include "kid_app/freertos_song_worker.h"\n'
+        '#include "kid_app/rhythm_game.h"\n'
+        '#include "kid_app/sound_guess.h"\n'
         '#include "esp_heap_caps.h"\n'
         '#include <dirent.h>\n'
         '#include <cstring>',

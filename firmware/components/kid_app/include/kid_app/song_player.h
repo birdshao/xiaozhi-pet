@@ -30,9 +30,9 @@ enum class SongKind : uint8_t { Song, Lullaby };
 constexpr size_t kMaxSongs = 16;  // card songs plus the built-in melodies
 // Room kept for the built-in melodies (melody_synth.h has at most this many),
 // so a card full of songs can never push them out of the list. The card gets
-// the rest. The built-in lullaby therefore always stays on the list, which is
+// the rest. The built-in lullabies therefore always stay on the list, which is
 // all that is offered in quiet hours.
-constexpr size_t kMaxBuiltinSongs = 6;
+constexpr size_t kMaxBuiltinSongs = 10;
 constexpr size_t kMaxCardSongs = kMaxSongs - kMaxBuiltinSongs;
 constexpr size_t kSongIdBytes = 40;
 

@@ -40,6 +40,11 @@ uint16_t GameMemoryIdOfChoice(GameChoice choice) {
         case GameChoice::Clap: return 3;
         case GameChoice::Ball: return kBallGameId;
         case GameChoice::Peekaboo: return kPeekabooGameId;
+        case GameChoice::SoundAnimals: return 40;
+        case GameChoice::SoundVehicles: return 41;
+        case GameChoice::SoundMusic: return 42;
+        case GameChoice::SoundHome: return 43;
+        case GameChoice::RhythmBand: return 44;
         default: break;
     }
     if (GameChoiceIsPlay(choice)) {

@@ -77,6 +77,15 @@ enum class PlayArt : uint16_t {
     Dots6 = 491, ShakeMe = 495, Tree = 497,
     Pos1 = 501, Pos2 = 502, Pos3 = 503,
     Statue = 511, Dance = 512, Moon = 513,
+    // V9-3C SoundGuess pictures (514..544; 514..549 reserved for rhythm-sound).
+    Cow = 514, Pig = 515, Rooster = 516, Sheep = 517, Frog = 518, Horse = 519,
+    VehCar = 520, Train = 521, VehBus = 522, Ambulance = 523, VehPlane = 524, VehBoat = 525,
+    Bike = 526, FireTruck = 527,
+    InstDrum = 528, InstPiano = 529, InstViolin = 530, InstGuitar = 531,
+    InstTrumpet = 532, InstBell = 533, InstFlute = 534, InstXylophone = 535,
+    InstTriangle = 536, InstWindChime = 537,
+    Doorbell = 538, Phone = 539, Faucet = 540, AlarmClock = 541,
+    DoorKnock = 542, ClapHands = 543, Kettle = 544,
     // V10 cognitive, math, logic, emotion & daily safety simple icons (550..599).
     CompareMore = 550, CompareLess = 551,
     Banana = 552, Grapes = 553,
@@ -99,7 +108,7 @@ enum class PlayArt : uint16_t {
 constexpr bool PlayArtSimple(uint16_t id) {
     return (id >= 401 && id <= 409) || (id >= 411 && id <= 416) || id == 421 || id == 422 ||
            (id >= 461 && id <= 464) || (id >= 471 && id <= 475) || (id >= 481 && id <= 485) || id == 491 || id == 495 ||
-           id == 497 || (id >= 501 && id <= 503) || (id >= 511 && id <= 513) ||
+           id == 497 || (id >= 501 && id <= 503) || (id >= 511 && id <= 544) ||
            (id >= 550 && id <= 599);
 }
 // Shapes used inside composites: 0 circle 1 square 2 triangle 3 star 4 heart.

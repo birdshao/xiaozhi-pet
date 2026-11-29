@@ -28,6 +28,11 @@ ActionHint DefaultGameActionHint(const GameView& g) {
                    ? ActionHint::PressToStart
                    : ActionHint::None;
     }
+    if (g.sound == kSoundRhythm) {
+        return static_cast<RhythmPhase>(g.sa) == RhythmPhase::Listen
+                   ? ActionHint::PressToStart
+                   : ActionHint::None;
+    }
     if (g.motion == 1) return ActionHint::TiltBoard;
     if (g.motion == 2) return g.hidden ? ActionHint::FlipFaceUp : ActionHint::FlipFaceDown;
     if (g.play == 3) return ActionHint::DialSelectPress;

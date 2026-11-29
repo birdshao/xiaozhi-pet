@@ -33,4 +33,17 @@ GameView RoutineGameView(const RoutineView& view) {
     return g;
 }
 
+GameView RhythmGameView(const RhythmView& view) {
+    GameView g;
+    g.sound = kSoundRhythm;
+    g.sa = static_cast<uint8_t>(view.phase);
+    g.sb = view.beat_count;
+    g.sc = view.voice_mask;
+    g.sd = view.retried ? 1 : 0;
+    g.round = view.round;
+    g.rounds = view.rounds;
+    g.feedback = view.feedback;
+    return g;
+}
+
 }  // namespace kid_app
