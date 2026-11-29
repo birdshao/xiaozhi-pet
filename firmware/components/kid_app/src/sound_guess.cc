@@ -561,7 +561,7 @@ void SoundGuessSession::BeginRound(uint32_t now_ms, bool first_round, SoundGuess
 
     option_art_ = cards;
     correct_ = answer_pos;
-    choice_.Open(3, 0);
+    choice_.Reset(3, 0);
     phase_ = Phase::Asking;
     feedback_ = GameFeedback::None;
     tries_ = 0;
@@ -604,13 +604,13 @@ SoundGuessOutput SoundGuessSession::Input(GameInput input, uint32_t now_ms) {
         const bool moved = choice_.Move(input == GameInput::Up ? -1 : 1);
         if (moved) {
             out.redraw = true;
-            out.clip = GameArtTone(option_art_[choice_.Selected()]);
+            out.clip = GameArtTone(option_art_[choice_.Index()]);
         }
         return out;
     }
 
     if (input == GameInput::Press) {
-        if (choice_.Selected() == correct_) {
+        if (choice_.Index() == correct_) {
             ++result_.correct;
             phase_ = Phase::Right;
             feedback_ = GameFeedback::Right;
@@ -629,7 +629,7 @@ SoundGuessOutput SoundGuessSession::Input(GameInput input, uint32_t now_ms) {
             out.sound_after_clip = true;
         } else {
             // Show the right card calmly, no reward and no penalty.
-            choice_.Open(3, correct_);
+            choice_.Reset(3, correct_);
             phase_ = Phase::Reveal;
             feedback_ = GameFeedback::Reveal;
             phase_until_ms_ = now_ms + kRevealMs;
@@ -669,7 +669,7 @@ GameView SoundGuessSession::View() const {
     v.rounds = result_.rounds;
     v.round = static_cast<uint8_t>(std::min<int>(result_.played + 1, result_.rounds));
     v.option_count = 3;
-    v.highlight = choice_.Selected();
+    v.highlight = choice_.Index();
     v.feedback = feedback_;
     v.question_art = static_cast<uint16_t>(GameArt::Listen);
     v.options = option_art_;

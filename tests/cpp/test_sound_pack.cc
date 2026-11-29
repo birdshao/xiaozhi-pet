@@ -413,14 +413,14 @@ void TestToolPack(const std::string& dir) {
     // V8: every reviewed care line is in the demo pack too.
     for (size_t i = 0; i < CarePhraseCount(); ++i)
         assert(pack.Find(CarePhraseAt(i).id, &info));
-    // V9 1E / V10: spoken game rules (memory 6 shares 621).
+    // V9 1E / 3BC / V10: spoken game rules (621..667, memory 6 shares 621).
     size_t rules = 0;
     for (uint16_t game = kGameRuleFirstId; game <= kGameRuleLastId; ++game)
         if (game != kGameRuleMemory6 && GameHasRule(game)) {
             assert(pack.Find(GameRuleKpsId(game), &info));
             ++rules;
         }
-    assert(rules >= 25);
+    assert(rules == 30);
     assert(pack.ClipCount() == HomeMenu::kItemCount + phrases + CarePhraseCount() + rules);
     SoundBank bank;
     bank.UsePack(&pack);
