@@ -177,7 +177,7 @@ void TestRealV4BlobUpgradesToV5(const std::string& dir) {
            l.Care().BirthMonth() == 5 && l.Care().BirthDay() == 20 &&
            l.Care().GetHabit().habit == Habit::BrushTeeth);
     // Defaulted v5 extension fields before the first v5 commit:
-    assert(!l.Care().HasV5Data() && l.Care().GetAgeBand() == AgeBand::Unset &&
+    assert(!l.Care().HasV5Data() && l.Care().GetAgeBand() == ChildAgeBand::Unset &&
            l.Care().MicEnabled() && l.Care().TotalStars() == 0);
     assert(disk.writes == 0);
 

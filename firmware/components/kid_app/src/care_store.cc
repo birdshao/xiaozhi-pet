@@ -143,10 +143,10 @@ const char* StickerName(Sticker s) {
     return i < kStickerCount ? kNames[i] : "unknown";
 }
 
-const char* AgeBandName(AgeBand band) {
-    static const char* const kNames[kAgeBandCount + 1] = {"unset", "3", "4", "5", "6+"};
+const char* ChildAgeBandName(ChildAgeBand band) {
+    static const char* const kNames[kChildAgeBandCount + 1] = {"unset", "3", "4", "5", "6+"};
     const uint8_t i = static_cast<uint8_t>(band);
-    return i <= kAgeBandCount ? kNames[i] : "unset";
+    return i <= kChildAgeBandCount ? kNames[i] : "unset";
 }
 
 int StarSlotOfGameId(uint16_t game_id) {
@@ -425,8 +425,8 @@ CareResult CareStore::Apply(const CareEvent& e) {
             if (dated) next.MarkWeek(day, kWeekPlay);
             break;
         case CareEventKind::AgeBandSet:
-            if (e.slot || e.option > kAgeBandCount) return CareResult::Rejected;
-            next.age_band_ = static_cast<AgeBand>(e.option);
+            if (e.slot || e.option > kChildAgeBandCount) return CareResult::Rejected;
+            next.age_band_ = static_cast<ChildAgeBand>(e.option);
             break;
         case CareEventKind::MicEnabledSet:
             if (e.slot || e.option > 1) return CareResult::Rejected;
@@ -596,7 +596,7 @@ uint8_t CareStore::WeekMaskOn(uint32_t day) const {
 }
 
 bool CareStore::HasV5Data() const {
-    if (age_band_ != AgeBand::Unset || !mic_enabled_ || branch_book_id_ != 0 ||
+    if (age_band_ != ChildAgeBand::Unset || !mic_enabled_ || branch_book_id_ != 0 ||
         branch_endings_mask_ != 0 || tooth_brushes_ != 0 || hand_washes_ != 0 ||
         tooth_streak_ != 0 || tooth_best_ != 0 || tooth_last_day_ != 0 ||
         week_anchor_day_ != 0 || week_bits_ != 0)
@@ -723,11 +723,11 @@ bool CareStore::EncodeV5Ext(uint8_t* b, size_t size) const {
 }
 
 bool CareStore::DecodeV5Ext(const uint8_t* b, size_t size) {
-    if (!b || size != kV5ExtBytes || b[0] != kV5ExtFormat || b[1] > kAgeBandCount ||
+    if (!b || size != kV5ExtBytes || b[0] != kV5ExtFormat || b[1] > kChildAgeBandCount ||
         (b[2] & ~1u) != 0)
         return false;
     CareStore next = *this;
-    next.age_band_ = static_cast<AgeBand>(b[1]);
+    next.age_band_ = static_cast<ChildAgeBand>(b[1]);
     next.mic_enabled_ = (b[2] & 1u) == 0;
     next.branch_endings_mask_ = b[3];
     next.branch_book_id_ = Get16(b, 4);

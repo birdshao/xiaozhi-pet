@@ -367,7 +367,7 @@ void TestStickersAndWardrobe() {
     assert(c.Stickers() == 0 && c.Worn(WearSlot::Head) == 0 && c.GetTotals().All() == 0 &&
            c.BirthMonth() == 3 && c.BirthDay() == 8 && c.GetHabit().habit == Habit::BrushTeeth &&
            c.GetHabit().total == 0 && c.MostFed() == Food::None &&
-           c.GetAgeBand() == AgeBand::Age4 && !c.MicEnabled() && c.TotalStars() == 0 &&
+           c.GetAgeBand() == ChildAgeBand::Age4 && !c.MicEnabled() && c.TotalStars() == 0 &&
            c.ToothBrushes() == 0 && c.HandWashes() == 0 && c.WeekBits() == 0 &&
            c.BranchBookId() == 0 && c.BranchEndingsMask() == 0);
 }
@@ -797,8 +797,8 @@ void TestV9Batch2CareStore() {
 
     // ToothBrushed streak, multi-brush same day, gap reset, HandWashed, stickers.
     CareStore c{};
-    assert(!c.HasV5Data() && c.GetAgeBand() == AgeBand::Unset && c.MicEnabled());
-    assert(std::string(AgeBandName(AgeBand::Age6Plus)) == "6+");
+    assert(!c.HasV5Data() && c.GetAgeBand() == ChildAgeBand::Unset && c.MicEnabled());
+    assert(std::string(ChildAgeBandName(ChildAgeBand::Age6Plus)) == "6+");
     for (int d = 0; d < 7; ++d) {
         assert(c.Apply(Ev(id++, CareEventKind::ToothBrushed, MemorySource::Device,
                           m0 + d * 1440)) == CareResult::Applied);

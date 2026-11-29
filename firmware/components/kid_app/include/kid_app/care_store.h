@@ -65,10 +65,10 @@ constexpr uint32_t kAllStickers = (1u << kStickerCount) - 1;
 constexpr uint32_t StickerBit(Sticker s) { return 1u << static_cast<uint8_t>(s); }
 const char* StickerName(Sticker s);
 
-// ---- V9 Batch 2: age band, weekly review bits, game stars (ledger v5 +32 B) ----
-enum class AgeBand : uint8_t { Unset = 0, Age3 = 1, Age4 = 2, Age5 = 3, Age6Plus = 4 };
-constexpr uint8_t kAgeBandCount = 4;
-const char* AgeBandName(AgeBand band);
+// ---- V9 Batch 2: child age band, weekly review bits, game stars (ledger v5 +32 B) ----
+enum class ChildAgeBand : uint8_t { Unset = 0, Age3 = 1, Age4 = 2, Age5 = 3, Age6Plus = 4 };
+constexpr uint8_t kChildAgeBandCount = 4;
+const char* ChildAgeBandName(ChildAgeBand band);
 
 constexpr uint8_t kWeekEat = 1u << 0;
 constexpr uint8_t kWeekCare = 1u << 1;
@@ -131,7 +131,7 @@ enum class CareEventKind : uint8_t {
     HandWashed,      // hand-washing routine finished (Device)
     SeriesFinished,  // option = series id >= 1 (Device)
     BranchEnding,    // slot = book id >= 1, option = ending index 0..7 (Device)
-    AgeBandSet,      // option = AgeBand 0..4 (Parent)
+    AgeBandSet,      // option = ChildAgeBand 0..4 (Parent)
     MicEnabledSet,   // option = 0 (off) or 1 (on) (Parent)
 };
 
@@ -221,7 +221,7 @@ public:
     uint8_t BirthDay() const { return birth_day_; }
 
     // V9 Batch 2 (ledger v5 extension) accessors:
-    AgeBand GetAgeBand() const { return age_band_; }
+    ChildAgeBand GetAgeBand() const { return age_band_; }
     bool MicEnabled() const { return mic_enabled_; }
     uint16_t BranchBookId() const { return branch_book_id_; }
     uint8_t BranchEndingsMask() const { return branch_endings_mask_; }
@@ -266,7 +266,7 @@ private:
     Totals totals_{};
     Today today_{};
     // V9 Batch 2 (ledger v5 +32 B extension):
-    AgeBand age_band_ = AgeBand::Unset;
+    ChildAgeBand age_band_ = ChildAgeBand::Unset;
     bool mic_enabled_ = true;
     uint16_t branch_book_id_ = 0;
     uint8_t branch_endings_mask_ = 0;

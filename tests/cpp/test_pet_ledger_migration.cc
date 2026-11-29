@@ -691,7 +691,7 @@ void TestPersistPolicy() {
     assert(!RestoredStoryNeedsHome(PetMode::Story, true));
     assert(!RestoredStoryNeedsHome(PetMode::Idle, false));
 
-    assert(NvsBlobEntries(Ledger::kBytes) == 62);  // v4: +96 byte care store (59 at v3)
+    assert(NvsBlobEntries(Ledger::kBytes) == 63);  // v5: +32 byte care v5 ext (62 at v4, 59 at v3)
     assert(NvsBlobEntries(PetCheckpointCodec::kBytes) == 36);
     assert(NvsBlobEntries(32) == 3);
 }
