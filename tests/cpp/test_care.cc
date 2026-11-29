@@ -239,9 +239,11 @@ void TestTodayRollAndSaturation() {
     for (int i = 0; i < 70000; ++i)
         c.Apply(Ev(id++, CareEventKind::Fed, MemorySource::DialChoice, d2, 0, 1));
     assert(c.GetTotals().feeds == UINT16_MAX && c.FoodCount(Food::Fish) == UINT16_MAX);
-    uint8_t buf[CareStore::kBytes];
+    uint8_t buf[CareStore::kBytes], ext[CareStore::kV5ExtBytes];
     CareStore back{};
-    assert(c.Encode(buf, sizeof(buf)) && CareStore::Decode(buf, sizeof(buf), &back) && back == c);
+    assert(c.Encode(buf, sizeof(buf)) && c.EncodeV5Ext(ext, sizeof(ext)) &&
+           CareStore::Decode(buf, sizeof(buf), &back) &&
+           back.DecodeV5Ext(ext, sizeof(ext)) && back == c);
 }
 
 void TestHabits() {
@@ -389,8 +391,10 @@ void TestCodecStrict() {
     c.Apply(Ev(id++, CareEventKind::HabitDone, MemorySource::Button, m));
     c.EarnStickers(MemoryStore::Growth{});
     c.Apply(Ev(id++, CareEventKind::Dressed, MemorySource::DialChoice, 0, 0, 1));
-    assert(c.Encode(b, sizeof(b)));
-    assert(CareStore::Decode(b, sizeof(b), &back) && back == c);
+    uint8_t ext[CareStore::kV5ExtBytes];
+    assert(c.Encode(b, sizeof(b)) && c.EncodeV5Ext(ext, sizeof(ext)));
+    assert(CareStore::Decode(b, sizeof(b), &back) && back.DecodeV5Ext(ext, sizeof(ext)) &&
+           back == c);
     // Every single-bit flip is either rejected or decodes to something that
     // re-encodes to exactly those bytes (canonical form).
     size_t rejected = 0;
