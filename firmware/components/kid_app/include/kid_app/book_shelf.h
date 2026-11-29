@@ -11,6 +11,8 @@
 
 namespace kid_app {
 
+struct CareEvent;
+
 // V9 bookshelf (docs/V9_MENU_DEEPENING_PROPOSAL.md B1). "Story" first shows
 // the books on the card, three to a row: the dial picks, a press opens, a
 // long press goes home. Pure logic: the board scans /sdcard/books once (a
@@ -35,6 +37,10 @@ struct ShelfBook {
     ShelfEntry entry{};
     uint8_t series_count = 0;
     const uint8_t* thumb = nullptr;  // owned by the board, stable for the run
+    // V9 B4 bedtime picker metadata (0 = unknown / none; filled by ScanShelf):
+    uint8_t page_count = 0;
+    uint8_t question_count = 0;
+    bool branching = false;
 };
 
 struct ShelfStep {
@@ -83,5 +89,19 @@ private:
 // The Shelf scene: book_page packs the row start (bits 8-14) and selection
 // (bits 0-7) so the planner and the packed scene word see every move.
 SceneModel ShelfScene(const ShelfView& view);
+
+// V9 B2: true when every volume 1..series_count of `series_id` (>= 1) is on
+// `shelf` and has been finished (in `recent` or equal to `just_finished_id`).
+bool IsSeriesFinished(const BookShelf& shelf, uint16_t series_id, uint8_t series_count,
+                      const uint16_t* recent, size_t recent_count,
+                      uint16_t just_finished_id = 0);
+bool BookSeriesFinishedEvent(uint16_t series_id, uint64_t event_id, uint32_t care_minute,
+                             CareEvent* out);
+
+// V9 B4: pick the best bedtime book index on `shelf` (-1 when empty). Prefers
+// unread question-free short books (<= kBedtimeShortPages) and the next unread
+// volume of a started series, never skipping ahead in a series.
+constexpr uint8_t kBedtimeShortPages = 8;
+int PickBedtimeBook(const BookShelf& shelf, const uint16_t* recent, size_t recent_count);
 
 }  // namespace kid_app

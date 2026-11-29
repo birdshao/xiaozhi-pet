@@ -33,6 +33,16 @@ enum class CareLine : uint8_t {
     GrowDiary,       // C3: arg = the stage reached today (before good night)
     WishHit,         // C4: fed today's wish (three hearts)
     // C4 also adds DiaryFood args 7 (dumplings), 8 (zongzi), 9 (mooncake).
+    // V9 Batch 2 (slice 2C): C5 Sunday weekly review, B2 series done, B4 bedtime story ask.
+    WeekOpen,
+    WeekQuiet,
+    WeekEat,
+    WeekCare,
+    WeekPlay,
+    WeekHabit,
+    WeekClose,
+    SeriesDone,
+    BedtimeAsk,
 };
 
 // V9 lines (ids kFirstDraftCareId..) are TTS drafts until an adult has
@@ -90,5 +100,23 @@ uint16_t BoredReliefClip(uint8_t bored_level, Temperament t);
 // grew: the growth stage reached yesterday or today (GrewOn), 0 = none.
 size_t ComposeMorning(Temperament t, Feel feel, Festival festival, Habit habit, uint16_t* out,
                       size_t max, uint8_t grew = 0);
+
+// V9 C5: Sunday bedtime diary page 2 ("this week"), read-only from CareStore.
+struct WeeklyReview {
+    bool enabled = false;                   // true on Sunday when the clock is plausible
+    uint32_t sunday = 0;                    // civil day of that Sunday
+    std::array<uint8_t, kWeekDays> days{};  // days[0] = sunday - 6 .. days[6] = sunday
+    uint8_t eat_days = 0;
+    uint8_t care_days = 0;
+    uint8_t play_days = 0;
+    uint8_t habit_days = 0;
+    bool Any() const { return eat_days || care_days || play_days || habit_days; }
+};
+bool IsSunday(const CivilTime& now, bool clock_ok);
+WeeklyReview MakeWeeklyReview(const CareStore& care, const CivilTime& now, bool clock_ok);
+// Day-count bucket for weekly review lines: 0 = none, 1 = 1..2 days,
+// 2 = 3..5 days, 3 = 6..7 days.
+uint8_t WeekDayBucket(uint8_t days);
+size_t ComposeWeeklyReview(const WeeklyReview& week, Temperament t, uint16_t* out, size_t max);
 
 }  // namespace kid_app

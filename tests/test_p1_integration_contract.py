@@ -1906,6 +1906,40 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('epd_exit_key_busy_', patched)
         self.assertIn('"matrixmidexit"', patched)
 
+    def test_v9_2c_care_and_books_wiring(self):
+        patched = self._board()
+        # C2: routine natural completion posts a Device CareEvent and links matching habits.
+        start_sound = self._body(patched, 'bool StartSound(')
+        self.assertIn('kid_app::RoutineLinksHabit(', start_sound)
+        self.assertIn('routine_.Open(rkind, now, quiet_hours_.load(), &routine_out, habit_link)',
+                      start_sound)
+        routine = self._body(patched, 'void ApplyRoutineOutput(')
+        self.assertIn('kid_app::RoutineCareEvent(record,', routine)
+        self.assertIn('posted = pet_service_.PostCare(care_event)', routine)
+        self.assertIn('PET_CARE_ROUTINE kind=%s seconds=%u source=device posted=%d', routine)
+        self.assertIn('StartCare(kid_app::CareKind::Habit)', routine)
+        # C5: Sunday weekly review in StartCare + ComposeWeeklyReview in ApplyCareOutput.
+        start_care = self._body(patched, 'void StartCare(')
+        self.assertIn('kid_app::MakeWeeklyReview(care, today, true)', start_care)
+        self.assertIn('ctx.bedtime_book = BedtimeBookAvailable();', start_care)
+        apply_care = self._body(patched, 'void ApplyCareOutput(')
+        self.assertIn('kid_app::ComposeWeeklyReview(', apply_care)
+        self.assertIn('PET_CARE_WEEK lines=%u', apply_care)
+        # B4: bedtime story pick from the ritual enters Story in bedtime mode.
+        self.assertIn('if (out.story)', apply_care)
+        self.assertIn('StartBedtimeStory()', apply_care)
+        bed_story = self._body(patched, 'bool StartBedtimeStory()')
+        self.assertIn('kid_app::PickBedtimeBook(shelf_, recent, recent_count)', bed_story)
+        self.assertIn('bedtime_story_force_.store(true)', bed_story)
+        self.assertIn('pet_service_.PostLocal(kid_app::PetAction::StartStory)', bed_story)
+        # B2: reading achievements go through BookBranchEndingEvent and BookSeriesFinishedEvent.
+        ach = self._body(patched, 'void RecordBookAchievements(')
+        self.assertIn('kid_app::BookBranchEndingEvent(book_outline_, step.branch_ending,', ach)
+        self.assertIn('kid_app::IsSeriesFinished(shelf_, book_outline_.series_id,', ach)
+        self.assertIn('kid_app::BookSeriesFinishedEvent(book_outline_.series_id,', ach)
+        self.assertIn('pet_service_.PostCare(care_event)', ach)
+        self.assertIn('pet_service_.PostCare(series_event)', ach)
+
 
 if __name__ == "__main__":
     unittest.main()

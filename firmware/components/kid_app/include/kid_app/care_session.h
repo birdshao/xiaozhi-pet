@@ -56,6 +56,9 @@ Food TodayWish(uint32_t day, Temperament t, const Season& season);
 // CareView::variant of the feed menu and the diary: the treat's picture.
 constexpr uint16_t TreatVariant(Treat t) { return static_cast<uint16_t>(t); }
 static_assert(TreatVariant(Treat::Mooncake) == kFeedVariantMooncake, "care_view.h");
+static_assert(kCareWeekDays == kWeekDays, "care_view.h");
+static_assert(kCareWeekEat == kWeekEat && kCareWeekCare == kWeekCare &&
+              kCareWeekPlay == kWeekPlay && kCareWeekHabit == kWeekHabit, "care_view.h");
 // Food picture number (HomeLook::wish, CareView::food): 1..7 the food,
 // 8 zongzi, 9 mooncake (food 8 drawn by its season); 0 = none.
 uint8_t WishPicture(Food food, Treat treat);
@@ -73,7 +76,9 @@ struct CareOutput {
     CareEvent event{};       // id and minute are filled in by the board
     bool sleep = false;      // lullaby / diary done: hand over to the sleep flow
     CareKind next = CareKind::None;  // bedtime ritual: the step to start next
-    bool song = false;  // V9 S4: the child chose the lullaby: play it, then sleep
+    bool song = false;        // V9 S4: the child chose the lullaby: play it, then sleep
+    bool story = false;       // V9 B4: the child chose the bedtime story: read it, then sleep
+    bool week_lines = false;  // V9 C5: Sunday diary moved onto page 2 ("this week")
 };
 
 // What a session may know about the pet when it starts.
@@ -92,6 +97,8 @@ struct CareContext {
     bool lullaby = false;    // a lullaby to play (built in or on the card): the diary asks (S4)
     Season season{};         // seasonal foods on today's menu (C4)
     Food wish = Food::None;  // today's wish (TodayWish): three hearts (C4)
+    WeeklyReview week{};       // V9 C5: Sunday weekly review (page 2 of the diary)
+    bool bedtime_book = false; // V9 B4: a bedtime story is available (3 cards in Bedsong)
 };
 
 class CareSession {
@@ -120,6 +127,7 @@ public:
 
     bool Active() const { return active_; }
     CareKind Kind() const { return kind_; }
+    const WeeklyReview& Week() const { return ctx_.week; }
     // Motion sessions want gestures (and lull resting windows).
     bool WantsMotion() const {
         return active_ && (kind_ == CareKind::Bath || kind_ == CareKind::Tickle ||

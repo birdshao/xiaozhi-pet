@@ -161,6 +161,27 @@ constexpr CarePhrase kPhrases[] = {
     {1366, L::GrowDiary, 1, kAny, "今天我好像长大了一点点。"},
     {1367, L::GrowDiary, 2, kAny, "今天我变成大团团啦。"},
     {1368, L::GrowDiary, 3, kAny, "今天我变成团团队长啦，是你陪我长大的。"},
+    // C5 Sunday weekly review ("this week", page 2 of Sunday's diary).
+    {1501, L::WeekOpen, 0, kCurious, "星期天到啦，我们看看这一周发现了什么吧！"},
+    {1502, L::WeekOpen, 0, kGentle, "这一周过得好快呀，我们一起来回顾一下吧。"},
+    {1503, L::WeekOpen, 0, kLively, "哇，星期天啦！看看这一周我们做了多少事！"},
+    {1504, L::WeekQuiet, 0, kAny, "这一周我们安安静静地休息，也很舒服呀。"},
+    {1511, L::WeekEat, 1, kAny, "这一周你记得喂我吃好吃的。"},
+    {1512, L::WeekEat, 2, kAny, "这一周好多天我们都一起吃饭啦。"},
+    {1513, L::WeekEat, 3, kAny, "这一周你几乎天天都喂我吃饭，好饱呀！"},
+    {1514, L::WeekCare, 1, kAny, "这一周你帮我洗干净、照顾了我。"},
+    {1515, L::WeekCare, 2, kAny, "这一周好多天你都把团团照顾得干干净净。"},
+    {1516, L::WeekCare, 3, kAny, "这一周你天天都细心照顾我，真温暖。"},
+    {1517, L::WeekPlay, 1, kAny, "这一周我们一起读了书、玩了游戏。"},
+    {1518, L::WeekPlay, 2, kAny, "这一周好多天我们都在一起读书和玩耍。"},
+    {1519, L::WeekPlay, 3, kAny, "这一周我们天天一起看书玩游戏，太开心啦！"},
+    {1520, L::WeekHabit, 1, kAny, "这一周你还坚持打了卡，真棒。"},
+    {1521, L::WeekHabit, 2, kAny, "这一周好多天你都做到了好习惯，真厉害。"},
+    {1522, L::WeekHabit, 3, kAny, "这一周你几乎每天都完成好习惯，太棒啦！"},
+    {1523, L::WeekClose, 0, kAny, "新的一周也要一起加油哦，晚安。"},
+    // B2 series finished & B4 bedtime story ritual prompt.
+    {1531, L::SeriesDone, 0, kAny, "哇，这一套故事书我们全部读完啦！"},
+    {1532, L::BedtimeAsk, 0, kAny, "睡前想听摇篮曲，还是读一本睡前故事书呀？"},
 };
 constexpr size_t kCount = sizeof(kPhrases) / sizeof(kPhrases[0]);
 
@@ -279,6 +300,58 @@ size_t ComposeMorning(Temperament t, Feel feel, Festival festival, Habit habit, 
     if (festival != Festival::None) add(L::FestivalHello, static_cast<uint8_t>(festival));
     if (habit != Habit::None) add(L::HabitRemind, static_cast<uint8_t>(habit));
     if (grew) add(L::GrowMorning, grew);  // V9 C3
+    return n;
+}
+
+bool IsSunday(const CivilTime& now, bool clock_ok) {
+    if (!clock_ok || !PlausibleWallClock(now)) return false;
+    return CivilFromEpoch(EpochFromCivil(now)).weekday == 0;
+}
+
+WeeklyReview MakeWeeklyReview(const CareStore& care, const CivilTime& now, bool clock_ok) {
+    WeeklyReview w{};
+    if (!IsSunday(now, clock_ok)) return w;
+    const uint32_t sunday = CareDay(CareMinute(now, true));
+    if (!sunday) return w;
+    w.enabled = true;
+    w.sunday = sunday;
+    for (uint8_t i = 0; i < kWeekDays; ++i) {
+        const uint32_t back = static_cast<uint32_t>(kWeekDays - 1u - i);
+        const uint32_t d = sunday >= back ? sunday - back : 0;
+        const uint8_t mask = d ? care.WeekMaskOn(d) : 0;
+        w.days[i] = mask;
+        if (mask & kWeekEat) ++w.eat_days;
+        if (mask & kWeekCare) ++w.care_days;
+        if (mask & kWeekPlay) ++w.play_days;
+        if (mask & kWeekHabit) ++w.habit_days;
+    }
+    return w;
+}
+
+uint8_t WeekDayBucket(uint8_t days) {
+    if (days == 0) return 0;
+    if (days <= 2) return 1;
+    if (days <= 5) return 2;
+    return 3;
+}
+
+size_t ComposeWeeklyReview(const WeeklyReview& week, Temperament t, uint16_t* out, size_t max) {
+    if (!out || !max || !week.enabled) return 0;
+    size_t n = 0;
+    auto add = [&](CareLine line, uint8_t arg) {
+        const uint16_t id = CarePhraseId(line, arg, t);
+        if (id && n < max) out[n++] = id;
+    };
+    add(L::WeekOpen, 0);
+    if (!week.Any()) {
+        add(L::WeekQuiet, 0);
+    } else {
+        if (week.eat_days) add(L::WeekEat, WeekDayBucket(week.eat_days));
+        if (week.care_days) add(L::WeekCare, WeekDayBucket(week.care_days));
+        if (week.play_days) add(L::WeekPlay, WeekDayBucket(week.play_days));
+        if (week.habit_days) add(L::WeekHabit, WeekDayBucket(week.habit_days));
+    }
+    add(L::WeekClose, 0);
     return n;
 }
 

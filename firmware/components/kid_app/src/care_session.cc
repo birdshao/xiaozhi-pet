@@ -209,7 +209,10 @@ bool CareSession::Start(CareKind kind, const CareContext& context, uint32_t now_
                 out->clip = CarePhraseId(CareLine::TickleStart, 0, t);
             }
             break;
-        case CareKind::Bedsong: out->clip = CarePhraseId(CareLine::SongAsk, 0, t); break;
+        case CareKind::Bedsong:
+            out->clip = CarePhraseId(ctx_.bedtime_book ? CareLine::BedtimeAsk : CareLine::SongAsk,
+                                     0, t);
+            break;
         case CareKind::Lull: out->clip = CarePhraseId(CareLine::LullStart, 0, t); break;
         case CareKind::Tidy:
             out->clip = CarePhraseId(CareLine::TidyStart, 0, t);
@@ -239,7 +242,7 @@ uint8_t CareSession::CardCount() const {
         case CareKind::Feed: return menu_count_;
         case CareKind::Dress: return dress_count_ ? dress_count_ : 1;
         case CareKind::Habit: return 1;
-        case CareKind::Bedsong: return 2;
+        case CareKind::Bedsong: return ctx_.bedtime_book ? 3 : 2;
         default: return 0;
     }
 }
@@ -250,7 +253,12 @@ uint16_t CareSession::CardArt(uint8_t i) const {
         case CareKind::Dress:
             return dress_count_ ? WardrobeArt(dress_[i]) : static_cast<uint16_t>(CareArt::Lock);
         case CareKind::Habit: return HabitArt(ctx_.habit);
-        case CareKind::Bedsong:  // the moon with a note, or TuanTuan asleep
+        case CareKind::Bedsong:  // lullaby, (optional bedtime book), or straight to sleep
+            if (ctx_.bedtime_book) {
+                return i == 0   ? static_cast<uint16_t>(SoundArt::Lullaby)
+                       : i == 1 ? HabitArt(Habit::ReadBook)
+                                : static_cast<uint16_t>(PlayArt::Sleep);
+            }
             return i == 0 ? static_cast<uint16_t>(SoundArt::Lullaby)
                           : static_cast<uint16_t>(PlayArt::Sleep);
         default: return 0;
@@ -329,8 +337,22 @@ CareOutput CareSession::Input(GameInput input, uint32_t now_ms) {
         return out;
     }
     if (kind_ == CareKind::Diary) {
+        if (ctx_.week.enabled) {
+            if (page_ == 0 && (input == GameInput::Press || input == GameInput::Down)) {
+                page_ = 1;
+                out.redraw = true;
+                out.week_lines = true;
+                return out;
+            }
+            if (page_ == 1 && input == GameInput::Up) {
+                page_ = 0;
+                out.redraw = true;
+                out.clip = kTick;
+                return out;
+            }
+        }
         if (input != GameInput::Press) return out;
-        return AfterDiary(now_ms);  // bedtime ritual: a lullaby, then to sleep
+        return AfterDiary(now_ms);  // bedtime ritual: lullaby / bedtime book / sleep
     }
     if (kind_ == CareKind::Tickle && seed_ &&
         (input == GameInput::Up || input == GameInput::Down)) {
@@ -358,15 +380,21 @@ CareOutput CareSession::Input(GameInput input, uint32_t now_ms) {
     }
     // Press.
     if (kind_ == CareKind::Bedsong) {
-        if (index_ != 0) {  // "no song": TuanTuan goes to bed (the lull step)
+        if (index_ == 0) {
+            // No spoken answer: the lullaby itself is the answer (a line here
+            // would talk over the first bars).
             CareOutput done = Finish(0, now_ms);
-            done.next = CareKind::Lull;
+            done.song = true;  // the board plays the lullaby, then the sleep flow
             return done;
         }
-        // No spoken answer: the lullaby itself is the answer (a line here
-        // would talk over the first bars).
+        if (ctx_.bedtime_book && index_ == 1) {
+            CareOutput done = Finish(0, now_ms);
+            done.story = true;  // V9 B4: open the bedtime story, then the sleep flow
+            return done;
+        }
+        // "Directly to bed": TuanTuan goes to bed (the lull step).
         CareOutput done = Finish(0, now_ms);
-        done.song = true;  // the board plays the lullaby, then the sleep flow
+        done.next = CareKind::Lull;
         return done;
     }
     if (kind_ == CareKind::Feed) {
@@ -545,7 +573,16 @@ CareOutput CareSession::Tick(uint32_t now_ms) {
         // Bedtime: the diary goes on (the song question or the lull); no
         // answer to the song question is a quiet "no"; a lullaby nobody
         // finished still ends in bed (the child put TuanTuan down).
-        if (kind_ == CareKind::Diary) return AfterDiary(now_ms);
+        if (kind_ == CareKind::Diary) {
+            if (ctx_.week.enabled && page_ == 0) {
+                page_ = 1;
+                last_input_ms_ = now_ms;
+                out.redraw = true;
+                out.week_lines = true;
+                return out;
+            }
+            return AfterDiary(now_ms);
+        }
         out = Finish(0, now_ms);
         if (kind_ == CareKind::Bedsong) out.next = CareKind::Lull;
         out.sleep = kind_ == CareKind::Lull;
@@ -556,8 +593,8 @@ CareOutput CareSession::Tick(uint32_t now_ms) {
 
 CareOutput CareSession::AfterDiary(uint32_t now_ms) {
     CareOutput done = Finish(0, now_ms);
-    // V9 S4: with a lullaby on the card, ask first; otherwise the V8 lull.
-    done.next = ctx_.lullaby ? CareKind::Bedsong : CareKind::Lull;
+    // V9 S4/B4: with a lullaby or bedtime book available, ask first; else the V8 lull.
+    done.next = (ctx_.lullaby || ctx_.bedtime_book) ? CareKind::Bedsong : CareKind::Lull;
     return done;
 }
 
@@ -599,6 +636,11 @@ CareView CareSession::View() const {
             v.game = ctx_.diary.games != 0;
             v.habit_done = ctx_.diary.habit_done;
             v.cares = CareBucket(ctx_.diary.cares);
+            if (ctx_.week.enabled) {
+                v.page = page_;
+                v.pages = 2;
+                v.week = ctx_.week.days;
+            }
             break;
         case CareKind::Habit: v.phase = ctx_.habit_done_today ? 1 : 0; break;
         default: break;

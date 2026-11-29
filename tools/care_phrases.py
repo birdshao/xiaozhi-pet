@@ -57,6 +57,16 @@ WHEN = {
     "GrowMorning": "早安：团团长大了（升阶后第一个早上）",
     "GrowDiary": "日记结尾前：今天长大了",
     "WishHit": "喂到了团团“今天想吃”的那样（三颗心）",
+    # V9 slice 2C (C5 weekly review, B2 series done, B4 bedtime story ritual).
+    "WeekOpen": "周日睡前日记第 2 页：一周回顾开头",
+    "WeekQuiet": "一周回顾：安静的一周",
+    "WeekEat": "一周回顾：本周喂食天数",
+    "WeekCare": "一周回顾：本周清洁与照顾天数",
+    "WeekPlay": "一周回顾：本周读书与游戏天数",
+    "WeekHabit": "一周回顾：本周好习惯打卡天数",
+    "WeekClose": "一周回顾结尾",
+    "SeriesDone": "绘本系列全部读完",
+    "BedtimeAsk": "睡前日记之后：问听摇篮曲、读睡前书还是直接睡",
 }
 # Ids from here on are V9 drafts: TTS only, an adult listens to each one
 # before it goes into a pack (firmware: care_phrases.h kFirstDraftCareId).

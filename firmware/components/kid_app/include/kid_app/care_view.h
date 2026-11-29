@@ -42,6 +42,9 @@ struct CareView {
     // V9 G5: the third toy of the tidy-up (CareArt::ToyBear, or the prop of
     // today's game: any picture GameArtIcon draws).
     uint16_t toy = 0;
+    // V9 C5: Sunday bedtime diary page 2 ("this week"), 7 days x 4 bits
+    // (oldest .. Sunday; bits match kWeekEat/Care/Play/Habit).
+    std::array<uint8_t, 7> week{};
 
     bool RailDiffers(const CareView& o) const {
         return option_count != o.option_count || highlight != o.highlight || options != o.options;
@@ -51,7 +54,7 @@ struct CareView {
                hearts != o.hearts || worn != o.worn || page != o.page || pages != o.pages ||
                stickers != o.stickers || food != o.food || book != o.book || game != o.game ||
                habit_done != o.habit_done || cares != o.cares || variant != o.variant ||
-               toy != o.toy;
+               toy != o.toy || week != o.week;
     }
     bool operator==(const CareView& o) const { return !RailDiffers(o) && !TopDiffers(o); }
     bool operator!=(const CareView& o) const { return !(*this == o); }
@@ -66,6 +69,12 @@ constexpr uint8_t kWishPictures = 9;
 // TreatVariant(Treat::Mooncake)): food 8's card is drawn as a mooncake.
 constexpr uint16_t kFeedVariantMooncake = 2;
 constexpr uint8_t kTickleHead = 0, kTickleBelly = 1, kTickleFeet = 2;
+// V9 C5 weekly review bits (kept equal to kWeek* in care_store.h).
+constexpr uint8_t kCareWeekDays = 7;
+constexpr uint8_t kCareWeekEat = 1u << 0;
+constexpr uint8_t kCareWeekCare = 1u << 1;
+constexpr uint8_t kCareWeekPlay = 1u << 2;
+constexpr uint8_t kCareWeekHabit = 1u << 3;
 constexpr uint16_t TickleVariant(uint8_t target, uint8_t feather, bool laugh) {
     return static_cast<uint16_t>(0x20 | (target & 3) | ((feather & 3) << 2) | (laugh ? 0x10 : 0));
 }

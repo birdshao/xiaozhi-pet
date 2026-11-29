@@ -1,5 +1,7 @@
 #include "kid_app/book_shelf.h"
 
+#include "kid_app/care_store.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -150,6 +152,141 @@ SceneModel ShelfScene(const ShelfView& view) {
     scene.shelf = view;
     scene.book_page = static_cast<uint16_t>(((view.first & 0x7F) << 8) | view.selected);
     return scene;
+}
+
+namespace {
+
+int RecentIndex(uint16_t content_id, const uint16_t* recent, size_t recent_count) {
+    if (content_id == 0 || !recent) return -1;
+    for (size_t i = 0; i < recent_count; ++i)
+        if (recent[i] == content_id) return static_cast<int>(i);
+    return -1;
+}
+
+bool InRecentOrExtra(uint16_t content_id, const uint16_t* recent, size_t recent_count,
+                     uint16_t extra) {
+    if (content_id == 0) return false;
+    if (extra != 0 && content_id == extra) return true;
+    return RecentIndex(content_id, recent, recent_count) >= 0;
+}
+
+struct BedtimeScore {
+    uint8_t tier = 7;
+    size_t series_recency = SIZE_MAX;
+    uint8_t branching = 1;
+    uint8_t questions = 0xFF;
+    uint8_t pages = 0xFF;
+    size_t index = SIZE_MAX;
+
+    bool BetterThan(const BedtimeScore& o) const {
+        if (tier != o.tier) return tier < o.tier;
+        if (series_recency != o.series_recency) return series_recency < o.series_recency;
+        if (branching != o.branching) return branching < o.branching;
+        if (questions != o.questions) return questions < o.questions;
+        if (pages != o.pages) return pages < o.pages;
+        return index < o.index;
+    }
+};
+
+BedtimeScore ScoreBedtimeBook(const BookShelf& shelf, size_t i, const uint16_t* recent,
+                              size_t recent_count) {
+    const ShelfBook& b = shelf.At(i);
+    const bool read = RecentIndex(b.entry.content_id, recent, recent_count) >= 0;
+    const bool question_free = b.question_count == 0 && !b.branching;
+    const bool short_book = b.page_count <= kBedtimeShortPages;
+    const uint8_t eff_pages = b.page_count ? b.page_count : kBedtimeShortPages;
+
+    bool series_next = false;
+    bool series_skip = false;
+    size_t recency = SIZE_MAX;
+    if (b.entry.series_id != 0 && b.entry.series_index > 1) {
+        for (size_t j = 0; j < shelf.Count(); ++j) {
+            const ShelfBook& prev = shelf.At(j);
+            if (prev.entry.series_id != b.entry.series_id ||
+                prev.entry.series_index + 1 != b.entry.series_index)
+                continue;
+            const int r = RecentIndex(prev.entry.content_id, recent, recent_count);
+            if (r >= 0) {
+                if (!read) {
+                    series_next = true;
+                    if (static_cast<size_t>(r) < recency) recency = static_cast<size_t>(r);
+                }
+            } else {
+                series_skip = true;
+            }
+        }
+    }
+
+    BedtimeScore s{};
+    if (series_skip) {
+        s.tier = 7;
+    } else if (!read && question_free && short_book && series_next) {
+        s.tier = 0;
+    } else if (!read && question_free && short_book) {
+        s.tier = 1;
+    } else if (!read && series_next && !b.branching) {
+        s.tier = 2;
+    } else if (!read && question_free) {
+        s.tier = 3;
+    } else if (question_free && short_book) {
+        s.tier = 4;
+    } else if (!read) {
+        s.tier = 5;
+    } else {
+        s.tier = 6;
+    }
+    s.series_recency = recency;
+    s.branching = b.branching ? 1 : 0;
+    s.questions = b.question_count;
+    s.pages = eff_pages;
+    s.index = i;
+    return s;
+}
+
+}  // namespace
+
+bool IsSeriesFinished(const BookShelf& shelf, uint16_t series_id, uint8_t series_count,
+                      const uint16_t* recent, size_t recent_count, uint16_t just_finished_id) {
+    if (series_id == 0 || series_count == 0) return false;
+    for (uint16_t idx = 1; idx <= series_count; ++idx) {
+        bool idx_read = false;
+        for (size_t i = 0; i < shelf.Count(); ++i) {
+            const ShelfBook& b = shelf.At(i);
+            if (b.entry.series_id != series_id || b.entry.series_index != idx ||
+                b.entry.content_id == 0)
+                continue;
+            if (b.series_count != 0 && b.series_count != series_count) continue;
+            if (InRecentOrExtra(b.entry.content_id, recent, recent_count, just_finished_id)) {
+                idx_read = true;
+                break;
+            }
+        }
+        if (!idx_read) return false;
+    }
+    return true;
+}
+
+bool BookSeriesFinishedEvent(uint16_t series_id, uint64_t event_id, uint32_t care_minute,
+                             CareEvent* out) {
+    if (!out || event_id == 0 || series_id == 0) return false;
+    CareEvent e{};
+    e.id = event_id;
+    e.kind = CareEventKind::SeriesFinished;
+    e.source = MemorySource::Device;
+    e.minute = care_minute;
+    e.option = series_id;
+    *out = e;
+    return true;
+}
+
+int PickBedtimeBook(const BookShelf& shelf, const uint16_t* recent, size_t recent_count) {
+    if (shelf.Count() == 0) return -1;
+    BedtimeScore best = ScoreBedtimeBook(shelf, 0, recent, recent_count);
+    for (size_t i = 1; i < shelf.Count(); ++i) {
+        const BedtimeScore cand = ScoreBedtimeBook(shelf, i, recent, recent_count);
+        if (cand.BetterThan(best)) best = cand;
+    }
+    return static_cast<int>(best.index);
 }
 
 }  // namespace kid_app

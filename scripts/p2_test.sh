@@ -595,3 +595,30 @@ PYTHONPATH="$ROOT" python3 -m tools.tuantuan_series pack-draft --output "$BUILD/
 # games linked (G5), TuanTuan growing up (C3), the lullaby at bedtime (S4).
 "$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC"   "$ROOT/firmware/components/kid_app/src/care_store.cc"   "$ROOT/firmware/components/kid_app/src/care_calendar.cc"   "$ROOT/firmware/components/kid_app/src/care_phrases.cc"   "$ROOT/firmware/components/kid_app/src/care_session.cc"   "$ROOT/firmware/components/kid_app/src/growth_stage.cc"   "$ROOT/firmware/components/kid_app/src/memory_store.cc"   "$ROOT/firmware/components/kid_app/src/rtc_clock.cc"   "$ROOT/firmware/components/kid_app/src/rhythm_scheduler.cc"   "$ROOT/firmware/components/kid_app/src/play_content.cc"   "$ROOT/firmware/components/kid_app/src/mini_game.cc"   "$ROOT/firmware/components/kid_app/src/icon_choice.cc"   "$ROOT/firmware/components/kid_app/src/scene_model.cc"   "$ROOT/firmware/components/kid_app/src/pet_controller.cc"   "$ROOT/firmware/components/kid_app/src/refresh_planner.cc"   "$ROOT/firmware/components/kid_app/src/song_player.cc"   "$ROOT/firmware/components/kid_app/src/melody_synth.cc"   "$ROOT/firmware/components/kid_app/src/audio_coordinator.cc"   "$ROOT/tests/cpp/test_care_v9.cc"   -o "$BUILD/test_care_v9"
 "$BUILD/test_care_v9"
+
+# V9 slice 2C: routine care ledger + habit link (C2), Sunday weekly review (C5),
+# branching/series reading achievements (B2), bedtime story in the ritual (B4).
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$SRC" \
+  "$ROOT/firmware/components/kid_app/src/pet_persistence.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_atomic_ledger.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/parent_settings.cc" \
+  "$ROOT/firmware/components/kid_app/src/rhythm_scheduler.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_calendar.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_phrases.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_session.cc" \
+  "$ROOT/firmware/components/kid_app/src/routine_timer.cc" \
+  "$ROOT/firmware/components/kid_app/src/book_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/book_shelf.cc" \
+  "$ROOT/firmware/components/kid_app/src/content_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/story_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/story_pack_file_port.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/firmware/components/kid_app/src/refresh_planner.cc" \
+  "$ROOT/tests/cpp/test_v9_2c_care_books.cc" \
+  -o "$BUILD/test_v9_2c_care_books"
+"$BUILD/test_v9_2c_care_books" "$BUILD/branch-test/books" "$BUILD/series-test"
