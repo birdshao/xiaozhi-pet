@@ -1,0 +1,153 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.big_small_compare.v1",
+  "game_id": "size_compare",
+  "content_id": 20032,
+  "revision": 1,
+  "title": "大小比较与观察力",
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "original-preschool-exercises",
+    "reference_url": null,
+    "copied_assets": false,
+    "notes": "酷团团原创大小比较与视觉观察课。图形尺寸题使用中性图卡语音标签，不提前透露答案。"
+  },
+  "guidance": {
+    "opening": "你好呀，欢迎来到团团观察站！用亮晶晶的眼睛比一比图卡的尺寸，慢慢选就好。",
+    "right": "观察得真仔细，一下就比对出来啦！",
+    "try_again": "别着急，再左右看一看两张卡的轮廓，换一张试试吧。",
+    "reveal": "看，这一张才是我们要找的尺寸哦，我们继续下一题。",
+    "completed": "好厉害的观察力，这一课全部完成啦！想再玩一局还是回首页呢？",
+    "bye": "今天小眼睛观察得真认真，下次再和团团一起比一比吧！"
+  },
+  "rounds": [
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "big",
+      "question_art": "listen",
+      "prompt": "欢迎一起比一比！看看下面这两个皮球，哪个球更大？",
+      "answer": "ball_big",
+      "options": [
+        {"art": "ball_big", "label": "大球"},
+        {"art": "ball_small", "label": "小球"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "small",
+      "question_art": "listen",
+      "prompt": "再仔细瞧一瞧这两个皮球，哪个球更小？",
+      "answer": "ball_small",
+      "options": [
+        {"art": "ball_big", "label": "大球"},
+        {"art": "ball_small", "label": "小球"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "big",
+      "question_art": "circle",
+      "prompt": "看看下面的两张圆形卡，哪一张更大？",
+      "answer": "circle_large",
+      "options": [
+        {"art": "circle_small", "label": "这张圆形卡"},
+        {"art": "circle_large", "label": "这张圆形卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "small",
+      "question_art": "square",
+      "prompt": "两张正方形卡摆在一起，哪一张更小？",
+      "answer": "square_small",
+      "options": [
+        {"art": "square_large", "label": "这张正方形卡"},
+        {"art": "square_small", "label": "这张正方形卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "big",
+      "question_art": "heart",
+      "prompt": "两张爱心卡比一比，哪一张看起来更大？",
+      "answer": "heart_large",
+      "options": [
+        {"art": "heart_large", "label": "这张爱心卡"},
+        {"art": "heart_small", "label": "这张爱心卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "small",
+      "question_art": "triangle",
+      "prompt": "看看两张三角形卡，哪一张更小呢？",
+      "answer": "triangle_small",
+      "options": [
+        {"art": "triangle_small", "label": "这张三角形卡"},
+        {"art": "triangle_large", "label": "这张三角形卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "big",
+      "question_art": "star",
+      "prompt": "进阶到三张卡喽！三张星星卡里，哪一张最大？",
+      "answer": "star_large",
+      "options": [
+        {"art": "star_small", "label": "这张星星卡"},
+        {"art": "star_large", "label": "这张星星卡"},
+        {"art": "star_medium", "label": "这张星星卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "small",
+      "question_art": "circle",
+      "prompt": "三张圆形卡排成排，请找出最小的一张。",
+      "answer": "circle_small",
+      "options": [
+        {"art": "circle_medium", "label": "这张圆形卡"},
+        {"art": "circle_large", "label": "这张圆形卡"},
+        {"art": "circle_small", "label": "这张圆形卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "big",
+      "question_art": "triangle",
+      "prompt": "仔细看三张三角形卡，找出最大的一张吧。",
+      "answer": "triangle_large",
+      "options": [
+        {"art": "triangle_large", "label": "这张三角形卡"},
+        {"art": "triangle_small", "label": "这张三角形卡"},
+        {"art": "triangle_medium", "label": "这张三角形卡"}
+      ]
+    },
+    {
+      "kind": "big_small",
+      "skill": "math.size_compare",
+      "target": "small",
+      "question_art": "heart",
+      "prompt": "最后一题！三张爱心卡里，哪一张最小？",
+      "answer": "heart_small",
+      "options": [
+        {"art": "heart_medium", "label": "这张爱心卡"},
+        {"art": "heart_small", "label": "这张爱心卡"},
+        {"art": "heart_large", "label": "这张爱心卡"}
+      ]
+    }
+  ]
+}

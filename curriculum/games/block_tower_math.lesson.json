@@ -1,0 +1,156 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.block_tower_math.v1",
+  "game_id": "block_tower",
+  "content_id": 20035,
+  "revision": 1,
+  "title": "积木高塔：多一个与少一个",
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "original-preschool-exercises",
+    "reference_url": null,
+    "copied_assets": false,
+    "notes": "酷团团原创 5 以内加一与减一启蒙课：通过积木高塔多一块与少一块具象理解相邻数关系。"
+  },
+  "guidance": {
+    "opening": "你好呀，我是小小建筑师团团！我们一起来搭积木高塔，算算多一块和少一块会变成几吧。",
+    "right": "算得真清楚，积木高塔搭得稳稳当当！",
+    "try_again": "没关系，先数清上面有几块积木，再想一想变化后的数量吧。",
+    "reveal": "原来变成这一组数量啦，我们记在心里，继续搭下一座塔吧。",
+    "completed": "好棒的小小建筑师，积木高塔挑战圆满过关！想再玩一局还是回首页呢？",
+    "bye": "今天动脑筋搭积木真棒，我们把积木收好，下次再一起玩吧！"
+  },
+  "rounds": [
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "2",
+      "question_art": "blocks1",
+      "prompt": "搭高塔开始啦！上面有一块积木，再多搭一块，会变成几块积木？",
+      "answer": "blocks2",
+      "options": [
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks3", "label": "三块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "3",
+      "question_art": "blocks2",
+      "prompt": "现在有两块积木，再往上多放一块，一共是几块积木呢？",
+      "answer": "blocks3",
+      "options": [
+        {"art": "blocks1", "label": "一块积木"},
+        {"art": "blocks3", "label": "三块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "4",
+      "question_art": "blocks3",
+      "prompt": "高塔有三块积木啦，再多加一块，请找出变高后的积木。",
+      "answer": "blocks4",
+      "options": [
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks5", "label": "五块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "5",
+      "question_art": "blocks4",
+      "prompt": "四块积木再多放一块，高塔最高啦！选出对应的积木图卡吧。",
+      "answer": "blocks5",
+      "options": [
+        {"art": "blocks3", "label": "三块积木"},
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks5", "label": "五块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "1",
+      "question_art": "blocks2",
+      "prompt": "两块积木轻轻拿走一块，少了一块，还剩几块积木？",
+      "answer": "blocks1",
+      "options": [
+        {"art": "blocks1", "label": "一块积木"},
+        {"art": "blocks3", "label": "三块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "2",
+      "question_art": "blocks3",
+      "prompt": "三块积木少了一块，数一数还剩下几块积木？",
+      "answer": "blocks2",
+      "options": [
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks1", "label": "一块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "4",
+      "question_art": "blocks5",
+      "prompt": "五块积木的高塔取下一块，少一块以后是几块积木？",
+      "answer": "blocks4",
+      "options": [
+        {"art": "blocks5", "label": "五块积木"},
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks3", "label": "三块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "3",
+      "question_art": "blocks4",
+      "prompt": "四块积木少了一块，请从下面找出剩下的积木数量。",
+      "answer": "blocks3",
+      "options": [
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks3", "label": "三块积木"},
+        {"art": "blocks5", "label": "五块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "3",
+      "question_art": "blocks2",
+      "prompt": "圆点小挑战：比上面两块积木多一个，应该选几个圆点？",
+      "answer": "dots3",
+      "options": [
+        {"art": "dots2", "label": "两个圆点"},
+        {"art": "dots3", "label": "三个圆点"},
+        {"art": "dots4", "label": "四个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.more_less",
+      "target": "3",
+      "question_art": "blocks4",
+      "prompt": "最后一题：比上面四块积木少一个，应该选几个圆点？",
+      "answer": "dots3",
+      "options": [
+        {"art": "dots5", "label": "五个圆点"},
+        {"art": "dots2", "label": "两个圆点"},
+        {"art": "dots3", "label": "三个圆点"}
+      ]
+    }
+  ]
+}

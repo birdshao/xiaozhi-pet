@@ -236,3 +236,38 @@ python -m tools.tuantuan_play_guide --output /path/to/outputs/团团六个现有
 ```
 
 总览会链接同目录中的共玩卡。
+
+## V10 启蒙课程与原创团团绘本扩充（6 门新课 + 6 本新绘本）
+
+新增内容默认全部保持草稿待审状态（`review.status = "draft"` / `approved = false`），离线一键工具仅用于测试卡验证与生成成人审阅索引：
+
+### 新增 6 门 3–5 岁 KPG1 结构化启蒙课程
+
+| 题包文件名 | 源文件 | 内容 ID | 回合数 | 核心能力与内置反馈槽 |
+| --- | --- | --- | --- | --- |
+| `shapes_stars.kpg` | `curriculum/games/shapes_and_stars.lesson.json` | 20031 | 10 | 认识图形与听特征配对进阶（含 5 槽鼓励引导语） |
+| `size_compare.kpg` | `curriculum/games/big_small_compare.lesson.json` | 20032 | 10 | 大小比较与三尺寸观察力（中性标签不剧透） |
+| `count_plus.kpg` | `curriculum/games/counting_1_to_5_plus.lesson.json` | 20033 | 12 | 积木/圆点双向对应与节拍听音数数 |
+| `animal_habits.kpg` | `curriculum/games/animal_friends_habits.lesson.json` | 20034 | 10 | 小动物朋友特征与生活习性问答（零模拟假叫声） |
+| `block_tower.kpg` | `curriculum/games/block_tower_math.lesson.json` | 20035 | 10 | 积木高塔：5 以内多一个与少一个 |
+| `good_habits.kpg` | `curriculum/games/daily_good_habits.lesson.json` | 20036 | 10 | 团团好习惯课堂：规律作息、清洁卫生与礼貌分享 |
+
+### 新增 6 本原创团团中文绘本（KPB2 4 级灰度 & 1-bit 适配）
+
+| 书名 | 源文件 | 内容 ID | 页数 | 结构与互动类型 |
+| --- | --- | --- | --- | --- |
+| 《团团的小菜园》 | `curriculum/stories/tuantuan/tuantuan_garden.story.json` | 1021 | 8 | 第二季 1/5 · 分支选路（种胡萝卜 / 种红苹果） |
+| 《下雨天的音乐会》 | `curriculum/stories/tuantuan/tuantuan_rain.story.json` | 1022 | 7 | 第二季 2/5 · 2 道页内自然观察理解题 |
+| 《团团去买菜》 | `curriculum/stories/tuantuan/tuantuan_market.story.json` | 1023 | 8 | 第二季 3/5 · 分支选摊位 + 果蔬点数与礼貌道谢 |
+| 《勇敢的小团团》 | `curriculum/stories/tuantuan/tuantuan_doctor.story.json` | 1024 | 7 | 第二季 4/5 · 温和体检安抚故事 + 页内理解题 |
+| 《轮流玩更开心》 | `curriculum/stories/tuantuan/tuantuan_share.story.json` | 1025 | 7 | 第二季 5/5 · 公园滑梯与跷跷板分享合作问答 |
+| 《晚安小月亮》 | `curriculum/stories/tuantuan/tuantuan_moon.story.json` | 1026 | 6 | 独立轻柔睡前绘本（无题目、慢节奏停顿与轻呼噜，专供 B4 睡前仪式优先挑选） |
+
+### 全量审核目录与一键验证命令
+
+```sh
+python -m tools.tuantuan_review_index --curriculum-catalog research_content/review_catalog
+python -m tools.tuantuan_series pack-draft --output build/tuantuan-books
+python -m tools.tuantuan_pilot_card --output-dir build/pilot-card
+python -m tools.tuantuan_course_release --stage-dir review-pack --review-dir adult-reviews --output-dir releases --include-v10
+```

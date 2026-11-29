@@ -1,0 +1,134 @@
+{
+  "status": "draft",
+  "book_id": "tuantuan_garden",
+  "content_id": 1021,
+  "revision": 1,
+  "title": "团团的小菜园",
+  "series": {
+    "id": 2,
+    "index": 1,
+    "count": 5,
+    "next_content_id": 1022
+  },
+  "note": "分支绘本：第 2 页选择种胡萝卜（第 3、4 页）还是种红苹果（第 5、6 页），第 7 页合流丰收分享。",
+  "pages": [
+    {
+      "text": "春天到了，阳光暖洋洋。团团来到小菜园，泥土松松软软真好闻！",
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 680, 82, 42],
+          ["cloud", 180, 88, 44],
+          ["garden_bed", 540, 392, 115]
+        ],
+        "cat": [250, 235, 92, "happy", 1]
+      }
+    },
+    {
+      "text": "小篮子里有胡萝卜籽和小苹果苗。今天先在菜园里种哪一样呢？",
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 690, 78, 38],
+          ["carrot", 205, 195, 48],
+          ["apple", 595, 195, 48],
+          ["garden_bed", 400, 295, 85]
+        ],
+        "cat": [400, 155, 62, "surprised"]
+      },
+      "question": {
+        "prompt": "你想帮团团种什么呢？",
+        "options": [
+          {"key": "carrot", "label": "种胡萝卜", "icon": "carrot", "x": 192, "y": 344, "goto": 3},
+          {"key": "apple", "label": "种红苹果", "icon": "apple", "x": 512, "y": 344, "goto": 5}
+        ]
+      }
+    },
+    {
+      "text": "团团把胡萝卜籽埋进泥土里，提来小水壶：哗啦哗啦，快快喝水吧。",
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 685, 80, 40],
+          ["garden_bed", 560, 400, 110],
+          ["sprout", 560, 360, 42]
+        ],
+        "cat": [225, 225, 88, "happy", 1],
+        "foreground": [
+          ["watering_can", 385, 315, 58]
+        ]
+      }
+    },
+    {
+      "text": "绿叶子越长越高！团团和小兔子一起轻轻往上一拔，大胡萝卜出来啦！",
+      "next": 7,
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["garden_bed", 420, 412, 115],
+          ["bunny", 635, 285, 58]
+        ],
+        "cat": [205, 230, 88, "happy", 1],
+        "foreground": [
+          ["carrot", 420, 325, 66]
+        ]
+      }
+    },
+    {
+      "text": "团团把小树苗种进土里，提着小水壶浇浇水，嫩绿的叶子舒展开来。",
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 685, 80, 40],
+          ["sprout", 575, 350, 58]
+        ],
+        "cat": [225, 225, 88, "happy", 1],
+        "foreground": [
+          ["watering_can", 390, 315, 58]
+        ]
+      }
+    },
+    {
+      "text": "小树苗长成小果树，枝头结出圆溜溜的红苹果，闻起来香香甜甜！",
+      "next": 7,
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 120, 82, 38],
+          ["apple_tree", 565, 245, 118],
+          ["bird", 385, 130, 46]
+        ],
+        "cat": [235, 235, 88, "happy", 1]
+      }
+    },
+    {
+      "text": "团团把收获的美味装进小竹篮，洗得干干净净，请好朋友一起品尝。",
+      "art": {
+        "bg": "day",
+        "props": [
+          ["sun", 685, 80, 40],
+          ["bunny", 615, 275, 56]
+        ],
+        "cat": [215, 225, 88, "happy", 1],
+        "foreground": [
+          ["harvest_basket", 415, 355, 72]
+        ]
+      }
+    },
+    {
+      "text": "自己动手播种、浇水和收获真快乐！小菜园在阳光下笑眯眯。",
+      "next": "end",
+      "art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 675, 82, 44],
+          ["butterfly", 520, 155, 30],
+          ["flower", 135, 330, 32],
+          ["garden_bed", 575, 395, 105],
+          ["sprout", 575, 355, 38]
+        ],
+        "cat": [310, 230, 92, "happy"]
+      }
+    }
+  ]
+}

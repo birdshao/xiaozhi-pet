@@ -1,0 +1,131 @@
+{
+  "status": "draft",
+  "book_id": "tuantuan_rain",
+  "content_id": 1022,
+  "revision": 1,
+  "title": "下雨天的音乐会",
+  "series": {
+    "id": 2,
+    "index": 2,
+    "count": 5,
+    "next_content_id": 1023
+  },
+  "note": "自然观察与阅读理解绘本：听雨滴节奏、荷叶伞、雨后彩虹，含两道页内理解选择题。",
+  "pages": [
+    {
+      "text": "朵朵云儿聚在一起。滴答、滴答，天空下起了温柔的小雨点。",
+      "art": {
+        "bg": "rain",
+        "props": [
+          ["cloud", 260, 88, 56],
+          ["cloud", 560, 96, 52],
+          ["raindrop", 210, 185, 22],
+          ["raindrop", 320, 215, 20],
+          ["raindrop", 520, 190, 22],
+          ["raindrop", 620, 225, 18],
+          ["window", 590, 220, 88]
+        ],
+        "cat": [245, 225, 88, "surprised", 1]
+      }
+    },
+    {
+      "text": "雨滴落在屋檐上叮咚响，落在水洼里啪嗒响，像在开好听的音乐会。",
+      "art": {
+        "bg": "rain",
+        "props": [
+          ["awning", 320, 72, 260],
+          ["raindrop", 540, 175, 22],
+          ["raindrop", 630, 210, 20],
+          ["puddle", 575, 395, 78],
+          ["music_note", 455, 160, 38],
+          ["music_note", 665, 145, 34]
+        ],
+        "cat": [235, 220, 88, "happy", 1]
+      }
+    },
+    {
+      "text": "池塘边，小青蛙举着一把圆圆的大荷叶伞，在雨里开心地唱歌。",
+      "art": {
+        "bg": "water",
+        "props": [
+          ["raindrop", 180, 95, 18],
+          ["raindrop", 650, 105, 18],
+          ["frog", 545, 235, 58],
+          ["lotus_umbrella", 560, 135, 68],
+          ["music_note", 420, 125, 32]
+        ],
+        "cat": [240, 165, 76, "happy", 1]
+      },
+      "question": {
+        "prompt": "小青蛙拿什么当雨伞呀？",
+        "answer": "lotus",
+        "options": [
+          {"key": "lotus", "label": "大荷叶", "icon": "lotus_umbrella", "x": 192, "y": 344},
+          {"key": "ball", "label": "小皮球", "icon": "ball", "x": 512, "y": 344}
+        ]
+      }
+    },
+    {
+      "text": "小青蛙送给团团一片大荷叶。团团撑着荷叶伞，听雨点沙沙伴奏。",
+      "art": {
+        "bg": "rain",
+        "props": [
+          ["cloud", 580, 82, 48],
+          ["raindrop", 520, 175, 20],
+          ["raindrop", 640, 195, 20],
+          ["frog", 575, 330, 56],
+          ["music_note", 445, 195, 34]
+        ],
+        "cat": [265, 235, 86, "happy", 1],
+        "foreground": [
+          ["lotus_umbrella", 285, 125, 82]
+        ]
+      }
+    },
+    {
+      "text": "渐渐地，小雨停啦！太阳公公露出了笑脸，空气里满是青草香。",
+      "art": {
+        "bg": "day",
+        "props": [
+          ["sun", 145, 86, 42],
+          ["cloud", 590, 95, 46],
+          ["tree", 650, 245, 88],
+          ["puddle", 450, 415, 68]
+        ],
+        "cat": [255, 235, 90, "happy", 1]
+      }
+    },
+    {
+      "text": "看呀，蓝天上架起了一座弯弯的彩虹桥，小鸟也飞出来欣赏！",
+      "art": {
+        "bg": "day",
+        "props": [
+          ["rainbow", 470, 255, 185],
+          ["sun", 120, 82, 36],
+          ["bird", 665, 145, 50]
+        ],
+        "cat": [210, 195, 72, "surprised", 1]
+      },
+      "question": {
+        "prompt": "雨停以后，天上出现了什么？",
+        "answer": "rainbow",
+        "options": [
+          {"key": "moon", "label": "弯月亮", "icon": "moon", "x": 192, "y": 344},
+          {"key": "rainbow", "label": "彩虹桥", "icon": "rainbow", "x": 512, "y": 344}
+        ]
+      }
+    },
+    {
+      "text": "团团和小青蛙挥挥手。下雨天有动听的音乐，晴天有美丽的彩虹！",
+      "art": {
+        "bg": "day",
+        "props": [
+          ["rainbow", 540, 280, 175],
+          ["frog", 585, 355, 54],
+          ["flower", 130, 350, 32]
+        ],
+        "cat": [255, 235, 90, "happy", 1]
+      }
+    }
+  ]
+}

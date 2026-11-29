@@ -1,0 +1,182 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.counting_1_to_5_plus.v1",
+  "game_id": "count_plus",
+  "content_id": 20033,
+  "revision": 1,
+  "title": "数感进阶：点数与对应",
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "original-preschool-exercises",
+    "reference_url": null,
+    "copied_assets": false,
+    "notes": "酷团团原创数感进阶课：涵盖积木与圆点双向等量对应、节拍听音数数，使用内置 KPG1 图卡。"
+  },
+  "guidance": {
+    "opening": "你好呀，我是团团！今天我们来玩好玩的点数和听音数数，伸出小手指一个一个数就好。",
+    "right": "数得真准呀！两边数量一模一样呢。",
+    "try_again": "没关系，我们不着急，一个一个重新数一遍再选吧。",
+    "reveal": "看，数出来是这一张哦，我们一起接着数下一题吧。",
+    "completed": "太厉害啦，十二道数感挑战都闯关成功！想再玩一局还是回首页呢？",
+    "bye": "今天数数又稳又认真，下次再和团团一起数一数吧！"
+  },
+  "rounds": [
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "1",
+      "question_art": "dots1",
+      "prompt": "数感课堂开始啦！看看上面的圆点，选出一样多的积木吧。",
+      "answer": "blocks1",
+      "options": [
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks1", "label": "一块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "2",
+      "question_art": "blocks2",
+      "prompt": "数一数上面有几块积木，选出数量一样多的圆点卡。",
+      "answer": "dots2",
+      "options": [
+        {"art": "dots2", "label": "两个圆点"},
+        {"art": "dots1", "label": "一个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "3",
+      "question_art": "dots3",
+      "prompt": "一个一个数清圆点，哪一组积木和它一样多？",
+      "answer": "blocks3",
+      "options": [
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks3", "label": "三块积木"},
+        {"art": "blocks4", "label": "四块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "3",
+      "question_art": "blocks3",
+      "prompt": "稳稳数一数上面的积木，找出一样多的圆点卡吧。",
+      "answer": "dots3",
+      "options": [
+        {"art": "dots2", "label": "两个圆点"},
+        {"art": "dots4", "label": "四个圆点"},
+        {"art": "dots3", "label": "三个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "4",
+      "question_art": "blocks4",
+      "prompt": "小手指点着数一数积木，哪张卡的圆点一样多？",
+      "answer": "dots4",
+      "options": [
+        {"art": "dots3", "label": "三个圆点"},
+        {"art": "dots4", "label": "四个圆点"},
+        {"art": "dots5", "label": "五个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "4",
+      "question_art": "dots4",
+      "prompt": "数一数上面的圆点，选出数量一样多的积木。",
+      "answer": "blocks4",
+      "options": [
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks2", "label": "两块积木"},
+        {"art": "blocks5", "label": "五块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "5",
+      "question_art": "dots5",
+      "prompt": "上面排了好多圆点呀，认真数一数，找出一样多的积木。",
+      "answer": "blocks5",
+      "options": [
+        {"art": "blocks3", "label": "三块积木"},
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks5", "label": "五块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "5",
+      "question_art": "blocks5",
+      "prompt": "一排积木整整齐齐，数清数量，选出一样多的圆点吧。",
+      "answer": "dots5",
+      "options": [
+        {"art": "dots4", "label": "四个圆点"},
+        {"art": "dots5", "label": "五个圆点"},
+        {"art": "dots3", "label": "三个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "2",
+      "question_art": "listen",
+      "prompt": "竖起小耳朵听节拍：嗒、嗒，一共两下！请找出两个圆点。",
+      "answer": "dots2",
+      "options": [
+        {"art": "dots2", "label": "两个圆点"},
+        {"art": "dots3", "label": "三个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "3",
+      "question_art": "listen",
+      "prompt": "听团团拍拍手：一下、两下、三下！请找出三块积木。",
+      "answer": "blocks3",
+      "options": [
+        {"art": "blocks1", "label": "一块积木"},
+        {"art": "blocks3", "label": "三块积木"},
+        {"art": "blocks4", "label": "四块积木"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "4",
+      "question_art": "listen",
+      "prompt": "听一听数数歌：一、二、三、四！请找出四个圆点。",
+      "answer": "dots4",
+      "options": [
+        {"art": "dots2", "label": "两个圆点"},
+        {"art": "dots4", "label": "四个圆点"},
+        {"art": "dots5", "label": "五个圆点"}
+      ]
+    },
+    {
+      "kind": "count",
+      "skill": "math.count_1_5",
+      "target": "5",
+      "question_art": "listen",
+      "prompt": "最后一题大挑战：一、二、三、四、五！请找出五块积木。",
+      "answer": "blocks5",
+      "options": [
+        {"art": "blocks3", "label": "三块积木"},
+        {"art": "blocks4", "label": "四块积木"},
+        {"art": "blocks5", "label": "五块积木"}
+      ]
+    }
+  ]
+}

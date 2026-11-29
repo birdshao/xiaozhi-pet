@@ -13,6 +13,9 @@ from zipfile import ZipFile
 
 
 INDEX = "团团首批-审核与免拔卡总览.html"
+CURRICULUM_INDEX_HTML = "团团课程与绘本全量审核目录.html"
+CURRICULUM_INDEX_JSON = "curriculum-review-index.json"
+ROOT = Path(__file__).resolve().parents[1]
 MERGED = "团团内容审阅包-v3"
 POST = "雨天邮局主题-逐页逐题审阅包"
 PLAY = "轮到谁推小车-绘本与亲子翻牌审阅包"
@@ -302,12 +305,214 @@ python -m tools.tuantuan_usb_update --port COM10 batch releases/post_office.kpg 
             "pending_review_templates": len(rows)}
 
 
-def main() -> None:
+def build_curriculum_catalog(output_dir: Path, *, curriculum_root: Path | None = None) -> dict:
+    """Validate all draft lessons, Tuantuan stories, skills and courses; emit review index."""
+    import hashlib
+    from content_pipeline.catalog import load_course, load_skills
+    from content_pipeline.game_lessons import audio_script, validate_lesson
+    from content_pipeline.schema import ContentError, write_json
+    from tools import kpb2, tuantuan_series
+
+    curriculum = Path(curriculum_root) if curriculum_root is not None else (ROOT / "curriculum")
+    output_dir = Path(output_dir)
+    skills_path = curriculum / "skills.v1.json"
+    skills = load_skills(skills_path)
+
+    courses_summary = []
+    for course_path in sorted((curriculum / "courses").glob("*.json")):
+        course = load_course(course_path, skills)
+        courses_summary.append({
+            "file": f"courses/{course_path.name}",
+            "course_id": course["course_id"],
+            "title": course["title"],
+            "unit_count": len(course["units"]),
+            "units": [
+                {"unit_id": u["unit_id"], "name": u["name"], "skill_id": u["skill_id"],
+                 "items": u["items"]}
+                for u in course["units"]
+            ],
+        })
+
+    seen_ids: dict[int, str] = {}
+    lessons_summary = []
+    for lesson_path in sorted((curriculum / "games").glob("*.lesson.json")):
+        raw_bytes = lesson_path.read_bytes()
+        lesson = validate_lesson(json.loads(raw_bytes.decode("utf-8")))
+        cid = lesson["content_id"]
+        if cid in seen_ids:
+            raise ContentError(f"duplicate content_id {cid}: {lesson_path.name} vs {seen_ids[cid]}")
+        seen_ids[cid] = lesson_path.name
+        script = audio_script(lesson)
+        guidance = lesson.get("guidance", {})
+        lesson_skills = sorted({r["skill"] for r in lesson["rounds"]})
+        if not set(lesson_skills) <= skills:
+            raise ContentError(f"{lesson_path.name}: references unregistered skill")
+        lessons_summary.append({
+            "file": f"games/{lesson_path.name}",
+            "lesson_uid": lesson["lesson_uid"],
+            "game_id": lesson["game_id"],
+            "content_id": cid,
+            "title": lesson["title"],
+            "rounds": len(lesson["rounds"]),
+            "speech_clips": len(script["clips"]),
+            "has_guidance": bool(guidance),
+            "session_slots": sorted(k for k in guidance if k != "opening"),
+            "skills": lesson_skills,
+            "review_status": lesson["review"]["status"],
+            "approved": False,
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+        })
+    lessons_summary.sort(key=lambda item: item["content_id"])
+
+    story_files = [
+        *sorted((curriculum / "stories" / "tuantuan").glob("*.story.json")),
+        *sorted((curriculum / "stories" / "tuantuan" / "specials").glob("*.story.json")),
+    ]
+    stories_summary = []
+    for story_path in story_files:
+        raw_bytes = story_path.read_bytes()
+        story = json.loads(raw_bytes.decode("utf-8"))
+        if story.get("status") != "draft":
+            raise ContentError(f"{story_path.name}: expected draft status before adult review")
+        tuantuan_series.check_story(story)
+        cid = story["content_id"]
+        if cid in seen_ids:
+            raise ContentError(f"duplicate content_id {cid}: {story_path.name} vs {seen_ids[cid]}")
+        seen_ids[cid] = story_path.name
+        pages = story["pages"]
+        questions = [p["question"] for p in pages if "question" in p]
+        branching = any("goto" in opt for q in questions for opt in q["options"])
+        comprehension = sum(1 for q in questions if "answer" in q)
+        like_questions = sum(1 for q in questions if "like_topic" in q)
+        series = story.get("series")
+        rel = story_path.relative_to(curriculum).as_posix()
+        stories_summary.append({
+            "file": rel,
+            "book_id": story["book_id"],
+            "content_id": cid,
+            "title": story["title"],
+            "pages": len(pages),
+            "question_count": len(questions),
+            "branching": branching,
+            "comprehension_questions": comprehension,
+            "like_questions": like_questions,
+            "has_narration_cues": any("narration" in p for p in pages),
+            "bedtime_b4_ready": len(questions) == 0 and not branching and len(pages) <= 8,
+            "series": series,
+            "status": story["status"],
+            "approved": False,
+            "note": story.get("note", ""),
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+        })
+    stories_summary.sort(key=lambda s: kpb2.shelf_key(s))
+
+    catalog = {
+        "schema": "TUANTUAN_CURRICULUM_CATALOG1",
+        "status": "draft_pending_adult_review",
+        "approved": False,
+        "skills_count": len(skills),
+        "lesson_count": len(lessons_summary),
+        "story_count": len(stories_summary),
+        "course_count": len(courses_summary),
+        "lessons": lessons_summary,
+        "stories": stories_summary,
+        "courses": courses_summary,
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    write_json(output_dir / CURRICULUM_INDEX_JSON, catalog)
+
+    lesson_cards = []
+    for item in lessons_summary:
+        guidance_badge = " · 含开场与五槽反馈引导语" if item["has_guidance"] else " · 基础题库"
+        lesson_cards.append(
+            f'<article><h3>{escape(item["title"])}</h3>'
+            f'<p class="meta">ID {item["content_id"]} · <code>{escape(item["game_id"])}.kpg</code>'
+            f' · {item["rounds"]} 题 / {item["speech_clips"]} 条题卡语音{guidance_badge}</p>'
+            f'<p>技能：{escape(", ".join(item["skills"]))} · 状态：待成人审核（<code>approved=false</code>）</p>'
+            f'<details><summary>源文件与指纹</summary><code>{escape(item["file"])} · {item["sha256"]}</code></details>'
+            f'</article>'
+        )
+
+    story_cards = []
+    for item in stories_summary:
+        tags = []
+        if item["series"]:
+            s = item["series"]
+            tags.append(f'第 {s["id"]} 季 {s["index"]}/{s["count"]}')
+        else:
+            tags.append("独立单本")
+        if item["branching"]:
+            tags.append("分支选路")
+        if item["comprehension_questions"]:
+            tags.append(f'{item["comprehension_questions"]} 道理解/数数题')
+        if item["like_questions"]:
+            tags.append("喜好互动")
+        if item["bedtime_b4_ready"]:
+            tags.append("B4 睡前仪式优选（无题轻柔）")
+        story_cards.append(
+            f'<article><h3>《{escape(item["title"])}》</h3>'
+            f'<p class="meta">ID {item["content_id"]} · <code>{escape(item["book_id"])}.kpb</code>'
+            f' · {item["pages"]} 页 · {" · ".join(tags)}</p>'
+            f'<p>{escape(item["note"] or "待成人逐页看图与试听审核。")}</p>'
+            f'<details><summary>源文件与指纹</summary><code>{escape(item["file"])} · {item["sha256"]}</code></details>'
+            f'</article>'
+        )
+
+    course_cards = [
+        f'<article><h3>{escape(c["title"])}</h3>'
+        f'<p class="meta"><code>{escape(c["course_id"])}</code> · {c["unit_count"]} 个教学单元</p>'
+        f'<p>文件：<code>{escape(c["file"])}</code></p></article>'
+        for c in courses_summary
+    ]
+
+    html = (
+        '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>团团课程与绘本全量审核目录</title><style>'
+        ':root{color-scheme:light}body{font:16px/1.6 system-ui,sans-serif;margin:0;background:#f6f7ef;color:#20332b}'
+        'main{max-width:1120px;margin:auto;padding:32px 18px 52px}h1,h2,h3{line-height:1.25;margin:.25em 0}'
+        'h2{margin:28px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}'
+        'article{background:#fff;border:1px solid #d7dfd2;border-radius:12px;padding:15px}'
+        '.meta,details{color:#405b4c;font-size:14px}details{margin-top:10px}code{overflow-wrap:anywhere}'
+        'pre{white-space:pre-wrap;background:#edf2e8;padding:12px;border-radius:8px}</style></head><body><main>'
+        f'<h1>团团课程与绘本全量审核目录</h1>'
+        f'<p>共 {len(lessons_summary)} 门 3–5 岁启蒙学习课程（KPG1）、{len(stories_summary)} 本原创团团中文绘本（KPB2）'
+        f'与 {len(courses_summary)} 套课程编排方案。全部源稿默认保持 <code>approved=false</code>，须经成人试听与画面核验后方可签审发布。</p>'
+        f'<section id="lessons"><h2>启蒙学习课程（{len(lessons_summary)} 门 KPG1）</h2>'
+        f'<div class="grid">{"".join(lesson_cards)}</div></section>'
+        f'<section id="stories"><h2>原创团团系列与专题绘本（{len(stories_summary)} 本 KPB2）</h2>'
+        f'<div class="grid">{"".join(story_cards)}</div></section>'
+        f'<section id="courses"><h2>课程编排方案（{len(courses_summary)} 套 COURSE1）</h2>'
+        f'<div class="grid">{"".join(course_cards)}</div></section>'
+        '<section id="commands"><h2>一键草稿验证与台架测试卡构建</h2>'
+        '<pre><code>python -m tools.tuantuan_series pack-draft --output build/tuantuan-books\n'
+        'python -m tools.tuantuan_pilot_card --output-dir build/pilot-card\n'
+        'python -m tools.tuantuan_review_index --curriculum-catalog build/review-catalog</code></pre>'
+        '</section></main></body></html>\n'
+    )
+    (output_dir / CURRICULUM_INDEX_HTML).write_text(html, encoding="utf-8")
+    return {
+        "index": str((output_dir / CURRICULUM_INDEX_HTML).resolve()),
+        "manifest": str((output_dir / CURRICULUM_INDEX_JSON).resolve()),
+        "lesson_count": len(lessons_summary),
+        "story_count": len(stories_summary),
+        "course_count": len(courses_summary),
+        "approved": False,
+    }
+
+
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--outputs", type=Path, required=True,
-                        help="Directory containing the existing review ZIPs")
-    args = parser.parse_args()
-    print(json.dumps(build(args.outputs), ensure_ascii=False))
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--outputs", type=Path,
+                       help="Directory containing the existing review ZIPs")
+    group.add_argument("--curriculum-catalog", type=Path,
+                       help="Output directory for the full curriculum & story review index")
+    args = parser.parse_args(argv)
+    if args.curriculum_catalog is not None:
+        print(json.dumps(build_curriculum_catalog(args.curriculum_catalog), ensure_ascii=False))
+    else:
+        print(json.dumps(build(args.outputs), ensure_ascii=False))
 
 
 if __name__ == "__main__":

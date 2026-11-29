@@ -239,4 +239,23 @@ def narrate_game(lesson_file: Path, output_dir: Path, *, voice: str,
     }
     write_json(manifest_path, manifest)
     write_json(base / "audio_map.json", audio_map(lesson))
+    if "guidance" in lesson:
+        from tools import game_pack
+
+        session_clips = {}
+        for slot in sorted(game_pack.SESSION_CLIPS):
+            if slot in lesson["guidance"]:
+                text = lesson["guidance"][slot]
+                rel = f"session_clips/{slot}.wav"
+                digest = _generate(text, base / rel, voice,
+                                   synthesize=backend, replace=replace, max_seconds=10)
+                session_clips[slot] = {"path": rel, "spoken_text": text, "sha256": digest}
+        if session_clips:
+            write_json(base / "session_audio.json", {
+                "schema_version": "GAMESESSION1",
+                "lesson_uid": lesson["lesson_uid"],
+                "status": "test_only" if test_only else "draft",
+                "provider": None if test_only else provider,
+                "clips": session_clips,
+            })
     return manifest

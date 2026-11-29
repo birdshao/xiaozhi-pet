@@ -233,23 +233,29 @@ class TuanTuanSeriesTests(unittest.TestCase):
 
     def test_three_books_compile_and_validate(self):
         stories = tuantuan_series.load_stories()
-        self.assertGreaterEqual(len(stories), 3)
+        self.assertGreaterEqual(len(stories), 9)
         for story in stories:
             info = kpb2.parse((self.out / f"{story['book_id']}.kpb").read_bytes())
             self.assertTrue(5 <= len(info["pages"]) <= 8, story["book_id"])
             self.assertEqual(info["content_id"], story["content_id"])
-            self.assertEqual(info["series"]["id"], 1)
+            expected_sid = story.get("series", {}).get("id", 0)
+            self.assertEqual(info["series"]["id"], expected_sid)
 
     def test_series_chain_and_a_branch_book(self):
         infos = [kpb2.parse((self.out / f"{s['book_id']}.kpb").read_bytes())
                  for s in tuantuan_series.load_stories()]
-        self.assertEqual([i["series"]["index"] for i in infos], [1, 2, 3])
-        for current, following in zip(infos, infos[1:]):
-            self.assertEqual(current["series"]["next_content_id"], following["content_id"])
-        self.assertEqual(infos[-1]["series"]["next_content_id"], 0)
-        self.assertEqual([kpb2.shelf_key(i)[2] for i in kpb2.shelf_order(infos)], [1, 2, 3])
-        self.assertEqual(len({i["content_id"] for i in infos}), 3)
-        road = infos[0]
+        s1 = [i for i in infos if i["series"]["id"] == 1]
+        s2 = [i for i in infos if i["series"]["id"] == 2]
+        self.assertEqual([i["series"]["index"] for i in s1], [1, 2, 3])
+        self.assertEqual([i["series"]["index"] for i in s2], [1, 2, 3, 4, 5])
+        for group in (s1, s2):
+            for current, following in zip(group, group[1:]):
+                self.assertEqual(current["series"]["next_content_id"], following["content_id"])
+            self.assertEqual(group[-1]["series"]["next_content_id"], 0)
+        self.assertEqual([i["content_id"] for i in kpb2.shelf_order(infos)],
+                         [i["content_id"] for i in infos])
+        self.assertEqual(len({i["content_id"] for i in infos}), len(infos))
+        road = s1[0]
         self.assertTrue(road["branching"])
         self.assertTrue(any(q["branch"] for p in road["pages"] for q in p["questions"]))
 

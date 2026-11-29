@@ -1,0 +1,62 @@
+{
+  "schema_version": "COURSE1",
+  "course_id": "preschool.home_full_games",
+  "title": "团团全量九门启蒙课程",
+  "age_band": "3-5",
+  "units": [
+    {
+      "unit_id": "post_office",
+      "name": "邮局卡片",
+      "skill_id": "math.shapes_basic",
+      "items": [{"kind": "game", "content_id": 20021}]
+    },
+    {
+      "unit_id": "animal_listen",
+      "name": "听声找动物",
+      "skill_id": "science.animal_sounds",
+      "items": [{"kind": "game", "content_id": 20022}]
+    },
+    {
+      "unit_id": "picture_count",
+      "name": "看图数一数",
+      "skill_id": "math.count_1_5",
+      "items": [{"kind": "game", "content_id": 20023}]
+    },
+    {
+      "unit_id": "shapes_and_stars",
+      "name": "认识图形与配对进阶",
+      "skill_id": "math.shapes_basic",
+      "items": [{"kind": "game", "content_id": 20031}]
+    },
+    {
+      "unit_id": "big_small_compare",
+      "name": "大小比较与观察力",
+      "skill_id": "math.size_compare",
+      "items": [{"kind": "game", "content_id": 20032}]
+    },
+    {
+      "unit_id": "counting_1_to_5_plus",
+      "name": "数感进阶：点数与对应",
+      "skill_id": "math.count_1_5",
+      "items": [{"kind": "game", "content_id": 20033}]
+    },
+    {
+      "unit_id": "animal_friends_habits",
+      "name": "小动物朋友与生活习性",
+      "skill_id": "science.animal_habits",
+      "items": [{"kind": "game", "content_id": 20034}]
+    },
+    {
+      "unit_id": "block_tower_math",
+      "name": "积木高塔：多一个与少一个",
+      "skill_id": "math.more_less",
+      "items": [{"kind": "game", "content_id": 20035}]
+    },
+    {
+      "unit_id": "daily_good_habits",
+      "name": "团团好习惯课堂",
+      "skill_id": "social.daily_habits",
+      "items": [{"kind": "game", "content_id": 20036}]
+    }
+  ]
+}
