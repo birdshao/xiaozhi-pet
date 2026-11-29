@@ -5284,9 +5284,11 @@ BOARD_WORKER = r'''
                 break;
             case GameMode::Rhythm: {  // V9-3B
                 const uint8_t pending = motion_gesture_.exchange(0);
-                if (pending)
+                if (pending) {
+                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     ApplyRhythmOutput(
                         rhythm_band_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                }
                 if (game_active_.load() && game_mode_ == GameMode::Rhythm)
                     ApplyRhythmOutput(rhythm_band_.Tick(NowMs()));
                 break;
@@ -5443,6 +5445,8 @@ BOARD_WORKER = r'''
                          : game_mode_ == GameMode::Motion   ? motion_.View()
                          : game_mode_ == GameMode::Play     ? play_.View()
                          : game_mode_ == GameMode::Sound    ? SoundViewNow()
+                         : game_mode_ == GameMode::Rhythm   ? kid_app::RhythmGameView(rhythm_band_.View())
+                         : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()
                          : mic_session_                     ? mic_game_.View()
                                                             : game_.View();
             return scene;
@@ -5502,6 +5506,8 @@ BOARD_WORKER = r'''
                              : game_mode_ == GameMode::Motion   ? motion_.View()
                              : game_mode_ == GameMode::Play     ? play_.View()
                              : game_mode_ == GameMode::Sound    ? PublishableSoundView()
+                             : game_mode_ == GameMode::Rhythm   ? kid_app::RhythmGameView(rhythm_band_.View())
+                             : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()
                              : mic_session_                     ? mic_game_.View()
                                                                 : game_.View();
                 if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;

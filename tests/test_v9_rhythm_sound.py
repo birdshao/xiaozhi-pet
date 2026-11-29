@@ -136,6 +136,18 @@ class V9RhythmAndSoundWiringTests(unittest.TestCase):
         self.assertIn("rhythm_band_.OnGesture(", update)
         self.assertIn("rhythm_band_.Tick(NowMs())", update)
         self.assertIn("sound_guess_.Tick(NowMs())", update)
+        rhythm_case = update[update.index("case GameMode::Rhythm:"):update.index("case GameMode::SoundGuess:")]
+        self.assertIn("action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());", rhythm_case)
+
+        for guide_fn in (
+            "kid_app::SceneModel ActiveGuideSceneNow()",
+            "void PublishGuideEmphasis(kid_app::ActionHint hint, bool emphasis)",
+        ):
+            gbody = self._body(patched, guide_fn)
+            self.assertIn("game_mode_ == GameMode::Rhythm", gbody, guide_fn)
+            self.assertIn("kid_app::RhythmGameView(rhythm_band_.View())", gbody, guide_fn)
+            self.assertIn("game_mode_ == GameMode::SoundGuess", gbody, guide_fn)
+            self.assertIn("sound_guess_.View()", gbody, guide_fn)
 
         end = self._body(patched, "void EndGame(const char* reason, bool publish_home = true)")
         self.assertIn("rhythm_band_.Interrupt();", end)
