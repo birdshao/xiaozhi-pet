@@ -1890,6 +1890,22 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('# expect min:result=deferred 1', scenario)
         self.assertIn('# expect min:later=1 1', scenario)
 
+    def test_epd_round2_short_waveform_accumulation_and_midscan_exit(self):
+        header = patch_display_h(
+            '#include "lcd_display.h"\nclass Dummy {\n'
+            '    void EPD_Sleep();\n    uint8_t* buffer = NULL;\n};\n'
+        )
+        self.assertIn('uint8_t preclear_scans = 0, uint8_t black_boost_scans = 0', header)
+        self.assertIn('std::atomic<int>* midscan_cue = nullptr', header)
+        impl = patch_display_cc('#include <vector>\nvoid Flush() {\n    driver->EPD_Clear();\n}\n')
+        self.assertIn('kid_app::BuildPetShortWaveformLut(', impl)
+        self.assertIn('kid_app::EpdMatrixCaseBurstCount(test_case->id)', impl)
+        self.assertIn('midscan_cue->store(2)', impl)
+        patched = self._board()
+        self.assertIn('epd_bench_midscan_cue_', patched)
+        self.assertIn('epd_exit_key_busy_', patched)
+        self.assertIn('"matrixmidexit"', patched)
+
 
 if __name__ == "__main__":
     unittest.main()

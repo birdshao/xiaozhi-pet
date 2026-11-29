@@ -43,7 +43,10 @@ inline constexpr const epd_bench_labels::Label* kMatrixTitles[] = {
     &epd_bench_labels::kMatrix11Title, &epd_bench_labels::kMatrix12Title,
     &epd_bench_labels::kMatrix13Title, &epd_bench_labels::kMatrix14Title,
     &epd_bench_labels::kMatrix15Title, &epd_bench_labels::kMatrix16Title,
-    &epd_bench_labels::kMatrix17Title,
+    &epd_bench_labels::kMatrix17Title, &epd_bench_labels::kMatrix18Title,
+    &epd_bench_labels::kMatrix19Title, &epd_bench_labels::kMatrix20Title,
+    &epd_bench_labels::kMatrix21Title, &epd_bench_labels::kMatrix22Title,
+    &epd_bench_labels::kMatrix23Title,
 };
 
 }  // namespace epd_bench_chart
@@ -116,6 +119,8 @@ inline void ComposeEpdBenchChart(MonoFrame& frame, EpdBenchMode mode,
         case 4: scan_label = &kScans4; break;
         case 8: scan_label = &kScans8; break;
         case 12: scan_label = bias_test ? &kMainScans12 : &kScans12; break;
+        case 14: scan_label = &kMainScans14; break;
+        case 16: scan_label = &kMainScans16; break;
     }
     const Label* period_label = nullptr;
     if (period_ms == 100) period_label = &kPeriod100;
@@ -150,29 +155,41 @@ inline void ComposeEpdBenchChart(MonoFrame& frame, EpdBenchMode mode,
 }
 
 inline void ComposeEpdMatrixChart(MonoFrame& frame, int case_id, int drive_scans,
-                                  int compensation_scans, int period_ms) {
+                                  int compensation_scans, int period_ms,
+                                  int preclear_scans = 0, int black_boost_scans = 0) {
     using namespace epd_bench_labels;
     using namespace epd_bench_chart;
     ComposeEpdBenchChart(frame, EpdBenchMode::Held, 0, 0, 0, true);
     for (int y = 30; y <= 136; ++y) frame.PaintSpan(0, MonoFrame::kWidth - 1, y, 0xFF, false);
     const Label* title = &kHeldTitle;
-    if (case_id >= 1 && case_id <= 17) title = kMatrixTitles[case_id - 1];
+    constexpr int kMatrixTitleCount = static_cast<int>(sizeof(kMatrixTitles) / sizeof(kMatrixTitles[0]));
+    if (case_id >= 1 && case_id <= kMatrixTitleCount) title = kMatrixTitles[case_id - 1];
     DrawCentered(frame, *title, 41);
 
     if (case_id == 1 || case_id == 2 || drive_scans <= 0) {
         DrawCentered(frame, kPowerOnlyDetail, 108);
     } else {
+        const Label* preclear_label = preclear_scans == 2 ? &kMatrixPreclear2 : nullptr;
         const Label* scan_label = &kMainScans12;
         if (drive_scans == 4) scan_label = &kScans4;
         if (drive_scans == 8) scan_label = &kScans8;
+        if (drive_scans == 14) scan_label = &kMainScans14;
+        if (drive_scans == 16) scan_label = &kMainScans16;
         const Label* const compensation[] = {&kMatrixHold0, &kMatrixHold1, &kMatrixHold2};
         const int hold_index = compensation_scans >= 0 && compensation_scans <= 2 ? compensation_scans : 0;
+        const Label* hold_label = (compensation_scans == 2 && black_boost_scans == 2)
+                                      ? &kMatrixBlackBoost2
+                                      : compensation[hold_index];
         const Label* period = period_ms == 250 ? &kPeriod250 : &kPeriod100;
         constexpr int gap = 27;
-        const Label* const metadata[] = {scan_label, compensation[hold_index], period};
-        const int width = scan_label->width + compensation[hold_index]->width + period->width + 2 * gap;
+        const Label* const metadata[] = {preclear_label, scan_label, hold_label, period};
+        int width = -gap;
+        for (const auto* label : metadata) {
+            if (label) width += label->width + gap;
+        }
         int x = (MonoFrame::kWidth - width) / 2;
         for (const auto* label : metadata) {
+            if (!label) continue;
             DrawLabel(frame, *label, x, 108);
             x += label->width + gap;
         }

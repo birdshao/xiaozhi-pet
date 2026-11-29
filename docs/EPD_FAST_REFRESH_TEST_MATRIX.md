@@ -24,8 +24,14 @@
 | 15 | 单像素竖线反相 | 100 ms | 位序与条纹；显存可验证，光学需要足够成像分辨率 |
 | 16 | 四角同时交替 | **250 ms** | 800×480 包围窗口、144000 字节写入；不能作为 10 Hz 证据 |
 | 17 | 四状态条连续 8 组，每组 8 帧 | 100 ms | 共 64 帧、中间不全刷；观察累积残影及静态漂移 |
+| 18 | 中央黑白块交替，12 次驱动 + 保黑期同步写黑 2 次 | 100 ms | 下一轮动态黑度候选：不增加扫描总时长（15 次）下将写黑延长至 14 次 |
+| 19 | 中央黑白块交替，14 次主驱动 + 保黑期写黑 2 次 | 100 ms | 下一轮动态黑度候选：100 ms 预算内（总 17 次）提供 16 次 VSH1 写黑 |
+| 20 | 中央黑白块交替，短预清白 2 次 + 12 次驱动 + 保黑写黑 2 次 | 100 ms | 下一轮动态黑度候选：两阶段 LUT 组（先 VSL 预松动再写黑，总 17 次） |
+| 21 | 四状态条连续 2 组，每组 8 帧 | 100 ms | 共 16 帧独立终点、中途禁止全刷、末尾完整 2 秒断电稳态窗口 |
+| 22 | 四状态条连续 4 组，每组 8 帧 | 100 ms | 共 32 帧独立终点、中途禁止全刷、末尾完整 2 秒断电稳态窗口 |
+| 23 | 四状态条连续 6 组，每组 8 帧 | 100 ms | 共 48 帧独立终点、中途禁止全刷、末尾完整 2 秒断电稳态窗口 |
 
-完整矩阵重复两遍。另运行一次独立长按退出流程，经过实际 InputHub 长按识别、停止请求、关闭电源、恢复原画面和恢复后显存核对。
+完整矩阵重复两遍（2026-11-19 基线为 1–17 档共 48 组；下一轮扩展矩阵含 1–23 档共 78 组，真机与光学实测待执行）。另支持观察等待期长按退出（`epd_matrix_exit.pettest`）与活跃扫描突发中途长按退出（`epd_matrix_midscan_exit.pettest`），均经过实际 InputHub 长按识别、停止请求、关闭模拟电源、恢复原画面和恢复后显存核对。
 
 ## 三层证据和判据
 
@@ -63,11 +69,12 @@
 
 ## 运行和复核
 
-固件脚本位于 `tools/selftest/manual/epd_matrix.pettest` 和 `epd_matrix_exit.pettest`；矩阵定义位于 `firmware/components/kid_app/include/kid_app/epd_bench_matrix.h`。
+固件脚本位于 `tools/selftest/manual/epd_matrix.pettest`、`epd_matrix_exit.pettest` 和 `epd_matrix_midscan_exit.pettest`；矩阵定义与短波形 LUT 构建位于 `firmware/components/kid_app/include/kid_app/epd_bench_matrix.h`。报告器保持对 2026-11-19 的 17 档归档日志完全向后兼容，并支持 `--require-mid-scan-abort` 区分活跃帧扫描中途退出与等待期退出。
 
 ```powershell
 python -X utf8 -m tools.epd_matrix_report <matrix-serial.log> --output <code-report.json>
 python -X utf8 -m tools.epd_matrix_report <matrix-exit-serial.log> --interrupted --output <exit-report.json>
+python -X utf8 -m tools.epd_matrix_report <matrix-midscan-exit-serial.log> --interrupted --require-mid-scan-abort --output <midscan-exit-report.json>
 python -X utf8 -m tools.epd_matrix_optical --timing <camera-matrix-timing.json> --video matrix-pass-1=<first.mp4> --video matrix-pass-2=<second.mp4> --output <optical-directory>
 ```
 

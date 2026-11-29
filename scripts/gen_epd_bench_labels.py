@@ -60,9 +60,19 @@ LABELS = (
     ("Matrix15Title", "15 单像素细线", 42),
     ("Matrix16Title", "16 四角同时变化", 42),
     ("Matrix17Title", "17 连续八组累积", 42),
+    ("Matrix18Title", "18 保黑期同步写黑", 42),
+    ("Matrix19Title", "19 十四次驱动加写黑", 42),
+    ("Matrix20Title", "20 短预清白两阶段写黑", 42),
+    ("Matrix21Title", "21 连续两组十六帧", 42),
+    ("Matrix22Title", "22 连续四组三十二帧", 42),
+    ("Matrix23Title", "23 连续六组四十八帧", 42),
+    ("MainScans14", "14 次主扫描", 26),
+    ("MainScans16", "16 次主扫描", 26),
     ("MatrixHold0", "保黑 0 次", 26),
     ("MatrixHold1", "保黑 1 次", 26),
     ("MatrixHold2", "保黑 2 次", 26),
+    ("MatrixBlackBoost2", "保黑写黑 2 次", 26),
+    ("MatrixPreclear2", "预清白 2 次", 26),
 )
 
 

@@ -351,6 +351,11 @@ int main() {
         assert(script.TotalMs() == 60000 + SelfTestScript::kEpdMatrixBudgetMs);
         assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench matrixexit\nend\n"));
         assert(std::strcmp(script.Steps()[1].name, "matrixexit") == 0);
+        assert(script.TotalMs() == 60000 + SelfTestScript::kEpdMatrixBudgetMs);
+        assert(script.Parse("PETSELFTEST1\nwaitidle 60000\nepdbench matrixmidexit\nend\n"));
+        assert(std::strcmp(script.Steps()[1].name, "matrixmidexit") == 0);
+        assert(script.TotalMs() == 60000 + SelfTestScript::kEpdMatrixBudgetMs);
+        assert(!script.Parse("PETSELFTEST1\nepdbench matrixmidexit\npet\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench hold4burst 16\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench hold4\nwait 1000\nend\n"));
         assert(!script.Parse("PETSELFTEST1\nepdbench short12\nend\n"));

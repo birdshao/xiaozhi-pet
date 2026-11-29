@@ -69,49 +69,62 @@ void TestCaptions() {
 void TestMatrixCharts() {
     using namespace epd_bench_chart;
     using namespace epd_bench_labels;
-    const Label* const holds[] = {&kMatrixHold0, &kMatrixHold1, &kMatrixHold2};
+    const Label* const scans[] = {&kMainScans12, &kMainScans14, &kMainScans16};
+    const Label* const holds[] = {&kMatrixHold0, &kMatrixHold1, &kMatrixHold2, &kMatrixBlackBoost2};
     const Label* const periods[] = {&kPeriod100, &kPeriod250};
-    for (const auto* hold : holds) {
-        for (const auto* period : periods) {
-            assert(kMainScans12.width + hold->width + period->width + 54 <= MonoFrame::kWidth);
-            assert(108 + hold->height <= 137 && 108 + period->height <= 137);
+    for (const auto* scan : scans) {
+        assert(108 + scan->height <= 137);
+        for (const auto* hold : holds) {
+            for (const auto* period : periods) {
+                assert(scan->width + hold->width + period->width + 54 <= MonoFrame::kWidth);
+                assert(kMatrixPreclear2.width + scan->width + hold->width + period->width + 81 <= MonoFrame::kWidth);
+                assert(108 + hold->height <= 137 && 108 + period->height <= 137);
+            }
         }
     }
-    assert(108 + kMainScans12.height <= 137);
+    assert(108 + kMatrixPreclear2.height <= 137);
     assert(kPowerOnlyDetail.width <= MonoFrame::kWidth && 108 + kPowerOnlyDetail.height <= 137);
     MonoFrame baseline;
     ComposeEpdBenchChart(baseline, EpdBenchMode::Held, 0, 0, 0, true);
-    for (int case_id = 1; case_id <= 17; ++case_id) {
+    for (int case_id = 1; case_id <= 23; ++case_id) {
         const auto* title = kMatrixTitles[case_id - 1];
         assert(title->width <= MonoFrame::kWidth && 41 + title->height <= 137);
-        for (int hold = 0; hold <= 2; ++hold) {
-            for (int period : {100, 250}) {
-                MonoFrame frame;
-                ComposeEpdMatrixChart(frame, case_id, case_id <= 2 ? 0 : 12, hold, period);
-                assert(HasInk(frame, 41, 90) && HasInk(frame, 108, 137));
-                assert(HasInk(frame, 323, 354) && HasInk(frame, 370, 399));
-                const int x0 = (MonoFrame::kWidth - title->width) / 2;
-                const int stride = (title->width + 7) / 8;
-                for (int y = 0; y < title->height; ++y) {
-                    for (int x = 0; x < title->width; ++x) {
-                        const bool black = (title->pixels[y * stride + x / 8] & (0x80 >> (x % 8))) != 0;
-                        assert(frame.IsBlack(x0 + x, 41 + y) == black);
+        for (int drive : {12, 14, 16}) {
+            for (int hold = 0; hold <= 2; ++hold) {
+                for (int period : {100, 250}) {
+                    for (int preclear : {0, 2}) {
+                        for (int boost : {0, 2}) {
+                            MonoFrame frame;
+                            ComposeEpdMatrixChart(frame, case_id, case_id <= 2 ? 0 : drive,
+                                                  hold, period, preclear, boost);
+                            assert(HasInk(frame, 41, 90) && HasInk(frame, 108, 137));
+                            assert(HasInk(frame, 323, 354) && HasInk(frame, 370, 399));
+                            const int x0 = (MonoFrame::kWidth - title->width) / 2;
+                            const int stride = (title->width + 7) / 8;
+                            for (int y = 0; y < title->height; ++y) {
+                                for (int x = 0; x < title->width; ++x) {
+                                    const bool black =
+                                        (title->pixels[y * stride + x / 8] & (0x80 >> (x % 8))) != 0;
+                                    assert(frame.IsBlack(x0 + x, 41 + y) == black);
+                                }
+                            }
+                            for (int y = 0; y < MonoFrame::kHeight; ++y) {
+                                if ((y >= 30 && y <= 136) || (y >= 323 && y < 354)) continue;
+                                for (int x = 0; x < MonoFrame::kWidth; ++x)
+                                    assert(frame.IsBlack(x, y) == baseline.IsBlack(x, y));
+                            }
+                            ExpectPatch(frame, 352, 176, false);
+                            ExpectPatch(frame, 416, 176, true);
+                            ExpectPatch(frame, 352, 232, true);
+                            ExpectPatch(frame, 416, 232, false);
+                            const auto before = frame.Data();
+                            SetEpdBenchPattern(frame, true);
+                            const auto window = ChangedEpdWindow(before.data(), frame.Data().data());
+                            assert(window.x_begin_byte == 352 / 8 && window.x_end_byte == 448 / 8);
+                            assert(window.y_begin == 232 && window.y_end == 256);
+                        }
                     }
                 }
-                for (int y = 0; y < MonoFrame::kHeight; ++y) {
-                    if ((y >= 30 && y <= 136) || (y >= 323 && y < 354)) continue;
-                    for (int x = 0; x < MonoFrame::kWidth; ++x)
-                        assert(frame.IsBlack(x, y) == baseline.IsBlack(x, y));
-                }
-                ExpectPatch(frame, 352, 176, false);
-                ExpectPatch(frame, 416, 176, true);
-                ExpectPatch(frame, 352, 232, true);
-                ExpectPatch(frame, 416, 232, false);
-                const auto before = frame.Data();
-                SetEpdBenchPattern(frame, true);
-                const auto window = ChangedEpdWindow(before.data(), frame.Data().data());
-                assert(window.x_begin_byte == 352 / 8 && window.x_end_byte == 448 / 8);
-                assert(window.y_begin == 232 && window.y_end == 256);
             }
         }
     }

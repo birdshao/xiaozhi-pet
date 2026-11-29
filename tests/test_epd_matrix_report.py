@@ -1,19 +1,26 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from tools.epd_matrix_report import SEQUENCE, main, summarize
+from tools.epd_matrix_report import LEGACY_SEQUENCE, SEQUENCE, main, summarize
+from tools.selftest_report import long_lines, plan, sector_bytes
 
 
-def matrix_log(cycles=2, limit=None, open_next=False):
+REPO = Path(__file__).resolve().parents[1]
+EVIDENCE_20261119 = REPO / "docs/evidence/epd-fast-refresh/20261119"
+
+
+def matrix_log(cycles=2, limit=None, open_next=False, sequence=SEQUENCE, partial_last_frames=None):
     lines = ["PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=16 samples=16"]
     index = 0
     for cycle in range(1, cycles + 1):
-        for case, burst in SEQUENCE:
+        for case, burst in sequence:
             if limit is not None and index >= limit:
                 if open_next:
                     lines.append(f"PET_EPD_MATRIX_CASE cycle={cycle} case={case} burst={burst} fresh={int(burst == 1)}")
                 return "\n".join(lines) + "\n"
+            is_midscan_target = partial_last_frames is not None and limit is not None and index == limit - 1
             lines.append(f"PET_EPD_MATRIX_CASE cycle={cycle} case={case} burst={burst} fresh={int(burst == 1)}")
             if burst == 1:
                 lines.extend([
@@ -21,8 +28,11 @@ def matrix_log(cycles=2, limit=None, open_next=False):
                     "PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32",
                     f"PET_EPD_MATRIX_LABEL cycle={cycle} case={case} burst={burst} ok=1",
                 ])
+            if is_midscan_target:
+                lines.append("PET_EPD_MATRIX_EXIT_KEY down=1")
             period = 250000 if case == 16 else 100000
-            for step in range(1, 1 if case == 1 else 9):
+            total_steps = 0 if case == 1 else (partial_last_frames if is_midscan_target else 8)
+            for step in range(1, total_steps + 1):
                 if case == 2:
                     lines.append(f"PET_EPD_MATRIX_UNCHANGED cycle={cycle} step={step} ok=1 writes=0 activations=0")
                 elif case in (3, 4):
@@ -44,9 +54,17 @@ def matrix_log(cycles=2, limit=None, open_next=False):
                         f"after={'b' if step % 2 else 'a'} t_us={(index+1)*10000000+step*period}",
                     ])
                 lines.append(f"PET_EPD_OTP_BENCH_RAM activation=0c step={step} ok=1 matched=32 samples=32")
-            if case >= 3:
+                if is_midscan_target and step == total_steps:
+                    lines.append("PET_INPUT kind=DialLong repeat=0 pet=0")
+            if case >= 3 and not is_midscan_target:
                 lines.append(f"PET_EPD_POWER_BENCH_BURST frames=8 period_us={period} dropped=0 max_late_us=9000")
-            lines.append(f"PET_EPD_MATRIX_OFF cycle={cycle} case={case} burst={burst} ok=1 frames={0 if case == 1 else 8}")
+            lines.append(f"PET_EPD_MATRIX_OFF cycle={cycle} case={case} burst={burst} ok=1 frames={total_steps}")
+            if is_midscan_target:
+                lines.extend([
+                    "PET_EPD_BENCH_STOP reason=dial",
+                    "PET_EPD_MATRIX_EXIT_KEY down=0",
+                ])
+                return "\n".join(lines) + "\n" + completion()
             index += 1
     return "\n".join(lines) + "\n" + completion()
 
@@ -65,19 +83,56 @@ def exit_events():
             "PET_EPD_BENCH_STOP reason=dial\n")
 
 
-def test_complete_matrix_counts_and_timings():
+def test_complete_round2_matrix_counts_and_timings():
     report = summarize(matrix_log())
     assert report["pass"], report["errors"]
-    assert report["coverage"]["started_groups"] == 48
-    assert report["coverage"]["completed_groups"] == 48
-    assert report["coverage"]["burst_groups"] == 44
-    assert report["coverage"]["update_frames"] == 320
+    assert report["matrix_version"] == 2
+    assert report["mid_scan_abort"] is False
+    assert report["abort_phase"] is None
+    assert report["coverage"]["started_groups"] == 78
+    assert report["coverage"]["completed_groups"] == 78
+    assert report["coverage"]["burst_groups"] == 74
+    assert report["coverage"]["update_frames"] == 560
     assert report["coverage"]["unchanged_frames"] == 16
-    assert report["coverage"]["unique_cases"] == list(range(1, 18))
-    assert report["ram"] == {"checks": 404, "samples": 12912}
+    assert report["coverage"]["unique_cases"] == list(range(1, 24))
+    assert report["ram"] == {"checks": 656, "samples": 20976}
     assert report["timing"]["intervals"] == {"min_us": 100000, "median_us": 100000, "max_us": 250000}
     assert report["timing"]["total"]["max_us"] == 73001
     assert report["restored"] and report["selftest_done"]
+
+
+def test_legacy_matrix_and_20261119_archived_logs_stay_accepted_or_rejected():
+    legacy = summarize(matrix_log(sequence=LEGACY_SEQUENCE))
+    assert legacy["pass"], legacy["errors"]
+    assert legacy["matrix_version"] == 1
+    assert legacy["coverage"]["started_groups"] == 48
+    assert legacy["coverage"]["completed_groups"] == 48
+    assert legacy["coverage"]["unique_cases"] == list(range(1, 18))
+    assert not summarize(matrix_log(sequence=LEGACY_SEQUENCE), matrix_version=2)["pass"]
+
+    archived_full = summarize((EVIDENCE_20261119 / "matrix-serial.log").read_text(encoding="utf-8"))
+    assert archived_full["pass"], archived_full["errors"]
+    assert archived_full["matrix_version"] == 1
+    assert archived_full["coverage"]["completed_groups"] == 48
+    assert archived_full["ram"] == {"checks": 410, "samples": 13040}
+
+    archived_exit = summarize(
+        (EVIDENCE_20261119 / "matrix-exit-serial.log").read_text(encoding="utf-8"),
+        interrupted=True,
+    )
+    assert archived_exit["pass"], archived_exit["errors"]
+    assert archived_exit["mid_scan_abort"] is False
+    assert archived_exit["abort_phase"] == "observation_wait"
+    assert not summarize(
+        (EVIDENCE_20261119 / "matrix-exit-serial.log").read_text(encoding="utf-8"),
+        interrupted=True,
+        require_mid_scan_abort=True,
+    )["pass"]
+
+    for failed in ("attempt-1-failed-serial.log", "attempt-2-failed-serial.log"):
+        raw = (EVIDENCE_20261119 / failed).read_text(encoding="utf-8")
+        assert not summarize(raw)["pass"], failed
+        assert not summarize(raw, interrupted=True)["pass"], failed
 
 
 @pytest.mark.parametrize("old,new,expected", [
@@ -102,7 +157,7 @@ def test_corrupt_matrix_evidence_is_rejected(old, new, expected):
 
 def test_missing_case_and_missing_frame_are_rejected():
     lines = matrix_log().splitlines()
-    missing = "\n".join(line for line in lines if not line.startswith("PET_EPD_MATRIX_CASE cycle=1 case=9 "))
+    missing = "\n".join(line for line in lines if not line.startswith("PET_EPD_MATRIX_CASE cycle=1 case=19 "))
     report = summarize(missing)
     assert not report["pass"]
     assert any("coverage" in error for error in report["errors"])
@@ -110,13 +165,35 @@ def test_missing_case_and_missing_frame_are_rejected():
     assert not summarize(missing)["pass"]
 
 
-def test_interrupted_prefix_accepts_stop_during_next_full_refresh():
-    log = matrix_log(limit=1, open_next=True) + exit_events() + completion()
-    report = summarize(log, interrupted=True)
-    assert report["pass"], report["errors"]
-    assert report["coverage"]["started_groups"] == 2
-    assert report["coverage"]["completed_groups"] == 1
-    assert not summarize(log)["pass"]
+def test_interrupted_prefix_distinguishes_wait_vs_mid_scan_abort():
+    wait_log = matrix_log(limit=1, open_next=True) + exit_events() + completion()
+    wait_report = summarize(wait_log, interrupted=True)
+    assert wait_report["pass"], wait_report["errors"]
+    assert wait_report["mid_scan_abort"] is False
+    assert wait_report["abort_phase"] == "observation_wait"
+    assert wait_report["coverage"]["started_groups"] == 2
+    assert wait_report["coverage"]["completed_groups"] == 1
+    assert not summarize(wait_log)["pass"]
+    assert not summarize(wait_log, interrupted=True, require_mid_scan_abort=True)["pass"]
+
+    midscan_log = matrix_log(limit=5, partial_last_frames=4)
+    midscan_report = summarize(midscan_log, interrupted=True, require_mid_scan_abort=True)
+    assert midscan_report["pass"], midscan_report["errors"]
+    assert midscan_report["mid_scan_abort"] is True
+    assert midscan_report["abort_phase"] == "mid_scan"
+    assert midscan_report["coverage"]["started_groups"] == 5
+    assert midscan_report["coverage"]["completed_groups"] == 4
+    assert midscan_report["coverage"]["update_frames"] == 4
+    assert not summarize(midscan_log)["pass"]
+
+    # Dropping PET_EPD_MATRIX_OFF on an active partial burst is rejected.
+    no_off = "\n".join(
+        line for line in midscan_log.splitlines()
+        if not line.startswith("PET_EPD_MATRIX_OFF cycle=1 case=5 ")
+    ) + "\n"
+    rejected = summarize(no_off, interrupted=True)
+    assert not rejected["pass"]
+    assert any("missing OFF marker" in error for error in rejected["errors"])
 
 
 @pytest.mark.parametrize("release_after_restore", [False, True])
@@ -142,10 +219,11 @@ def test_trigger_cadence_rejects_slow_motion_log():
     assert any("cadence" in error for error in report["errors"])
 
 
-def test_full_refresh_cannot_hide_in_accumulation():
+@pytest.mark.parametrize("case_id", [17, 21, 22, 23])
+def test_full_refresh_cannot_hide_in_any_accumulation_case(case_id):
     log = matrix_log().replace(
-        "PET_EPD_MATRIX_CASE cycle=1 case=17 burst=2 fresh=0\n",
-        "PET_EPD_MATRIX_CASE cycle=1 case=17 burst=2 fresh=0\n"
+        f"PET_EPD_MATRIX_CASE cycle=1 case={case_id} burst=2 fresh=0\n",
+        f"PET_EPD_MATRIX_CASE cycle=1 case={case_id} burst=2 fresh=0\n"
         "PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000\n", 1)
     report = summarize(log)
     assert not report["pass"]
@@ -176,13 +254,31 @@ def test_incomplete_interrupted_exit_rejected(missing):
     assert not summarize(log.replace(missing, "", 1), interrupted=True)["pass"]
 
 
+def test_manual_matrix_selftest_scenarios_fit_board_parser():
+    manual_dir = REPO / "tools/selftest/manual"
+    for name, op in (
+        ("epd_matrix.pettest", "matrix"),
+        ("epd_matrix_exit.pettest", "matrixexit"),
+        ("epd_matrix_midscan_exit.pettest", "matrixmidexit"),
+    ):
+        text = (manual_dir / name).read_text(encoding="ascii")
+        assert long_lines(text) == [], name
+        assert len(sector_bytes(text)) == 4096, name
+        assert f"\nepdbench {op}\n" in text
+        assert plan(text)["script_s"] == 606
+
+
 def test_prefix_ansi_and_cli(tmp_path, monkeypatch):
     log = "\n".join("\x1b[0;32mI (42) Display: " + line + "\x1b[0m"
-                    for line in matrix_log(cycles=1).splitlines())
-    assert summarize(log, expected_cycles=1)["pass"]
+                    for line in matrix_log(cycles=1, limit=5, partial_last_frames=3).splitlines())
     source = tmp_path / "serial.log"
     output = tmp_path / "matrix.json"
     source.write_text(log, encoding="utf-8")
-    monkeypatch.setattr("sys.argv", ["epd_matrix_report", str(source), "--expected-cycles", "1", "--output", str(output)])
+    monkeypatch.setattr(
+        "sys.argv",
+        ["epd_matrix_report", str(source), "--interrupted",
+         "--require-mid-scan-abort", "--output", str(output)],
+    )
     assert main() == 0
-    assert json.loads(output.read_text())["pass"]
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    assert saved["pass"] and saved["mid_scan_abort"] is True

@@ -48,7 +48,8 @@ def patch_display_h(text: str) -> str:
     bool ShowPetSceneFast(const kid_app::SceneModel& scene);
     enum class BenchView { None, Pace, Contrast, ContrastLoop, FadeLoop, BalanceLoop, BlackHoldLoop, Matrix };
     bool RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
-                        const std::atomic<bool>* stop_requested = nullptr);
+                        const std::atomic<bool>* stop_requested = nullptr,
+                        std::atomic<int>* midscan_cue = nullptr);
     bool ShowStoryPage(kid_app::StoryPackReader& reader, uint16_t page);\n    void ExitPetPreview();
 """, "display header public")
     text = once(text, "    uint8_t* buffer = NULL;", """    uint8_t* buffer = NULL;
@@ -61,7 +62,8 @@ def patch_display_h(text: str) -> str:
     bool ShowPetHomeWindow(const uint8_t* next, bool partial, int64_t started_us,
                            int64_t composed_us, uint8_t partial_activation = 0xFF,
                            int64_t* trigger_us = nullptr);
-    bool LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans, bool hold_black);
+    bool LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans, bool hold_black,
+                              uint8_t preclear_scans = 0, uint8_t black_boost_scans = 0);
     bool ActivatePetBenchPower(uint8_t activation);
     bool SetPetRamWindow(kid_app::Ssd1677RamWindow window);
     bool SetPetRamCursor(uint16_t x, uint16_t y);
@@ -278,12 +280,19 @@ bool CustomEpdDisplay::WaitPetReady(int64_t timeout_us) {
 
 bool CustomEpdDisplay::WaitPetIdle(int64_t deadline_us) {
     const auto busy_pin = static_cast<gpio_num_t>(epd_spi_data.busy);
+    const int64_t started_us = esp_timer_get_time();
+    const bool short_budget = deadline_us - started_us <= kPetBenchPowerTimeoutUs;
     while (gpio_get_level(busy_pin) == 1) {
-        if (esp_timer_get_time() >= deadline_us) {
+        const int64_t now_us = esp_timer_get_time();
+        if (now_us >= deadline_us) {
             ESP_LOGE(TAG, "Pet ePaper BUSY timed out");
             return false;
         }
-        vTaskDelay(1);
+        const int64_t elapsed_us = now_us - started_us;
+        if (short_budget && elapsed_us >= 60'000 && elapsed_us < 100'000)
+            esp_rom_delay_us(200);
+        else
+            vTaskDelay(1);
     }
     return true;
 }
@@ -386,25 +395,10 @@ bool CustomEpdDisplay::ShowPetHomeWindow(const uint8_t* next, bool partial, int6
 }
 
 bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames, uint8_t compensation_scans,
-                                         bool hold_black) {
-    // SSD1677 rev 1.0 §§6.6–6.7. One group, opposite source levels for
-    // reciprocal transitions, then one neutral scan. Equal bits use VSS.
-    // The polarity is the Fastwave starting hypothesis and needs optical verification.
-    std::array<uint8_t, kSsd1677LutBytes> lut{};
-    lut[10] = 0x80;  // LUT1=01 uses VSL in phase A.
-    lut[20] = 0x40;  // LUT2=10 uses VSH1 in phase A.
-    lut[50] = drive_frames;
-    if (compensation_scans) {
-        // VSL on equal-bit pixels visibly lightened static black at both doses.
-        // Try the opposite source polarity on black (00) alone. VCOM stays fixed.
-        lut[0] = hold_black ? 0x10 : 0x20;  // Phase B: VSH1 or VSL.
-        if (!hold_black) lut[30] = 0x20;     // Old comparison also used VSL on white (11).
-        lut[51] = compensation_scans;
-        lut[52] = 1;  // Return to the same neutral scan before power-off.
-    } else {
-        lut[51] = 1;
-    }
-    std::fill(lut.begin() + 100, lut.end(), (kShortFrameRate << 4) | kShortFrameRate);
+                                         bool hold_black, uint8_t preclear_scans,
+                                         uint8_t black_boost_scans) {
+    const auto lut = kid_app::BuildPetShortWaveformLut(
+        drive_frames, compensation_scans, hold_black, preclear_scans, black_boost_scans);
 
     // Clock-only activation need not pulse BUSY. Leave the factory gate,
     // source, VCOM and OTP options alone. 0xCF shuts power/clock off each frame.
@@ -417,7 +411,8 @@ bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames, uint8_t compen
 }
 
 bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
-                                      const std::atomic<bool>* stop_requested) {
+                                      const std::atomic<bool>* stop_requested,
+                                      std::atomic<int>* midscan_cue) {
     if (!kPetHomeWindowEnabled) return false;
     const bool short_waveform = drive_frames != 0;
     const bool preview = view != BenchView::None;
@@ -514,6 +509,8 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                 const bool fresh_chart = !test_case || test_case->redraw;
                 const uint8_t compensation_scans = test_case ? test_case->compensation_scans :
                     (compensation_probe && held ? held_round - 1 : 0);
+                const uint8_t preclear_scans = test_case ? test_case->preclear_scans : 0;
+                const uint8_t black_boost_scans = test_case ? test_case->black_boost_scans : 0;
                 if (held && (!held_frames || (held_round > 1 && !preview))) break;
                 if (loop && mode == kOtpReuseMode2) continue;
                 const bool burst = held && !power_only && !no_change && held_frames == kPetBenchBurstFrames;
@@ -544,7 +541,8 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                         chart_mode = short_waveform ? kid_app::EpdBenchMode::ShortCold : kid_app::EpdBenchMode::Cached;
                     if (test_case) {
                         kid_app::ComposeEpdMatrixChart(*frame, test_case->id, power_only || no_change ? 0 : scans,
-                                                      compensation_scans, test_case->period_ms);
+                                                      compensation_scans, test_case->period_ms,
+                                                      preclear_scans, black_boost_scans);
                         kid_app::SetEpdMatrixPattern(*frame, test_case->pattern, false);
                     } else {
                         kid_app::ComposeEpdBenchChart(*frame, chart_mode, power_only ? 0 : scans,
@@ -581,9 +579,12 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                     ESP_LOGI(TAG, "PET_EPD_OTP_BENCH_LOAD activation=b9 ok=%d us=%lld",
                              okay, esp_timer_get_time() - now);
                     if (okay && short_waveform) {
-                        okay = LoadPetShortWaveform(scans, compensation_scans, hold_black);
-                        ESP_LOGI(TAG, "PET_EPD_SHORT_BENCH_LUT ok=%d bytes=%u drive_frames=%u neutral_frames=1 fr=%u",
-                                 okay, static_cast<unsigned>(kSsd1677LutBytes), scans, kShortFrameRate);
+                        okay = LoadPetShortWaveform(scans, compensation_scans, hold_black,
+                                                    preclear_scans, black_boost_scans);
+                        ESP_LOGI(TAG, "PET_EPD_SHORT_BENCH_LUT ok=%d bytes=%u drive_frames=%u "
+                                 "preclear=%u black_boost=%u neutral_frames=1 fr=%u",
+                                 okay, static_cast<unsigned>(kSsd1677LutBytes), scans,
+                                 preclear_scans, black_boost_scans, kShortFrameRate);
                         if (compensation_probe)
                             ESP_LOGI(TAG, "PET_EPD_BIAS_LUT cycle=%u stage=%d drive=%u compensation=%u ok=%d black_hold=%d",
                                      cycle, stage, scans, compensation_scans, okay, hold_black);
@@ -601,6 +602,10 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                     if (preview) {
                         ESP_LOGI(TAG, "PET_EPD_PREVIEW_NEXT round=%d period_us=%lld wait_ms=%d scans=%u",
                                  held_round, period_us, preview_ms, scans);
+                        if (midscan_cue && test_case && test_case->id == 5 &&
+                            test_case->burst == 1 && midscan_cue->load() == 1) {
+                            midscan_cue->store(2);
+                        }
                         wait(preview_ms);
                     }
                     if (stopped()) break;
@@ -711,7 +716,7 @@ bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames,
                         ESP_LOGI(TAG, "PET_EPD_MATRIX_OFF cycle=%u case=%d burst=%d ok=%d frames=%d",
                                  cycle, test_case->id, test_case->burst, okay && safe_to_restore, completed);
                     if (safe_to_restore && okay)
-                        wait(matrix ? (test_case->id == 17 && test_case->burst < 8 ? 50 : 2000) :
+                        wait(matrix ? (test_case->burst < kid_app::EpdMatrixCaseBurstCount(test_case->id) ? 50 : 2000) :
                              (fixed_scans ? 6500 : (contrast ? 3500 : 1100)));
                     if (!safe_to_restore) {
                         // Leave reinitialization to the host's verified rollback.
@@ -1594,6 +1599,8 @@ BOARD_WORKER = r'''
     Button dial_down_{GPIO_NUM_6};
     std::atomic<bool> epd_bench_active_{false};
     std::atomic<bool> epd_bench_stop_{false};
+    std::atomic<int> epd_bench_midscan_cue_{0};
+    std::atomic<bool> epd_exit_key_busy_{false};
     QueueHandle_t pet_input_queue_ = nullptr;
     kid_app::InputHub input_hub_;
 
@@ -6424,7 +6431,9 @@ BOARD_WORKER = r'''
                     const bool balance_probe = std::strcmp(step.name, "holdbias") == 0;
                     const bool black_hold = std::strcmp(step.name, "holdblack") == 0;
                     const bool matrix_exit = std::strcmp(step.name, "matrixexit") == 0;
-                    const bool matrix = matrix_exit || std::strcmp(step.name, "matrix") == 0;
+                    const bool matrix_mid_exit = std::strcmp(step.name, "matrixmidexit") == 0;
+                    const bool matrix = matrix_exit || matrix_mid_exit ||
+                        std::strcmp(step.name, "matrix") == 0;
                     const bool continuous = fade_probe || balance_probe || black_hold ||
                         std::strcmp(step.name, "holdforever") == 0;
                     if (matrix) view = CustomEpdDisplay::BenchView::Matrix;
@@ -6442,10 +6451,29 @@ BOARD_WORKER = r'''
                     const bool owns_screen = !screen_mutex ||
                         xSemaphoreTake(screen_mutex, pdMS_TO_TICKS(1000)) == pdTRUE;
                     epd_bench_stop_.store(false);
+                    epd_bench_midscan_cue_.store(matrix_mid_exit ? 1 : 0);
+                    epd_exit_key_busy_.store(false);
                     epd_bench_active_.store(continuous || matrix);
-                    if (matrix_exit && xTaskCreate([](void* context) {
+                    if (matrix_exit || matrix_mid_exit) {
+                        epd_exit_key_busy_.store(true);
+                        if (xTaskCreate([](void* context) {
                             auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
-                            vTaskDelay(pdMS_TO_TICKS(18000));
+                            if (self->epd_bench_midscan_cue_.load() == 1) {
+                                // Case 5 enters a 3000 ms preview right before analog ON (~90 ms)
+                                // and its 8-frame Update burst (800 ms). Pressing DialPress at
+                                // +2450 ms makes InputHub's 1000 ms DialLong fire ~360 ms into
+                                // the active scan burst (around frame 4 of 8).
+                                while (self->epd_bench_active_.load() &&
+                                       self->epd_bench_midscan_cue_.load() == 1) {
+                                    vTaskDelay(pdMS_TO_TICKS(20));
+                                }
+                                if (self->epd_bench_active_.load() &&
+                                    self->epd_bench_midscan_cue_.load() == 2) {
+                                    vTaskDelay(pdMS_TO_TICKS(2450));
+                                }
+                            } else {
+                                vTaskDelay(pdMS_TO_TICKS(18000));
+                            }
                             if (self->epd_bench_active_.load()) {
                                 ESP_LOGI(TAG, "PET_EPD_MATRIX_EXIT_KEY down=1");
                                 self->PostKeyEdge(kid_app::InputKey::DialPress, true);
@@ -6453,20 +6481,30 @@ BOARD_WORKER = r'''
                                 self->PostKeyEdge(kid_app::InputKey::DialPress, false);
                                 ESP_LOGI(TAG, "PET_EPD_MATRIX_EXIT_KEY down=0");
                             }
+                            self->epd_bench_midscan_cue_.store(0);
+                            self->epd_exit_key_busy_.store(false);
                             vTaskDelete(nullptr);
                         }, "epd_exit_key", 4096, this, 2, nullptr) != pdPASS) {
-                        epd_bench_active_.store(false);
-                        if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
-                        ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_exit_key_task");
-                        delete script;
-                        return;
+                            epd_exit_key_busy_.store(false);
+                            epd_bench_midscan_cue_.store(0);
+                            epd_bench_active_.store(false);
+                            if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
+                            ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_exit_key_task");
+                            delete script;
+                            return;
+                        }
                     }
                     const bool bench_ok = owns_screen && !pet_mode_.load() &&
                         Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
-                        display_ && display_->RunPetOtpBench(drive_frames, held_frames, view,
-                                                            continuous || matrix ? &epd_bench_stop_ : nullptr);
+                        display_ && display_->RunPetOtpBench(
+                            drive_frames, held_frames, view,
+                            continuous || matrix ? &epd_bench_stop_ : nullptr,
+                            matrix_mid_exit ? &epd_bench_midscan_cue_ : nullptr);
                     if ((continuous || matrix) && power_save_timer_) power_save_timer_->WakeUp();
                     epd_bench_active_.store(false);
+                    for (int w = 0; w < 100 && epd_exit_key_busy_.load(); ++w) {
+                        vTaskDelay(pdMS_TO_TICKS(25));
+                    }
                     if (owns_screen && screen_mutex) xSemaphoreGive(screen_mutex);
                     if (!bench_ok) {
                         ESP_LOGW(TAG, "PET_SELFTEST_ABORT reason=epd_bench step=%u",
