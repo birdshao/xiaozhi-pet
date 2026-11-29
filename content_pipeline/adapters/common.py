@@ -18,7 +18,7 @@ def join_paragraphs(text: str, locale: str) -> str:
     return ("" if locale.lower().startswith("zh") else " ").join(parts)
 
 
-def make_book_draft(*, provider: str, source_text: str, source_item_id: str,
+def make_book_draft(*, provider: str, source_text: str | bytes, source_item_id: str,
                     source_url: str, source_ref: str, item_uid: str, title: str,
                     locale: str, content_id: int, revision: int, skills: list[str],
                     license_id: str, license_hint: str | None,
@@ -27,6 +27,7 @@ def make_book_draft(*, provider: str, source_text: str, source_item_id: str,
     safe_relpath(source_item_id, "source_item_id")
     if not pages:
         raise ContentError("source: no pages found")
+    source_bytes = source_text.encode("utf-8") if isinstance(source_text, str) else source_text
     doc = {
         "schema_version": "LCIR1",
         "item_uid": item_uid,
@@ -47,7 +48,7 @@ def make_book_draft(*, provider: str, source_text: str, source_item_id: str,
             "creators": creators,
             "source_files": [{
                 "path": source_item_id,
-                "sha256": hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+                "sha256": hashlib.sha256(source_bytes).hexdigest()
             }],
             "attribution_required": True,
         },

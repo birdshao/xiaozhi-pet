@@ -59,7 +59,7 @@ class PromptTaskWiring(unittest.TestCase):
         # The rule is an ordinary game clip id: PostGameClip keeps every guard
         # (Pet mode, sleep, parent menu) and no second posting path exists.
         self.assertNotIn("PostGameRule", INTEGRATE)
-        self.assertIn("void PostGameClip(uint16_t clip)", INTEGRATE)
+        self.assertRegex(INTEGRATE, r"void PostGameClip\(uint16_t clip(?:\s*,|\))")
 
 
 class Scenario(unittest.TestCase):

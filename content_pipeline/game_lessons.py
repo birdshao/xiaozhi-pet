@@ -16,6 +16,12 @@ from tools import game_pack
 SCHEMA = "GAMELESSON1"
 LESSON_UID = "preschool.shapes_and_numbers.v1"
 LESSON_ID = 20001
+POST_OFFICE = ("preschool.post_office_cards.v1", "post_office_cards", 20021, "邮局卡片")
+ANIMAL_SOUNDS = ("preschool.animal_sounds.v1", "animal_listen", 20022, "听声找动物")
+PICTURE_COUNT = ("preschool.picture_count.v1", "picture_count", 20023, "看图数一数")
+ANIMAL_NAMES = {"cat": "小猫", "dog": "小狗", "bird": "小鸟", "fish": "小鱼"}
+ANIMAL_PROMPTS = {art: f"【{name}叫声录音】听一听，是谁在叫？"
+                  for art, name in ANIMAL_NAMES.items() if art != "fish"}
 
 # Three individually approvable SD lessons for boot-time course selection.
 # Short pack basenames are intentionally FAT-compatible and never reused.
@@ -33,10 +39,15 @@ SHAPE_NAMES = {
     "star": "星星", "heart": "爱心"
 }
 NUMBERS = {1: "一个", 2: "两个", 3: "三个", 4: "四个", 5: "五个"}
+BLOCK_LABELS = {n: count.removesuffix("个") + "块积木" for n, count in NUMBERS.items()}
+PICTURE_COUNT_PROMPTS = {
+    "blocks": "数一数积木，选出一样多的圆点。",
+    "dots": "数一数圆点，选出一样多的积木。",
+}
 BALL_NAMES = {"ball_big": "大球", "ball_small": "小球"}
 KIND_SKILL = {"match_shape": "math.shapes_basic",
               "count": "math.count_1_5",
-              "big_small": "math.size_compare"}
+              "big_small": "math.size_compare", "animal_sound": "science.animal_sounds"}
 MAX_LESSON_ROUNDS = game_pack.MAX_ROUNDS
 
 
@@ -45,11 +56,40 @@ def _option(art: str) -> dict[str, str]:
         name = SHAPE_NAMES[art]
     elif art.startswith("dots") and art[4:].isdigit() and int(art[4:]) in NUMBERS:
         name = NUMBERS[int(art[4:])] + "圆点"
+    elif art.startswith("blocks") and art[6:].isdigit() and int(art[6:]) in BLOCK_LABELS:
+        name = BLOCK_LABELS[int(art[6:])]
     elif art in BALL_NAMES:
         name = BALL_NAMES[art]
+    elif art in ANIMAL_NAMES:
+        name = ANIMAL_NAMES[art]
+    elif art in game_pack.SIZED_ART:
+        shape, _ = art.rsplit("_", 1)
+        # All sizes of a shape have the same label so playback cannot give away the answer.
+        name = "这张" + SHAPE_NAMES[shape] + "卡"
     else:
         raise ContentError("unknown option picture: " + str(art))
     return {"art": art, "label": name}
+
+
+def _validate_picture_count_round(item: dict, pictures: list[str], where: str) -> None:
+    target = item["target"]
+    question = item["question_art"]
+    if question == "blocks" + target:
+        answer_family, prompt = "dots", PICTURE_COUNT_PROMPTS["blocks"]
+    elif question == "dots" + target:
+        answer_family, prompt = "blocks", PICTURE_COUNT_PROMPTS["dots"]
+    elif question == "listen":
+        answer_family = item["answer"][:-1]
+        if answer_family not in ("dots", "blocks"):
+            raise ContentError(f"{where}: listening requires a count picture answer")
+        label = _option(answer_family + target)["label"]
+        prompt = f"听一听，找出{label}。"
+    else:
+        raise ContentError(f"{where}: question picture and target count disagree")
+    allowed = {answer_family + str(n) for n in NUMBERS}
+    if (not set(pictures) <= allowed or item["answer"] != answer_family + target
+            or item["prompt"] != prompt):
+        raise ContentError(f"{where}: counting prompt, pictures and answer disagree")
 
 
 def original_math_lesson() -> dict[str, Any]:
@@ -161,7 +201,7 @@ def validate_lesson(raw: Any) -> dict:
         if raw["lesson_uid"] == uid:
             unit_identity = (uid, game_id, number, title, kind)
             break
-    if identity != standard and (
+    if identity not in (standard, POST_OFFICE, ANIMAL_SOUNDS, PICTURE_COUNT) and (
             unit_identity is None or identity != unit_identity[:4]):
         raise ContentError("lesson: unexpected identity")
     if type(raw["content_id"]) is not int or not 20000 <= raw["content_id"] < 40000:
@@ -172,11 +212,35 @@ def validate_lesson(raw: Any) -> dict:
     if raw["review"] != {"status": "draft"}:
         raise ContentError("lesson: auto-approval forbidden")
     source = raw["source"]
-    if not isinstance(source, dict) or set(source) != {
-            "origin", "reference_url", "copied_assets", "notes"}:
+    fields = {"origin", "reference_url", "copied_assets", "notes"}
+    animal_lesson = identity == ANIMAL_SOUNDS
+    picture_count_lesson = identity == PICTURE_COUNT
+    if animal_lesson:
+        fields.add("recordings")
+    if not isinstance(source, dict) or set(source) != fields:
         raise ContentError("lesson: provenance missing")
-    if source["origin"] != "original-preschool-exercises" or \
-            source["reference_url"] != "https://github.com/KDE/gcompris" or \
+    if animal_lesson:
+        recordings = source["recordings"]
+        if source["origin"] != "real-animal-recordings" or \
+                source["reference_url"] != "https://commons.wikimedia.org/" or \
+                source["copied_assets"] is not True or not isinstance(recordings, dict) or \
+                set(recordings) != set(ANIMAL_PROMPTS):
+            raise ContentError("lesson: real animal recording provenance required")
+        for recording in recordings.values():
+            if not isinstance(recording, dict) or set(recording) != {
+                    "url", "source_page", "sha256", "license", "author", "start_ms", "limit_ms"}:
+                raise ContentError("lesson: invalid recording provenance")
+            if not isinstance(recording["url"], str) or not isinstance(recording["source_page"], str) or \
+                    not recording["url"].startswith("https://upload.wikimedia.org/wikipedia/commons/") or \
+                    not recording["source_page"].startswith("https://commons.wikimedia.org/wiki/File:") or \
+                    not isinstance(recording["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", recording["sha256"]) or \
+                    recording["license"] not in ("CC0-1.0", "PD-self") or \
+                    type(recording["start_ms"]) is not int or not 0 <= recording["start_ms"] <= 5000 or \
+                    type(recording["limit_ms"]) is not int or not 100 <= recording["limit_ms"] <= 5000:
+                raise ContentError("lesson: invalid recording URL, digest, license or duration")
+            _text(recording["author"], "recording author", 100)
+    elif source["origin"] != "original-preschool-exercises" or \
+            source["reference_url"] != (None if picture_count_lesson else "https://github.com/KDE/gcompris") or \
             source["copied_assets"] is not False:
         raise ContentError("lesson: original content provenance required")
     _text(source["notes"], "source.notes", 300)
@@ -187,6 +251,8 @@ def validate_lesson(raw: Any) -> dict:
                           any(r.get("kind") != unit_identity[4] for r in rounds
                               if isinstance(r, dict))):
         raise ContentError("lesson: unit course requires five rounds of its own skill")
+    if picture_count_lesson and len(rounds) != 12:
+        raise ContentError("lesson: picture counting requires twelve rounds")
     for n, item in enumerate(rounds, 1):
         where = f"round {n}"
         if not isinstance(item, dict) or set(item) != {
@@ -196,6 +262,10 @@ def validate_lesson(raw: Any) -> dict:
         kind = item["kind"]
         if kind not in KIND_SKILL or item["skill"] != KIND_SKILL[kind]:
             raise ContentError(f"{where}: unsupported kind/skill")
+        if (kind == "animal_sound") != animal_lesson:
+            raise ContentError(f"{where}: animal recording questions require the animal lesson")
+        if picture_count_lesson and kind != "count":
+            raise ContentError(f"{where}: picture counting requires a count round")
         _text(item["prompt"], f"{where} prompt", 100)
         arts = item["options"]
         if not isinstance(arts, list) or len(arts) not in (2, 3):
@@ -212,20 +282,41 @@ def validate_lesson(raw: Any) -> dict:
         if item["answer"] not in pictures:
             raise ContentError(f"{where}: answer not among choices")
         target = item["target"]
-        if kind == "match_shape":
+        if kind == "animal_sound":
+            if not isinstance(target, str) or target not in ANIMAL_PROMPTS or item["answer"] != target or \
+                    item["question_art"] != "listen" or item["prompt"] != ANIMAL_PROMPTS[target] or \
+                    not set(pictures) <= ANIMAL_NAMES.keys():
+                raise ContentError(f"{where}: animal call, picture and answer do not match")
+        elif kind == "match_shape":
             if target not in SHAPES or item["question_art"] != target or \
                     item["answer"] != target or not set(pictures) <= set(SHAPES):
                 raise ContentError(f"{where}: incorrect shape question")
         elif kind == "count":
-            if target not in {str(i) for i in range(1, 6)} or \
-                    item["question_art"] != "blocks" + target or \
+            if target not in ("1", "2", "3", "4", "5"):
+                raise ContentError(f"{where}: incorrect counting question")
+            if picture_count_lesson:
+                _validate_picture_count_round(item, pictures, where)
+                continue
+            allowed_art = {"blocks" + target}
+            if identity == POST_OFFICE:
+                allowed_art.add("dots" + target)
+            if item["question_art"] not in allowed_art or \
                     item["answer"] != "dots" + target or \
                     any(not a.startswith("dots") for a in pictures):
                 raise ContentError(f"{where}: incorrect counting question")
         else:
-            if target not in ("big", "small") or item["question_art"] != "listen" or \
-                    item["answer"] != "ball_" + target or \
-                    set(pictures) != {"ball_big", "ball_small"} or len(pictures) != 2:
+            question_art = item["question_art"]
+            if identity == POST_OFFICE and question_art in SHAPES:
+                sizes = ("small", "large") if len(pictures) == 2 else game_pack.SIZED_NAMES
+                expected_pictures = {f"{question_art}_{size}" for size in sizes}
+                expected_answer = f"{question_art}_{'large' if target == 'big' else 'small'}"
+            else:
+                if question_art != "listen":
+                    raise ContentError(f"{where}: incorrect big/small question")
+                expected_pictures = {"ball_big", "ball_small"}
+                expected_answer = "ball_" + str(target)
+            if target not in ("big", "small") or item["answer"] != expected_answer or \
+                    set(pictures) != expected_pictures:
                 raise ContentError(f"{where}: incorrect big/small question")
             expected_target = "big" if ("大" in item["prompt"]) else "small"
             if ("大" in item["prompt"] and "小" in item["prompt"]) or \

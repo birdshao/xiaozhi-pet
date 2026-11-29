@@ -25,6 +25,11 @@
       "id": "science.weather_rain",
       "name": "雨与生活观察",
       "age_band": "3-5"
+    },
+    {
+      "id": "science.animal_sounds",
+      "name": "根据声音辨别动物",
+      "age_band": "3-5"
     }
   ]
 }

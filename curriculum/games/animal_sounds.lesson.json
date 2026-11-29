@@ -1,0 +1,290 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.animal_sounds.v1",
+  "game_id": "animal_listen",
+  "content_id": 20022,
+  "title": "听声找动物",
+  "revision": 1,
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "real-animal-recordings",
+    "reference_url": "https://commons.wikimedia.org/",
+    "copied_assets": true,
+    "recordings": {
+      "cat": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/81/Meow_of_a_Siamese_cat_-_freemaster2.wav",
+        "sha256": "c5ae80383913b599b697bdb03481807dce908b44497f68583183530c6490f9d4",
+        "source_page": "https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav",
+        "author": "freemaster2",
+        "license": "CC0-1.0",
+        "start_ms": 0,
+        "limit_ms": 1500
+      },
+      "dog": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/f/fd/Ladrido_perro.ogg",
+        "sha256": "6646b8ab52930a967d01ec19158185599b4573d0b00507e7da21df89ebafad53",
+        "source_page": "https://commons.wikimedia.org/wiki/File:Ladrido_perro.ogg",
+        "author": "Edo.pt2",
+        "license": "CC0-1.0",
+        "start_ms": 1000,
+        "limit_ms": 2400
+      },
+      "bird": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/01/House_Sparrow.ogg",
+        "sha256": "74be92d234318a9d164b5a07b93e5a6a70220484b02684b776c94288ff73ab50",
+        "source_page": "https://commons.wikimedia.org/wiki/File:House_Sparrow.ogg",
+        "author": "Gypsypkd",
+        "license": "PD-self",
+        "start_ms": 0,
+        "limit_ms": 3400
+      }
+    },
+    "notes": "三种原声按来源清单截取并调低峰值。小鱼只用作图卡选项。中文提示和选项为待审样音。"
+  },
+  "rounds": [
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "cat",
+      "question_art": "listen",
+      "prompt": "【小猫叫声录音】听一听，是谁在叫？",
+      "answer": "cat",
+      "options": [
+        {
+          "art": "cat",
+          "label": "小猫"
+        },
+        {
+          "art": "dog",
+          "label": "小狗"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "cat",
+      "question_art": "listen",
+      "prompt": "【小猫叫声录音】听一听，是谁在叫？",
+      "answer": "cat",
+      "options": [
+        {
+          "art": "bird",
+          "label": "小鸟"
+        },
+        {
+          "art": "cat",
+          "label": "小猫"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "cat",
+      "question_art": "listen",
+      "prompt": "【小猫叫声录音】听一听，是谁在叫？",
+      "answer": "cat",
+      "options": [
+        {
+          "art": "dog",
+          "label": "小狗"
+        },
+        {
+          "art": "cat",
+          "label": "小猫"
+        },
+        {
+          "art": "fish",
+          "label": "小鱼"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "cat",
+      "question_art": "listen",
+      "prompt": "【小猫叫声录音】听一听，是谁在叫？",
+      "answer": "cat",
+      "options": [
+        {
+          "art": "bird",
+          "label": "小鸟"
+        },
+        {
+          "art": "fish",
+          "label": "小鱼"
+        },
+        {
+          "art": "cat",
+          "label": "小猫"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "dog",
+      "question_art": "listen",
+      "prompt": "【小狗叫声录音】听一听，是谁在叫？",
+      "answer": "dog",
+      "options": [
+        {
+          "art": "dog",
+          "label": "小狗"
+        },
+        {
+          "art": "cat",
+          "label": "小猫"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "dog",
+      "question_art": "listen",
+      "prompt": "【小狗叫声录音】听一听，是谁在叫？",
+      "answer": "dog",
+      "options": [
+        {
+          "art": "bird",
+          "label": "小鸟"
+        },
+        {
+          "art": "dog",
+          "label": "小狗"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "dog",
+      "question_art": "listen",
+      "prompt": "【小狗叫声录音】听一听，是谁在叫？",
+      "answer": "dog",
+      "options": [
+        {
+          "art": "cat",
+          "label": "小猫"
+        },
+        {
+          "art": "dog",
+          "label": "小狗"
+        },
+        {
+          "art": "fish",
+          "label": "小鱼"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "dog",
+      "question_art": "listen",
+      "prompt": "【小狗叫声录音】听一听，是谁在叫？",
+      "answer": "dog",
+      "options": [
+        {
+          "art": "bird",
+          "label": "小鸟"
+        },
+        {
+          "art": "fish",
+          "label": "小鱼"
+        },
+        {
+          "art": "dog",
+          "label": "小狗"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "【小鸟叫声录音】听一听，是谁在叫？",
+      "answer": "bird",
+      "options": [
+        {
+          "art": "bird",
+          "label": "小鸟"
+        },
+        {
+          "art": "cat",
+          "label": "小猫"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "【小鸟叫声录音】听一听，是谁在叫？",
+      "answer": "bird",
+      "options": [
+        {
+          "art": "dog",
+          "label": "小狗"
+        },
+        {
+          "art": "bird",
+          "label": "小鸟"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "【小鸟叫声录音】听一听，是谁在叫？",
+      "answer": "bird",
+      "options": [
+        {
+          "art": "cat",
+          "label": "小猫"
+        },
+        {
+          "art": "bird",
+          "label": "小鸟"
+        },
+        {
+          "art": "fish",
+          "label": "小鱼"
+        }
+      ]
+    },
+    {
+      "kind": "animal_sound",
+      "skill": "science.animal_sounds",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "【小鸟叫声录音】听一听，是谁在叫？",
+      "answer": "bird",
+      "options": [
+        {
+          "art": "dog",
+          "label": "小狗"
+        },
+        {
+          "art": "fish",
+          "label": "小鱼"
+        },
+        {
+          "art": "bird",
+          "label": "小鸟"
+        }
+      ]
+    }
+  ]
+}

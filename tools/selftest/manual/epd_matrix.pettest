@@ -1,0 +1,5 @@
+PETSELFTEST1
+# Two complete physical test passes, then restore the saved framebuffer.
+waitidle 60000
+epdbench matrix
+end

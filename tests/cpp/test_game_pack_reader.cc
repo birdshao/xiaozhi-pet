@@ -47,6 +47,11 @@ uint16_t U16At(const std::vector<uint8_t>& b, size_t at) {
     return static_cast<uint16_t>(b[at] | (b[at + 1] << 8));
 }
 
+void StoreU32(std::vector<uint8_t>& bytes, size_t at, uint32_t value) {
+    for (size_t i = 0; i < 4; ++i)
+        bytes[at + i] = static_cast<uint8_t>(value >> (8 * i));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -91,6 +96,7 @@ int main(int argc, char** argv) {
     assert(LoadGameClip(&pack, kGameClipRight, &clip) &&
            clip.source == GameClip::Source::Pack);  // recorded "right"
     assert(LoadGameClip(&pack, kGameClipBye, &clip) && clip.source == GameClip::Source::Tone);
+    assert(LoadGameClip(&pack, kGameClipCompleted, &clip) && clip.source == GameClip::Source::Tone);
     assert(std::strcmp(GameClipSourceName(clip.source), "tone") == 0);
     assert(LoadGameClip(nullptr, GameArtTone(static_cast<uint16_t>(GameArt::Cat)), &clip) &&
            clip.source == GameClip::Source::Tone);
@@ -99,6 +105,30 @@ int main(int argc, char** argv) {
     int16_t chunk[8];
     assert(!pack.ReadPcm(info, 1, chunk, 4) && !pack.ReadPcm(info, 0, chunk, 3));
     assert(!pack.ReadPcm(info, info.bytes - 2, chunk, 4));
+
+    // Old v1 packs still open. Slot 6 is optional and does not renumber any
+    // round clip. The remaining unassigned session ids still fail closed.
+    {
+        auto with_completion = golden;
+        const size_t table = 32 + 24 * U16At(golden, 6);
+        const size_t data = table + 16 * U16At(golden, 8);
+        assert(U16At(golden, table) == kGameClipRight);
+        auto set_clip_id = [&](uint8_t id) {
+            with_completion[table] = id;
+            StoreU32(with_completion, 24,
+                     SoundPackReader::Crc32(with_completion.data() + 32, data - 32));
+            StoreU32(with_completion, 28, SoundPackReader::Crc32(with_completion.data(), 28));
+        };
+        set_clip_id(kGameClipCompleted);
+        MemoryFile result_file(with_completion);
+        GamePackReader result_pack;
+        assert(result_pack.Open(result_file));
+        assert(LoadGameClip(&result_pack, kGameClipCompleted, &clip) &&
+               clip.source == GameClip::Source::Pack);
+        assert(result_pack.Rounds()[0].prompt_clip == 16);
+        set_clip_id(kGameClipCompleted + 1);
+        assert(!Opens(with_completion));
+    }
 
     // A game from the pack plays like the built-in one.
     {

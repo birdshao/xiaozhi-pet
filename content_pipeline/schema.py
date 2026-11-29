@@ -125,25 +125,28 @@ def validate_document(doc: Any) -> dict:
                              "source_ref", "license_id", "license_hint",
                              "creators", "source_files", "attribution_required"},
               "source")
-    if s["provider"] not in ("global-asp", "bookdash"):
+    if s["provider"] not in ("global-asp", "bookdash", "bookdash-pdf", "bookdash-images"):
         raise ContentError("source.provider: unsupported")
     safe_relpath(s["source_item_id"], "source_item_id")
     _url(s["source_url"], "source_url")
-    if not isinstance(s["source_ref"], str) or not REF.fullmatch(s["source_ref"]):
-        raise ContentError("source_ref: expected pinned 40-digit git SHA")
+    is_pdf = s["provider"] == "bookdash-pdf"
+    snapshot_kind = {"bookdash-pdf": "edition PDF", "bookdash-images": "image manifest"}.get(s["provider"])
+    ref_pattern = HASH if snapshot_kind else REF
+    if not isinstance(s["source_ref"], str) or not ref_pattern.fullmatch(s["source_ref"]):
+        expected = f"{snapshot_kind} SHA-256" if snapshot_kind else "40-digit git SHA"
+        raise ContentError(f"source_ref: expected pinned {expected}")
     if not isinstance(s["license_id"], str) or not LICENSE.fullmatch(s["license_id"]):
         raise ContentError("license_id: unknown or exact approved SPDX-like ID")
     if s["license_hint"] is not None:
         _string(s["license_hint"], "license_hint", 96)
     if type(s["attribution_required"]) is not bool:
         raise ContentError("attribution_required: must be bool")
-    # "design" (e.g. Book Dash's designer credit) is optional for older drafts.
-    if isinstance(s["creators"], dict) and "design" in s["creators"]:
-        creators = _keys(s["creators"], {"text", "illustration", "translation", "design"},
-                         "creators")
-    else:
-        creators = _keys(s["creators"], {"text", "illustration", "translation"},
-                         "creators")
+    creators = s["creators"]
+    required_roles = {"text", "illustration", "translation"}
+    if not isinstance(creators, dict) or not (
+            required_roles <= set(creators) <= required_roles | {
+                "design", "editing", "narration", "publisher", "reading_guidance"}):
+        raise ContentError("creators: missing or unknown keys")
     for key in creators:
         vals = creators[key]
         if not isinstance(vals, list) or len(vals) > 20:
@@ -158,20 +161,28 @@ def validate_document(doc: Any) -> dict:
         safe_relpath(f["path"], "source_file.path")
         if not isinstance(f["sha256"], str) or not HASH.fullmatch(f["sha256"]):
             raise ContentError("source_file.sha256: invalid")
+    if snapshot_kind and {"path": s["source_item_id"], "sha256": s["source_ref"]} not in files:
+        raise ContentError(f"source_files: pinned {snapshot_kind} is missing")
 
     transformations = d["transformations"]
     if not isinstance(transformations, list) or len(transformations) > 1:
-        raise ContentError("transformations: only one explicit translation step is supported")
+        raise ContentError("transformations: only one explicit adaptation step is supported")
     for change in transformations:
         _keys(change, {"kind", "source_locale", "target_locale",
-                       "source_digest", "method", "notes"}, "translation")
-        if change["kind"] != "translation" or change["source_locale"] != "en" or \
+                       "source_digest", "method", "notes"}, "transformation")
+        translation = (change["kind"] == "translation" and change["source_locale"] == "en"
+                       and (s["provider"] == "bookdash" or snapshot_kind))
+        guidance = (change["kind"] == "reading_guidance" and change["source_locale"] == "zxx"
+                    and is_pdf and creators.get("reading_guidance"))
+        if not (translation or guidance) or \
                 change["target_locale"] != "zh-Hans" or d["locale"] != "zh-Hans" or \
-                s["provider"] != "bookdash" or change["method"] not in ("manual_draft", "ai_assisted_draft") or \
+                change["method"] not in ("manual_draft", "ai_assisted_draft") or \
                 not isinstance(change["source_digest"], str) or \
                 not HASH.fullmatch(change["source_digest"]):
-            raise ContentError("translation: unsupported or unpinned transformation")
-        _string(change["notes"], "translation.notes", 300)
+            raise ContentError("transformation: unsupported or unpinned adaptation")
+        if snapshot_kind and change["source_digest"] != s["source_ref"]:
+            raise ContentError(f"transformation: does not match pinned {snapshot_kind}")
+        _string(change["notes"], "transformation.notes", 300)
     pages = d["pages"]
     if not isinstance(pages, list) or not 1 <= len(pages) <= 32:
         raise ContentError("pages: expected 1..32 (KPB2 bound)")

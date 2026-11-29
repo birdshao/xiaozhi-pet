@@ -34,6 +34,7 @@ SOURCE = (
     "    constexpr EventBits_t kAudioInputActiveBits = AS_EVENT_AUDIO_TESTING_RUNNING |\n"
     "                                                  AS_EVENT_WAKE_WORD_RUNNING |\n"
     "                                                  AS_EVENT_AUDIO_PROCESSOR_RUNNING;\n"
+    "        /* Feed the selected audio engine */\n"
     "            if (ReadAudioData(data, 16000, samples)) {\n"
     "                audio_engine_->Feed(std::move(data));\n"
     "        // Read timeout/error should not terminate the input task.\n"
@@ -53,6 +54,9 @@ class FrameTapPatch(unittest.TestCase):
     def test_source_patch_hands_out_one_frame_and_never_shares_with_voice(self):
         new = tap.patch_audio_cc(v4.patch_audio_cc(SOURCE))
         self.assertEqual(new.count("MicFrameDeliver(data, codec_->input_channels(), mic_frame_sink_,"), 1)
+        task = new[new.index("void AudioService::AudioInputTask()"):]
+        self.assertIn("!(bits & AS_EVENT_AUDIO_PROCESSOR_RUNNING)", task)
+        self.assertLess(task.index("MicFrameDeliver(data"), task.index("audio_engine_->Feed"))
         # Voice processing starting takes the microphone back, for both taps.
         self.assertIn("xEventGroupClearBits(event_group_, AS_EVENT_MIC_FRAMES);    // V8 parrot", new)
         self.assertIn("AS_EVENT_MIC_ENVELOPE |\n                                                  AS_EVENT_MIC_FRAMES;", new)

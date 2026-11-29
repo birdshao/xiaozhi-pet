@@ -1,0 +1,5 @@
+PETSELFTEST1
+# Compare the original 12-scan burst with one and two bias compensation scans.
+waitidle 60000
+epdbench holdbias
+end

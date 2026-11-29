@@ -1,0 +1,47 @@
+{
+  "title": "动物怎么睡？",
+  "original_title": "How do you sleep?",
+  "content_id": 1302,
+  "revision": 1,
+  "source_url": "https://bookdash.org/books/how-do-you-sleep/",
+  "download_url": "https://data.booksie.org/book-dash/how-do-you-sleep_demertzis-awerbuck-latimer.pdf",
+  "source_item_id": "how-do-you-sleep/ebook/en_english/how-do-you-sleep_en.pdf",
+  "source_sha256": "61a75b94f83a5c8cedf6e30ea96142a221f59cdf7ee1db1cdf8127d75a6698be",
+  "source_pdf_pages": 18,
+  "isbn": "978-1-77632-444-6",
+  "license_id": "CC-BY-4.0",
+  "creators": {
+    "text": ["Diane Awerbuck"],
+    "editing": ["Diane Awerbuck"],
+    "illustration": ["Alex Latimer"],
+    "design": ["Georgia Demertzis"],
+    "translation": ["酷团团内容项目（AI 辅助）"],
+    "publisher": ["Book Dash"]
+  },
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "skills": ["language.describe_picture", "daily.sleep_routine"],
+  "pages": [
+    {"pdf_page": 1, "lines": ["动物怎么睡？"]},
+    {"pdf_page": 5, "lines": ["月亮出来了。普拉望着窗外想，", "动物们都是怎么睡的呢？"]},
+    {"pdf_page": 6, "animal": "海鸟", "bubble": [174, 267], "lines": ["有些海鸟，飞着飞着也能打个盹。"]},
+    {"pdf_page": 7, "animal": "蝙蝠", "bubble": [175, 267], "lines": ["这只蝙蝠脚抓树枝，头朝下，倒挂着睡。"]},
+    {"pdf_page": 8, "animal": "牛蛙", "bubble": [174, 267], "lines": ["水里的这只牛蛙，侧着身子休息。"]},
+    {"pdf_page": 9, "animal": "章鱼", "bubble": [177, 266], "lines": ["有些章鱼睡着时，身上的颜色会变。"]},
+    {"pdf_page": 10, "animal": "小鸭子", "bubble": [170, 268], "lines": ["你瞧，有的鸭子闭上了眼，", "还有一只睁着眼，帮大家留意周围。"]},
+    {"pdf_page": 11, "animal": "小猫头鹰", "bubble": [149, 95], "lines": ["这只小猫头鹰趴在草地上，", "小脸贴着地面。"]},
+    {"pdf_page": 12, "animal": "海獭", "bubble": [153, 269], "lines": ["两只海獭仰面漂在水上，", "还牵着小爪呢。"]},
+    {"pdf_page": 13, "animal": "海象", "bubble": [150, 240], "lines": ["这只海象身子泡在水里，", "鼻子刚好露在水面上。"]},
+    {"pdf_page": 14, "animal": "长颈鹿", "bubble": [151, 222], "lines": ["两只长颈鹿把长长的脖子弯下来，", "头靠着伙伴休息。"]},
+    {"pdf_page": 15, "animal": "狐獴", "bubble": [155, 225], "lines": ["一只挨一只，小狐獴们挤成一团睡。"]},
+    {"pdf_page": 16, "lines": ["轮到你啦，普拉。抱好小兔子，盖好被子。", "晚安，做个好梦。"]}
+  ],
+  "activities": [
+    {"title": "翻开前 · 看月亮", "page": 2, "prompt": "和孩子一起找到窗外的月亮，问一句「普拉在看哪里？」用手指给你看就可以。"},
+    {"title": "读到中间 · 比一比", "page": 9, "prompt": "指一指两只海獭牵在一起的小爪。想再翻一页时，可以回到第 4 页看看蝙蝠的脚抓在哪里。"},
+    {"title": "合上书 · 说晚安", "page": 13, "prompt": "跟普拉和小兔子说晚安。一起选一件马上能做的事，比方说把绘本放好，或者给玩具盖被子。"}
+  ],
+  "science_sources": [
+    {"title": "飞行研究 · 军舰鸟能在飞行中短暂睡眠", "url": "https://www.nature.com/articles/ncomms12468"},
+    {"title": "章鱼研究 · 活跃睡眠期间会出现肤色和皮肤纹理变化", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8101055/"}
+  ]
+}

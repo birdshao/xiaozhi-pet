@@ -1,0 +1,55 @@
+{
+  "status": "draft",
+  "book_id": "rainy_post_office",
+  "content_id": 1011,
+  "revision": 2,
+  "title": "团团的雨天邮局",
+  "pages": [
+    {
+      "text": "滴答，滴答，下雨啦。团团搬来一个纸箱。箱子上画个信封，雨天邮局开门啦！",
+      "art": {"bg": "room", "props": [["window", 629, 120, 78], ["raindrop", 599, 107, 18], ["raindrop", 643, 135, 18], ["raindrop", 672, 102, 16]], "cat": [290, 200, 103, "happy"], "foreground": [["postbox", 451, 342, 147]]}
+    },
+    {
+      "text": "两张卡。圆卡送小鸟，方卡送小狗。",
+      "art": {"bg": "room", "props": [["bird", 240, 101, 78], ["dog", 568, 101, 79], ["round_card", 240, 250, 76], ["square_card", 568, 250, 76]], "cat": [404, 255, 50, "surprised"]},
+      "question": {
+        "prompt": "你想先给谁送卡？",
+        "options": [
+          {"key": "bird", "label": "先送小鸟", "icon": "bird", "x": 192, "y": 360, "goto": 3},
+          {"key": "dog", "label": "先送小狗", "icon": "dog", "x": 520, "y": 360, "goto": 5}
+        ]
+      }
+    },
+    {
+      "text": "团团沿着屋檐走。滴答，滴答。两滴雨落进了空花盆。小鸟就在花盆后面呢。",
+      "art": {"bg": "day", "props": [["awning", 335, 75, 294], ["bird", 606, 266, 59], ["raindrop", 604, 167, 23], ["raindrop", 658, 203, 19], ["pot", 650, 328, 72]], "cat": [281, 219, 92, "surprised", 1]}
+    },
+    {
+      "text": "团团送出圆卡。小鸟说：“谢谢！”它画了一颗星，给邮局当邮戳。",
+      "next": 7,
+      "art": {"bg": "day", "props": [["bird", 600, 216, 102], ["pot", 724, 346, 50]], "cat": [219, 200, 89, "happy", 1], "foreground": [["round_card", 405, 316, 73], ["stamp", 405, 316, 29]]}
+    },
+    {
+      "text": "团团沿着长廊走。嗒，嗒，嗒。小狗拍了三下爪子，把门口让出来。",
+      "art": {"bg": "room", "props": [["awning", 429, 80, 310], ["tile", 207, 423, 59], ["tile", 397, 407, 55], ["tile", 586, 390, 49], ["dog", 636, 246, 95]], "cat": [259, 213, 82, "surprised", 1]}
+    },
+    {
+      "text": "团团送出方卡。小狗说：“谢谢！”它画了一颗星，给邮局当邮戳。",
+      "next": 7,
+      "art": {"bg": "room", "props": [["dog", 600, 217, 106]], "cat": [219, 200, 89, "happy", 1], "foreground": [["square_card", 405, 316, 73], ["stamp", 405, 316, 29]]}
+    },
+    {
+      "text": "团团把剩下的那张卡放进信箱。还没拿到卡的朋友，可以到邮局来拿。",
+      "art": {"bg": "room", "props": [["window", 639, 127, 68]], "cat": [328, 226, 98, "happy", 1], "foreground": [["postbox", 544, 333, 125]]}
+    },
+    {
+      "text": "雨停了，两个朋友都来了。圆卡、方卡摆在一起。团团轻轻一按。啪嗒，星星邮戳！",
+      "art": {"bg": "day", "props": [["bird", 200, 208, 72], ["dog", 608, 208, 76]], "cat": [404, 190, 82, "happy"], "foreground": [["round_card", 200, 363, 76], ["square_card", 608, 363, 76], ["stamp", 404, 373, 40]]}
+    },
+    {
+      "text": "信送到了，邮局也该休息啦。团团把桌面收好，把纸箱留在窗边。下次还可以开门。",
+      "next": "end",
+      "art": {"bg": "room", "props": [["window", 548, 134, 105], ["raindrop", 615, 192, 18]], "cat": [224, 236, 80, "sleepy"], "foreground": [["postbox", 542, 363, 102]]}
+    }
+  ]
+}

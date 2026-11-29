@@ -1,0 +1,1025 @@
+I (12338) waveshare_epaper_3_97: PET_SELFTEST_START steps=2 total_ms=660000
+I (12338) waveshare_epaper_3_97: PET_SELFTEST_STEP i=0 op=14 key=1 ms=60000
+I (13438) waveshare_epaper_3_97: PET_SELFTEST_IDLE ready=1 ms=1092
+I (13438) waveshare_epaper_3_97: PET_SELFTEST_STEP i=1 op=21 key=1 ms=600000
+I (17748) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=41774 busy_us=4258414
+I (17748) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=0 scans=0 ok=1
+I (18748) CustomEpdDisplay: PET_EPD_OTP_BENCH_READ ok=1 status=01 temp_ok=1 temp_raw=1880
+I (18748) CustomEpdDisplay: PET_EPD_OTP_BENCH_OPTIONS ok=1 mode2_pingpong=1 version=00000000 vcom=50
+I (18748) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=16 samples=16
+I (18748) CustomEpdDisplay: PET_EPD_LOOP_CYCLE cycle=1 total=2
+I (18748) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=ff pair=1 before=a after=b profile=factory
+I (19308) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=318 lock_us=4 prepare_us=1541 spi_us=1221 busy_us=553214
+I (19308) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=factory step=1 after=b t_us=18654477
+I (19308) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=ff step=1 ok=1 matched=16 samples=16
+I (20408) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=ff pair=1 before=b after=a profile=factory
+I (20958) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=599 lock_us=7 prepare_us=1955 spi_us=1259 busy_us=546891
+I (20958) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=factory step=2 after=a t_us=20310801
+I (20958) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=ff step=2 ok=1 matched=16 samples=16
+I (22058) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=1 burst=1 fresh=1
+I (26368) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=5 prepare_us=14 spi_us=40938 busy_us=4259124
+I (26368) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=1 scans=12 ok=1
+I (26368) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (26368) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=1 burst=1 ok=1
+I (26388) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11601
+I (26398) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (26398) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=1 drive=12 compensation=0 ok=1 black_hold=1
+I (26398) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=0 scans=12 ok=1
+I (26398) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=0 period_us=100000 wait_ms=3000 scans=12
+I (29488) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89894
+I (30438) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149989
+I (30438) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1040280
+I (30438) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=1 compensation=0 ok=1 frames=0
+I (30438) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=1 burst=1 ok=1 frames=0
+I (32438) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=-2 ok=1 matched=32 samples=32
+I (32438) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=2 burst=1 fresh=1
+I (36748) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=40923 busy_us=4253275
+I (36748) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=2 scans=12 ok=1
+I (36748) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (36748) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=2 burst=1 ok=1
+I (39748) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=9 prepare_us=1270 spi_us=0 busy_us=0
+I (39748) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=1 ok=1 writes=0 activations=0
+I (39748) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (39848) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=15 prepare_us=2103 spi_us=0 busy_us=0
+I (39848) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=2 ok=1 writes=0 activations=0
+I (39848) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (39948) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=9 prepare_us=1230 spi_us=0 busy_us=0
+I (39948) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=3 ok=1 writes=0 activations=0
+I (39948) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (40048) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=10 prepare_us=1229 spi_us=0 busy_us=0
+I (40048) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=4 ok=1 writes=0 activations=0
+I (40048) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (40148) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=9 prepare_us=1269 spi_us=0 busy_us=0
+I (40148) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=5 ok=1 writes=0 activations=0
+I (40148) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (40248) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=9 prepare_us=1296 spi_us=0 busy_us=0
+I (40248) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=6 ok=1 writes=0 activations=0
+I (40248) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (40348) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=14 prepare_us=2403 spi_us=0 busy_us=0
+I (40348) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=7 ok=1 writes=0 activations=0
+I (40348) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (40448) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=unchanged ok=1 x=0 y=0 w=0 h=0 bytes=0 compose_us=0 lock_us=12 prepare_us=1946 spi_us=0 busy_us=0
+I (40448) CustomEpdDisplay: PET_EPD_MATRIX_UNCHANGED cycle=1 step=8 ok=1 writes=0 activations=0
+I (40448) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (40448) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=2 burst=1 ok=1 frames=8
+I (42448) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=3 burst=1 fresh=1
+I (46758) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=40957 busy_us=4258231
+I (46758) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=3 scans=12 ok=1
+I (46758) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (46758) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=3 burst=1 ok=1
+I (46778) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11496
+I (46788) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (46788) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=3 drive=12 compensation=0 ok=1 black_hold=1
+I (46788) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=2 scans=12 ok=1
+I (46788) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=2 period_us=100000 wait_ms=3000 scans=12
+I (49878) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89886
+I (49948) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=1 ok=1 us=69599
+I (49948) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (50048) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=2 ok=1 us=69592
+I (50048) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (50148) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=3 ok=1 us=69594
+I (50148) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (50248) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=4 ok=1 us=69590
+I (50248) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (50348) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=5 ok=1 us=69592
+I (50348) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (50448) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=6 ok=1 us=69554
+I (50448) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (50548) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=7 ok=1 us=69596
+I (50548) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (50648) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=8 ok=1 us=69593
+I (50648) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (50648) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=52
+I (50798) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=143658
+I (50798) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1010256
+I (50798) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=3 compensation=0 ok=1 frames=8
+I (50798) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=3 burst=1 ok=1 frames=8
+I (52798) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=4 burst=1 fresh=1
+I (57108) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=40905 busy_us=4257236
+I (57108) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=4 scans=12 ok=1
+I (57108) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (57108) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=4 burst=1 ok=1
+I (57128) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11515
+I (57138) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (57138) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=4 drive=12 compensation=2 ok=1 black_hold=1
+I (57138) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=3 scans=12 ok=1
+I (57138) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=3 period_us=100000 wait_ms=3000 scans=12
+I (60228) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89927
+I (60308) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=1 ok=1 us=79597
+I (60308) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (60408) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=2 ok=1 us=79528
+I (60408) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (60508) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=3 ok=1 us=79547
+I (60508) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (60608) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=4 ok=1 us=79531
+I (60608) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (60708) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=5 ok=1 us=79546
+I (60708) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (60808) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=6 ok=1 us=79542
+I (60808) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (60908) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=7 ok=1 us=79547
+I (60908) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (61008) CustomEpdDisplay: PET_EPD_FADE_SCAN_ONLY cycle=1 step=8 ok=1 us=79524
+I (61008) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (61008) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=81
+I (61158) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=143633
+I (61158) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020297
+I (61158) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=4 compensation=2 ok=1 frames=8
+I (61158) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=4 burst=1 ok=1 frames=8
+I (63158) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=5 burst=1 fresh=1
+I (67468) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=40975 busy_us=4258420
+I (67468) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=5 scans=12 ok=1
+I (67468) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (67468) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=5 burst=1 ok=1
+I (67488) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11592
+I (67498) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (67498) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=5 drive=12 compensation=0 ok=1 black_hold=1
+I (67498) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=4 scans=12 ok=1
+I (67498) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=4 period_us=100000 wait_ms=3000 scans=12
+I (70588) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=90053
+I (70588) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (70668) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2515 lock_us=6 prepare_us=2364 spi_us=1278 busy_us=74019
+I (70668) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=70493671
+I (70668) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=1 after=b t_us=70493671
+I (70668) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (70688) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (70758) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1740 lock_us=3 prepare_us=1343 spi_us=1213 busy_us=65799
+I (70758) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=70591889
+I (70758) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=2 after=a t_us=70591889
+I (70758) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (70788) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (70858) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1698 lock_us=3 prepare_us=1346 spi_us=1221 busy_us=65821
+I (70858) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=70691869
+I (70858) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=3 after=b t_us=70691869
+I (70858) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (70888) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (70958) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1696 lock_us=3 prepare_us=1346 spi_us=1222 busy_us=65787
+I (70958) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=70791903
+I (70958) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=4 after=a t_us=70791903
+I (70958) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (70988) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (71068) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2882 lock_us=6 prepare_us=1972 spi_us=1296 busy_us=74053
+I (71068) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=70893647
+I (71068) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=5 after=b t_us=70893647
+I (71078) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (71088) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (71158) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1681 lock_us=3 prepare_us=1342 spi_us=1209 busy_us=65862
+I (71158) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=70991825
+I (71158) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=6 after=a t_us=70991825
+I (71158) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (71188) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (71258) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1692 lock_us=4 prepare_us=1347 spi_us=1232 busy_us=66058
+I (71258) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=71091860
+I (71258) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=7 after=b t_us=71091860
+I (71268) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (71288) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (71358) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1694 lock_us=3 prepare_us=1345 spi_us=1263 busy_us=65808
+I (71358) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=71191884
+I (71358) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=5 burst=1 step=8 after=a t_us=71191884
+I (71368) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (71368) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=98
+I (71518) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149370
+I (71518) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020262
+I (71518) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=5 compensation=0 ok=1 frames=8
+I (71518) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=5 burst=1 ok=1 frames=8
+I (73518) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=6 burst=1 fresh=1
+I (77828) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=41020 busy_us=4258167
+I (77828) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=6 scans=12 ok=1
+I (77828) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (77828) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=6 burst=1 ok=1
+I (77848) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=10509
+I (77858) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (77858) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=6 drive=12 compensation=1 ok=1 black_hold=1
+I (77858) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=5 scans=12 ok=1
+I (77858) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=5 period_us=100000 wait_ms=3000 scans=12
+I (80948) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89896
+I (80948) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (81028) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1697 lock_us=4 prepare_us=1351 spi_us=1230 busy_us=76026
+I (81028) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=80851666
+I (81028) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=1 after=b t_us=80851666
+I (81028) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (81048) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (81128) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1730 lock_us=3 prepare_us=1341 spi_us=1211 busy_us=75975
+I (81128) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=80951715
+I (81128) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=2 after=a t_us=80951715
+I (81128) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (81148) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (81228) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1734 lock_us=3 prepare_us=1343 spi_us=1234 busy_us=75985
+I (81228) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=81051709
+I (81228) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=3 after=b t_us=81051709
+I (81228) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (81248) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (81328) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1818 lock_us=3 prepare_us=1347 spi_us=1214 busy_us=75873
+I (81328) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=81151819
+I (81328) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=4 after=a t_us=81151819
+I (81328) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (81348) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (81428) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1735 lock_us=3 prepare_us=1343 spi_us=1211 busy_us=75980
+I (81428) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=81251710
+I (81428) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=5 after=b t_us=81251710
+I (81428) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (81448) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (81528) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1733 lock_us=3 prepare_us=1340 spi_us=1211 busy_us=75988
+I (81528) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=81351704
+I (81528) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=6 after=a t_us=81351704
+I (81528) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (81548) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (81628) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1737 lock_us=3 prepare_us=1339 spi_us=1257 busy_us=75993
+I (81628) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=81451707
+I (81628) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=7 after=b t_us=81451707
+I (81638) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (81648) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (81728) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1693 lock_us=3 prepare_us=1342 spi_us=1249 busy_us=76064
+I (81728) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=81551630
+I (81728) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=6 burst=1 step=8 after=a t_us=81551630
+I (81728) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (81728) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=70
+I (81888) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=150397
+I (81888) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1030404
+I (81888) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=6 compensation=1 ok=1 frames=8
+I (81888) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=6 burst=1 ok=1 frames=8
+I (83888) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=7 burst=1 fresh=1
+I (88198) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=40926 busy_us=4258014
+I (88198) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=7 scans=12 ok=1
+I (88198) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (88198) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=7 burst=1 ok=1
+I (88218) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11597
+I (88228) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (88228) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=7 drive=12 compensation=2 ok=1 black_hold=1
+I (88228) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=6 scans=12 ok=1
+I (88228) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=6 period_us=100000 wait_ms=3000 scans=12
+I (91318) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89893
+I (91318) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (91398) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1652 lock_us=4 prepare_us=1348 spi_us=1224 busy_us=76078
+I (91398) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=91221611
+I (91398) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=1 after=b t_us=91221611
+I (91398) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (91418) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (91498) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1733 lock_us=3 prepare_us=1340 spi_us=1217 busy_us=75985
+I (91498) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=91321708
+I (91498) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=2 after=a t_us=91321708
+I (91498) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (91518) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (91598) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1735 lock_us=3 prepare_us=1343 spi_us=1215 busy_us=75960
+I (91598) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=91421728
+I (91598) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=3 after=b t_us=91421728
+I (91598) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (91618) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (91698) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1734 lock_us=3 prepare_us=1344 spi_us=1214 busy_us=75949
+I (91698) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=91521738
+I (91698) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=4 after=a t_us=91521738
+I (91698) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (91718) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (91798) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1730 lock_us=3 prepare_us=1342 spi_us=1211 busy_us=75986
+I (91798) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=91621703
+I (91798) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=5 after=b t_us=91621703
+I (91798) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (91818) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (91898) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1733 lock_us=3 prepare_us=1339 spi_us=1256 busy_us=75987
+I (91898) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=91721704
+I (91898) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=6 after=a t_us=91721704
+I (91908) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (91918) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (91998) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1691 lock_us=3 prepare_us=1343 spi_us=1250 busy_us=76021
+I (91998) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=91821669
+I (91998) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=7 after=b t_us=91821669
+I (91998) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (92018) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (92098) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1733 lock_us=4 prepare_us=1343 spi_us=1243 busy_us=76018
+I (92098) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=91921674
+I (92098) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=7 burst=1 step=8 after=a t_us=91921674
+I (92108) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (92108) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=85
+I (92258) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149697
+I (92258) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1030614
+I (92258) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=7 compensation=2 ok=1 frames=8
+I (92258) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=7 burst=1 ok=1 frames=8
+I (94258) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=8 burst=1 fresh=1
+I (98568) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=40996 busy_us=4258024
+I (98568) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=8 scans=12 ok=1
+I (98568) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (98568) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=8 burst=1 ok=1
+I (98588) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11697
+I (98598) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (98598) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=8 drive=12 compensation=2 ok=1 black_hold=1
+I (98598) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=7 scans=12 ok=1
+I (98598) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=7 period_us=100000 wait_ms=3000 scans=12
+I (101688) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89909
+I (101688) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (101768) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1679 lock_us=4 prepare_us=1350 spi_us=1244 busy_us=76038
+I (101768) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=101591654
+I (101768) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=1 after=b t_us=101591654
+I (101768) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (101788) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (101868) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1758 lock_us=3 prepare_us=1341 spi_us=1216 busy_us=75959
+I (101868) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=101691730
+I (101868) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=2 after=a t_us=101691730
+I (101868) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (101888) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (101968) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1760 lock_us=3 prepare_us=1341 spi_us=1210 busy_us=75937
+I (101968) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=101791753
+I (101968) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=3 after=b t_us=101791753
+I (101968) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (101988) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (102068) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1753 lock_us=3 prepare_us=1341 spi_us=1211 busy_us=75968
+I (102068) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=101891724
+I (102068) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=4 after=a t_us=101891724
+I (102068) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (102088) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (102168) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1758 lock_us=3 prepare_us=1340 spi_us=1215 busy_us=75998
+I (102168) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=101991692
+I (102168) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=5 after=b t_us=101991692
+I (102168) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (102188) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (102268) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1756 lock_us=3 prepare_us=1339 spi_us=1240 busy_us=76001
+I (102268) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=102091694
+I (102268) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=6 after=a t_us=102091694
+I (102268) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (102288) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (102368) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1758 lock_us=3 prepare_us=1342 spi_us=1238 busy_us=75961
+I (102368) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=102191731
+I (102368) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=7 after=b t_us=102191731
+I (102368) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (102388) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (102468) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1658 lock_us=3 prepare_us=1339 spi_us=1219 busy_us=76061
+I (102468) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=102291631
+I (102468) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=8 burst=1 step=8 after=a t_us=102291631
+I (102468) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (102468) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=63
+I (102618) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140813
+I (102618) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020408
+I (102618) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=8 compensation=2 ok=1 frames=8
+I (102618) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=8 burst=1 ok=1 frames=8
+I (104618) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=9 burst=1 fresh=1
+I (108928) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=41015 busy_us=4258859
+I (108928) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=9 scans=12 ok=1
+I (108928) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (108928) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=9 burst=1 ok=1
+I (108948) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=10147
+I (108958) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (108958) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=9 drive=12 compensation=2 ok=1 black_hold=1
+I (108958) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=8 scans=12 ok=1
+I (108958) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=8 period_us=100000 wait_ms=3000 scans=12
+I (112048) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89926
+I (112048) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (112128) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1684 lock_us=4 prepare_us=1368 spi_us=1267 busy_us=76029
+I (112128) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=111951667
+I (112128) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=1 after=b t_us=111951667
+I (112138) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (112148) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (112228) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1686 lock_us=3 prepare_us=1350 spi_us=1211 busy_us=75983
+I (112228) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=112051705
+I (112228) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=2 after=a t_us=112051705
+I (112228) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (112248) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (112328) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1718 lock_us=3 prepare_us=1348 spi_us=1210 busy_us=75989
+I (112328) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=112151700
+I (112328) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=3 after=b t_us=112151700
+I (112328) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (112348) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (112428) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1720 lock_us=3 prepare_us=1350 spi_us=1219 busy_us=75988
+I (112428) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=112251706
+I (112428) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=4 after=a t_us=112251706
+I (112428) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (112448) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (112528) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1727 lock_us=3 prepare_us=1351 spi_us=1212 busy_us=75979
+I (112528) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=112351709
+I (112528) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=5 after=b t_us=112351709
+I (112528) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (112548) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (112628) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1717 lock_us=3 prepare_us=1352 spi_us=1211 busy_us=75950
+I (112628) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=112451738
+I (112628) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=6 after=a t_us=112451738
+I (112628) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (112648) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (112728) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1718 lock_us=3 prepare_us=1351 spi_us=1210 busy_us=75980
+I (112728) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=112551710
+I (112728) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=7 after=b t_us=112551710
+I (112728) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (112748) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (112828) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=0 w=96 h=24 bytes=864 compose_us=1716 lock_us=3 prepare_us=1354 spi_us=1235 busy_us=75981
+I (112828) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=112651711
+I (112828) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=9 burst=1 step=8 after=a t_us=112651711
+I (112828) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (112828) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=85
+I (112978) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140552
+I (112978) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020338
+I (112978) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=9 compensation=2 ok=1 frames=8
+I (112978) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=9 burst=1 ok=1 frames=8
+I (114978) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=10 burst=1 fresh=1
+I (119288) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=40896 busy_us=4257953
+I (119288) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=10 scans=12 ok=1
+I (119288) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (119288) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=10 burst=1 ok=1
+I (119308) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11511
+I (119318) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (119318) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=10 drive=12 compensation=2 ok=1 black_hold=1
+I (119318) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=9 scans=12 ok=1
+I (119318) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=9 period_us=100000 wait_ms=3000 scans=12
+I (122408) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89929
+I (122408) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (122488) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1693 lock_us=4 prepare_us=1347 spi_us=1230 busy_us=76036
+I (122488) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=122311653
+I (122488) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=1 after=b t_us=122311653
+I (122488) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (122508) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (122588) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1729 lock_us=3 prepare_us=1339 spi_us=1218 busy_us=76142
+I (122588) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=122411666
+I (122588) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=2 after=a t_us=122411666
+I (122598) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (122608) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (122688) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1619 lock_us=3 prepare_us=1334 spi_us=1248 busy_us=76110
+I (122688) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=122511582
+I (122688) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=3 after=b t_us=122511582
+I (122698) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (122708) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (122788) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1670 lock_us=3 prepare_us=1335 spi_us=1206 busy_us=76054
+I (122788) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=122611635
+I (122788) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=4 after=a t_us=122611635
+I (122788) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (122808) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (122888) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1711 lock_us=3 prepare_us=1338 spi_us=1209 busy_us=76004
+I (122888) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=122711684
+I (122888) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=5 after=b t_us=122711684
+I (122888) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (122908) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (122988) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1708 lock_us=3 prepare_us=1337 spi_us=1235 busy_us=76015
+I (122988) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=122811675
+I (122988) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=6 after=a t_us=122811675
+I (122988) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (123008) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (123088) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1711 lock_us=3 prepare_us=1334 spi_us=1207 busy_us=76110
+I (123088) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=122911675
+I (123088) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=7 after=b t_us=122911675
+I (123088) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (123108) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (123188) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=0 w=96 h=24 bytes=864 compose_us=1712 lock_us=3 prepare_us=1338 spi_us=1202 busy_us=75999
+I (123188) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=123011688
+I (123188) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=10 burst=1 step=8 after=a t_us=123011688
+I (123198) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (123198) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=59
+I (123348) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149180
+I (123348) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1030322
+I (123348) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=10 compensation=2 ok=1 frames=8
+I (123348) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=10 burst=1 ok=1 frames=8
+I (125348) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=11 burst=1 fresh=1
+I (129658) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=41191 busy_us=4258743
+I (129658) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=11 scans=12 ok=1
+I (129658) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (129658) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=11 burst=1 ok=1
+I (129678) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=10690
+I (129688) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (129688) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=11 drive=12 compensation=2 ok=1 black_hold=1
+I (129688) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=10 scans=12 ok=1
+I (129688) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=10 period_us=100000 wait_ms=3000 scans=12
+I (132778) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89929
+I (132778) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (132858) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1696 lock_us=4 prepare_us=1345 spi_us=1241 busy_us=76048
+I (132858) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=132681649
+I (132858) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=1 after=b t_us=132681649
+I (132858) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (132878) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (132958) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1652 lock_us=3 prepare_us=1332 spi_us=1235 busy_us=76071
+I (132958) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=132781622
+I (132958) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=2 after=a t_us=132781622
+I (132968) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (132978) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (133058) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1699 lock_us=3 prepare_us=1334 spi_us=1227 busy_us=76029
+I (133058) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=132881662
+I (133058) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=3 after=b t_us=132881662
+I (133058) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (133078) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (133158) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1741 lock_us=3 prepare_us=1336 spi_us=1210 busy_us=75976
+I (133158) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=132981712
+I (133158) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=4 after=a t_us=132981712
+I (133158) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (133178) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (133258) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1742 lock_us=3 prepare_us=1334 spi_us=1244 busy_us=76195
+I (133258) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=133081705
+I (133258) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=5 after=b t_us=133081705
+I (133258) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (133278) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (133358) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1743 lock_us=3 prepare_us=1333 spi_us=1207 busy_us=76027
+I (133358) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=133181665
+I (133358) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=6 after=a t_us=133181665
+I (133358) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (133378) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (133458) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1740 lock_us=3 prepare_us=1338 spi_us=1206 busy_us=75962
+I (133458) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=133281728
+I (133458) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=7 after=b t_us=133281728
+I (133458) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (133478) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (133558) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=0 y=456 w=96 h=24 bytes=864 compose_us=1741 lock_us=3 prepare_us=1335 spi_us=1209 busy_us=76021
+I (133558) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=133381669
+I (133558) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=11 burst=1 step=8 after=a t_us=133381669
+I (133558) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (133558) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=70
+I (133708) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140810
+I (133708) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020316
+I (133708) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=11 compensation=2 ok=1 frames=8
+I (133708) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=11 burst=1 ok=1 frames=8
+I (135708) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=12 burst=1 fresh=1
+I (140018) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=6 prepare_us=20 spi_us=41056 busy_us=4256849
+I (140018) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=12 scans=12 ok=1
+I (140018) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (140018) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=12 burst=1 ok=1
+I (140038) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11576
+I (140048) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (140048) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=12 drive=12 compensation=2 ok=1 black_hold=1
+I (140048) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=11 scans=12 ok=1
+I (140048) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=11 period_us=100000 wait_ms=3000 scans=12
+I (143138) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89933
+I (143138) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (143228) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=2500 lock_us=6 prepare_us=2301 spi_us=1265 busy_us=84171
+I (143228) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=143043522
+I (143228) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=1 after=b t_us=143043522
+I (143238) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (143238) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (143318) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1673 lock_us=3 prepare_us=1323 spi_us=1207 busy_us=75920
+I (143318) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=143141769
+I (143318) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=2 after=a t_us=143141769
+I (143318) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (143338) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (143418) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1727 lock_us=3 prepare_us=1320 spi_us=1203 busy_us=75953
+I (143418) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=143241736
+I (143418) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=3 after=b t_us=143241736
+I (143418) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (143438) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (143518) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1722 lock_us=3 prepare_us=1319 spi_us=1236 busy_us=75953
+I (143518) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=143341737
+I (143518) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=4 after=a t_us=143341737
+I (143528) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (143538) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (143618) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1696 lock_us=3 prepare_us=1321 spi_us=1233 busy_us=75938
+I (143618) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=143441752
+I (143618) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=5 after=b t_us=143441752
+I (143628) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (143638) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (143718) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1679 lock_us=3 prepare_us=1319 spi_us=1216 busy_us=75990
+I (143718) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=143541700
+I (143718) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=6 after=a t_us=143541700
+I (143718) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (143738) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (143818) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1724 lock_us=3 prepare_us=1321 spi_us=1205 busy_us=75897
+I (143818) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=143641792
+I (143818) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=7 after=b t_us=143641792
+I (143818) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (143838) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (143918) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=704 y=456 w=96 h=24 bytes=864 compose_us=1726 lock_us=3 prepare_us=1317 spi_us=1207 busy_us=75914
+I (143918) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=143741773
+I (143918) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=12 burst=1 step=8 after=a t_us=143741773
+I (143918) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (143918) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=101
+I (144068) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140750
+I (144068) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020277
+I (144068) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=12 compensation=2 ok=1 frames=8
+I (144068) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=12 burst=1 ok=1 frames=8
+I (146068) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=13 burst=1 fresh=1
+I (150378) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=40950 busy_us=4257749
+I (150378) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=13 scans=12 ok=1
+I (150378) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (150378) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=13 burst=1 ok=1
+I (150398) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=10641
+I (150408) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (150408) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=13 drive=12 compensation=2 ok=1 black_hold=1
+I (150408) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=12 scans=12 ok=1
+I (150408) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=12 period_us=100000 wait_ms=3000 scans=12
+I (153498) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89929
+I (153498) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (153588) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=2678 lock_us=6 prepare_us=2395 spi_us=1218 busy_us=83829
+I (153588) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=153403860
+I (153588) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=1 after=b t_us=153403860
+I (153588) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (153598) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (153678) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1791 lock_us=3 prepare_us=1343 spi_us=1174 busy_us=75758
+I (153678) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=153501930
+I (153678) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=2 after=a t_us=153501930
+I (153678) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (153698) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (153778) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1781 lock_us=3 prepare_us=1344 spi_us=1174 busy_us=75842
+I (153778) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=153601847
+I (153778) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=3 after=b t_us=153601847
+I (153778) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (153798) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (153878) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1788 lock_us=3 prepare_us=1344 spi_us=1177 busy_us=75800
+I (153878) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=153701887
+I (153878) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=4 after=a t_us=153701887
+I (153878) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (153898) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (153978) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1791 lock_us=3 prepare_us=1340 spi_us=1364 busy_us=75840
+I (153978) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=153801857
+I (153978) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=5 after=b t_us=153801857
+I (153978) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (153998) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (154078) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1789 lock_us=3 prepare_us=1343 spi_us=1204 busy_us=75804
+I (154078) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=153901889
+I (154078) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=6 after=a t_us=153901889
+I (154088) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (154098) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (154178) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1732 lock_us=3 prepare_us=1347 spi_us=1227 busy_us=75843
+I (154178) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=154001847
+I (154178) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=7 after=b t_us=154001847
+I (154188) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (154198) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (154278) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=88 h=24 bytes=792 compose_us=1744 lock_us=3 prepare_us=1343 spi_us=1178 busy_us=75818
+I (154278) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=154101873
+I (154278) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=13 burst=1 step=8 after=a t_us=154101873
+I (154278) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (154278) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=82
+I (154428) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140827
+I (154428) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020436
+I (154428) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=13 compensation=2 ok=1 frames=8
+I (154428) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=13 burst=1 ok=1 frames=8
+I (156428) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=14 burst=1 fresh=1
+I (160738) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=41050 busy_us=4258342
+I (160738) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=14 scans=12 ok=1
+I (160738) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (160738) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=14 burst=1 ok=1
+I (160758) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=9969
+I (160768) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (160768) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=14 drive=12 compensation=2 ok=1 black_hold=1
+I (160768) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=13 scans=12 ok=1
+I (160768) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=13 period_us=100000 wait_ms=3000 scans=12
+I (163858) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89927
+I (163858) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (163938) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2099 lock_us=4 prepare_us=1351 spi_us=1240 busy_us=75635
+I (163938) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=163762058
+I (163938) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=1 after=b t_us=163762058
+I (163938) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (163958) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (164038) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2180 lock_us=3 prepare_us=1344 spi_us=1214 busy_us=75500
+I (164038) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=163862183
+I (164038) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=2 after=a t_us=163862183
+I (164038) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (164058) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (164138) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2182 lock_us=3 prepare_us=1340 spi_us=1206 busy_us=75536
+I (164138) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=163962152
+I (164138) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=3 after=b t_us=163962152
+I (164138) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (164158) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (164238) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2227 lock_us=4 prepare_us=1349 spi_us=1212 busy_us=75529
+I (164238) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=164062162
+I (164238) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=4 after=a t_us=164062162
+I (164238) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (164258) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (164338) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2191 lock_us=3 prepare_us=1340 spi_us=1226 busy_us=75580
+I (164338) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=164162188
+I (164338) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=5 after=b t_us=164162188
+I (164338) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (164358) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (164438) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2180 lock_us=3 prepare_us=1339 spi_us=1206 busy_us=75538
+I (164438) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=164262150
+I (164438) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=6 after=a t_us=164262150
+I (164438) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (164458) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (164538) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2262 lock_us=3 prepare_us=1341 spi_us=1248 busy_us=75446
+I (164538) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=164362249
+I (164538) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=7 after=b t_us=164362249
+I (164538) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (164558) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (164638) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2202 lock_us=3 prepare_us=1345 spi_us=1258 busy_us=75492
+I (164638) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=164462193
+I (164638) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=14 burst=1 step=8 after=a t_us=164462193
+I (164648) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (164648) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=83
+I (164798) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149382
+I (164798) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1030411
+I (164798) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=14 compensation=2 ok=1 frames=8
+I (164798) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=14 burst=1 ok=1 frames=8
+I (166798) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=15 burst=1 fresh=1
+I (171108) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=15 spi_us=40988 busy_us=4258072
+I (171108) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=15 scans=12 ok=1
+I (171108) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (171108) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=15 burst=1 ok=1
+I (171128) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11499
+I (171138) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (171138) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=15 drive=12 compensation=2 ok=1 black_hold=1
+I (171138) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=14 scans=12 ok=1
+I (171138) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=14 period_us=100000 wait_ms=3000 scans=12
+I (174228) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89910
+I (174228) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (174308) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2057 lock_us=4 prepare_us=1354 spi_us=1230 busy_us=75663
+I (174308) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=174132030
+I (174308) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=1 after=b t_us=174132030
+I (174308) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (174328) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (174408) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2133 lock_us=3 prepare_us=1345 spi_us=1215 busy_us=75534
+I (174408) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=174232161
+I (174408) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=2 after=a t_us=174232161
+I (174408) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (174428) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (174508) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2168 lock_us=3 prepare_us=1345 spi_us=1215 busy_us=75584
+I (174508) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=174332107
+I (174508) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=3 after=b t_us=174332107
+I (174508) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (174528) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (174608) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2163 lock_us=3 prepare_us=1341 spi_us=1210 busy_us=75594
+I (174608) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=174432097
+I (174608) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=4 after=a t_us=174432097
+I (174608) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (174628) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (174708) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2139 lock_us=3 prepare_us=1339 spi_us=1209 busy_us=75527
+I (174708) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=174532162
+I (174708) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=5 after=b t_us=174532162
+I (174708) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (174728) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (174808) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2139 lock_us=3 prepare_us=1341 spi_us=1209 busy_us=75582
+I (174808) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=174632109
+I (174808) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=6 after=a t_us=174632109
+I (174808) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (174828) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (174908) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2172 lock_us=3 prepare_us=1341 spi_us=1233 busy_us=75586
+I (174908) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=174732106
+I (174908) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=7 after=b t_us=174732106
+I (174908) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (174928) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (175008) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2031 lock_us=3 prepare_us=1340 spi_us=1250 busy_us=75682
+I (175008) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=174832001
+I (175008) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=15 burst=1 step=8 after=a t_us=174832001
+I (175018) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (175018) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=101
+I (175168) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149410
+I (175168) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1030382
+I (175168) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=15 compensation=2 ok=1 frames=8
+I (175168) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=15 burst=1 ok=1 frames=8
+I (177168) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=16 burst=1 fresh=1
+I (181478) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=5 prepare_us=14 spi_us=41000 busy_us=4258026
+I (181478) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=16 scans=12 ok=1
+I (181478) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (181478) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=16 burst=1 ok=1
+I (181498) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11484
+I (181508) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (181508) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=16 drive=12 compensation=2 ok=1 black_hold=1
+I (181508) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=15 scans=12 ok=1
+I (181508) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=15 period_us=250000 wait_ms=3000 scans=12
+I (184598) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89930
+I (184598) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (184738) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1669 lock_us=4 prepare_us=1154 spi_us=61295 busy_us=76278
+I (184738) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=184521425
+I (184738) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=1 after=b t_us=184521425
+I (184738) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (184848) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (184988) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1708 lock_us=3 prepare_us=1153 spi_us=61198 busy_us=76229
+I (184988) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=184771463
+I (184988) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=2 after=a t_us=184771463
+I (184988) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (185098) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (185238) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1727 lock_us=3 prepare_us=1190 spi_us=61086 busy_us=76205
+I (185238) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=185021485
+I (185238) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=3 after=b t_us=185021485
+I (185238) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (185348) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (185488) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1761 lock_us=4 prepare_us=1193 spi_us=61543 busy_us=75654
+I (185488) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=185272035
+I (185488) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=4 after=a t_us=185272035
+I (185488) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (185598) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (185738) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1780 lock_us=3 prepare_us=1196 spi_us=61181 busy_us=76156
+I (185738) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=185521541
+I (185738) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=5 after=b t_us=185521541
+I (185738) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (185848) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (185988) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1719 lock_us=5 prepare_us=1187 spi_us=61379 busy_us=76218
+I (185988) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=185771474
+I (185988) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=6 after=a t_us=185771474
+I (185988) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (186098) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (186238) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1706 lock_us=3 prepare_us=1152 spi_us=61181 busy_us=76231
+I (186238) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=186021459
+I (186238) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=7 after=b t_us=186021459
+I (186238) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (186348) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (186488) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_full_partial ok=1 x=0 y=0 w=800 h=480 bytes=144000 compose_us=1751 lock_us=3 prepare_us=1184 spi_us=61314 busy_us=76151
+I (186488) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=186271540
+I (186488) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=16 burst=1 step=8 after=a t_us=186271540
+I (186488) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (186488) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=250000 dropped=0 max_late_us=91
+I (186638) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140713
+I (186638) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=2130286
+I (186638) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=16 compensation=2 ok=1 frames=8
+I (186638) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=16 burst=1 ok=1 frames=8
+I (188638) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=17 burst=1 fresh=1
+I (192948) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window_base ok=1 x=0 y=0 w=800 h=480 bytes=96000 compose_us=0 lock_us=4 prepare_us=14 spi_us=40995 busy_us=4256511
+I (192948) CustomEpdDisplay: PET_EPD_BENCH_LABEL cycle=1 stage=17 scans=12 ok=1
+I (192948) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=f7 step=0 ok=1 matched=32 samples=32
+I (192948) CustomEpdDisplay: PET_EPD_MATRIX_LABEL cycle=1 case=17 burst=1 ok=1
+I (192968) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=11472
+I (192978) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (192978) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=17 drive=12 compensation=2 ok=1 black_hold=1
+I (192978) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=16 scans=12 ok=1
+I (192978) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=16 period_us=100000 wait_ms=3000 scans=12
+I (196068) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89930
+I (196068) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (196148) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1672 lock_us=5 prepare_us=1350 spi_us=1213 busy_us=76062
+I (196148) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=195971628
+I (196148) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=1 after=b t_us=195971628
+I (196148) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (196168) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (196248) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1756 lock_us=3 prepare_us=1343 spi_us=1205 busy_us=75955
+I (196248) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=196071733
+I (196248) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=2 after=a t_us=196071733
+I (196248) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (196268) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (196348) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1763 lock_us=3 prepare_us=1344 spi_us=1240 busy_us=75956
+I (196348) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=196171742
+I (196348) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=3 after=b t_us=196171742
+I (196358) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (196368) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (196448) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1681 lock_us=3 prepare_us=1341 spi_us=1226 busy_us=76041
+I (196448) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=196271657
+I (196448) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=4 after=a t_us=196271657
+I (196458) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (196468) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (196548) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1711 lock_us=3 prepare_us=1339 spi_us=1207 busy_us=75994
+I (196548) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=196371694
+I (196548) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=5 after=b t_us=196371694
+I (196548) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (196568) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (196648) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1756 lock_us=3 prepare_us=1338 spi_us=1240 busy_us=76001
+I (196648) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=196471690
+I (196648) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=6 after=a t_us=196471690
+I (196658) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (196668) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (196748) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1810 lock_us=3 prepare_us=1342 spi_us=1198 busy_us=75903
+I (196748) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=196571784
+I (196748) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=7 after=b t_us=196571784
+I (196748) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (196768) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (196848) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1751 lock_us=1 prepare_us=1341 spi_us=1194 busy_us=76017
+I (196848) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=196671670
+I (196848) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=1 step=8 after=a t_us=196671670
+I (196848) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (196848) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=63
+I (196998) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140799
+I (196998) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1020394
+I (196998) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=17 compensation=2 ok=1 frames=8
+I (196998) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=17 burst=1 ok=1 frames=8
+I (197048) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=17 burst=2 fresh=0
+I (197058) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=9571
+I (197068) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (197068) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=18 drive=12 compensation=2 ok=1 black_hold=1
+I (197068) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=17 scans=12 ok=1
+I (197068) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=17 period_us=100000 wait_ms=0 scans=12
+I (197158) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=88888
+I (197158) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (197238) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1670 lock_us=4 prepare_us=1348 spi_us=1215 busy_us=76077
+I (197238) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=197061612
+I (197238) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=1 after=b t_us=197061612
+I (197238) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (197258) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (197338) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1765 lock_us=3 prepare_us=1348 spi_us=1237 busy_us=76102
+I (197338) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=197161761
+I (197338) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=2 after=a t_us=197161761
+I (197348) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (197358) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (197438) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1716 lock_us=3 prepare_us=1341 spi_us=1230 busy_us=76072
+I (197438) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=197261624
+I (197438) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=3 after=b t_us=197261624
+I (197448) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (197458) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (197538) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1805 lock_us=3 prepare_us=1339 spi_us=1235 busy_us=75971
+I (197538) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=197361720
+I (197538) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=4 after=a t_us=197361720
+I (197538) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (197558) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (197638) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1758 lock_us=3 prepare_us=1342 spi_us=1206 busy_us=75956
+I (197638) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=197461733
+I (197638) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=5 after=b t_us=197461733
+I (197638) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (197658) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (197738) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1754 lock_us=3 prepare_us=1340 spi_us=1206 busy_us=75948
+I (197738) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=197561740
+I (197738) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=6 after=a t_us=197561740
+I (197738) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (197758) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (197838) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1760 lock_us=3 prepare_us=1341 spi_us=1205 busy_us=76016
+I (197838) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=197661671
+I (197838) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=7 after=b t_us=197661671
+I (197838) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (197858) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (197938) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1757 lock_us=3 prepare_us=1340 spi_us=1204 busy_us=75960
+I (197938) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=197761728
+I (197938) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=2 step=8 after=a t_us=197761728
+I (197938) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (197938) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=86
+I (198098) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=150300
+I (198098) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1029291
+I (198098) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=18 compensation=2 ok=1 frames=8
+I (198098) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=17 burst=2 ok=1 frames=8
+I (198148) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=17 burst=3 fresh=0
+I (198158) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=9524
+I (198168) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (198168) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=19 drive=12 compensation=2 ok=1 black_hold=1
+I (198168) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=18 scans=12 ok=1
+I (198168) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=18 period_us=100000 wait_ms=0 scans=12
+I (198258) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=89021
+I (198258) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (198338) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1663 lock_us=4 prepare_us=1352 spi_us=1249 busy_us=76130
+I (198338) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=198161733
+I (198338) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=1 after=b t_us=198161733
+I (198348) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (198358) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (198438) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1704 lock_us=3 prepare_us=1341 spi_us=1208 busy_us=75906
+I (198438) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=198261782
+I (198438) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=2 after=a t_us=198261782
+I (198438) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (198458) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (198538) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1862 lock_us=3 prepare_us=1339 spi_us=1203 busy_us=75750
+I (198538) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=198361937
+I (198538) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=3 after=b t_us=198361937
+I (198538) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (198558) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (198638) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1838 lock_us=3 prepare_us=1341 spi_us=1208 busy_us=75746
+I (198638) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=198461943
+I (198638) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=4 after=a t_us=198461943
+I (198638) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (198658) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (198738) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1757 lock_us=3 prepare_us=1341 spi_us=1204 busy_us=75861
+I (198738) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=198561830
+I (198738) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=5 after=b t_us=198561830
+I (198738) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (198758) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (198838) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1754 lock_us=3 prepare_us=1340 spi_us=1202 busy_us=75855
+I (198838) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=198661833
+I (198838) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=6 after=a t_us=198661833
+I (198838) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (198858) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (198938) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1757 lock_us=3 prepare_us=1341 spi_us=1246 busy_us=75905
+I (198938) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=198761789
+I (198938) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=7 after=b t_us=198761789
+I (198948) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (198958) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (199038) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1721 lock_us=3 prepare_us=1343 spi_us=1251 busy_us=75893
+I (199038) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=198861804
+I (199038) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=3 step=8 after=a t_us=198861804
+I (199048) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (199048) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=75
+I (199198) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=149282
+I (199198) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1029308
+I (199198) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=19 compensation=2 ok=1 frames=8
+I (199198) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=17 burst=3 ok=1 frames=8
+I (199248) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=17 burst=4 fresh=0
+I (199258) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=9831
+I (199268) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (199268) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=20 drive=12 compensation=2 ok=1 black_hold=1
+I (199268) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=19 scans=12 ok=1
+I (199268) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=19 period_us=100000 wait_ms=0 scans=12
+I (199358) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=88801
+I (199358) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (199448) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2939 lock_us=8 prepare_us=1460 spi_us=1212 busy_us=84568
+I (199448) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=199263123
+I (199448) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=1 after=b t_us=199263123
+I (199448) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (199458) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=b after=a profile=held
+I (199538) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1823 lock_us=3 prepare_us=1340 spi_us=1199 busy_us=75840
+I (199538) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=2 after=a t_us=199361847
+I (199538) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=2 after=a t_us=199361847
+I (199538) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=2 ok=1 matched=32 samples=32
+I (199558) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=a after=b profile=held
+I (199638) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1761 lock_us=3 prepare_us=1338 spi_us=1202 busy_us=75826
+I (199638) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=3 after=b t_us=199461861
+I (199638) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=3 after=b t_us=199461861
+I (199638) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=3 ok=1 matched=32 samples=32
+I (199658) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=2 before=b after=a profile=held
+I (199738) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1759 lock_us=3 prepare_us=1342 spi_us=1233 busy_us=75921
+I (199738) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=4 after=a t_us=199561770
+I (199738) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=4 after=a t_us=199561770
+I (199738) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=4 ok=1 matched=32 samples=32
+I (199758) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=a after=b profile=held
+I (199838) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1765 lock_us=3 prepare_us=1343 spi_us=1228 busy_us=75841
+I (199838) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=5 after=b t_us=199661852
+I (199838) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=5 after=b t_us=199661852
+I (199838) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=5 ok=1 matched=32 samples=32
+I (199858) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=3 before=b after=a profile=held
+I (199938) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1661 lock_us=3 prepare_us=1340 spi_us=1237 busy_us=75956
+I (199938) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=6 after=a t_us=199761735
+I (199938) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=6 after=a t_us=199761735
+I (199948) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=6 ok=1 matched=32 samples=32
+I (199958) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=a after=b profile=held
+I (200038) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=1705 lock_us=3 prepare_us=1341 spi_us=1213 busy_us=75911
+I (200038) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=7 after=b t_us=199861780
+I (200038) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=7 after=b t_us=199861780
+I (200038) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=7 ok=1 matched=32 samples=32
+I (200058) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=4 before=b after=a profile=held
+I (200138) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2067 lock_us=3 prepare_us=1351 spi_us=1245 busy_us=75491
+I (200138) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=8 after=a t_us=199962191
+I (200138) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=4 step=8 after=a t_us=199962191
+I (200138) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=8 ok=1 matched=32 samples=32
+I (200138) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=0 max_late_us=98
+I (200288) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=03 ok=1 busy_seen=1 us=140615
+I (200288) CustomEpdDisplay: PET_EPD_POWER_BENCH_HOLD ok=1 us=1019123
+I (200288) CustomEpdDisplay: PET_EPD_BIAS_OFF cycle=1 stage=20 compensation=2 ok=1 frames=8
+I (200288) CustomEpdDisplay: PET_EPD_MATRIX_OFF cycle=1 case=17 burst=4 ok=1 frames=8
+I (200338) CustomEpdDisplay: PET_EPD_MATRIX_CASE cycle=1 case=17 burst=5 fresh=0
+I (200348) CustomEpdDisplay: PET_EPD_OTP_BENCH_LOAD activation=b9 ok=1 us=9549
+I (200358) CustomEpdDisplay: PET_EPD_SHORT_BENCH_LUT ok=1 bytes=105 drive_frames=12 neutral_frames=1 fr=8
+I (200358) CustomEpdDisplay: PET_EPD_BIAS_LUT cycle=1 stage=21 drive=12 compensation=2 ok=1 black_hold=1
+I (200358) CustomEpdDisplay: PET_EPD_CONTRAST_LUT round=20 scans=12 ok=1
+I (200358) CustomEpdDisplay: PET_EPD_PREVIEW_NEXT round=20 period_us=100000 wait_ms=0 scans=12
+I (200448) CustomEpdDisplay: PET_EPD_POWER_BENCH_STAGE activation=c0 ok=1 busy_seen=1 us=88933
+I (200448) CustomEpdDisplay: PET_EPD_OTP_BENCH_FRAME activation=0c pair=1 before=a after=b profile=held
+I (200538) CustomEpdDisplay: PET_DIAG_EPD_PHASE path=window ok=1 x=352 y=232 w=96 h=24 bytes=864 compose_us=2850 lock_us=4 prepare_us=2427 spi_us=1284 busy_us=83665
+I (200538) CustomEpdDisplay: PET_EPD_BENCH_TRIGGER profile=held step=1 after=b t_us=200354032
+I (200538) CustomEpdDisplay: PET_EPD_MATRIX_FRAME cycle=1 case=17 burst=5 step=1 after=b t_us=200354032
+I (200548) CustomEpdDisplay: PET_EPD_OTP_BENCH_RAM activation=0c step=1 ok=1 matched=32 samples=32
+I (200548) CustomEpdDisplay: PET_EPD_POWER_BENCH_BURST frames=8 period_us=100000 dropped=8 max_late_us=16

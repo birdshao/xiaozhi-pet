@@ -813,9 +813,12 @@ void TestMenu() {
     // V9: walk every category page of the play menu: every card is a valid
     // picture and every game is reachable, in table order.
     GameMenu menu;
+    menu.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice) |
+                               PilotCourseBit(PilotCourse::AnimalSounds) |
+                               PilotCourseBit(PilotCourse::PictureCount));
     uint32_t now = 1000;
     size_t reached = 0;
-    for (uint8_t top = 0; top < 4; ++top) {  // no pick set: brain, move, sound, album
+    for (uint8_t top = 0; top < 5; ++top) {  // no pick set: brain, courses, move, sound, album
         auto out = menu.Start(now += 100, top);
         assert(out.redraw && menu.View().option_count == 3);
         out = menu.Input(GameInput::Press, now += 100);
@@ -831,7 +834,7 @@ void TestMenu() {
             assert(v.highlight < 3);
             for (uint16_t art : v.options)
                 assert(art == 0 || GameArtIsQuestion(art) || PlayArtValid(art) || MicArtValid(art) ||
-                       CareArtValid(art) || SoundArtValid(art));
+                       CareArtValid(art) || SoundArtValid(art) || MenuArtValid(art));
             assert(v.options[v.highlight] == ActivityInCategory(cat, i)->art);
         }
         out = menu.Input(GameInput::Press, now += 100);

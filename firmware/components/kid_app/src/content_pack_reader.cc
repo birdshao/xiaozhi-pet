@@ -1,6 +1,7 @@
 #include "kid_app/content_pack_reader.h"
 #include "kid_app/memory_store.h"
 #include "kid_app/scene_model.h"
+#include "content_crc32.h"
 
 #include <algorithm>
 #include <array>
@@ -58,16 +59,8 @@ bool Text(const ContentSegment& s, uint32_t max_bytes) {
     return s.bytes >= 1 && s.bytes <= max_bytes;
 }
 
-uint32_t Advance(uint32_t crc, const uint8_t* data, size_t bytes) {
-    for (size_t i = 0; i < bytes; ++i) {
-        crc ^= data[i];
-        for (unsigned k = 0; k < 8; ++k)
-            crc = (crc >> 1) ^ ((crc & 1u) ? 0xEDB88320u : 0u);
-    }
-    return crc;
-}
 uint32_t Crc(const uint8_t* data, size_t bytes) {
-    return ~Advance(0xFFFFFFFFu, data, bytes);
+    return content_crc32::Update(data, bytes);
 }
 // Streaming strict UTF-8 check (no overlongs, surrogates or > U+10FFFF),
 // the same acceptance as Python's bytes.decode("utf-8").
@@ -104,17 +97,17 @@ private:
 // Fixed 512-byte stack chunk, as in KPB1: no heap, no full-asset buffer.
 bool Verified(StoryPackFile& file, const ContentSegment& s, bool utf8 = false) {
     std::array<uint8_t, 512> chunk{};
-    uint32_t crc = 0xFFFFFFFFu;
+    uint32_t crc = 0;
     uint32_t done = 0;
     Utf8Check text;
     while (done < s.bytes) {
         const size_t n = std::min<size_t>(chunk.size(), s.bytes - done);
         if (!file.ReadAt(s.offset + done, chunk.data(), n)) return false;
-        crc = Advance(crc, chunk.data(), n);
+        crc = content_crc32::Update(chunk.data(), n, crc);
         if (utf8) text.Feed(chunk.data(), n);
         done += static_cast<uint32_t>(n);
     }
-    return ~crc == s.crc && (!utf8 || text.Valid());
+    return crc == s.crc && (!utf8 || text.Valid());
 }
 
 // KPB2 data region: every segment starts exactly at the previous end

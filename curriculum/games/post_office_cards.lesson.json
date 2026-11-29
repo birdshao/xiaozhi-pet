@@ -1,0 +1,261 @@
+{
+  "age_band": "3-5",
+  "content_id": 20021,
+  "game_id": "post_office_cards",
+  "lesson_uid": "preschool.post_office_cards.v1",
+  "locale": "zh-Hans",
+  "review": {
+    "status": "draft"
+  },
+  "revision": 2,
+  "rounds": [
+    {
+      "answer": "circle",
+      "kind": "match_shape",
+      "options": [
+        {
+          "art": "square",
+          "label": "正方形"
+        },
+        {
+          "art": "circle",
+          "label": "圆形"
+        }
+      ],
+      "prompt": "看看上面的卡。选一张同样形状的。",
+      "question_art": "circle",
+      "skill": "math.shapes_basic",
+      "target": "circle"
+    },
+    {
+      "answer": "square",
+      "kind": "match_shape",
+      "options": [
+        {
+          "art": "square",
+          "label": "正方形"
+        },
+        {
+          "art": "triangle",
+          "label": "三角形"
+        }
+      ],
+      "prompt": "看看上面的卡。选一张同样形状的。",
+      "question_art": "square",
+      "skill": "math.shapes_basic",
+      "target": "square"
+    },
+    {
+      "answer": "star",
+      "kind": "match_shape",
+      "options": [
+        {
+          "art": "star",
+          "label": "星星"
+        },
+        {
+          "art": "heart",
+          "label": "爱心"
+        },
+        {
+          "art": "triangle",
+          "label": "三角形"
+        }
+      ],
+      "prompt": "看上面的邮戳。找一张同样形状的卡。",
+      "question_art": "star",
+      "skill": "math.shapes_basic",
+      "target": "star"
+    },
+    {
+      "answer": "dots1",
+      "kind": "count",
+      "options": [
+        {
+          "art": "dots2",
+          "label": "两个圆点"
+        },
+        {
+          "art": "dots1",
+          "label": "一个圆点"
+        }
+      ],
+      "prompt": "数一数上面的印章。选一张圆点一样多的卡。",
+      "question_art": "blocks1",
+      "skill": "math.count_1_5",
+      "target": "1"
+    },
+    {
+      "answer": "dots2",
+      "kind": "count",
+      "options": [
+        {
+          "art": "dots2",
+          "label": "两个圆点"
+        },
+        {
+          "art": "dots3",
+          "label": "三个圆点"
+        }
+      ],
+      "prompt": "数一数上面的印章。选一张圆点一样多的卡。",
+      "question_art": "blocks2",
+      "skill": "math.count_1_5",
+      "target": "2"
+    },
+    {
+      "answer": "dots3",
+      "kind": "count",
+      "options": [
+        {
+          "art": "dots2",
+          "label": "两个圆点"
+        },
+        {
+          "art": "dots3",
+          "label": "三个圆点"
+        },
+        {
+          "art": "dots4",
+          "label": "四个圆点"
+        }
+      ],
+      "prompt": "数一数上面的印章。选一张圆点一样多的卡。",
+      "question_art": "blocks3",
+      "skill": "math.count_1_5",
+      "target": "3"
+    },
+    {
+      "answer": "dots4",
+      "kind": "count",
+      "options": [
+        {
+          "art": "dots3",
+          "label": "三个圆点"
+        },
+        {
+          "art": "dots5",
+          "label": "五个圆点"
+        },
+        {
+          "art": "dots4",
+          "label": "四个圆点"
+        }
+      ],
+      "prompt": "数一数上面的印章。选一张圆点一样多的卡。",
+      "question_art": "blocks4",
+      "skill": "math.count_1_5",
+      "target": "4"
+    },
+    {
+      "answer": "dots5",
+      "kind": "count",
+      "options": [
+        {
+          "art": "dots5",
+          "label": "五个圆点"
+        },
+        {
+          "art": "dots3",
+          "label": "三个圆点"
+        },
+        {
+          "art": "dots4",
+          "label": "四个圆点"
+        }
+      ],
+      "prompt": "一个一个数印章。哪张卡的圆点一样多？",
+      "question_art": "blocks5",
+      "skill": "math.count_1_5",
+      "target": "5"
+    },
+    {
+      "answer": "circle_small",
+      "kind": "big_small",
+      "options": [
+        {
+          "art": "circle_small",
+          "label": "这张圆形卡"
+        },
+        {
+          "art": "circle_large",
+          "label": "这张圆形卡"
+        }
+      ],
+      "prompt": "两张圆卡，哪张更小？",
+      "question_art": "circle",
+      "skill": "math.size_compare",
+      "target": "small"
+    },
+    {
+      "answer": "square_large",
+      "kind": "big_small",
+      "options": [
+        {
+          "art": "square_small",
+          "label": "这张正方形卡"
+        },
+        {
+          "art": "square_large",
+          "label": "这张正方形卡"
+        }
+      ],
+      "prompt": "两张方卡，哪张更大？",
+      "question_art": "square",
+      "skill": "math.size_compare",
+      "target": "big"
+    },
+    {
+      "answer": "star_small",
+      "kind": "big_small",
+      "options": [
+        {
+          "art": "star_large",
+          "label": "这张星星卡"
+        },
+        {
+          "art": "star_medium",
+          "label": "这张星星卡"
+        },
+        {
+          "art": "star_small",
+          "label": "这张星星卡"
+        }
+      ],
+      "prompt": "看下面的星星卡。哪张最小？",
+      "question_art": "star",
+      "skill": "math.size_compare",
+      "target": "small"
+    },
+    {
+      "answer": "triangle_large",
+      "kind": "big_small",
+      "options": [
+        {
+          "art": "triangle_medium",
+          "label": "这张三角形卡"
+        },
+        {
+          "art": "triangle_large",
+          "label": "这张三角形卡"
+        },
+        {
+          "art": "triangle_small",
+          "label": "这张三角形卡"
+        }
+      ],
+      "prompt": "看下面的三角卡。哪张最大？",
+      "question_art": "triangle",
+      "skill": "math.size_compare",
+      "target": "big"
+    }
+  ],
+  "schema_version": "GAMELESSON1",
+  "source": {
+    "copied_assets": false,
+    "notes": "团团原创邮局主题题目。只使用现有固件图标，未复制外部素材。",
+    "origin": "original-preschool-exercises",
+    "reference_url": "https://github.com/KDE/gcompris"
+  },
+  "title": "邮局卡片"
+}

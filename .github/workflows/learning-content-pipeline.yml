@@ -7,9 +7,21 @@ on:
       - 'tools/kpb2.py'
       - 'tools/story_pack.py'
       - 'tools/game_pack.py'
+      - 'tools/tuantuan_series.py'
+      - 'tools/tuantuan_post_office.py'
+      - 'tools/tuantuan_course_release.py'
+      - 'tools/tuantuan_pilot_card.py'
+      - 'tools/learning_course_sd.py'
+      - 'tools/learning_live_animal_sounds.py'
       - 'tests/test_v4_kpb2.py'
       - 'tests/test_v4_game_pack.py'
       - 'tests/cpp/test_kpb2_open_book.cc'
+      - 'tests/cpp/test_tuantuan_pilot_card.cc'
+      - 'tests/cpp/test_sd_update_port.cc'
+      - 'tests/usb_sd_update_e2e.py'
+      - 'tools/tuantuan_usb_update.py'
+      - 'firmware/components/kid_app/include/**'
+      - 'firmware/components/kid_app/src/**'
       - 'curriculum/**'
       - 'tests/test_learning_content_*.py'
       - '.github/workflows/learning-content-pipeline.yml'
@@ -20,9 +32,22 @@ on:
       - 'tools/kpb2.py'
       - 'tools/story_pack.py'
       - 'tools/game_pack.py'
+      - 'tools/tuantuan_series.py'
+      - 'tools/tuantuan_post_office.py'
+      - 'tools/tuantuan_course_release.py'
+      - 'tools/tuantuan_pilot_card.py'
+      - 'tools/learning_course_sd.py'
+      - 'tools/learning_live_animal_sounds.py'
       - 'tests/test_v4_kpb2.py'
       - 'tests/test_v4_game_pack.py'
       - 'tests/cpp/test_kpb2_open_book.cc'
+      - 'tests/cpp/test_tuantuan_pilot_card.cc'
+      - 'tests/cpp/test_sd_update_port.cc'
+      - 'tests/usb_sd_update_e2e.py'
+      - 'tools/tuantuan_usb_update.py'
+      - 'firmware/components/kid_app/include/**'
+      - 'firmware/components/kid_app/src/**'
+      - 'curriculum/**'
       - 'tests/test_learning_content_*.py'
       - '.github/workflows/learning-content-pipeline.yml'
   workflow_dispatch:
@@ -60,5 +85,30 @@ jobs:
           python -m unittest discover -s tests -p 'test_learning_content_math_live.py' -v
           python -m unittest discover -s tests -p 'test_learning_content_three_course.py' -v
           python -m unittest discover -s tests -p 'test_learning_content_review_fixes.py' -v
+          python -m unittest discover -s tests -p 'test_learning_content_tuantuan_pilot.py' -v
+          python -m unittest discover -s tests -p 'test_learning_content_post_office_release.py' -v
+          python -m unittest discover -s tests -p 'test_learning_content_course_release.py' -v
           python -m unittest discover -s tests -p 'test_v4_kpb2.py' -v
           python -m unittest discover -s tests -p 'test_v4_game_pack.py' -v
+      - name: Exercise synthetic pilot card with the firmware readers
+        run: |
+          python -m tools.tuantuan_pilot_card --output-dir "$RUNNER_TEMP/pilot-card"
+          cpp=firmware/components/kid_app/src
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Ifirmware/components/kid_app/include \
+            tests/cpp/test_tuantuan_pilot_card.cc \
+            "$cpp/game_course_loader.cc" "$cpp/game_pack_reader.cc" "$cpp/mini_game.cc" \
+            "$cpp/content_pack_reader.cc" "$cpp/book_reader.cc" \
+            "$cpp/story_pack_file_port.cc" "$cpp/sound_pack_reader.cc" "$cpp/scene_model.cc" \
+            "$cpp/icon_choice.cc" -o "$RUNNER_TEMP/pilot-card-test"
+          cp -R "$RUNNER_TEMP/pilot-card" "$RUNNER_TEMP/pilot-card-run"
+          "$RUNNER_TEMP/pilot-card-test" "$RUNNER_TEMP/pilot-card-run"
+      - name: Transfer test packs through the C++ SD update protocol
+        run: |
+          cpp=firmware/components/kid_app/src
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Ifirmware/components/kid_app/include \
+            tests/cpp/test_sd_update_port.cc "$cpp/sd_update.cc" \
+            "$cpp/game_course_loader.cc" "$cpp/game_pack_reader.cc" "$cpp/mini_game.cc" \
+            "$cpp/content_pack_reader.cc" "$cpp/story_pack_file_port.cc" \
+            "$cpp/sound_pack_reader.cc" "$cpp/scene_model.cc" "$cpp/icon_choice.cc" \
+            -o "$RUNNER_TEMP/pilot-usb-test"
+          PYTHONPATH=. python tests/usb_sd_update_e2e.py "$RUNNER_TEMP/pilot-usb-test" "$RUNNER_TEMP/pilot-card"

@@ -1,0 +1,5 @@
+PETSELFTEST1
+# Boot into the continuous optical demo. Hold the dial centre to exit.
+waitidle 60000
+epdbench holdforever
+end

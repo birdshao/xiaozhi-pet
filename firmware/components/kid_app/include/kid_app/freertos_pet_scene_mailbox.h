@@ -13,7 +13,7 @@ class FreertosPetSceneMailbox {
 public:
     bool Initialize();
     bool Publish(const SceneModel& scene);
-    bool Receive(SceneModel* scene, TickType_t timeout_ticks);
+    bool Receive(SceneModel* scene, int64_t* published_us, TickType_t timeout_ticks);
 
     // Called on the pet task after durable commit. context must be a
     // long-lived FreertosPetSceneMailbox. Never blocks EPD BUSY.
@@ -21,6 +21,11 @@ public:
                          const PetEffects& effects, const PetSnapshot& snapshot,
                          void* context);
 private:
+    struct PublishedScene {
+        SceneModel scene;
+        int64_t published_us;
+    };
+
     QueueHandle_t latest_ = nullptr;
 };
 

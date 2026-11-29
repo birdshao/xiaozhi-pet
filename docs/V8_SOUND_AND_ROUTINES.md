@@ -210,7 +210,7 @@
 接线要点：
 
 - **按键**：鹦鹉打开时，`InputTaskLoop` 把拨轮中键的原始边沿交给 `HandleParrotEdge`，不交给 `InputHub`（所以 1 秒长按“回首页”和家长组合键都不会在录音时触发）；松开有 120 ms 去抖。BOOT、PWR 行为不变：BOOT → 设备状态离开 Idle → `UpdateGame` 里 `EndGame("voice")` → `StopSound()`；PWR → `HandleSleepAction` → `EndGame("sleep")`。
-- **麦克风**：`scripts/v8_mic_frame_tap_patch.py` 给固定版本的小智 `AudioService` 加一个“原始帧 tap”（排在 V4-08 的 RMS tap 之后）：一次交出一帧 10 ms 单声道，指针只在回调期间有效；语音处理开始时清除该位，所以不会和小智会话共用麦克风。只在孩子按住拨轮时武装。`tests/test_v8_sound_wiring.py` 在夹具和真实固定源码上应用该补丁并检查新增文本没有拷贝、队列、存储。
+- **麦克风**：`scripts/v8_mic_frame_tap_patch.py` 给固定版本的小智 `AudioService` 加入原始帧 tap，每次交出一帧 10 ms 单声道，指针只在回调期间有效。按住拨轮录音时优先将帧交给鹦鹉，松开后恢复空闲唤醒检测。小智会话的语音处理优先，启动时清除录音 tap。`tests/test_v8_sound_wiring.py` 检查输入任务的分支顺序、会话隔离及数据去向。
 - **录音缓冲**：打开鹦鹉时在 PSRAM 分配 160 KB（`heap_caps_calloc`），退出时先 `Bind(nullptr)`（再清零一次）后释放；任何结束原因（BOOT、PWR、拨轮离开、过久无人、Pet 模式关）都经 `EndGame → StopSound`。
 - **鹦鹉回放**：每次一个短任务 `pet_parrot`：`Render` → `PromptVolumePct()` → 小智唯一的本地 PCM 队列（与提示音同一通路），每块交出后 `Scrub`；被打断/被拒绝/卡住时 `PlaybackRefused()` 清零。
 - **歌曲**：`FreertosSongWorker`（一个任务，按请求打开/关闭 `/sdcard/books/<id>.kpb`，逐页走同一条 PCM 队列；打开时校验全书 CRC，加载界面最长等 90 秒）。扫描 `/sdcard/books` 的 `song_*`/`lullaby_*`；音量 = 家长上限 × 播放器音量（淡出、安静时段 30%）。定时到点：先停声音，再走 `sleep_flow_.Request()`。

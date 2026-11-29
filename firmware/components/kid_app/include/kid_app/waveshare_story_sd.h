@@ -38,8 +38,8 @@ public:
     // in reading order (the rest are logged), read each kept book's series
     // info and a first-page thumbnail into `thumb_pool` (kMaxBooks *
     // ShelfView::kThumbBytes bytes, owned by the caller for the whole run).
-    // `budget_ms` bounds the whole scan: past it the books found so far are
-    // shown and the rest get no thumbnail (a plain cover).
+    // Scan budget is checked between books. A validated book found before
+    // stopping keeps its thumbnail (when memory and page data are available).
     // Call after Initialize() on the Pet mode worker. Returns the book count.
     size_t ScanShelf(BookShelf* shelf, uint8_t* thumb_pool, uint32_t budget_ms = 6000) const;
     // V8 series: is the book with this content id on the card? Looked up by

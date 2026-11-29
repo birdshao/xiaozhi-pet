@@ -162,6 +162,7 @@ bool MotifFor(uint16_t clip, Motif* out, Note* scratch) {
         case kGameClipTryAgain: *out = M(kTryAgain); return true;
         case kGameClipReveal: *out = M(kReveal); return true;
         case kGameClipBye: *out = M(kBye); return true;
+        case kGameClipCompleted: *out = M(kBye); return true;
         case kGameTonePrompt: *out = M(kPrompt); return true;
         default: break;
     }

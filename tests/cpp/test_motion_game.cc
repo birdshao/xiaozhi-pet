@@ -4,6 +4,7 @@
 #include "kid_app/memory_store.h"
 #include "kid_app/motion_game.h"
 #include "kid_app/pet_refresh_gate.h"
+#include "kid_app/quiz_result_menu.h"
 #include "kid_app/refresh_planner.h"
 #include "kid_app/scene_model.h"
 #include "kid_app/selftest_clock.h"
@@ -409,6 +410,9 @@ void TestMenuStartOn() {
     m.StartOn(3000, GameChoice::Stickers);
     assert(m.Level() == MenuLevel::Top && m.View().options[m.View().highlight] == kStickerArt);
     // Every Play row can be reopened on its own card.
+    m.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice) |
+                            PilotCourseBit(PilotCourse::AnimalSounds) |
+                            PilotCourseBit(PilotCourse::PictureCount));
     for (size_t i = 0; i < ActivityCount(ActivityGroup::Play); ++i) {
         const Activity* a = ActivityAt(ActivityGroup::Play, i);
         m.StartOn(0, a->id);
@@ -455,6 +459,32 @@ void TestMenuCareStaysFlat() {
     assert(out.finished && m.End() == GameEnd::Home && !out.level_changed);
 }
 
+void TestMenuCourses() {
+    GameMenu menu;
+    menu.Start(0, 1);
+    assert(menu.View().options[menu.View().highlight] == M(MenuArt::Move));
+    const uint8_t post = PilotCourseBit(PilotCourse::PostOffice);
+    const uint8_t count = PilotCourseBit(PilotCourse::PictureCount);
+    menu.SetCourseAvailability(post | count);
+    menu.Start(0);
+    menu.Input(GameInput::Down, 1);
+    assert(menu.View().options[menu.View().highlight] == M(MenuArt::Courses));
+    assert(menu.Input(GameInput::Press, 2).level_changed);
+    assert(menu.Category() == ActivityCategory::Courses);
+    auto view = menu.View();
+    assert(view.option_count == 2);
+    assert(view.options[0] == M(MenuArt::Envelope));
+    assert(view.options[1] == static_cast<uint16_t>(GameArt::Dots3));
+    menu.Input(GameInput::Down, 3);
+    assert(menu.Input(GameInput::Press, 4).chosen == GameChoice::PictureCount);
+    assert(menu.StartOn(5, GameChoice::AnimalSounds).finished && !menu.Active());
+    menu.SetCourseAvailability(post);
+    assert(menu.StartOn(6, GameChoice::PostOffice).redraw);
+    assert(menu.View().option_count == 1);
+    assert(menu.Input(GameInput::Long, 7).level_changed);
+    assert(menu.View().options[menu.View().highlight] == M(MenuArt::Courses));
+}
+
 void TestMenu() {
     TestMenuTopLevel();
     TestMenuGamesLevel();
@@ -466,7 +496,7 @@ void TestMenu() {
 // The table's category column: every play row has one, care rows none, ids
 // and order are untouched.
 void TestCategories() {
-    size_t brain = 0, move = 0, sound = 0, album = 0;
+    size_t brain = 0, move = 0, sound = 0, album = 0, courses = 0;
     for (const Activity& a : kActivities) {
         if (a.group == ActivityGroup::Care) {
             assert(a.category == ActivityCategory::None);
@@ -477,10 +507,12 @@ void TestCategories() {
         move += a.category == ActivityCategory::Move;
         sound += a.category == ActivityCategory::Sound;
         album += a.category == ActivityCategory::Album;
+        courses += a.category == ActivityCategory::Courses;
     }
-    assert(brain + move + sound + album == ActivityCount(ActivityGroup::Play));
+    assert(brain + move + sound + album + courses == ActivityCount(ActivityGroup::Play));
     assert(ActivityCountIn(ActivityCategory::Brain) == brain && brain == 14);
     assert(move == 7 && sound == 4 && album == 1);
+    assert(courses == 3);
     // Motion games live under "move", the album alone under "album".
     for (const Activity& a : kActivities)
         if (a.group == ActivityGroup::Play && a.needs == ActivityNeeds::Motion)
@@ -495,14 +527,15 @@ void TestCategories() {
            static_cast<uint8_t>(GameChoice::Songs) == 32);
     // The category pictures are valid, distinct and clear of every other range.
     std::set<uint16_t> arts;
-    for (MenuArt a : {MenuArt::Today, MenuArt::Brain, MenuArt::Move, MenuArt::Sound}) {
+    for (MenuArt a : {MenuArt::Today, MenuArt::Brain, MenuArt::Move, MenuArt::Sound,
+                      MenuArt::Courses, MenuArt::Envelope, MenuArt::Replay, MenuArt::Home}) {
         const uint16_t id = static_cast<uint16_t>(a);
         assert(MenuArtValid(id) && arts.insert(id).second);
         assert(id >= 200 && id <= 299);
         assert(!GameArtIsOption(id) && !MicArtValid(id) && !CareArtValid(id) &&
                !PlayArtValid(id) && !SoundArtValid(id));
     }
-    assert(!MenuArtValid(0) && !MenuArtValid(205) && !MenuArtValid(200));
+    assert(!MenuArtValid(0) && !MenuArtValid(209) && !MenuArtValid(200));
     assert(std::string(ActivityCategoryName(ActivityCategory::Brain)) == "brain" &&
            std::string(ActivityCategoryName(ActivityCategory::None)) == "none");
 }
@@ -524,6 +557,9 @@ void TestActivityList() {
     assert(std::string(GameChoiceName(GameChoice::None)) == "none");
     // Every Play row is reachable from the menu (reopened on its own card).
     GameMenu m;
+    m.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice) |
+                            PilotCourseBit(PilotCourse::AnimalSounds) |
+                            PilotCourseBit(PilotCourse::PictureCount));
     for (size_t i = 0; i < ActivityCount(ActivityGroup::Play); ++i) {
         m.StartOn(0, ActivityAt(ActivityGroup::Play, i)->id);
         const GameView v = m.View();
@@ -678,10 +714,59 @@ void TestMenuLevelRefresh() {
     assert(gate.Request(top));     // back up: drawn
 }
 
-// The category cards draw: distinct pictures, ink only inside the card rail.
+void TestQuizResultMenu() {
+    QuizResultMenu menu;
+    using Action = QuizResultAction;
+    assert(menu.View().option_count == 0);
+    assert(menu.Input(GameInput::Press, 0) == Action::None);
+    assert(menu.Tick(GameSession::kIdleExitMs) == Action::None);
+
+    menu.Open(100);
+    const GameView replay = menu.View();
+    assert(replay.option_count == 2 && replay.highlight == 0);
+    assert(replay.options[0] == M(MenuArt::Replay) && replay.options[1] == M(MenuArt::Home));
+    assert(replay.feedback == GameFeedback::None);
+    assert(menu.Input(GameInput::Up, 101) == Action::None);
+    assert(menu.Input(GameInput::Down, 102) == Action::Redraw);
+    const GameView home = menu.View();
+    assert(home.highlight == 1 && home.feedback == GameFeedback::None);
+    assert(replay.RailDiffers(home) && !replay.QuestionDiffers(home));
+    int top = 0, bottom = 0;
+    assert(DiffRows(GameScene(replay), GameScene(home), &top, &bottom) > 0);
+    assert(top >= SceneComposer::kGameRailTop);
+    assert(menu.Input(GameInput::Down, 103) == Action::None);
+    assert(menu.Input(GameInput::Press, 104) == Action::Home);
+    assert(menu.Input(GameInput::Press, 105) == Action::None);
+    assert(menu.View().option_count == 0);
+
+    menu.Open(110);
+    assert(menu.Input(GameInput::Press, 111) == Action::Replay);
+    menu.Open(120);
+    assert(menu.Input(GameInput::Long, 121) == Action::Home);
+    menu.Open(130);
+    menu.Close();
+    assert(menu.Input(GameInput::Press, 131) == Action::None);
+
+    const uint32_t activity = UINT32_MAX - 100;
+    menu.Open(activity - 1000);
+    assert(menu.Input(GameInput::Down, activity) == Action::Redraw);
+    assert(menu.Tick(activity + GameSession::kIdleExitMs - 1) == Action::None);
+    assert(menu.Tick(activity + GameSession::kIdleExitMs) == Action::Timeout);
+    assert(menu.Tick(activity + GameSession::kIdleExitMs + 1) == Action::None);
+    assert(menu.View().option_count == 0);
+
+    assert(SelfTestClock::SetForSelfTest(10));
+    menu.Open(2000);
+    assert(menu.Tick(2000 + GameSession::kIdleExitMs / 10 - 1) == Action::None);
+    assert(menu.Tick(2000 + GameSession::kIdleExitMs / 10) == Action::Timeout);
+    assert(SelfTestClock::SetForSelfTest(SelfTestClock::kRealPct));
+}
+
+// The menu cards draw: distinct pictures, ink only inside the card rail.
 void TestMenuArtScene() {
     std::set<std::string> drawn;
-    for (MenuArt art : {MenuArt::Today, MenuArt::Brain, MenuArt::Move, MenuArt::Sound}) {
+    for (MenuArt art : {MenuArt::Today, MenuArt::Brain, MenuArt::Move, MenuArt::Sound,
+                       MenuArt::Courses, MenuArt::Envelope, MenuArt::Replay, MenuArt::Home}) {
         GameView g{};
         g.option_count = 3;
         g.highlight = 1;
@@ -703,7 +788,7 @@ void TestMenuArtScene() {
             for (int x : {0, 1, 2, 3, MonoFrame::kWidth - 4, MonoFrame::kWidth - 1})
                 assert(!f.IsBlack(x, y));
     }
-    assert(drawn.size() == 4);  // each category card looks different
+    assert(drawn.size() == 8);
     // Moving the highlight between two top cards touches the rail only.
     GameView a{}, b{};
     a.option_count = b.option_count = 3;
@@ -727,11 +812,13 @@ int main() {
     TestPeekabooTimers();
     TestGrowthOnlyForFinishedWins();
     TestMenu();
+    TestMenuCourses();
     TestActivityList();
     TestEmptyGroup();
     TestCategories();
     TestMenuArtScene();
     TestMenuLevelRefresh();
+    TestQuizResultMenu();
     TestScenes();
     // The holes for the hardware script (tools/selftest/v4_motion_games.pettest).
     MotionGameSession s = Started(MotionKind::Ball, 4242);

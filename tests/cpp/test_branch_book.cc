@@ -470,11 +470,51 @@ void TestLinearBooksUnchanged(const std::string& fixtures) {
     CHECK(w.r.NextBookId() == 0 && !w.r.View().next_hint);
 }
 
+void TestTuantuanSleepBook(const std::string& fixtures) {
+    StoryPackFilePort port;
+    StoryPackReader story;
+    BookOutline o;
+    CHECK(port.OpenBook(fixtures.c_str(), "tuantuan_sleep") && story.Open(port) &&
+          BuildBookOutline(story.Content(), &o));
+    CHECK(o.content_id == 1003 && o.pages == 6 && o.QuestionTotal() == 1);
+    CHECK(o.series_id == 1 && o.series_index == 3 && o.series_next == 0);
+    Walk night;
+    night.Open(&o, true);
+    for (uint16_t page = 1; page <= o.pages; ++page) {
+        CHECK(night.r.View().page == page && !night.r.Asking());
+        CHECK(night.last.clip.kind == BookClipKind::Page && night.last.clip.page == page);
+        CHECK(!night.Wait(o.page[page - 1].narration_ms + 2499).publish);
+        const auto next = night.Wait(1);
+        CHECK(next.publish && next.memory.kind == BookMemoryKind::None);
+        if (page < o.pages) night.Shown();
+    }
+    CHECK(night.r.AtEnd() && !night.Wait(5999).sleep);
+    CHECK(night.Wait(1).sleep && !night.Wait(10000).sleep);
+
+    for (uint8_t pick : {0, 1}) {
+        Walk day;
+        day.Open(&o);
+        CHECK(day.In(InputKind::DialDown).publish && day.r.View().page == 2);
+        CHECK(day.In(InputKind::DialDown).publish && day.r.View().page == 3);
+        day.Shown();
+        CHECK(day.Wait(o.page[2].narration_ms + 1500).publish && day.r.Asking());
+        CHECK(day.Shown().clip.kind == BookClipKind::Prompt);
+        if (pick == 1) CHECK(day.In(InputKind::DialDown).publish);
+        const auto answer = day.In(InputKind::DialPress);
+        CHECK(answer.answer == BookAnswer::Choice && answer.chosen == pick);
+        MemoryEvent event{};
+        CHECK(BookMemoryEvent(o, answer.memory, 1, 0, &event));
+        CHECK(event.kind == MemoryEventKind::PreferenceChosen && event.option == (pick == 0 ? 3 : 1));
+        CHECK(day.Wait(3100).publish && !day.r.Asking());
+        CHECK(day.In(InputKind::DialDown).publish && day.r.View().page == 4);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::fprintf(stderr, "usage: test_branch_book <branch-test/books> <fixtures/kpb2>\n");
+    if (argc != 3 && argc != 4) {
+        std::fprintf(stderr, "usage: test_branch_book <branch-test/books> <fixtures/kpb2> [series/books]\n");
         return 2;
     }
     const std::string dir = argv[1];
@@ -494,6 +534,7 @@ int main(int argc, char** argv) {
     TestBedtime(book.outline);
     TestBedtimeExit(book.outline);
     TestLinearBooksUnchanged(argv[2]);
+    if (argc == 4) TestTuantuanSleepBook(argv[3]);
     std::printf("PASS: branching books, bedtime story mode (%d checks)\n", g_checks);
     return 0;
 }

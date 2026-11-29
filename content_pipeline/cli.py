@@ -70,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("stage-game", help="Prepare KPG1 game with external speech WAVs")
     p.add_argument("--input", type=Path, required=True, help="GAMELESSON1 JSON draft")
     p.add_argument("--audio-map", type=Path, required=True, help="WAV file locations")
+    p.add_argument("--session-audio", type=Path, help="optional GAMESESSION1 WAV manifest")
     p.add_argument("--output-dir", type=Path, required=True)
     p = sub.add_parser("build-game", help="Build default.kpg only after adult review")
     p.add_argument("--stage-dir", type=Path, required=True)
@@ -242,7 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in ("stage-game", "build-game"):
             from content_pipeline.game_packaging import stage_game, build_reviewed_game
             if args.command == "stage-game":
-                result = stage_game(args.input, args.audio_map, args.output_dir)
+                result = stage_game(args.input, args.audio_map, args.output_dir,
+                                    session_audio_file=args.session_audio)
             else:
                 result = build_reviewed_game(args.stage_dir, args.review_file, args.output)
             print(json.dumps(result, ensure_ascii=False))

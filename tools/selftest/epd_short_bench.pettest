@@ -1,0 +1,12 @@
+PETSELFTEST1
+# Factory comparison, then one reciprocal pair with a short volatile LUT.
+# expect min:PET_EPD_SHORT_BENCH_LUT 1
+# expect min:PET_EPD_OTP_BENCH_RAM 5
+# expect min:profile=short 4
+# expect none:PET_EPD_OTP_BENCH_RAM_MISMATCH 0
+# expect none:PET_SELFTEST_ABORT 0
+# expect selftest_done 1
+# expect commits 0
+waitidle 60000
+epdbench short
+end

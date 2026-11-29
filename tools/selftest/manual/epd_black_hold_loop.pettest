@@ -1,0 +1,5 @@
+PETSELFTEST1
+# Compare stock 12 scans with one or two extra pulses on static black.
+waitidle 60000
+epdbench holdblack
+end
