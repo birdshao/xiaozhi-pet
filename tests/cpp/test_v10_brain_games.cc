@@ -472,8 +472,9 @@ void TestSessionsAndLedgerGuard() {
 // ---- 5. Vector art rendering, distinctness, and ePaper region invariants ----
 
 void TestBrainArtRenderingAndRegions() {
-    // 5.1 Reserved range 514..549 is untouched by brain-games.
-    for (uint16_t id = 514; id <= 549; ++id) assert(!PlayArtSimple(id));
+    // 5.1 514..544 are owned by V9-3C SoundGuess; 545..549 remain unused.
+    for (uint16_t id = 514; id <= 544; ++id) assert(PlayArtSimple(id));
+    for (uint16_t id = 545; id <= 549; ++id) assert(!PlayArtSimple(id));
 
     // 5.2 Every simple PlayArt 550..599 draws substantial ink, clears status corners,
     //     and produces a unique bitmap on the question card.

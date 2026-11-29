@@ -302,7 +302,7 @@ void TestRhythmSessionAndScene() {
 
     MemoryEvent mem{};
     assert(GameCompletedMemoryEvent(s.Result(), kLocalEventBit, 100, &mem));
-    assert(mem.kind == MemoryKind::GameCompleted);
+    assert(mem.kind == MemoryEventKind::GameCompleted);
     assert(mem.source == MemorySource::Device);
     assert(mem.option == kRhythmBandGameId);
     assert(GameChoiceOfMemoryId(mem.option) == GameChoice::RhythmBand);
