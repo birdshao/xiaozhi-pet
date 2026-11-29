@@ -47,19 +47,43 @@ constexpr GameArt kShapes[5] = {GameArt::Circle, GameArt::Square, GameArt::Trian
                                 GameArt::Star, GameArt::Heart};
 
 struct Banks {
-    GameRound shape[24];
+    static constexpr size_t kCap = 36;
+    GameRound shape[kCap];
     size_t shape_count = 0;
-    GameRound count[24];
+    GameRound count[kCap];
     size_t count_count = 0;
+
+    static GameRound RawRound(GameKind kind, uint16_t q, uint16_t a0, uint16_t a1, uint16_t a2,
+                              uint8_t correct) {
+        GameRound r{};
+        r.kind = kind;
+        r.option_count = a2 == 0 ? 2 : 3;
+        r.correct = correct;
+        r.question_art = q;
+        r.option_art = {a0, a1, a2};
+        r.prompt_clip = kGameTonePrompt;
+        for (uint8_t i = 0; i < r.option_count; ++i) r.option_clip[i] = GameArtTone(r.option_art[i]);
+        return r;
+    }
+
+    static bool HasDup(const GameRound* arr, size_t n, const GameRound& r) {
+        for (size_t k = 0; k < n; ++k) {
+            if (arr[k].question_art == r.question_art &&
+                arr[k].option_art[0] == r.option_art[0] &&
+                arr[k].option_art[1] == r.option_art[1] &&
+                arr[k].option_art[2] == r.option_art[2])
+                return true;
+        }
+        return false;
+    }
+
     Banks() {
         for (size_t i = 0; i < 4; ++i) shape[shape_count++] = kBuiltin[i];
-        // Every shape asked against every pair of the other four (6 pairs) is
-        // 30; take the pairs and the two-card forms until there are 24.
+        // Front 24: the classic 5 geometric shapes against pairs of the others.
         for (int q = 0; q < 5 && shape_count < 24; ++q) {
             for (int a = 0; a < 5 && shape_count < 24; ++a) {
                 for (int b = a + 1; b < 5 && shape_count < 24; ++b) {
                     if (a == q || b == q) continue;
-                    // Position of the answer rotates so the table is not one pattern.
                     const GameArt order[3][3] = {{kShapes[q], kShapes[a], kShapes[b]},
                                                  {kShapes[a], kShapes[q], kShapes[b]},
                                                  {kShapes[a], kShapes[b], kShapes[q]}};
@@ -67,40 +91,74 @@ struct Banks {
                     GameRound r = Builtin(GameKind::MatchShape, kShapes[q], order[slot][0],
                                           order[slot][1], order[slot][2],
                                           static_cast<uint8_t>(slot));
-                    bool dup = false;
-                    for (size_t k = 0; k < shape_count; ++k)
-                        dup |= shape[k].question_art == r.question_art &&
-                               shape[k].option_art[0] == r.option_art[0] &&
-                               shape[k].option_art[1] == r.option_art[1] &&
-                               shape[k].option_art[2] == r.option_art[2];
-                    if (!dup) shape[shape_count++] = r;
+                    if (!HasDup(shape, shape_count, r)) shape[shape_count++] = r;
                 }
             }
         }
+        // V10 expansion (+12 harder rounds -> 36): animal silhouettes + dual shape-and-size match.
+        constexpr GameArt kAnimals[4] = {GameArt::Cat, GameArt::Dog, GameArt::Bird, GameArt::Fish};
+        for (int q = 0; q < 4 && shape_count < 30; ++q) {
+            for (int k = 0; k < 2 && shape_count < 30; ++k) {
+                const GameArt d1 = kAnimals[(q + 1 + k) % 4];
+                const GameArt d2 = kAnimals[(q + 2 + k) % 4];
+                if (d1 == kAnimals[q] || d2 == kAnimals[q] || d1 == d2) continue;
+                const GameArt order[3][3] = {{kAnimals[q], d1, d2},
+                                             {d1, kAnimals[q], d2},
+                                             {d1, d2, kAnimals[q]}};
+                const int slot = static_cast<int>(shape_count % 3);
+                GameRound r = Builtin(GameKind::MatchShape, kAnimals[q], order[slot][0],
+                                      order[slot][1], order[slot][2], static_cast<uint8_t>(slot));
+                if (!HasDup(shape, shape_count, r)) shape[shape_count++] = r;
+            }
+        }
+        for (uint8_t sh = 0; sh < 5 && shape_count < kCap; ++sh) {
+            for (uint8_t sz = 0; sz < 3 && shape_count < kCap; ++sz) {
+                const uint16_t want = PlaySizedArt(sh, sz);
+                const uint16_t same_shape_diff_size = PlaySizedArt(sh, static_cast<uint8_t>((sz + 1) % 3));
+                const uint16_t diff_shape_same_size = PlaySizedArt(static_cast<uint8_t>((sh + 1) % 5), sz);
+                const uint16_t order[3][3] = {{want, same_shape_diff_size, diff_shape_same_size},
+                                              {same_shape_diff_size, want, diff_shape_same_size},
+                                              {same_shape_diff_size, diff_shape_same_size, want}};
+                const uint8_t slot = static_cast<uint8_t>(shape_count % 3);
+                GameRound r = RawRound(GameKind::MatchShape, want, order[slot][0], order[slot][1],
+                                       order[slot][2], slot);
+                if (!HasDup(shape, shape_count, r)) shape[shape_count++] = r;
+            }
+        }
+
         for (size_t i = 4; i < 8; ++i) count[count_count++] = kBuiltin[i];
-        // N blocks asked against two other counts (1..5), all combinations.
+        // Front 24: N blocks asked against two other dot counts (1..5).
+        const GameArt dots[6] = {GameArt::None, GameArt::Dots1, GameArt::Dots2,
+                                 GameArt::Dots3, GameArt::Dots4, GameArt::Dots5};
+        const GameArt blocks[6] = {GameArt::None,    GameArt::Blocks1, GameArt::Blocks2,
+                                   GameArt::Blocks3, GameArt::Blocks4, GameArt::Blocks5};
         for (int n = 1; n <= 5 && count_count < 24; ++n) {
             for (int a = 1; a <= 5 && count_count < 24; ++a) {
                 for (int b = a + 1; b <= 5 && count_count < 24; ++b) {
                     if (a == n || b == n) continue;
-                    const GameArt dots[6] = {GameArt::None, GameArt::Dots1, GameArt::Dots2,
-                                             GameArt::Dots3, GameArt::Dots4, GameArt::Dots5};
                     const int slot = static_cast<int>(count_count % 3);
                     const GameArt order[3][3] = {{dots[n], dots[a], dots[b]},
                                                  {dots[a], dots[n], dots[b]},
                                                  {dots[a], dots[b], dots[n]}};
-                    GameRound r = Builtin(
-                        GameKind::Count,
-                        static_cast<GameArt>(static_cast<int>(GameArt::Blocks1) + n - 1),
-                        order[slot][0], order[slot][1], order[slot][2],
-                        static_cast<uint8_t>(slot));
-                    bool dup = false;
-                    for (size_t k = 0; k < count_count; ++k)
-                        dup |= count[k].question_art == r.question_art &&
-                               count[k].option_art[0] == r.option_art[0] &&
-                               count[k].option_art[1] == r.option_art[1] &&
-                               count[k].option_art[2] == r.option_art[2];
-                    if (!dup) count[count_count++] = r;
+                    GameRound r = Builtin(GameKind::Count, blocks[n], order[slot][0],
+                                          order[slot][1], order[slot][2],
+                                          static_cast<uint8_t>(slot));
+                    if (!HasDup(count, count_count, r)) count[count_count++] = r;
+                }
+            }
+        }
+        // V10 expansion (+12 harder rounds -> 36): reverse representation (Dots -> Blocks).
+        for (int n = 1; n <= 5 && count_count < kCap; ++n) {
+            for (int a = 1; a <= 5 && count_count < kCap; ++a) {
+                for (int b = a + 1; b <= 5 && count_count < kCap; ++b) {
+                    if (a == n || b == n) continue;
+                    const int slot = static_cast<int>(count_count % 3);
+                    const GameArt order[3][3] = {{blocks[n], blocks[a], blocks[b]},
+                                                 {blocks[a], blocks[n], blocks[b]},
+                                                 {blocks[a], blocks[b], blocks[n]}};
+                    GameRound r = Builtin(GameKind::Count, dots[n], order[slot][0], order[slot][1],
+                                          order[slot][2], static_cast<uint8_t>(slot));
+                    if (!HasDup(count, count_count, r)) count[count_count++] = r;
                 }
             }
         }
@@ -232,6 +290,14 @@ const char* GameKindName(GameKind kind) {
         case GameKind::LeftRight: return "left_right";
         case GameKind::Clock: return "clock";
         case GameKind::Weather: return "weather";
+        case GameKind::AddSub: return "add_sub";
+        case GameKind::CountCompare: return "count_compare";
+        case GameKind::OddOneOut: return "odd_one_out";
+        case GameKind::HalfMatch: return "half_match";
+        case GameKind::SequenceNext: return "sequence_next";
+        case GameKind::WhereIsIt: return "where_is_it";
+        case GameKind::EmotionMatch: return "emotion_match";
+        case GameKind::DailySafety: return "daily_safety";
     }
     return "unknown";
 }

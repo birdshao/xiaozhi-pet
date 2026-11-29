@@ -371,7 +371,9 @@ void TestMenuStarsAndDrawing() {
             a.id == GameChoice::Songs) {
             assert(gid == 0);
         } else {
-            assert(gid != 0 && StarSlotOfGameId(gid) >= 0);
+            assert(gid != 0);
+            if (gid < 40) assert(StarSlotOfGameId(gid) >= 0);
+            else assert(StarSlotOfGameId(gid) == -1);  // ledger v5 1924 B frozen
         }
     }
 

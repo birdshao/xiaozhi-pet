@@ -1339,6 +1339,8 @@ void MicArtIcon(MonoFrame& f, MicArt art, int cx, int cy, int r) {
     }
 }
 
+void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true);  // V8, below
+#include "brain_art_v10.inc"  // V10: cognitive, math, logic, emotion & safety PlayArt icons
 #include "play_art_draw.inc"  // V8: PlayArt pictures and the non-card boards
 #include "menu_draw.inc"      // V9 1A: the play menu category cards
 
@@ -1488,7 +1490,6 @@ void PeekabooCard(MonoFrame& f, const GameView& g) {
     }
 }
 
-void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink);  // V8, below
 #include "stars_draw_v9.inc"  // V9 2B: game card stars and 3-star double border
 
 void GameScene(MonoFrame& f, const GameView& g) {
@@ -1568,7 +1569,7 @@ void GameScene(MonoFrame& f, const GameView& g) {
 
 constexpr uint8_t kSlotHead = 0, kSlotNeck = 1, kSlotFace = 2, kSlotBed = 3, kSlotLamp = 4;
 
-void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true) {
+void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink) {
     const int inner = outer * 42 / 100;
     int ox[5], oy[5], ix[5], iy[5];
     for (int k = 0; k < 5; ++k) {

@@ -65,7 +65,9 @@ class QuizBanks(unittest.TestCase):
         self.assertEqual(games, {"Memory4", "Memory6", "Maze", "Dice", "Tree", "Statue",
                                  "DayNight", "Shapes", "Counting", "SpotDiff", "MamaBaby",
                                  "SizeOrder", "Pattern", "Classify", "Shadow", "LeftRight",
-                                 "Clock", "Weather"})
+                                 "Clock", "Weather", "AddSub", "CountCompare", "OddOneOut",
+                                 "HalfMatch", "SequenceNext", "WhereIsIt", "EmotionMatch",
+                                 "DailySafety"})
 
 
 if __name__ == "__main__":

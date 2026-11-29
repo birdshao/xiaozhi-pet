@@ -78,7 +78,8 @@ std::vector<int16_t> Ramp(size_t n, int16_t start) {
 }
 
 constexpr uint16_t kIds[] = {21, 22, 23, 24, 25, 26, 27, 28, 29,
-                             31, 32, 33, 34, 35, 36, 37, 38, 39};
+                             31, 32, 33, 34, 35, 36, 37, 38, 39,
+                             60, 61, 62, 63, 64, 65, 66, 67};
 
 void TestIdMapping() {
     for (uint16_t id : kIds) {
@@ -91,8 +92,10 @@ void TestIdMapping() {
         assert(IsGameRuleClip(clip) && GameRuleGameId(clip) == id);
         assert(clip >= kGameRuleClipBase && clip > kGameToneBase);
     }
+    assert(GameRuleClip(60) == 0x4C3C && GameRuleClip(67) == 0x4C43);
+    assert(GameRuleKpsId(60) == 660 && GameRuleKpsId(67) == 667);
     // No rule: the older games, pack content ids, gaps and zero.
-    for (uint16_t id : {0, 1, 2, 5, 20, 30, 40, 99, 100, 201, 4000}) {
+    for (uint16_t id : {0, 1, 2, 5, 20, 30, 40, 59, 68, 99, 100, 201, 4000}) {
         assert(!GameHasRule(static_cast<uint16_t>(id)));
         assert(GameRuleKpsId(static_cast<uint16_t>(id)) == 0);
         assert(GameRuleClip(static_cast<uint16_t>(id)) == 0);

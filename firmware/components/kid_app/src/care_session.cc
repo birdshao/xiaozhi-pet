@@ -39,6 +39,10 @@ constexpr GameToy kGameToys[] = {
     {32, GameChoice::MamaBaby},  {33, GameChoice::SizeOrder}, {34, GameChoice::Pattern},
     {35, GameChoice::Classify},  {36, GameChoice::Shadow},    {37, GameChoice::LeftRight},
     {38, GameChoice::Clock},     {39, GameChoice::Weather},
+    {60, GameChoice::AddSub},       {61, GameChoice::CountCompare},
+    {62, GameChoice::OddOneOut},    {63, GameChoice::HalfMatch},
+    {64, GameChoice::SequenceNext}, {65, GameChoice::WhereIsIt},
+    {66, GameChoice::EmotionMatch}, {67, GameChoice::DailySafety},
 };
 }  // namespace
 

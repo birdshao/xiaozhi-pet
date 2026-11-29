@@ -7,7 +7,7 @@
 namespace kid_app {
 namespace {
 
-constexpr size_t kMaxPool = 32;  // every Play row, with room to spare
+constexpr size_t kMaxPool = 48;  // every Play row in a category, with room to spare
 
 struct Pool {
     std::array<GameChoice, kMaxPool> games{};

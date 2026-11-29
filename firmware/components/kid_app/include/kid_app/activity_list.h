@@ -41,6 +41,10 @@ enum class GameChoice : uint8_t {
     // V8 sound (session 3, sound_view.h): ids 31..34, pictures SoundArt 701..705.
     Parrot = 31, Songs = 32, ToothBrush = 33, HandWash = 34,
     PostOffice = 35, AnimalSounds = 36, PictureCount = 37,
+    // V10 cognitive, math, logic, emotion & daily safety card games (56..63, memory ids 60..67;
+    // 51..55 reserved for V9 3B/3C sound & rhythm games).
+    AddSub = 56, CountCompare = 57, OddOneOut = 58, HalfMatch = 59,
+    SequenceNext = 60, WhereIsIt = 61, EmotionMatch = 62, DailySafety = 63,
 };
 
 enum class ActivityGroup : uint8_t { Play, Care };
@@ -170,6 +174,23 @@ constexpr Activity kActivities[] = {
      ActivityNeeds::None, "animal_listen", ActivityCategory::Courses},
     {GameChoice::PictureCount, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Dots3),
      ActivityNeeds::None, "picture_count", ActivityCategory::Courses},
+    // V10 cognitive, math, logic, emotion & safety card games (age / level order).
+    {GameChoice::EmotionMatch, ActivityGroup::Play, static_cast<uint16_t>(PlayArt::FaceHappy),
+     ActivityNeeds::None, "emotion_match", ActivityCategory::Brain},
+    {GameChoice::OddOneOut, ActivityGroup::Play, PlayOddRowArt(0, 0, 0, 2),
+     ActivityNeeds::None, "odd_one_out", ActivityCategory::Brain},
+    {GameChoice::WhereIsIt, ActivityGroup::Play, PlayWhereSceneArt(2, 1),
+     ActivityNeeds::None, "where_is_it", ActivityCategory::Brain},
+    {GameChoice::DailySafety, ActivityGroup::Play, static_cast<uint16_t>(PlayArt::TrafficGo),
+     ActivityNeeds::None, "daily_safety", ActivityCategory::Brain},
+    {GameChoice::CountCompare, ActivityGroup::Play, static_cast<uint16_t>(PlayArt::CompareMore),
+     ActivityNeeds::None, "count_compare", ActivityCategory::Brain},
+    {GameChoice::HalfMatch, ActivityGroup::Play, PlayHalfArt(3, false),
+     ActivityNeeds::None, "half_match", ActivityCategory::Brain},
+    {GameChoice::SequenceNext, ActivityGroup::Play, PlaySeqStripArt(0, 2),
+     ActivityNeeds::None, "sequence_next", ActivityCategory::Brain},
+    {GameChoice::AddSub, ActivityGroup::Play, PlayAddSubArt(2, false, 1, 0),
+     ActivityNeeds::None, "add_sub", ActivityCategory::Brain},
     // ---- other sessions: append Play rows above this line ----
     {GameChoice::Feed, ActivityGroup::Care, static_cast<uint16_t>(CareArt::Fish),
      ActivityNeeds::None, "feed"},

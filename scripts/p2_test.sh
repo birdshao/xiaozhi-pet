@@ -700,3 +700,28 @@ PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/
   "$ROOT/tests/cpp/test_interactive_book.cc" \
   -o "$BUILD/test_interactive_book"
 "$BUILD/test_interactive_book" "$BUILD/interactive-test/books" "$ROOT/tests/fixtures/kpb2"
+
+# V10 brain & life enlightenment expansion: 8 new cognitive/math/logic/SEL/safety
+# card games (GameChoice 56..63, memory 60..67, PlayArt 550..599 & 0x3900..0x3DFF,
+# spoken rules 660..667) and 36+ round expansion of all 9 existing card banks.
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$SRC" "$ROOT/firmware/components/kid_app/src/pet_persistence.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_atomic_ledger.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_calendar.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_phrases.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_session.cc" \
+  "$ROOT/firmware/components/kid_app/src/parent_settings.cc" \
+  "$ROOT/firmware/components/kid_app/src/rhythm_scheduler.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/activity_recommend.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_content.cc" \
+  "$ROOT/firmware/components/kid_app/src/motion_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/firmware/components/kid_app/src/refresh_planner.cc" \
+  "$ROOT/tests/cpp/test_v10_brain_games.cc" \
+  -o "$BUILD/test_v10_brain_games"
+"$BUILD/test_v10_brain_games"
