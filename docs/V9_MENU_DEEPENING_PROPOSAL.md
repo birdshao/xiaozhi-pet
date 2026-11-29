@@ -1,11 +1,11 @@
-# V9 菜单深化方案（草案，待用户选择）
+# V9 菜单深化方案
 
-> 状态：**只是方案，没有写代码**。用户选定批次和条目后再派子会话开发。
+> 状态更新（2026-11-29）：**第 1 批（1A–1E）与第 3 批 3A 已合入 `main`**（#118 3A 内置旋律、#119 1D 鹦鹉变声、#121 1B 绘本书架、#122 1E 口头规则、#123 1A 两层游戏菜单与今天推荐、#124 1C 照顾深化）；**第 2 批（2A–2E，需确认 §8 中的 `CareStore` 存储方案 a/b/c）与第 3 批其余切片（3B–3D）尚未实施**。以下保留原方案正文供后续排期参考。
 > 范围：以固件菜单为主。语音相关的几处（服务端 `voice.py`、守卫、家长面板前端、
 > `self.pet.request` 白名单）由别的会话负责，本方案**尽量不碰**。凡是要碰的地方都单独标出。
 > 依据：`docs/V8_CARE_AND_GROWTH.md`、`V8_MINI_GAMES.md`、`V8_SOUND_AND_ROUTINES.md`、
 > `V8_BOOKS.md`、`activity_list.h`、`care_store.h`、`memory_store.h`、`parent_menu.h`、
-> `scripts/p1_integrate.py`（main @ 5bda7c0）。
+> `scripts/p1_integrate.py`（原草案基线 main @ 5bda7c0）。
 
 ---
 
