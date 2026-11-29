@@ -23,14 +23,24 @@ namespace kid_app {
 constexpr uint16_t kGameRuleKpsBase = 600;
 constexpr uint16_t kGameRuleClipBase = 0x4C00;
 constexpr uint16_t kGameRuleFirstId = 21;
-constexpr uint16_t kGameRuleLastId = 39;
+constexpr uint16_t kGameRuleV8LastId = 39;
+constexpr uint16_t kGameRuleV10FirstId = 60;
+constexpr uint16_t kGameRuleLastId = 67;
 constexpr uint16_t kGameRuleNoId = 30;
 constexpr uint16_t kGameRuleMemory4 = 21, kGameRuleMemory6 = 22;
 
 constexpr bool GameHasRule(uint16_t game_id) {
-    return game_id >= kGameRuleFirstId && game_id <= kGameRuleLastId &&
-           game_id != kGameRuleNoId;
+    return (game_id >= kGameRuleFirstId && game_id <= kGameRuleV8LastId &&
+            game_id != kGameRuleNoId) ||
+           (game_id >= kGameRuleV10FirstId && game_id <= kGameRuleLastId);
 }
+
+static_assert(kGameRuleClipBase + kGameRuleV10FirstId == 0x4C3C &&
+                  kGameRuleClipBase + kGameRuleLastId == 0x4C43,
+              "V10 rule clips 0x4C3C..0x4C43");
+static_assert(kGameRuleKpsBase + kGameRuleV10FirstId == 660 &&
+                  kGameRuleKpsBase + kGameRuleLastId == 667,
+              "V10 KPS1 rule ids 660..667");
 
 // KPS1 clip id of a game's rule; 0 for a game without one.
 constexpr uint16_t GameRuleKpsId(uint16_t game_id) {

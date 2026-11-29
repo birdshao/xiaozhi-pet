@@ -40,6 +40,14 @@ EXPECTED = {
     637: "箭头指向哪一边，就选哪一边。",
     638: "现在是这个时间，我们该做什么？",
     639: "今天天气这样，团团该穿什么？",
+    660: "看盘子里的变化，数一数现在有几个？",
+    661: "比一比篮子里的东西，找出符合提示的一篮。",
+    662: "看一看这三样东西，哪一个和大家不一样？",
+    663: "看左边的半张图，找出能拼成完整的另一半。",
+    664: "按事情先后的顺序，找出问号处是哪一张。",
+    665: "看小圆点在哪里，找出在同样位置的东西。",
+    666: "想一想发生了什么事，找出对应的心情吧。",
+    667: "遇到这样的情况，怎么做才安全又有好习惯？",
 }
 # Words a 3-8 year old does not know or that sound like a lecture.
 FORBIDDEN = ("设备", "按键", "家长", "绘本", "屏幕", "拨轮", "大人", "板子", "模式", "按下")
@@ -52,7 +60,7 @@ class RuleTableTests(unittest.TestCase):
 
     def test_ids_follow_game_ids_in_the_free_range(self):
         rows = game_prompts.table()
-        self.assertEqual(len(rows), 17)
+        self.assertEqual(len(rows), 25)
         self.assertEqual([r.id for r in rows], sorted(r.id for r in rows))
         for r in rows:
             self.assertTrue(600 <= r.id <= 999, r)
@@ -61,13 +69,15 @@ class RuleTableTests(unittest.TestCase):
         self.assertEqual(by_id[621], (21, 22))  # memory 4 and 6 share one clip
         games = sorted(g for r in rows for g in r.games)
         self.assertEqual(games, [21, 22, 23, 24, 25, 26, 27, 28, 29,
-                                 31, 32, 33, 34, 35, 36, 37, 38, 39])
+                                 31, 32, 33, 34, 35, 36, 37, 38, 39,
+                                 60, 61, 62, 63, 64, 65, 66, 67])
 
     def test_ids_match_the_firmware_header(self):
         h = GAME_RULES_H.read_text(encoding="utf-8")
         self.assertIn("kGameRuleKpsBase = 600;", h)
         self.assertEqual(game_prompts.KPS_BASE, 600)
-        for name, value in (("kGameRuleFirstId", 21), ("kGameRuleLastId", 39),
+        for name, value in (("kGameRuleFirstId", 21), ("kGameRuleV8LastId", 39),
+                            ("kGameRuleV10FirstId", 60), ("kGameRuleLastId", 67),
                             ("kGameRuleNoId", 30), ("kGameRuleMemory4", 21),
                             ("kGameRuleMemory6", 22)):
             self.assertRegex(h, rf"{name} = {value}\b")
@@ -154,7 +164,7 @@ class SynthTests(unittest.TestCase):
             out = Path(tmp) / "clips"
             m = game_prompts.synth(out, synthesize=fake_tts)
             self.assertEqual(m["status"], "draft_needs_audition")
-            self.assertEqual(len(m["lines"]), 17)
+            self.assertEqual(len(m["lines"]), len(EXPECTED))
             self.assertEqual({p.name for p in out.glob("*.wav")},
                              {f"{i}.wav" for i in EXPECTED})
             pack = Path(tmp) / "default.kps"
@@ -166,8 +176,8 @@ class SynthTests(unittest.TestCase):
     def test_only_selects_some_clips(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "clips"
-            m = game_prompts.synth(out, only={621, 639}, synthesize=fake_tts)
-            self.assertEqual([x["id"] for x in m["lines"]], [621, 639])
+            m = game_prompts.synth(out, only={621, 639, 660, 667}, synthesize=fake_tts)
+            self.assertEqual([x["id"] for x in m["lines"]], [621, 639, 660, 667])
 
 
 if __name__ == "__main__":

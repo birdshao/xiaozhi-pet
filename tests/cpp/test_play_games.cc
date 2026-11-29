@@ -143,8 +143,10 @@ void TestShadowClassifyWeather() {
     for (size_t i = 0; i < n; ++i) {
         const bool eat = bank[i].question_art == static_cast<uint16_t>(PlayArt::EatYes);
         auto edible = [](uint16_t art) {
-            return art >= static_cast<uint16_t>(PlayArt::Apple) &&
-                   art <= static_cast<uint16_t>(PlayArt::Bread);
+            return (art >= static_cast<uint16_t>(PlayArt::Apple) &&
+                    art <= static_cast<uint16_t>(PlayArt::Bread)) ||
+                   art == static_cast<uint16_t>(PlayArt::Banana) ||
+                   art == static_cast<uint16_t>(PlayArt::Grapes);
         };
         for (uint8_t k = 0; k < bank[i].option_count; ++k)
             assert(edible(bank[i].option_art[k]) == (eat == (k == bank[i].correct)));
@@ -788,7 +790,8 @@ void TestMenu() {
     // in age / level order, with the right "needs" and a picture the scene draws.
     size_t count = 0;
     const PlayGameInfo* games = PlayGames(&count);
-    uint8_t row_index = 0;
+    uint8_t v8_row_index = 0, v10_row_index = 0;
+    size_t v8_count = 0, v10_count = 0;
     std::set<uint8_t> choices;
     for (size_t i = 0; i < count; ++i) {
         const GameChoice choice = GameChoiceOf(games[i].game);
@@ -799,13 +802,23 @@ void TestMenu() {
         assert(std::string(row->name) == games[i].name);
         assert((row->needs == ActivityNeeds::Motion) == games[i].needs_motion);
         assert(PlayArtValid(row->art) || GameArtIsOption(row->art));
-        // Rows come after the older games and keep the table order.
+        // Rows come after the older games and keep age/level order within V8 and V10 blocks.
         assert(ActivityIndexOf(choice) >= 5);
-        assert(row_index == 0 || ActivityIndexOf(choice) == row_index + 1);
-        row_index = ActivityIndexOf(choice);
+        if (choice <= GameChoice::Weather) {
+            assert(v8_row_index == 0 || ActivityIndexOf(choice) == v8_row_index + 1);
+            v8_row_index = ActivityIndexOf(choice);
+            ++v8_count;
+        } else {
+            assert(choice >= GameChoice::AddSub && choice <= GameChoice::DailySafety);
+            assert(row->category == ActivityCategory::Brain);
+            assert(v10_row_index == 0 || ActivityIndexOf(choice) == v10_row_index + 1);
+            v10_row_index = ActivityIndexOf(choice);
+            ++v10_count;
+        }
     }
-    // The id range: 13..30, none of the older games' or the care rows' ids.
-    assert(*choices.begin() == 13 && *choices.rbegin() == 30 && choices.size() == 18);
+    // V8 ids 13..30 (18) + V10 ids 56..63 (8), clear of older games and care rows.
+    assert(v8_count == 18 && v10_count == 8 && choices.size() == kPlayGameCount);
+    assert(*choices.begin() == 13 && *choices.rbegin() == 63);
     assert(PlayGameOf(GameChoice::Ball) == PlayGame::None && !GameChoiceIsPlay(GameChoice::Feed));
     // The menu page pictures (MenuArt 201..204, 201..223 kept clear) and the play
     // pictures never overlap.

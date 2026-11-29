@@ -44,6 +44,9 @@ NAMES = {
     "Counting": "数数", "SpotDiff": "找不同", "MamaBaby": "妈妈宝宝", "SizeOrder": "大小排队",
     "Pattern": "找规律", "Classify": "分类", "Shadow": "找影子", "LeftRight": "左右",
     "Clock": "认时钟", "Weather": "天气穿衣",
+    "AddSub": "加一加少一少", "CountCompare": "比多少", "OddOneOut": "谁和大家不一样",
+    "HalfMatch": "拼出另一半", "SequenceNext": "先做什么再做什么", "WhereIsIt": "空间方位小侦探",
+    "EmotionMatch": "懂情绪好朋友", "DailySafety": "安全好习惯小卫士",
 }
 
 

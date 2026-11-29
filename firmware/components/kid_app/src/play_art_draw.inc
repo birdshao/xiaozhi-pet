@@ -153,7 +153,13 @@ void SmallShape(MonoFrame& f, int shape, int cx, int cy, int r) {
     GameArtIcon(f, kPlayShapeArt[shape % 5], cx, cy, r);
 }
 
+void SideObjectIcon(MonoFrame& f, int shape, int cx, int cy, int r) {
+    static const uint16_t kSideArt[8] = {1, 2, 3, 4, 5, 401, 41, 554};
+    GameArtIcon(f, kSideArt[shape & 7], cx, cy, r);
+}
+
 void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
+    if (BrainArtV10Icon(f, art, cx, cy, r)) return;
     const int w = std::max(3, r / 10);
     auto p = [r](int percent) { return r * percent / 100; };
     if (PlayPatternArtValid(art)) {
@@ -231,13 +237,13 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             FillTriangle(f, cx + d * p(62), cy - p(46), cx + d * p(26), cy - p(72),
                          cx + d * p(26), cy - p(20));
         }
-        SmallShape(f, shape, cx, cy + p(42), p(34));
+        SideObjectIcon(f, shape, cx, cy + p(42), p(34));
         return;
     }
     if (PlaySideArtValid(art)) {
         const int side = (art >> 3) & 31, shape = art & 7;
         RoundRectRing(f, cx - p(86), cy - p(46), 2 * p(86), p(92), p(18), w);
-        SmallShape(f, shape, cx + (side - 1) * p(52), cy, p(28));
+        SideObjectIcon(f, shape, cx + (side - 1) * p(52), cy, p(28));
         return;
     }
     if (PlayDiceArtValid(art)) {
@@ -416,6 +422,8 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             Moon(f, cx - p(10), cy, p(70), true);
             Sparkle(f, cx + p(56), cy - p(50), p(18));
             Sparkle(f, cx + p(70), cy + p(20), p(10));
+            break;
+        default:
             break;
     }
 }

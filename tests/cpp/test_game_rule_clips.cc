@@ -25,8 +25,8 @@ void TestEveryPlayGameHasARule() {
         assert(PlayGamePromptText(games[i].game)[0] != 0);
         texts.insert(PlayGamePromptText(games[i].game));
     }
-    // 18 games, memory 4 and 6 share their words: 17 recordings.
-    assert(count == 18 && texts.size() == 17);
+    // 26 games, memory 4 and 6 share their words: 25 recordings.
+    assert(count == kPlayGameCount && texts.size() == count - 1);
 }
 
 void TestPlaySessionOpensWithTheRule() {

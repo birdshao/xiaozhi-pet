@@ -30,10 +30,19 @@ enum class GameKind : uint8_t {
     LeftRight = 12, // which box has the dot on the side the arrow points to?
     Clock = 13,     // what do we do at this time?
     Weather = 14,   // what should TuanTuan wear?
+    // V10 built-in cognitive, math, logic, emotion & safety rounds (never in KPG1):
+    AddSub = 15,       // plate fruits +1/+2 or -1/-2: how many now?
+    CountCompare = 16, // baskets of items: which has more / fewer?
+    OddOneOut = 17,    // three things: which one does not belong?
+    HalfMatch = 18,    // left half of a symmetric figure: which right half matches?
+    SequenceNext = 19, // 3-step everyday/nature sequence: what fits at "?"?
+    WhereIsIt = 20,    // spatial position cue: above, below, inside, left, right
+    EmotionMatch = 21, // situation <-> feeling (happy, sad, scared, sleepy)
+    DailySafety = 22,  // safe action & good daily habit choice
 };
 // KPG1 packs and tools/game_pack.py only know kinds 1..5.
 constexpr bool GameKindValid(uint8_t kind) { return kind >= 1 && kind <= 5; }
-constexpr bool GameKindBuiltinValid(uint8_t kind) { return kind >= 1 && kind <= 14; }
+constexpr bool GameKindBuiltinValid(uint8_t kind) { return kind >= 1 && kind <= 22; }
 const char* GameKindName(GameKind kind);
 
 // Clip ids, shared with tools/game_pack.py. 1..15: session lines a pack may

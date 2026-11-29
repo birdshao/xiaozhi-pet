@@ -201,16 +201,16 @@ void TestV9AgeHelpers() {
     for (ActivityCategory cat : {ActivityCategory::Brain, ActivityCategory::Move,
                                  ActivityCategory::Sound}) {
         const size_t expected_n = ActivityCountIn(cat);
-        std::array<GameChoice, 32> base{};
+        std::array<GameChoice, 48> base{};
         assert(CategoryActivitiesForAge(cat, ChildAgeBand::Unset, base.data(), base.size()) ==
                expected_n);
-        std::array<GameChoice, 32> age6{};
+        std::array<GameChoice, 48> age6{};
         assert(CategoryActivitiesForAge(cat, ChildAgeBand::Age6Plus, age6.data(), age6.size()) ==
                expected_n);
         assert(base == age6);
 
         for (ChildAgeBand band : {ChildAgeBand::Age3, ChildAgeBand::Age4, ChildAgeBand::Age5}) {
-            std::array<GameChoice, 32> ordered{}, ordered2{};
+            std::array<GameChoice, 48> ordered{}, ordered2{};
             const size_t n = CategoryActivitiesForAge(cat, band, ordered.data(), ordered.size());
             const size_t n2 =
                 CategoryActivitiesForAge(cat, band, ordered2.data(), ordered2.size());
@@ -223,7 +223,7 @@ void TestV9AgeHelpers() {
             assert(orig_set == ord_set);
             // Every suited game precedes every above-age game, keeping relative order in each half.
             bool seen_above = false;
-            std::array<GameChoice, 32> suited_in_base{}, above_in_base{};
+            std::array<GameChoice, 48> suited_in_base{}, above_in_base{};
             size_t ns = 0, na = 0;
             for (size_t i = 0; i < n; ++i) {
                 if (ActivitySuitsAge(base[i], band)) suited_in_base[ns++] = base[i];
@@ -238,13 +238,14 @@ void TestV9AgeHelpers() {
             for (size_t i = 0; i < na; ++i) assert(ordered[ns + i] == above_in_base[i]);
         }
     }
-    // Brain at age 3 specifically puts Clock after all age-3 games while still keeping it.
-    std::array<GameChoice, 32> brain3{};
+    // Brain at age 3 puts age-4/5 games (incl. Clock and AddSub) after all age-3 games while keeping all.
+    std::array<GameChoice, 48> brain3{};
     const size_t bn =
         CategoryActivitiesForAge(ActivityCategory::Brain, ChildAgeBand::Age3, brain3.data(),
                                  brain3.size());
     assert(bn == ActivityCountIn(ActivityCategory::Brain));
-    assert(brain3[bn - 1] == GameChoice::Clock);
+    assert(!ActivitySuitsAge(brain3[bn - 1], ChildAgeBand::Age3));
+    assert(brain3[bn - 1] == GameChoice::AddSub);
 }
 
 }  // namespace

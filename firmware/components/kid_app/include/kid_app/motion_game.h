@@ -147,7 +147,7 @@ class GameMenu {
 public:
     static constexpr uint32_t kIdleExitMs = 60000;
     static constexpr uint8_t kPickCount = 3;
-    static constexpr uint16_t kMaxStarGameId = 64;
+    static constexpr uint16_t kMaxStarGameId = 96;
 
     // Today's pick (activity_recommend.h), shown as the first top card and
     // as its page. Empty (all None, the default) hides that card. Survives

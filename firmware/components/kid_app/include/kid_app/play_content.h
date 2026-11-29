@@ -22,20 +22,81 @@ enum class PlayGame : uint8_t {
     Memory4 = 1, Memory6, Maze, Dice, Tree, Statue, DayNight,  // PlaySession
     Shapes, Counting,                                           // V4-06 banks, 20+ rounds
     SpotDiff, MamaBaby, SizeOrder, Pattern, Classify, Shadow, LeftRight, Clock, Weather,
+    // V10 cognitive, math, logic, emotion & daily safety card games (19..26 -> GameChoice 56..63).
+    AddSub = 19, CountCompare = 20, OddOneOut = 21, HalfMatch = 22,
+    SequenceNext = 23, WhereIsIt = 24, EmotionMatch = 25, DailySafety = 26,
 };
-constexpr uint8_t kPlayGameCount = 18;
+constexpr uint8_t kPlayGameCount = 26;
 
-// Menu card id of a game (activity_list.h GameChoice 13..30 = 12 + PlayGame).
+// Menu card id of a game:
+//  - PlayGame 1..18  -> GameChoice 13..30 (12 + PlayGame)
+//  - PlayGame 19..26 -> GameChoice 56..63 (37 + PlayGame)
 constexpr GameChoice GameChoiceOf(PlayGame game) {
-    return static_cast<GameChoice>(12 + static_cast<uint8_t>(game));
+    const uint8_t g = static_cast<uint8_t>(game);
+    if (g >= 1 && g <= 18) return static_cast<GameChoice>(12 + g);
+    if (g >= 19 && g <= 26) return static_cast<GameChoice>(37 + g);
+    return GameChoice::None;
 }
 constexpr bool GameChoiceIsPlay(GameChoice c) {
-    return c >= GameChoice::Memory4 && c <= GameChoice::Weather;
+    return (c >= GameChoice::Memory4 && c <= GameChoice::Weather) ||
+           (c >= GameChoice::AddSub && c <= GameChoice::DailySafety);
 }
 constexpr PlayGame PlayGameOf(GameChoice c) {
-    return GameChoiceIsPlay(c) ? static_cast<PlayGame>(static_cast<uint8_t>(c) - 12)
-                               : PlayGame::None;
+    const uint8_t v = static_cast<uint8_t>(c);
+    if (v >= 13 && v <= 30) return static_cast<PlayGame>(v - 12);
+    if (v >= 56 && v <= 63) return static_cast<PlayGame>(v - 37);
+    return PlayGame::None;
 }
+
+constexpr bool PlayGameChoiceMappingValid() {
+    if (GameChoiceOf(PlayGame::None) != GameChoice::None) return false;
+    if (PlayGameOf(GameChoice::None) != PlayGame::None) return false;
+    for (uint8_t g = 1; g <= kPlayGameCount; ++g) {
+        const PlayGame pg = static_cast<PlayGame>(g);
+        const GameChoice gc = GameChoiceOf(pg);
+        if (!GameChoiceIsPlay(gc) || PlayGameOf(gc) != pg) return false;
+    }
+    return true;
+}
+static_assert(PlayGameChoiceMappingValid(), "PlayGame <-> GameChoice must be a bijection");
+static_assert(GameChoiceOf(PlayGame::Memory4) == GameChoice::Memory4 &&
+                  PlayGameOf(GameChoice::Memory4) == PlayGame::Memory4,
+              "V8 first game mapping");
+static_assert(GameChoiceOf(PlayGame::Weather) == GameChoice::Weather &&
+                  PlayGameOf(GameChoice::Weather) == PlayGame::Weather,
+              "V8 last game mapping");
+static_assert(GameChoiceOf(PlayGame::AddSub) == GameChoice::AddSub &&
+                  static_cast<uint8_t>(GameChoice::AddSub) == 56 &&
+                  PlayGameOf(GameChoice::AddSub) == PlayGame::AddSub,
+              "V10 AddSub 19 <-> 56");
+static_assert(GameChoiceOf(PlayGame::CountCompare) == GameChoice::CountCompare &&
+                  static_cast<uint8_t>(GameChoice::CountCompare) == 57 &&
+                  PlayGameOf(GameChoice::CountCompare) == PlayGame::CountCompare,
+              "V10 CountCompare 20 <-> 57");
+static_assert(GameChoiceOf(PlayGame::OddOneOut) == GameChoice::OddOneOut &&
+                  static_cast<uint8_t>(GameChoice::OddOneOut) == 58 &&
+                  PlayGameOf(GameChoice::OddOneOut) == PlayGame::OddOneOut,
+              "V10 OddOneOut 21 <-> 58");
+static_assert(GameChoiceOf(PlayGame::HalfMatch) == GameChoice::HalfMatch &&
+                  static_cast<uint8_t>(GameChoice::HalfMatch) == 59 &&
+                  PlayGameOf(GameChoice::HalfMatch) == PlayGame::HalfMatch,
+              "V10 HalfMatch 22 <-> 59");
+static_assert(GameChoiceOf(PlayGame::SequenceNext) == GameChoice::SequenceNext &&
+                  static_cast<uint8_t>(GameChoice::SequenceNext) == 60 &&
+                  PlayGameOf(GameChoice::SequenceNext) == PlayGame::SequenceNext,
+              "V10 SequenceNext 23 <-> 60");
+static_assert(GameChoiceOf(PlayGame::WhereIsIt) == GameChoice::WhereIsIt &&
+                  static_cast<uint8_t>(GameChoice::WhereIsIt) == 61 &&
+                  PlayGameOf(GameChoice::WhereIsIt) == PlayGame::WhereIsIt,
+              "V10 WhereIsIt 24 <-> 61");
+static_assert(GameChoiceOf(PlayGame::EmotionMatch) == GameChoice::EmotionMatch &&
+                  static_cast<uint8_t>(GameChoice::EmotionMatch) == 62 &&
+                  PlayGameOf(GameChoice::EmotionMatch) == PlayGame::EmotionMatch,
+              "V10 EmotionMatch 25 <-> 62");
+static_assert(GameChoiceOf(PlayGame::DailySafety) == GameChoice::DailySafety &&
+                  static_cast<uint8_t>(GameChoice::DailySafety) == 63 &&
+                  PlayGameOf(GameChoice::DailySafety) == PlayGame::DailySafety,
+              "V10 DailySafety 26 <-> 63");
 
 struct PlayGameInfo {
     PlayGame game;
