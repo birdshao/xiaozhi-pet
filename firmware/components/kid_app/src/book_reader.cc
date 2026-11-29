@@ -3,15 +3,23 @@
 #include "kid_app/care_store.h"
 #include "kid_app/memory_store.h"
 
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+
 namespace kid_app {
 namespace {
 
 constexpr uint32_t kPcmBytesPerMs = 48;  // 24 kHz mono PCM16
 constexpr uint8_t kOverlayStride = 6;    // per question: 2 x 3 options
+constexpr uint16_t kHintActionBase = 12; // 13..15 = unrevealed Shake / FaceDown / DialTurn
+constexpr uint16_t kRevealedBase = 16;   // 16 = revealed page, 17..28 = revealed + question
 constexpr uint16_t kHintBit = 0x40;      // overlay byte: next-book hint
 constexpr uint16_t kBedtimeBit = 0x80;   // overlay byte: bedtime mode
 constexpr uint16_t kOverlayMask = 0x3F;
 constexpr uint8_t kNoQuestion = 0xFF;
+
+#include "book_hint_draw.inc"
 
 bool IsOutlineEndingPage(const BookOutline& outline, uint16_t page) {
     if (page == 0 || page > outline.pages || page > outline.page.size()) return false;
@@ -36,6 +44,13 @@ uint16_t BookOutline::GreyPages() const {
     return n;
 }
 
+uint16_t BookOutline::InteractivePages() const {
+    uint16_t n = 0;
+    for (uint16_t p = 0; p < pages && p < page.size(); ++p)
+        n = static_cast<uint16_t>(n + (page[p].action != PageAction::None ? 1 : 0));
+    return n;
+}
+
 bool BuildBookOutline(ContentPackReader& reader, BookOutline* out) {
     if (!out) return false;
     *out = BookOutline{};
@@ -47,6 +62,7 @@ bool BuildBookOutline(ContentPackReader& reader, BookOutline* out) {
     outline.kpb2 = reader.Format() == PackFormat::Kpb2;
     outline.content_id = reader.ContentId();
     outline.branching = reader.Branching();
+    outline.interactive = reader.Interactive();
     outline.series_id = reader.SeriesId();
     outline.series_index = reader.SeriesIndex();
     outline.series_count = reader.SeriesCount();
@@ -61,6 +77,8 @@ bool BuildBookOutline(ContentPackReader& reader, BookOutline* out) {
         info.question_count = page.question_count;
         info.narration_ms = page.pcm.bytes / kPcmBytesPerMs;
         info.next = page.next;
+        info.action = page.action;
+        info.reveal_ms = page.reveal_pcm.bytes / kPcmBytesPerMs;
         for (uint8_t q = 0; q < page.question_count; ++q) {
             ContentQuestion question{};
             if (!reader.Question(number, q, &question) || question.option_count < 2 ||
@@ -92,9 +110,18 @@ SceneModel BookScene(const BookView& view, bool end) {
     // The end picture is the reader placeholder with a happy TuanTuan.
     scene.emotion = end ? (view.bedtime ? Emotion::Sleepy : Emotion::Happy) : Emotion::Neutral;
     uint16_t overlay = 0;
-    if (view.question)
-        overlay = static_cast<uint16_t>(1 + (view.question - 1) * kOverlayStride +
-                                        (view.marked ? 3 : 0) + view.highlight);
+    const uint16_t qcode =
+        view.question
+            ? static_cast<uint16_t>(1 + (view.question - 1) * kOverlayStride +
+                                    (view.marked ? 3 : 0) + view.highlight)
+            : 0;
+    if (view.revealed) {
+        overlay = static_cast<uint16_t>(kRevealedBase + qcode);
+    } else if (qcode) {
+        overlay = qcode;
+    } else if (view.action_hint != PageAction::None) {
+        overlay = static_cast<uint16_t>(kHintActionBase + static_cast<uint16_t>(view.action_hint));
+    }
     if (view.next_hint) overlay = static_cast<uint16_t>(overlay | kHintBit);
     if (view.bedtime) overlay = static_cast<uint16_t>(overlay | kBedtimeBit);
     scene.book_page = static_cast<uint16_t>((overlay << 8) | (view.page & 0xFF));
@@ -108,7 +135,18 @@ BookView BookViewOf(const SceneModel& scene) {
     view.bedtime = (flags & kBedtimeBit) != 0;
     view.next_hint = (flags & kHintBit) != 0;
     const uint16_t overlay = flags & kOverlayMask;
-    if (overlay) {
+    if (overlay >= kRevealedBase) {
+        view.revealed = true;
+        const uint16_t q = static_cast<uint16_t>(overlay - kRevealedBase);
+        if (q >= 1 && q <= 12) {
+            const uint16_t code = q - 1;
+            view.question = static_cast<uint8_t>(1 + code / kOverlayStride);
+            view.marked = (code % kOverlayStride) >= 3;
+            view.highlight = static_cast<uint8_t>(code % 3);
+        }
+    } else if (overlay > kHintActionBase && overlay <= kHintActionBase + 3) {
+        view.action_hint = static_cast<PageAction>(overlay - kHintActionBase);
+    } else if (overlay) {
         const uint16_t code = overlay - 1;
         view.question = static_cast<uint8_t>(1 + code / kOverlayStride);
         view.marked = (code % kOverlayStride) >= 3;
@@ -136,19 +174,33 @@ uint16_t BookReader::NextBookId() const {
 }
 
 void BookReader::Open(const BookOutline* outline, uint32_t now_ms, BookMissing missing,
-                      bool bedtime) {
+                      bool bedtime, bool motion_enabled) {
     (void)now_ms;
     *this = BookReader{};
     outline_ = outline;
     phase_ = Phase::Page;
     view_ = BookView{};
     bedtime_ = bedtime && outline && outline->pages != 0;
+    motion_enabled_ = motion_enabled;
     view_.bedtime = bedtime_;
     if (!outline || outline->pages == 0) {
         phase_ = Phase::Missing;
         missing_ = missing == BookMissing::None ? BookMissing::NoBook : missing;
         view_.page = 0;
+    } else {
+        view_.action_hint = outline->page[0].action;
     }
+}
+
+bool BookReader::WaitingForAction() const {
+    const BookPageInfo* info = PageInfo();
+    return phase_ == Phase::Page && info && info->action != PageAction::None && !view_.revealed;
+}
+
+bool BookReader::WantsMotion() const {
+    const BookPageInfo* info = PageInfo();
+    return WaitingForAction() && !bedtime_ && motion_enabled_ &&
+           (info->action == PageAction::Shake || info->action == PageAction::FaceDown);
 }
 
 const char* BookMissingName(BookMissing reason) {
@@ -173,6 +225,9 @@ BookStep BookReader::GoTo(uint16_t page) {
     view_ = BookView{};
     view_.page = page;
     view_.bedtime = bedtime_;
+    if (outline_ && page >= 1 && page <= outline_->pages)
+        view_.action_hint = outline_->page[page - 1].action;
+    face_down_armed_ = false;
     last_ending_ = kNoBranchEnding;
     auto_due_ = false;
     end_sleep_armed_ = false;
@@ -183,6 +238,29 @@ BookStep BookReader::GoTo(uint16_t page) {
     BookStep step{};
     step.publish = true;
     step.clip.kind = BookClipKind::Stop;  // the old page stops at once
+    return step;
+}
+
+BookStep BookReader::Reveal(uint32_t now_ms) {
+    const BookPageInfo* info = PageInfo();
+    view_.revealed = true;
+    view_.action_hint = PageAction::None;
+    face_down_armed_ = false;
+    const uint32_t clip_ms =
+        info && info->reveal_ms
+            ? info->reveal_ms
+            : static_cast<uint32_t>(kBookRevealChimeSamples * 1000 / 24000);
+    if (bedtime_) {
+        auto_due_ = true;
+        auto_at_ms_ = now_ms + clip_ms + kBedtimePauseMs;
+    } else if (info && next_question_ < info->question_count) {
+        question_due_ = true;
+        question_at_ms_ = now_ms + clip_ms + kQuestionDelayMs;
+    }
+    BookStep step{};
+    step.publish = true;
+    step.revealed = true;
+    step.clip = {BookClipKind::Reveal, view_.page, 0, 0};
     return step;
 }
 
@@ -290,6 +368,25 @@ BookStep BookReader::Forward(uint32_t now_ms) {
     return Advance(NextTarget(), now_ms);
 }
 
+BookStep BookReader::OnGesture(Gesture gesture, uint32_t now_ms) {
+    BookStep step{};
+    if (!Active() || phase_ != Phase::Page || bedtime_ || !motion_enabled_) return step;
+    const BookPageInfo* info = PageInfo();
+    if (!info || info->action == PageAction::None || view_.revealed) return step;
+    // ADR-011 / ADR-012: rough shaking never triggers or rewards anything.
+    if (gesture == Gesture::HardShake) return step;
+    if (info->action == PageAction::Shake && gesture == Gesture::GentleShake)
+        return Reveal(now_ms);
+    if (info->action == PageAction::FaceDown) {
+        if (gesture == Gesture::FaceDown) {
+            face_down_armed_ = true;
+        } else if (gesture == Gesture::FaceUp && face_down_armed_) {
+            return Reveal(now_ms);
+        }
+    }
+    return step;
+}
+
 BookStep BookReader::OnInput(InputKind kind, uint32_t now_ms) {
     // Turning the dial during a bedtime story means "normal mode, please":
     // the turn still does what it always does.
@@ -302,16 +399,17 @@ BookStep BookReader::OnInput(InputKind kind, uint32_t now_ms) {
         end_sleep_armed_ = false;
         left = true;
     }
-    BookStep step = OnInputCore(kind, now_ms);
+    BookStep step = OnInputCore(kind, now_ms, left);
     if (left) {
         step.bedtime_off = true;
         // Same page, still narrating: its questions are asked after all.
-        if (phase_ == Phase::Page && narrated_ && !step.publish) ArmQuestion(now_ms);
+        if (phase_ == Phase::Page && narrated_ && !step.publish && !WaitingForAction())
+            ArmQuestion(now_ms);
     }
     return step;
 }
 
-BookStep BookReader::OnInputCore(InputKind kind, uint32_t now_ms) {
+BookStep BookReader::OnInputCore(InputKind kind, uint32_t now_ms, bool left_bedtime) {
     BookStep step{};
     if (!Active()) return step;
     if (kind == InputKind::DialLong) {
@@ -377,6 +475,38 @@ BookStep BookReader::OnInputCore(InputKind kind, uint32_t now_ms) {
         case Phase::Page:
             break;
     }
+    const BookPageInfo* info = PageInfo();
+    if (info && info->action != PageAction::None) {
+        if (!view_.revealed) {
+            // V9 B3: DialTurn reveals on any dial turn; Shake/FaceDown also
+            // allow dial press or turn when bedtime mode or !motion_enabled,
+            // so a child is never stuck on an unrevealed page.
+            const bool dial_fallback = left_bedtime || bedtime_ || !motion_enabled_;
+            if (info->action == PageAction::DialTurn) {
+                if (kind == InputKind::DialDown || kind == InputKind::DialUp ||
+                    (bedtime_ && kind == InputKind::DialPress))
+                    return Reveal(now_ms);
+            } else if (dial_fallback) {
+                if (kind == InputKind::DialPress || kind == InputKind::DialDown)
+                    return Reveal(now_ms);
+                if (kind == InputKind::DialUp)
+                    return history_n_ > 0 ? Retreat() : Reveal(now_ms);
+            } else {
+                if (kind == InputKind::DialUp) return Retreat();
+                if (kind == InputKind::DialPress && narrated_)
+                    step.clip = {BookClipKind::Page, view_.page, 0, 0};
+                return step;
+            }
+        } else {
+            // Revealed: short press or dial down advances to the next page.
+            if (kind == InputKind::DialPress || kind == InputKind::DialDown) {
+                if (!pages) return step;
+                return Forward(now_ms);
+            }
+            if (kind == InputKind::DialUp) return Retreat();
+            return step;
+        }
+    }
     if (kind == InputKind::DialDown) {
         if (!pages) return step;
         return Forward(now_ms);
@@ -406,7 +536,7 @@ BookStep BookReader::OnShown(const BookView& view, uint32_t now_ms) {
         if (bedtime_) {
             auto_due_ = true;
             auto_at_ms_ = now_ms + PageInfo()->narration_ms + kBedtimePauseMs;
-        } else {
+        } else if (!WaitingForAction()) {
             ArmQuestion(now_ms);
         }
     } else if (phase_ == Phase::Question && !prompted_) {
@@ -423,6 +553,7 @@ BookStep BookReader::Tick(uint32_t now_ms) {
         if (phase_ == Phase::Page && auto_due_ &&
             static_cast<int32_t>(now_ms - auto_at_ms_) >= 0) {
             auto_due_ = false;
+            if (WaitingForAction()) return Reveal(now_ms);
             return Forward(now_ms);
         }
         if (phase_ == Phase::End && end_sleep_armed_ &&
@@ -542,6 +673,55 @@ bool ForceBookOverlay(ContentPackReader& reader, const BookView& view,
     for (uint8_t o = 0; o < q.option_count; ++o)
         OpposeRect(previous, next, HighlightRect(q.options[o]));
     return true;
+}
+
+PageRect BookActionHintRect() { return {kHintBoxX, kHintBoxY, kHintBoxW, kHintBoxH}; }
+
+bool ComposeBookActionHint(PageAction action, MonoFrame& frame) {
+    const uint8_t code = static_cast<uint8_t>(action);
+    if (code < 1 || code > 3) return false;
+    DrawBookActionHintBadge(frame, code);
+    return true;
+}
+
+void ForceBookActionHint(const MonoFrame& next, MonoFrame& previous) {
+    OpposeRect(previous, next, BookActionHintRect());
+}
+
+size_t RenderBookRevealChime(size_t sample_offset, int16_t* out, size_t max_samples) {
+    if (!out || sample_offset >= kBookRevealChimeSamples || max_samples == 0) return 0;
+    struct Note {
+        uint16_t hz;
+        uint16_t samples;
+    };
+    // 70 ms * 3 + 150 ms = 360 ms notes + 3 * 20 ms gaps = 420 ms (10,080 samples).
+    constexpr Note kNotes[4] = {{523, 1680}, {659, 1680}, {784, 1680}, {1047, 3600}};
+    constexpr size_t kGap = 480;
+    constexpr float kTwoPi = 6.2831853f;
+    const size_t n = std::min(max_samples, kBookRevealChimeSamples - sample_offset);
+    for (size_t i = 0; i < n; ++i) {
+        size_t pos = sample_offset + i;
+        int16_t sample = 0;
+        for (size_t k = 0; k < 4; ++k) {
+            const size_t len = kNotes[k].samples;
+            if (pos < len) {
+                const float env = std::min({1.0f, static_cast<float>(pos) / 192.0f,
+                                            static_cast<float>(len - pos) / 720.0f});
+                const float phase = kTwoPi * static_cast<float>(kNotes[k].hz) *
+                                    static_cast<float>(pos) / 24000.0f;
+                const float wave = std::sin(phase) + 0.2f * std::sin(2.0f * phase);
+                sample = static_cast<int16_t>(5500.0f * env * wave);
+                break;
+            }
+            pos -= len;
+            if (k < 3) {
+                if (pos < kGap) break;
+                pos -= kGap;
+            }
+        }
+        out[i] = sample;
+    }
+    return n;
 }
 
 bool EpdGreyPlanes(const uint8_t* grey, size_t grey_bytes, uint8_t* ram24,

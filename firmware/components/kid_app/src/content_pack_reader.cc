@@ -32,7 +32,8 @@ constexpr uint32_t kQuestionRecord = 192;
 constexpr uint32_t kOptionRecord = 48;
 constexpr uint32_t kOptionsAt = 32;
 constexpr uint16_t kPageGrey = 0x0001;
-constexpr uint16_t kHeaderBranching = 0x0001;  // v3: pages carry next, options jump
+constexpr uint16_t kHeaderBranching = 0x0001;    // v3/v4: pages carry next, options jump
+constexpr uint16_t kHeaderInteractive = 0x0002;  // v4: pages may carry action + reveal frame
 constexpr uint8_t kQuestionVoice = 0x01;
 constexpr uint8_t kOptionLike = 0x01;
 // Highest registered option id per like slot (index = slot; 0 unused).
@@ -143,7 +144,7 @@ bool Overlap(const PageRect& a, const PageRect& b) {
 }
 
 bool ParsePage(const uint8_t* r, uint16_t number, uint16_t question_first,
-               bool branching, ContentPage* out) {
+               bool branching, bool interactive, ContentPage* out) {
     ContentPage p{};
     p.number = U16(r);
     const uint16_t flags = U16(r + 2);
@@ -157,11 +158,23 @@ bool ParsePage(const uint8_t* r, uint16_t number, uint16_t question_first,
     p.bits = U16(r + 50);
     p.text = Seg(r + 52);
     p.has_grey = (flags & kPageGrey) != 0;
+    const uint16_t raw_next = U16(r + 64);
+    const uint8_t raw_action = r[66];
+    const uint8_t act_reserved = r[67];
+    const ContentSegment reveal_mono = Seg(r + 68);
+    const ContentSegment reveal_pcm = Seg(r + 80);
+    const bool bad_tail =
+        (!branching && raw_next != 0) || (!interactive && raw_action != 0) ||
+        raw_action > static_cast<uint8_t>(PageAction::DialTurn) ||
+        act_reserved != 0 || !AllZero(r + 92, 4) ||
+        (raw_action != 0
+             ? (reveal_mono.bytes != ContentPackReader::kMonoBytes ||
+                (!Empty(reveal_pcm) && !Pcm(reveal_pcm, kMaxPagePcm)))
+             : (!Empty(reveal_mono) || !Empty(reveal_pcm)));
     if (p.number != number || (flags & ~kPageGrey) != 0 ||
         p.question_first != question_first ||
         questions > ContentPackReader::kMaxQuestionsPerPage ||
-        (branching ? !AllZero(r + 66, kPageRecord - 66)
-                   : !AllZero(r + 64, kPageRecord - 64)) ||
+        bad_tail ||
         p.mono.bytes != ContentPackReader::kMonoBytes ||
         (p.has_grey ? p.grey.bytes != ContentPackReader::kGreyBytes
                     : !Empty(p.grey)) ||
@@ -169,7 +182,12 @@ bool ParsePage(const uint8_t* r, uint16_t number, uint16_t question_first,
         !Pcm(p.pcm, kMaxPagePcm) || !Text(p.text, kMaxPageText))
         return false;
     p.question_count = static_cast<uint8_t>(questions);
-    if (branching) p.next = U16(r + 64);
+    if (branching) p.next = raw_next;
+    p.action = static_cast<PageAction>(raw_action);
+    if (raw_action != 0) {
+        p.reveal_mono = reveal_mono;
+        p.reveal_pcm = reveal_pcm;
+    }
     *out = p;
     return true;
 }
@@ -341,6 +359,16 @@ bool AddStoryEdges(StoryGraph& g, uint16_t number, uint16_t count, const Content
 
 }  // namespace
 
+const char* PageActionName(PageAction action) {
+    switch (action) {
+        case PageAction::None: return "none";
+        case PageAction::Shake: return "shake";
+        case PageAction::FaceDown: return "face_down";
+        case PageAction::DialTurn: return "dial_turn";
+    }
+    return "none";
+}
+
 PageRect HighlightRect(const ContentOption& option) {
     const uint16_t m = ContentPackReader::kHighlightMargin;
     return {static_cast<uint16_t>(option.box.x - m),
@@ -356,6 +384,7 @@ void ContentPackReader::Close() {
     revision_ = 0;
     version_ = 0;
     branching_ = false;
+    interactive_ = false;
     series_id_ = series_index_ = series_count_ = series_next_ = 0;
     count_ = 0;
     question_count_ = 0;
@@ -459,21 +488,25 @@ bool ContentPackReader::OpenKpb2(StoryPackFile& file, uint64_t size) {
     const uint32_t tables_crc = U32(h + 60);
     const uint16_t version = U16(h + 4);
     const uint16_t hflags = U16(h + 10);
-    const bool v3 = version == 3;
-    const bool branching = v3 && (hflags & kHeaderBranching) != 0;
-    const uint16_t series_id = v3 ? U16(h + 64) : 0;
-    const uint16_t series_index = v3 ? U16(h + 66) : 0;
-    const uint16_t series_count = v3 ? U16(h + 68) : 0;
-    const uint16_t series_next = v3 ? U16(h + 70) : 0;
+    const bool v3_plus = version == 3 || version == 4;
+    const bool v4 = version == 4;
+    const bool branching = v3_plus && (hflags & kHeaderBranching) != 0;
+    const bool interactive = v4 && (hflags & kHeaderInteractive) != 0;
+    const uint16_t allowed_flags =
+        static_cast<uint16_t>((v3_plus ? kHeaderBranching : 0) | (v4 ? kHeaderInteractive : 0));
+    const uint16_t series_id = v3_plus ? U16(h + 64) : 0;
+    const uint16_t series_index = v3_plus ? U16(h + 66) : 0;
+    const uint16_t series_count = v3_plus ? U16(h + 68) : 0;
+    const uint16_t series_next = v3_plus ? U16(h + 70) : 0;
     const bool series_ok =
         (series_id == 0 && series_index == 0 && series_count == 0 && series_next == 0) ||
         (series_id != 0 && series_count >= 1 && series_count <= ContentPackReader::kMaxSeries &&
          series_index >= 1 && series_index <= series_count &&
          (series_index < series_count ? series_next != 0 && series_next != U16(h + 16)
                                       : series_next == 0));
-    if ((version != 2 && !v3) || U16(h + 6) != kHeader ||
+    if ((version != 2 && !v3_plus) || (v4 && !interactive) || U16(h + 6) != kHeader ||
         U16(h + 8) != static_cast<uint16_t>(PackType::Book) ||
-        (hflags & ~(v3 ? kHeaderBranching : uint16_t{0})) != 0 || !series_ok ||
+        (hflags & ~allowed_flags) != 0 || !series_ok ||
         U16(h + 12) != kWidth ||
         U16(h + 14) != kHeight || U16(h + 16) == 0 || U16(h + 18) == 0 ||
         count == 0 || count > kMaxPages || questions > kMaxQuestions ||
@@ -482,7 +515,7 @@ bool ContentPackReader::OpenKpb2(StoryPackFile& file, uint64_t size) {
         question_bytes != questions * kQuestionRecord ||
         data != question_table + question_bytes || total != size ||
         total < data || !Text(title, kMaxTitle) ||
-        (v3 ? !AllZero(h + 72, 20) : !AllZero(h + 64, 28)) ||
+        (v3_plus ? !AllZero(h + 72, 20) : !AllZero(h + 64, 28)) ||
         Crc(h, 92) != U32(h + 92))
         return false;
     if (!Verified(file, {page_table, data - page_table, tables_crc}))
@@ -498,10 +531,13 @@ bool ContentPackReader::OpenKpb2(StoryPackFile& file, uint64_t size) {
         std::array<ContentQuestion, kMaxQuestionsPerPage> page_questions{};
         if (!file.ReadAt(page_table + i * kPageRecord, record.data(),
                          record.size()) ||
-            !ParsePage(record.data(), static_cast<uint16_t>(i + 1), seen, branching, &p) ||
+            !ParsePage(record.data(), static_cast<uint16_t>(i + 1), seen,
+                       branching, interactive, &p) ||
             seen + p.question_count > questions ||
             !chain.Next(p.mono) || (p.has_grey && !chain.Next(p.grey)) ||
-            !chain.Next(p.pcm) || !chain.Next(p.text, true))
+            !chain.Next(p.pcm) || !chain.Next(p.text, true) ||
+            (p.action != PageAction::None && !chain.Next(p.reveal_mono)) ||
+            (!Empty(p.reveal_pcm) && !chain.Next(p.reveal_pcm)))
             return false;
         for (uint8_t j = 0; j < p.question_count; ++j) {
             std::array<uint8_t, kQuestionRecord> raw{};
@@ -530,9 +566,16 @@ bool ContentPackReader::OpenKpb2(StoryPackFile& file, uint64_t size) {
         for (uint16_t i = 0; i < count; ++i) any = any || graph.explicit_link[i];
         if (!any) return false;
     }
+    if (interactive) {  // v4 requires at least one page with an in-page action
+        bool any_action = false;
+        for (uint16_t i = 0; i < count; ++i)
+            any_action = any_action || (pages_[i].action != PageAction::None);
+        if (!any_action) return false;
+    }
     format_ = PackFormat::Kpb2;
     version_ = version;
     branching_ = branching;
+    interactive_ = interactive;
     series_id_ = series_id;
     series_index_ = series_index;
     series_count_ = series_count;
@@ -616,6 +659,21 @@ bool ContentPackReader::ReadPageText(uint16_t page, char* target,
                                      size_t capacity) {
     ContentPage p{};
     return Page(page, &p) && ReadString(p.text, target, capacity);
+}
+
+bool ContentPackReader::ReadRevealMono(uint16_t page, uint8_t* target,
+                                       size_t capacity) {
+    ContentPage p{};
+    return Page(page, &p) && p.action != PageAction::None &&
+           capacity >= kMonoBytes && ReadRange(p.reveal_mono, 0, target, kMonoBytes);
+}
+
+bool ContentPackReader::ReadRevealPcm(uint16_t page, uint32_t byte_offset,
+                                      void* target, size_t bytes) {
+    ContentPage p{};
+    return Page(page, &p) && p.action != PageAction::None &&
+           p.reveal_pcm.bytes > 0 && (byte_offset & 1u) == 0 &&
+           (bytes & 1u) == 0 && ReadRange(p.reveal_pcm, byte_offset, target, bytes);
 }
 
 bool ContentPackReader::ReadPromptPcm(const ContentQuestion& q,

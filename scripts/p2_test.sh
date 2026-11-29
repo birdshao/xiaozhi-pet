@@ -673,3 +673,30 @@ PYTHONPATH="$ROOT" python3 -m tools.tuantuan_series pack-draft --output "$BUILD/
   "$ROOT/tests/cpp/test_action_guide.cc" \
   -o "$BUILD/test_action_guide"
 "$BUILD/test_action_guide"
+
+# V9 slice 3D: KPB2 v4 interactive books (Shake / FaceDown / DialTurn + reveal
+# frame + optional reveal PCM / built-in chime + bedtime & !motion_enabled
+# fallbacks) and enriched daily companion reactions across temperaments.
+PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/interactive-test" >/dev/null
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$SRC" \
+  "$ROOT/firmware/components/kid_app/src/book_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/content_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/story_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/story_pack_file_port.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/personality.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_bank.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_phrases.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_calendar.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_session.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/rhythm_scheduler.cc" \
+  "$ROOT/firmware/components/kid_app/src/wav_clip.cc" \
+  "$ROOT/tests/cpp/test_interactive_book.cc" \
+  -o "$BUILD/test_interactive_book"
+"$BUILD/test_interactive_book" "$BUILD/interactive-test/books" "$ROOT/tests/fixtures/kpb2"

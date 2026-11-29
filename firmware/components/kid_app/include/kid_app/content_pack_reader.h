@@ -36,6 +36,15 @@ struct ContentSegment {
     uint32_t offset = 0, bytes = 0, crc = 0;
 };
 
+// V9 B3 (KPB2 v4): optional in-page story action that reveals a second frame.
+enum class PageAction : uint8_t {
+    None = 0,
+    Shake = 1,     // gentle shake (e.g. apples fall from a tree)
+    FaceDown = 2,  // flip face-down then up (e.g. sky turns dark and stars shine)
+    DialTurn = 3,  // turn the dial (e.g. find a kitten hiding in the grass)
+};
+const char* PageActionName(PageAction action);
+
 struct ContentPage {
     uint16_t number = 0;          // 1-based
     bool has_grey = false;        // KPB2 4-level page present
@@ -49,6 +58,11 @@ struct ContentPage {
     // the next page (END after the last); kNextEnd = an ending;
     // kNextRestart = back to page 1 ("read it again"); else a page number.
     uint16_t next = 0;
+    // KPB2 v4 interactive pages: optional action + 1-bit reveal frame and
+    // optional 24 kHz mono PCM16 reveal audio/narration.
+    PageAction action = PageAction::None;
+    ContentSegment reveal_mono{};
+    ContentSegment reveal_pcm{};
     uint32_t sample_rate = 0;
     uint16_t channels = 0, bits = 0;
 };
@@ -122,10 +136,11 @@ public:
     uint16_t Revision() const { return revision_; }     // 0 for KPB1
     uint16_t PageCount() const { return count_; }
     uint16_t QuestionCount() const { return question_count_; }
-    // KPB2 version 2 (linear) or 3 (may branch / belong to a series); 0 for
-    // KPB1.
+    // KPB2 version 2 (linear), 3 (may branch / belong to a series) or 4
+    // (in-page interactive actions); 0 for KPB1.
     uint16_t Version() const { return version_; }
     bool Branching() const { return branching_; }
+    bool Interactive() const { return interactive_; }
     // Series (v3): id 0 = standalone. index is 1-based of count; next is the
     // content id of the following book (0 = last in the series).
     uint16_t SeriesId() const { return series_id_; }
@@ -150,6 +165,10 @@ public:
     bool ReadPagePcm(uint16_t page, uint32_t byte_offset, void* target,
                      size_t bytes);
     bool ReadPageText(uint16_t page, char* target, size_t capacity);
+    // KPB2 v4 reveal frame (48,000 B 1-bit) and optional reveal PCM16.
+    bool ReadRevealMono(uint16_t page, uint8_t* target, size_t capacity);
+    bool ReadRevealPcm(uint16_t page, uint32_t byte_offset, void* target,
+                       size_t bytes);
 
     bool ReadPromptPcm(const ContentQuestion& q, uint32_t byte_offset,
                        void* target, size_t bytes);
@@ -179,6 +198,7 @@ private:
     uint16_t revision_ = 0;
     uint16_t version_ = 0;
     bool branching_ = false;
+    bool interactive_ = false;
     uint16_t series_id_ = 0, series_index_ = 0, series_count_ = 0, series_next_ = 0;
     uint16_t count_ = 0;
     uint16_t question_count_ = 0;
