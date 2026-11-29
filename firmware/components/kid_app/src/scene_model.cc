@@ -2599,6 +2599,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
 }
 
 #include "shelf_draw.inc"  // V9: the bookshelf picture
+#include "guide_draw.inc"  // V10: compact child action hint badges
 
 }  // namespace
 
@@ -2621,6 +2622,7 @@ void SceneComposer::Render(const SceneModel& model, MonoFrame& output) {
     } else {
         HomeScene(output, model);
     }
+    RenderActionGuideOverlay(output, model);
 }
 
 }  // namespace kid_app

@@ -645,3 +645,31 @@ PYTHONPATH="$ROOT" python3 -m tools.tuantuan_series pack-draft --output "$BUILD/
   "$ROOT/tests/cpp/test_v9_2b_stars.cc" \
   -o "$BUILD/test_v9_2b_stars"
 "$BUILD/test_v9_2b_stars"
+
+# V10 UX action guide: first-entry prompts, wrong-dial gentle coaching with
+# >=10s cooldown, 10s idle reminders, two-syllable fallback & safe hint badges.
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$ROOT/firmware/components/kid_app/src/action_guide.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_bank.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_phrases.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_phrases.cc" \
+  "$ROOT/firmware/components/kid_app/src/personality.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/wav_clip.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_content.cc" \
+  "$ROOT/firmware/components/kid_app/src/motion_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/book_shelf.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_view.cc" \
+  "$ROOT/firmware/components/kid_app/src/selftest_script.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/firmware/components/kid_app/src/refresh_planner.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_refresh_gate.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_controller.cc" \
+  "$ROOT/tests/cpp/test_action_guide.cc" \
+  -o "$BUILD/test_action_guide"
+"$BUILD/test_action_guide"

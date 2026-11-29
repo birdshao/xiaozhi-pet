@@ -1,5 +1,6 @@
 #include "kid_app/sound_bank.h"
 
+#include "kid_app/action_guide.h"
 #include "kid_app/care_phrases.h"
 #include "kid_app/game_rules.h"
 #include "kid_app/home_menu.h"
@@ -61,6 +62,32 @@ int16_t ToneSample(const Note& note, size_t i) {
     const float s = std::sin(w) + 0.25f * std::sin(2.0f * w);
     return static_cast<int16_t>(0.2f * 32767.0f * env * s / 1.25f);
 }
+
+size_t GuideToneTotalSamples(uint16_t guide_id) {
+    if (!IsGuideClipId(guide_id)) return 0;
+    const GuideTonePair pair = GuideFallbackTones(guide_id);
+    if (!pair.hz1 || !pair.hz2) return 0;
+    return NoteSamples({pair.hz1, pair.ms1}) + (kRate * pair.gap_ms / 1000) +
+           NoteSamples({pair.hz2, pair.ms2});
+}
+
+size_t RenderGuideTone(uint16_t guide_id, size_t offset, int16_t* out, size_t max) {
+    const size_t total = GuideToneTotalSamples(guide_id);
+    if (!out || total == 0 || offset >= total) return 0;
+    const GuideTonePair pair = GuideFallbackTones(guide_id);
+    const Note first{pair.hz1, pair.ms1};
+    const Note second{pair.hz2, pair.ms2};
+    const size_t n1 = NoteSamples(first);
+    const size_t gap = kRate * pair.gap_ms / 1000;
+    const size_t count = std::min(max, total - offset);
+    for (size_t k = 0; k < count; ++k) {
+        const size_t pos = offset + k;
+        if (pos < n1) out[k] = ToneSample(first, pos);
+        else if (pos < n1 + gap) out[k] = 0;
+        else out[k] = ToneSample(second, pos - n1 - gap);
+    }
+    return count;
+}
 }  // namespace
 
 size_t ChimeSamples(PhraseContext context) {
@@ -99,6 +126,7 @@ const char* SoundSourceName(SoundClip::Source source) {
         case SoundClip::Source::Pack: return "pack";
         case SoundClip::Source::Embedded: return "embedded";
         case SoundClip::Source::Chime: return "chime";
+        case SoundClip::Source::GuideTone: return "guide_tone";
         case SoundClip::Source::None: break;
     }
     return "none";
@@ -112,6 +140,8 @@ size_t SoundClip::Copy(size_t offset, int16_t* out, size_t max) {
             return wav_.Copy(offset, out, n);
         case Source::Chime:
             return RenderChime(chime_, offset, out, n);
+        case Source::GuideTone:
+            return RenderGuideTone(guide_id_, offset, out, n);
         case Source::Pack:
             // KPS1 stores little-endian PCM16, the ESP32-S3's own order.
             return pack_ && pack_->ReadPcm(info_, static_cast<uint32_t>(offset * 2), out, n * 2)
@@ -159,6 +189,16 @@ bool SoundBank::LoadPhrase(uint16_t phrase_id, SoundClip* out) const {
 bool SoundBank::LoadGameRule(uint16_t game_id, SoundClip* out) const {
     const uint16_t id = GameRuleKpsId(game_id);
     return out && id != 0 && FromPack(id, out);
+}
+
+bool SoundBank::LoadGuideClip(uint16_t guide_id, SoundClip* out) const {
+    if (!out || !IsGuideClipId(guide_id)) return false;
+    if (FromPack(guide_id, out)) return true;
+    *out = SoundClip{};
+    out->source = SoundClip::Source::GuideTone;
+    out->guide_id_ = guide_id;
+    out->samples = GuideToneTotalSamples(guide_id);
+    return out->samples > 0;
 }
 
 bool SoundBank::LoadCareLine(uint16_t care_id, SoundClip* out) const {

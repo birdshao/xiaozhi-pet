@@ -1677,6 +1677,7 @@ BOARD_WORKER = r'''
             HandleSleepAction(sleep_flow_.Request(NowMs()));
             return;
         }
+        if (pet_mode_.load()) ObserveGuideInput(event.kind);
         // V4-06: a running mini game takes the dial (long press = home).
         if (GameActive()) {
             HandleGameInput(event.kind);
@@ -1752,6 +1753,8 @@ BOARD_WORKER = r'''
             auto scene = UnpackPetScene(last_pet_scene_.load());
             scene.home_selection = index;
             last_pet_scene_.store(PackPetScene(scene));
+            if (!selftest_seen_.load() && index == 0 && MicEnabledNow() && !quiet_hours_.load())
+                scene.hint = kid_app::ActionHint::BootTalk;
             pet_mailbox_.Publish(scene);
             ESP_LOGI(TAG, "PET_HOME_SELECT index=%u", index);
             prompt_scheduler_.OnSelect(index, NowMs());
@@ -2190,6 +2193,7 @@ BOARD_WORKER = r'''
             UpdateEnvTips(state);  // V4-03
             UpdateVoiceCommand(state);  // V6-02
             UpdateWakeGuard(state);  // V9: after the command, see UpdateWakeGuard
+            UpdateActionGuide(state);  // V10: first-entry, wrong-input & 10s idle coaching
             if (!pet_mode_.load() && sleep_flow_.Cancel()) {
                 sleep_active_.store(false);
                 ESP_LOGI(TAG, "PET_SLEEP_CANCELLED reason=pet_off");
@@ -2870,6 +2874,7 @@ BOARD_WORKER = r'''
             const bool game = request.game != 0 && !rule_recorded;  // V4-06 mini-game clip
             // V8: a request with only care lines plays care[0] now.
             const bool care = !phrase && !game && !rule_recorded && request.care_count != 0;
+            const bool guide = !phrase && !game && !rule_recorded && !care && request.guide != 0;
             const auto context =
                 static_cast<kid_app::PhraseContext>(phrase ? request.phrase - 1 : 0);
             const bool bedtime = phrase && context == kid_app::PhraseContext::Bedtime;
@@ -2939,12 +2944,18 @@ BOARD_WORKER = r'''
                 key = "id";
                 what = request.care[0];
             }
+            if (guide) {  // V10: PET_GUIDE_* id=<guide clip id 750..799>
+                kind = "GUIDE";
+                key = "id";
+                what = request.guide;
+            }
             kid_app::SoundClip clip;
             kid_app::GameClip game_clip;
             if (game     ? !kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,
                                                 &game_clip)
                 : rule_recorded ? false  // already loaded into rule_clip
                 : care   ? !sound_bank_.LoadCareLine(request.care[0], &clip)
+                : guide  ? !sound_bank_.LoadGuideClip(request.guide, &clip)
                 : phrase ? !sound_bank_.LoadPhrase(phrase_id, &clip)
                          : !sound_bank_.LoadOption(request.index, &clip)) {
                 ESP_LOGW(TAG, "PET_%s_FAILED %s=%u reason=clip", kind, key, what);
@@ -2954,8 +2965,9 @@ BOARD_WORKER = r'''
             else if (rule_recorded) clip = rule_clip;
             const uint64_t session =
                 (uint64_t{(game || rule_recorded) ? 0x47414D45u
-                          : care ? 0x43415245u : phrase ? 0x50485253u
-                                                        : 0x50524F4Du} << 32) |
+                          : care ? 0x43415245u : guide ? 0x47554944u
+                          : phrase ? 0x50485253u
+                                   : 0x50524F4Du} << 32) |
                 request.token;
             if (game)
                 ESP_LOGI(TAG, "PET_GAME_PLAY clip=%u src=%s token=%u samples=%u", what,
@@ -2964,6 +2976,11 @@ BOARD_WORKER = r'''
                          static_cast<unsigned>(clip.samples));
             else if (rule_recorded)
                 ESP_LOGI(TAG, "PET_GAME_PLAY clip=%u src=%s token=%u samples=%u", what,
+                         kid_app::SoundSourceName(clip.source),
+                         static_cast<unsigned>(request.token),
+                         static_cast<unsigned>(clip.samples));
+            else if (guide)
+                ESP_LOGI(TAG, "PET_GUIDE_PLAY id=%u src=%s token=%u samples=%u", what,
                          kid_app::SoundSourceName(clip.source),
                          static_cast<unsigned>(request.token),
                          static_cast<unsigned>(clip.samples));
@@ -5121,6 +5138,7 @@ BOARD_WORKER = r'''
             case GameMode::Motion: {
                 const uint8_t pending = motion_gesture_.exchange(0);
                 if (pending) {
+                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     const auto before = motion_.View();
                     const auto out =
                         motion_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
@@ -5132,16 +5150,20 @@ BOARD_WORKER = r'''
             }
             case GameMode::Play: {  // V8
                 const uint8_t pending = motion_gesture_.exchange(0);
-                if (pending)
+                if (pending) {
+                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     ApplyPlayOutput(play_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                }
                 DrainPlayWindows();
                 if (game_active_.load()) ApplyPlayOutput(play_.Tick(NowMs()));
                 break;
             }
             case GameMode::Care: {  // V8: gestures and resting windows, then the clock
                 const uint8_t pending = care_gesture_.exchange(0);
-                if (pending)
+                if (pending) {
+                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     ApplyCareOutput(care_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                }
                 const uint8_t answer = habit_answer_.exchange(0);  // the habit tick's result
                 if (answer) ApplyCareOutput(care_.Confirm(answer == 1, NowMs()));
                 const uint8_t window = care_window_.exchange(0);
@@ -5258,6 +5280,148 @@ BOARD_WORKER = r'''
                  mode, kid_app::GameEndName(result.end), reason, static_cast<unsigned>(result.played),
                  static_cast<unsigned>(result.rounds), static_cast<unsigned>(result.correct),
                  static_cast<unsigned>(result.game_id), growth ? 1 : 0, posted ? 1 : 0);
+    }
+
+    // ---- V10 child action guidance & anti-stuck coaching (pet_input only) ----
+    kid_app::ActionGuideTracker action_guide_;
+    std::atomic<uint32_t> guide_tokens_{0};
+    uint16_t pending_guide_clip_ = 0;
+    uint32_t pending_guide_ms_ = 0;
+
+    kid_app::GuideEnv GuideEnvNow() const {
+        kid_app::GuideEnv env{};
+        env.quiet_hours = quiet_hours_.load();
+        env.motion_enabled = motion_enabled_.load();
+        env.mic_enabled = MicEnabledNow();
+        return env;
+    }
+
+    kid_app::SceneModel ActiveGuideSceneNow() {
+        SceneStateLock lock(scene_state_mutex_);
+        if (game_active_.load()) {
+            kid_app::SceneModel scene{};
+            if (game_mode_ == GameMode::Care) {
+                scene.kind = kid_app::SceneKind::Care;
+                scene.care = care_.View();
+                return scene;
+            }
+            scene.kind = kid_app::SceneKind::Game;
+            scene.game = game_mode_ == GameMode::Menu       ? game_menu_.View()
+                         : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
+                         : game_mode_ == GameMode::Motion   ? motion_.View()
+                         : game_mode_ == GameMode::Play     ? play_.View()
+                         : game_mode_ == GameMode::Sound    ? SoundViewNow()
+                         : mic_session_                     ? mic_game_.View()
+                                                            : game_.View();
+            return scene;
+        }
+        if (pet_event_mode_.load() == kid_app::PetMode::Story) {
+            const auto sp = static_cast<StoryPhase>(story_phase_.load());
+            if (sp == StoryPhase::Shelf) return kid_app::ShelfScene(shelf_view_);
+            if (book_.Active()) return book_.Scene();
+        }
+        return UnpackPetScene(last_pet_scene_.load());
+    }
+
+    void PostGuideClip(uint16_t clip_id, bool defer_if_busy) {
+        if (!clip_id || selftest_seen_.load() || !pet_mode_.load() || napping_.load() ||
+            ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
+            return;
+        }
+        if (defer_if_busy && prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_)) {
+            pending_guide_clip_ = clip_id;
+            pending_guide_ms_ = NowMs();
+            return;
+        }
+        kid_app::PromptRequest request{};
+        request.guide = clip_id;
+        request.token = guide_tokens_.fetch_add(1) + 1;
+        PostPrompt(request);
+    }
+
+    void FlushPendingGuideClip() {
+        if (!pending_guide_clip_) return;
+        if (selftest_seen_.load() || NowMs() - pending_guide_ms_ > 8000 || !pet_mode_.load() ||
+            napping_.load() || ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
+            pending_guide_clip_ = 0;
+            return;
+        }
+        if (!prompt_queue_ || uxQueueMessagesWaiting(prompt_queue_)) return;
+        kid_app::PromptRequest request{};
+        request.guide = pending_guide_clip_;
+        request.care_next = true;
+        request.token = guide_tokens_.fetch_add(1) + 1;
+        PostPrompt(request);
+        pending_guide_clip_ = 0;
+    }
+
+    void PublishGuideEmphasis(kid_app::ActionHint hint, bool emphasis) {
+        if (selftest_seen_.load() || sleep_active_.load() || ParentMenuOpen()) return;
+        SceneStateLock lock(scene_state_mutex_);
+        if (game_active_.load()) {
+            kid_app::SceneModel scene{};
+            if (game_mode_ == GameMode::Care) {
+                scene.kind = kid_app::SceneKind::Care;
+                scene.care = care_.View();
+            } else {
+                scene.kind = kid_app::SceneKind::Game;
+                scene.game = game_mode_ == GameMode::Menu       ? game_menu_.View()
+                             : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
+                             : game_mode_ == GameMode::Motion   ? motion_.View()
+                             : game_mode_ == GameMode::Play     ? play_.View()
+                             : game_mode_ == GameMode::Sound    ? PublishableSoundView()
+                             : mic_session_                     ? mic_game_.View()
+                                                                : game_.View();
+                if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
+            }
+            scene.hint = hint;
+            scene.guide_emphasis = emphasis;
+            pet_mailbox_.Publish(scene);
+            return;
+        }
+        if (pet_event_mode_.load() == kid_app::PetMode::Story &&
+            static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+            auto scene = kid_app::ShelfScene(shelf_view_);
+            scene.hint = hint;
+            scene.guide_emphasis = emphasis;
+            pet_mailbox_.Publish(scene);
+            return;
+        }
+        if (kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) {
+            auto scene = WithVoiceFace(UnpackPetScene(last_pet_scene_.load()));
+            scene.hint = hint;
+            scene.guide_emphasis = emphasis;
+            pet_mailbox_.Publish(scene);
+        }
+    }
+
+    void ApplyGuideDecision(const kid_app::GuideDecision& d, bool defer_clip) {
+        if (selftest_seen_.load() || d.reason == kid_app::GuideReason::None) return;
+        ESP_LOGI(TAG, "PET_ACTION_GUIDE reason=%s hint=%s clip=%u redraw=%d",
+                 kid_app::GuideReasonName(d.reason), kid_app::ActionHintName(d.hint),
+                 static_cast<unsigned>(d.clip_id), d.redraw ? 1 : 0);
+        if (d.clip_id) PostGuideClip(d.clip_id, defer_clip);
+        if (d.redraw) PublishGuideEmphasis(d.hint, d.emphasis);
+    }
+
+    void ObserveGuideInput(kid_app::InputKind kind) {
+        if (selftest_seen_.load()) return;
+        const auto env = GuideEnvNow();
+        action_guide_.OnScene(ActiveGuideSceneNow(), NowMs(), env);
+        ApplyGuideDecision(action_guide_.OnInput(kind, NowMs(), env), false);
+    }
+
+    void UpdateActionGuide(DeviceState state) {
+        FlushPendingGuideClip();
+        if (selftest_seen_.load() || !pet_mode_.load() || sleep_active_.load() ||
+            sleep_flow_.Active() || napping_.load() || ParentMenuOpen() ||
+            state != kDeviceStateIdle) {
+            return;
+        }
+        const uint32_t now = NowMs();
+        const auto env = GuideEnvNow();
+        ApplyGuideDecision(action_guide_.OnScene(ActiveGuideSceneNow(), now, env), true);
+        ApplyGuideDecision(action_guide_.Tick(now, env), false);
     }
 
     // ---- V8 care and growth (docs/V8_CARE_AND_GROWTH.md) ----
@@ -6961,6 +7125,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/play_content.h"\n'
         '#include "kid_app/activity_list.h"\n'
         '#include "kid_app/activity_recommend.h"\n'
+        '#include "kid_app/action_guide.h"\n'
         '#include "kid_app/care_session.h"\n'
         '#include "kid_app/growth_stage.h"\n'
         '#include "kid_app/care_calendar.h"\n'

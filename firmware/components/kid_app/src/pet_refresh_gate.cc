@@ -7,7 +7,8 @@ bool PetRefreshGate::Equal(const SceneModel& a, const SceneModel& b) {
            a.book_page == b.book_page && a.home_selection == b.home_selection &&
            a.pose == b.pose && a.status == b.status && a.parent == b.parent &&
            a.game == b.game && a.care == b.care &&  // V8 care cards, hearts, progress
-           a.shelf == b.shelf;  // V9 bookshelf: moon, read ticks
+           a.shelf == b.shelf &&                    // V9 bookshelf: moon, read ticks
+           a.hint == b.hint && a.guide_emphasis == b.guide_emphasis;
 }
 
 bool PetRefreshGate::Request(const SceneModel& scene) {
