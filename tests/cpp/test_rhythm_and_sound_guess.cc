@@ -8,6 +8,7 @@
 #include "kid_app/melody_synth.h"
 #include "kid_app/memory_store.h"
 #include "kid_app/mini_game.h"
+#include "kid_app/play_content.h"
 #include "kid_app/refresh_planner.h"
 #include "kid_app/rhythm_game.h"
 #include "kid_app/scene_model.h"
@@ -301,7 +302,7 @@ void TestRhythmSessionAndScene() {
     }
 
     MemoryEvent mem{};
-    assert(GameCompletedMemoryEvent(s.Result(), kLocalEventBit, 100, &mem));
+    assert(GameCompletedMemoryEvent(s.Result(), 11, 100, &mem));
     assert(mem.kind == MemoryEventKind::GameCompleted);
     assert(mem.source == MemorySource::Device);
     assert(mem.option == kRhythmBandGameId);
@@ -465,7 +466,7 @@ void PlayOneSoundGuessSession(SoundGuessCategory cat, const SoundPackReader* pac
     }
 
     MemoryEvent mem{};
-    assert(GameCompletedMemoryEvent(s.Result(), kLocalEventBit, 101, &mem));
+    assert(GameCompletedMemoryEvent(s.Result(), 12, 101, &mem));
     assert(mem.source == MemorySource::Device);
     assert(mem.option == SoundGuessGameId(cat));
 }
