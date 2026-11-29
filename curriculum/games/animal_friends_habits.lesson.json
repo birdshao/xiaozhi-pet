@@ -1,0 +1,155 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.animal_friends_habits.v1",
+  "game_id": "animal_habits",
+  "content_id": 20034,
+  "revision": 1,
+  "title": "小动物朋友与生活习性",
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "original-preschool-exercises",
+    "reference_url": null,
+    "copied_assets": false,
+    "notes": "酷团团原创小动物认知与生活习性问答课，纯语言特征描述与内置动物图卡互动，不使用任何模拟动物叫声。"
+  },
+  "guidance": {
+    "opening": "你好呀，欢迎来到小动物朋友乐园！听一听小动物住在哪里、爱做什么，帮团团把它们找出来吧。",
+    "right": "答对啦！你真是小动物们的好朋友呢。",
+    "try_again": "没关系，再想一想它住在哪里、长什么样，换一张试试吧。",
+    "reveal": "原来是这位小动物朋友呀，记住它的本领，我们看下一题吧。",
+    "completed": "太棒啦，你认识了这么多小动物的生活习性！想再玩一局还是回首页呢？",
+    "bye": "小动物朋友们向你挥挥手说再见，下次再一起来玩吧！"
+  },
+  "rounds": [
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "cat",
+      "question_art": "cat",
+      "prompt": "动物小课堂开始啦！看上面的图卡，长着长胡须、走路静悄悄的是谁呀？",
+      "answer": "cat",
+      "options": [
+        {"art": "cat", "label": "小猫"},
+        {"art": "fish", "label": "小鱼"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "fish",
+      "question_art": "fish",
+      "prompt": "看看上面的图卡，住在清清河水里、摇着尾巴游来游去的是谁？",
+      "answer": "fish",
+      "options": [
+        {"art": "bird", "label": "小鸟"},
+        {"art": "fish", "label": "小鱼"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "bird",
+      "question_art": "bird",
+      "prompt": "长着一对轻巧翅膀、会在高高树枝上搭窝的是谁呢？",
+      "answer": "bird",
+      "options": [
+        {"art": "bird", "label": "小鸟"},
+        {"art": "dog", "label": "小狗"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "dog",
+      "question_art": "dog",
+      "prompt": "摇着尾巴帮家里看门、喜欢到草地上散步的好朋友是谁？",
+      "answer": "dog",
+      "options": [
+        {"art": "cat", "label": "小猫"},
+        {"art": "dog", "label": "小狗"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "fish",
+      "question_art": "listen",
+      "prompt": "仔细听习性谜语：没有小脚丫，在水里吐泡泡睡觉的是谁？",
+      "answer": "fish",
+      "options": [
+        {"art": "fish", "label": "小鱼"},
+        {"art": "cat", "label": "小猫"},
+        {"art": "dog", "label": "小狗"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "听一听：清晨飞上蓝天找小虫吃、披着羽毛衣裳的是谁呀？",
+      "answer": "bird",
+      "options": [
+        {"art": "dog", "label": "小狗"},
+        {"art": "bird", "label": "小鸟"},
+        {"art": "fish", "label": "小鱼"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "cat",
+      "question_art": "listen",
+      "prompt": "脚底有软软的小肉垫，喜欢晒太阳理毛毛的是哪位朋友？",
+      "answer": "cat",
+      "options": [
+        {"art": "bird", "label": "小鸟"},
+        {"art": "fish", "label": "小鱼"},
+        {"art": "cat", "label": "小猫"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "dog",
+      "question_art": "listen",
+      "prompt": "小鼻子特别灵，爱啃硬骨头、最喜欢陪主人跑步的是谁？",
+      "answer": "dog",
+      "options": [
+        {"art": "dog", "label": "小狗"},
+        {"art": "cat", "label": "小猫"},
+        {"art": "bird", "label": "小鸟"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "fish",
+      "question_art": "listen",
+      "prompt": "小池塘和荷叶底下是它的家，用鳃呼吸离不开水的是谁？",
+      "answer": "fish",
+      "options": [
+        {"art": "cat", "label": "小猫"},
+        {"art": "fish", "label": "小鱼"},
+        {"art": "dog", "label": "小狗"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "最后一题：叼来小树枝和干草做温暖鸟窝的是哪位小动物？",
+      "answer": "bird",
+      "options": [
+        {"art": "fish", "label": "小鱼"},
+        {"art": "dog", "label": "小狗"},
+        {"art": "bird", "label": "小鸟"}
+      ]
+    }
+  ]
+}

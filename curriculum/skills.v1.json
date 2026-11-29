@@ -17,6 +17,11 @@
       "age_band": "3-5"
     },
     {
+      "id": "math.more_less",
+      "name": "多一个与少一个",
+      "age_band": "3-5"
+    },
+    {
       "id": "language.action_verbs",
       "name": "动作与日常词汇",
       "age_band": "3-5"
@@ -29,6 +34,16 @@
     {
       "id": "science.animal_sounds",
       "name": "根据声音辨别动物",
+      "age_band": "3-5"
+    },
+    {
+      "id": "science.animal_habits",
+      "name": "动物特征与生活习性",
+      "age_band": "3-5"
+    },
+    {
+      "id": "social.daily_habits",
+      "name": "规律作息与卫生礼貌",
       "age_band": "3-5"
     }
   ]

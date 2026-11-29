@@ -236,6 +236,9 @@ def stage_game(lesson_file: Path, audio_map_file: Path, stage_dir: Path,
             "Original game prompts and builtin artwork. WAV recordings and "
             "educational content must be reviewed by an adult."),
     }
+    auto_session = audio_map_file.parent / "session_audio.json"
+    if session_audio_file is None and "guidance" in lesson and auto_session.is_file():
+        session_audio_file = auto_session
     if session_audio_file is not None:
         _attach_session_audio(stage_dir, session_audio_file, lesson["lesson_uid"], game, attribution)
     write_json(stage_dir / "lesson.json", lesson)

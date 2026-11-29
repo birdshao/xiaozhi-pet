@@ -20,6 +20,15 @@ from tools.game_pack import SIZED_ART
 GAME_ICONS = {
     "match_shape": "认形状", "count": "数数", "big_small": "比较大小", "animal_sound": "听声找动物",
 }
+SKILL_ICONS = {
+    "math.shapes_basic": "认识图形与配对",
+    "math.count_1_5": "数数与数量对应",
+    "math.size_compare": "比较大小",
+    "math.more_less": "多一个与少一个",
+    "science.animal_sounds": "听声找动物",
+    "science.animal_habits": "动物特征与生活习性",
+    "social.daily_habits": "规律作息与卫生礼貌",
+}
 SESSION_CUES = {
     "right": "答对任一道题",
     "try_again": "答错且本题还能重试",
@@ -152,13 +161,19 @@ def make_game_review_packet(stage_dir: Path) -> dict:
                 '</div>')
         pages.append(
             '<section id="round-' + str(i) + '"><h2>第 ' + str(i) + ' 题 · ' +
-            escape(GAME_ICONS[source["kind"]]) + '</h2>' +
+            escape(SKILL_ICONS.get(source["skill"], GAME_ICONS[source["kind"]])) + '</h2>' +
             '<div class="hint">教学目标：' + escape(source["skill"]) + '</div>'
             '<div class="question">' + _schematic(source["question_art"]) +
             '<div><strong>' + escape(item["prompt"]) +
             '</strong><audio controls preload="none" src="../' +
             escape(item["prompt_audio"], quote=True) + '"></audio></div></div>' +
             '<div class="options">' + ''.join(options) + '</div></section>')
+    opening_note = ""
+    if "guidance" in lesson:
+        opening_note = (
+            '<section id="lesson-opening"><h2>开场教学引导语</h2><p>'
+            + escape(lesson["guidance"]["opening"]) + '</p></section>'
+        )
     session_clips = []
     for slot, rel in game.get("session_audio", {}).items():
         spoken = attributes["session_audio"]["clips"][slot]["spoken_text"]
@@ -219,7 +234,7 @@ def make_game_review_packet(stage_dir: Path) -> dict:
         '（低音量、削波、长静音等指标只供参考，仍须逐句试听）。</p>'
         + warning_list +
         '<p>候选哈希：<code>' + candidate["checked_hash"] + '</code></p></div>' + credits
-        + session_html + ''.join(pages) + '</body></html>')
+        + opening_note + session_html + ''.join(pages) + '</body></html>')
     (output / "index.html").write_text(html, encoding="utf-8")
     report = {
         "schema_version": "GAMEREVIEW1",

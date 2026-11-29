@@ -1,0 +1,155 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.daily_good_habits.v1",
+  "game_id": "good_habits",
+  "content_id": 20036,
+  "revision": 1,
+  "title": "团团好习惯课堂",
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "original-preschool-exercises",
+    "reference_url": null,
+    "copied_assets": false,
+    "notes": "酷团团原创日常好习惯与礼貌素养课：转拨轮播报行为选项，引导规律作息、清洁卫生与友爱礼貌。"
+  },
+  "guidance": {
+    "opening": "你好呀，我是懂礼貌、讲卫生的团团！转转拨轮听听每个做法，帮团团选出棒棒的好习惯吧。",
+    "right": "选得太好啦！团团也要向你学习这个好习惯。",
+    "try_again": "想一想怎样做更健康、更有礼貌呢？再转拨轮听听另一张吧。",
+    "reveal": "原来这样做才是最棒的好习惯呀，我们一起记住它吧。",
+    "completed": "太棒啦，你是闪闪发光的好习惯小达人！想再玩一局还是回首页呢？",
+    "bye": "每天坚持好习惯，身体棒棒心情好，我们下次再见啦！"
+  },
+  "rounds": [
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "star",
+      "question_art": "listen",
+      "prompt": "好习惯课堂开课啦！早上起床太阳升起来了，团团先做什么精神好？",
+      "answer": "star",
+      "options": [
+        {"art": "star", "label": "刷牙洗脸精神好"},
+        {"art": "circle", "label": "蒙着被子不洗脸"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "heart",
+      "question_art": "listen",
+      "prompt": "刚从外面玩球回来，开饭前小手脏脏的，应该先做什么呢？",
+      "answer": "heart",
+      "options": [
+        {"art": "square", "label": "直接伸手抓饭吃"},
+        {"art": "heart", "label": "用流动水洗净小手"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "blocks3",
+      "question_art": "blocks3",
+      "prompt": "地板上散落着搭完的积木，玩好玩具以后应该怎么做呀？",
+      "answer": "blocks3",
+      "options": [
+        {"art": "blocks3", "label": "把积木收进玩具盒"},
+        {"art": "ball_big", "label": "把玩具丢得满地都是"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "cat",
+      "question_art": "cat",
+      "prompt": "好朋友递给团团一块小饼干，团团最有礼貌的做法是什么？",
+      "answer": "cat",
+      "options": [
+        {"art": "triangle", "label": "抢过来转身就跑"},
+        {"art": "cat", "label": "双手接住说谢谢"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "circle",
+      "question_art": "listen",
+      "prompt": "吃完甜甜的晚饭准备休息前，怎样保护白白的小牙齿不生虫？",
+      "answer": "circle",
+      "options": [
+        {"art": "circle", "label": "上上下下认真刷牙"},
+        {"art": "dots2", "label": "含着糖果去睡觉"},
+        {"art": "square", "label": "不刷牙直接钻被窝"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "dog",
+      "question_art": "dog",
+      "prompt": "在院子里遇到邻居伯伯和好朋友时，怎样打招呼最友善？",
+      "answer": "dog",
+      "options": [
+        {"art": "blocks1", "label": "低着头大喊大叫"},
+        {"art": "dog", "label": "微笑招手说你好"},
+        {"art": "triangle", "label": "躲在后面推别人"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "ball_small",
+      "question_art": "ball_small",
+      "prompt": "在公园里两个人都想玩同一个小皮球，怎样做大家最开心？",
+      "answer": "ball_small",
+      "options": [
+        {"art": "ball_big", "label": "抱紧皮球谁也不给"},
+        {"art": "dots3", "label": "坐在地上哭闹发火"},
+        {"art": "ball_small", "label": "商量好一起轮流玩"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "heart",
+      "question_art": "heart",
+      "prompt": "走路不小心轻轻碰到了小伙伴，团团应该马上怎么说？",
+      "answer": "heart",
+      "options": [
+        {"art": "heart", "label": "温和地说声对不起"},
+        {"art": "square", "label": "假装没看见跑开"},
+        {"art": "blocks2", "label": "怪别人挡了自己的路"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "bird",
+      "question_art": "listen",
+      "prompt": "跑完步满头大汗口渴了，喝什么对小朋友的身体最健康？",
+      "answer": "bird",
+      "options": [
+        {"art": "dots5", "label": "一口气吃好多冰块"},
+        {"art": "bird", "label": "慢慢喝杯温白开水"},
+        {"art": "triangle", "label": "只喝甜甜的汽水"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "social.daily_habits",
+      "target": "star",
+      "question_art": "star",
+      "prompt": "最后一题：夜里小星星亮起来，到了睡觉时间应该怎么做？",
+      "answer": "star",
+      "options": [
+        {"art": "ball_big", "label": "在床上大声蹦蹦跳"},
+        {"art": "blocks4", "label": "吵着还要熬夜玩玩具"},
+        {"art": "star", "label": "盖好小被子安静入睡"}
+      ]
+    }
+  ]
+}

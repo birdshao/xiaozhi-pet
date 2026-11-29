@@ -1,0 +1,156 @@
+{
+  "schema_version": "GAMELESSON1",
+  "lesson_uid": "preschool.shapes_and_stars.v1",
+  "game_id": "shapes_stars",
+  "content_id": 20031,
+  "revision": 1,
+  "title": "认识图形与配对进阶",
+  "locale": "zh-Hans",
+  "age_band": "3-5",
+  "review": {
+    "status": "draft"
+  },
+  "source": {
+    "origin": "original-preschool-exercises",
+    "reference_url": null,
+    "copied_assets": false,
+    "notes": "酷团团原创 3–5 岁图形认知与听特征配对进阶课。仅使用固件内置 KPG1 形状图卡。"
+  },
+  "guidance": {
+    "opening": "你好呀，我是团团！今天我们一起来认识可爱的图形朋友，慢慢看、轻轻转拨轮就好。",
+    "right": "找对啦，真棒！这两个图形长得一模一样呢。",
+    "try_again": "没关系，再仔细看看边边和角角，换一张图卡试试吧。",
+    "reveal": "原来是这一张图形呀，我们记住它，继续看下一题吧。",
+    "completed": "太棒啦，图形小课堂顺利完成！想再玩一局还是回首页呢？",
+    "bye": "今天认图形特别认真，我们下次再一起玩吧！"
+  },
+  "rounds": [
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "circle",
+      "question_art": "circle",
+      "prompt": "图形小课堂开始啦！看看上面圆溜溜的卡片，找出一样的圆形吧。",
+      "answer": "circle",
+      "options": [
+        {"art": "circle", "label": "圆形"},
+        {"art": "square", "label": "正方形"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "square",
+      "question_art": "square",
+      "prompt": "四条边整整齐齐，请从下面两张卡里找出一样的正方形。",
+      "answer": "square",
+      "options": [
+        {"art": "triangle", "label": "三角形"},
+        {"art": "square", "label": "正方形"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "star",
+      "question_art": "star",
+      "prompt": "一闪一闪亮晶晶，看上面的图卡，哪一张也是星星？",
+      "answer": "star",
+      "options": [
+        {"art": "star", "label": "星星"},
+        {"art": "heart", "label": "爱心"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "triangle",
+      "question_art": "triangle",
+      "prompt": "现在变成三张卡喽！数数有三个尖尖角，找出一样的三角形。",
+      "answer": "triangle",
+      "options": [
+        {"art": "circle", "label": "圆形"},
+        {"art": "triangle", "label": "三角形"},
+        {"art": "square", "label": "正方形"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "heart",
+      "question_art": "heart",
+      "prompt": "弯弯像颗温暖的小红心，请找出和上面一样的爱心吧。",
+      "answer": "heart",
+      "options": [
+        {"art": "star", "label": "星星"},
+        {"art": "circle", "label": "圆形"},
+        {"art": "heart", "label": "爱心"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "star",
+      "question_art": "star",
+      "prompt": "五个小尖角真神气，从下面三张图卡里找出星星吧。",
+      "answer": "star",
+      "options": [
+        {"art": "triangle", "label": "三角形"},
+        {"art": "star", "label": "星星"},
+        {"art": "square", "label": "正方形"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "circle",
+      "question_art": "circle",
+      "prompt": "没有尖角、可以滚来滚去，快把和上面一样的圆形找出来。",
+      "answer": "circle",
+      "options": [
+        {"art": "heart", "label": "爱心"},
+        {"art": "square", "label": "正方形"},
+        {"art": "circle", "label": "圆形"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "triangle",
+      "question_art": "listen",
+      "prompt": "竖起小耳朵听特征：像小山峰一样有三个角，请找出三角形。",
+      "answer": "triangle",
+      "options": [
+        {"art": "triangle", "label": "三角形"},
+        {"art": "circle", "label": "圆形"},
+        {"art": "heart", "label": "爱心"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "square",
+      "question_art": "listen",
+      "prompt": "听一听找图形：像小手帕一样四四方方的，请找出正方形。",
+      "answer": "square",
+      "options": [
+        {"art": "star", "label": "星星"},
+        {"art": "square", "label": "正方形"},
+        {"art": "triangle", "label": "三角形"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "math.shapes_basic",
+      "target": "star",
+      "question_art": "listen",
+      "prompt": "最后一题挑战：夜空里一闪一闪有五个角，请找出星星。",
+      "answer": "star",
+      "options": [
+        {"art": "heart", "label": "爱心"},
+        {"art": "circle", "label": "圆形"},
+        {"art": "star", "label": "星星"}
+      ]
+    }
+  ]
+}

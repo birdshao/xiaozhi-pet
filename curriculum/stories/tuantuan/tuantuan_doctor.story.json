@@ -1,0 +1,105 @@
+{
+  "status": "draft",
+  "book_id": "tuantuan_doctor",
+  "content_id": 1024,
+  "revision": 1,
+  "title": "勇敢的小团团",
+  "series": {
+    "id": 2,
+    "index": 4,
+    "count": 5,
+    "next_content_id": 1025
+  },
+  "note": "情绪安抚绘本：温和体检故事，消除幼儿看医生与体检焦虑，含一道页内理解题。",
+  "pages": [
+    {
+      "text": "今天是健康体检日。妈妈牵着团团，走进明亮又温暖的保健诊室。",
+      "art": {
+        "bg": "clinic",
+        "props": [
+          ["window", 630, 125, 72],
+          ["mama_cat", 230, 195, 86],
+          ["height_chart", 510, 210, 88]
+        ],
+        "cat": [395, 250, 66, "surprised", 1]
+      }
+    },
+    {
+      "text": "小熊医生穿着白大褂，笑眯眯地招手：“你好呀小团团，欢迎你！”",
+      "art": {
+        "bg": "clinic",
+        "props": [
+          ["doctor_bear", 575, 205, 92],
+          ["speech_bubble", 405, 118, 48]
+        ],
+        "cat": [245, 235, 78, "happy", 1]
+      }
+    },
+    {
+      "text": "先靠着星星尺子站笔直。小熊医生夸道：“哇，团团比上次又长高啦！”",
+      "art": {
+        "bg": "clinic",
+        "props": [
+          ["height_chart", 220, 215, 95],
+          ["doctor_bear", 585, 210, 88]
+        ],
+        "cat": [335, 240, 76, "happy", 1]
+      }
+    },
+    {
+      "text": "小熊医生把捂暖的爱心听诊器贴在胸口：扑通、扑通，心跳真有力！",
+      "art": {
+        "bg": "clinic",
+        "props": [
+          ["doctor_bear", 575, 175, 82],
+          ["stethoscope", 405, 190, 56]
+        ],
+        "cat": [235, 190, 72, "happy", 1]
+      },
+      "question": {
+        "prompt": "小熊医生用什么听心跳呀？",
+        "answer": "stethoscope",
+        "options": [
+          {"key": "stethoscope", "label": "爱心听诊器", "icon": "stethoscope", "x": 192, "y": 344},
+          {"key": "ball", "label": "小皮球", "icon": "ball", "x": 512, "y": 344}
+        ]
+      }
+    },
+    {
+      "text": "“来，张大嘴巴说啊——”柔和的小手电照一照，小牙齿白白净净！",
+      "art": {
+        "bg": "clinic",
+        "props": [
+          ["doctor_bear", 585, 205, 88],
+          ["check_light", 425, 245, 48]
+        ],
+        "cat": [245, 230, 82, "yawn", 1]
+      }
+    },
+    {
+      "text": "妈妈抱抱团团：“就算有时轻轻点一下胳膊，深呼吸数一二三就好啦。”",
+      "art": {
+        "bg": "clinic",
+        "props": [
+          ["mama_cat", 245, 195, 88],
+          ["doctor_bear", 600, 210, 84]
+        ],
+        "cat": [405, 245, 70, "happy", -1]
+      }
+    },
+    {
+      "text": "小熊医生送给团团一枚勇敢小勋章。原来体检这么温和又安心！",
+      "art": {
+        "bg": "day",
+        "props": [
+          ["sun", 680, 82, 40],
+          ["doctor_bear", 595, 205, 86]
+        ],
+        "cat": [250, 230, 82, "happy", 1],
+        "foreground": [
+          ["brave_badge", 415, 295, 56]
+        ]
+      }
+    }
+  ]
+}
