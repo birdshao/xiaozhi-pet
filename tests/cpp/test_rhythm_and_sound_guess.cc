@@ -553,9 +553,11 @@ void TestDoubledBuiltinSongs() {
     assert(player.Open(0, ctx, catalog, &out));
     assert(player.View(0).phase == SongPhase::List && player.View(0).count == 10);
 
+    SongPlayer quiet_player;
     ctx.quiet_hours = true;
-    assert(player.Open(10, ctx, catalog, &out));
-    assert(player.View(10).phase == SongPhase::List && player.View(10).count == lullabies);
+    assert(quiet_player.Open(10, ctx, catalog, &out));
+    assert(quiet_player.View(10).phase == SongPhase::List &&
+           quiet_player.View(10).count == lullabies);
 }
 
 }  // namespace
