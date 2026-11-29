@@ -344,17 +344,32 @@ void TestStickersAndWardrobe() {
     const uint32_t d1 = Minute(2027, 1, 1);
     for (int d = 0; d < 14; ++d)
         c.Apply(Ev(id++, CareEventKind::HabitDone, MemorySource::Button, d1 + d * 1440));
+    // V9 Batch 2 stickers (bits 19..24):
+    for (int d = 0; d < 7; ++d)
+        c.Apply(Ev(id++, CareEventKind::ToothBrushed, MemorySource::Device, d1 + d * 1440));
+    // Sound star games (Candle=2, Clap=3) -> CategoryStars, plus 10 total stars -> TenStars.
+    for (uint16_t gid : {uint16_t(1), uint16_t(2), uint16_t(3), uint16_t(4)}) {
+        for (int k = 0; k < 3; ++k) c.NoteGameCompleted(gid, d1);
+    }
+    c.Apply(Ev(id++, CareEventKind::SeriesFinished, MemorySource::Device, d1, 0, 1));
+    c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, d1, 42, 0));
+    c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, d1, 42, 1));
     c.EarnStickers(g);
     assert(c.Stickers() == kAllStickers);
     for (size_t i = 0; i < WardrobeCount(); ++i) assert(WardrobeUnlocked(WardrobeAt(i), c.Stickers()));
     for (uint8_t s = 0; s < kStickerCount; ++s)
         assert(std::string(StickerName(static_cast<Sticker>(s))) != "unknown");
-    // Parent wipe: back to just met; birthday and the habit preset stay.
+    // Parent wipe: back to just met; birthday, habit preset, age band and mic switch stay.
     c.Apply(Ev(id++, CareEventKind::BirthdaySet, MemorySource::Parent, 0, 3, 8));
+    c.Apply(Ev(id++, CareEventKind::AgeBandSet, MemorySource::Parent, 0, 0, 2));
+    c.Apply(Ev(id++, CareEventKind::MicEnabledSet, MemorySource::Parent, 0, 0, 0));
     c.WipeChildData();
     assert(c.Stickers() == 0 && c.Worn(WearSlot::Head) == 0 && c.GetTotals().All() == 0 &&
            c.BirthMonth() == 3 && c.BirthDay() == 8 && c.GetHabit().habit == Habit::BrushTeeth &&
-           c.GetHabit().total == 0 && c.MostFed() == Food::None);
+           c.GetHabit().total == 0 && c.MostFed() == Food::None &&
+           c.GetAgeBand() == AgeBand::Age4 && !c.MicEnabled() && c.TotalStars() == 0 &&
+           c.ToothBrushes() == 0 && c.HandWashes() == 0 && c.WeekBits() == 0 &&
+           c.BranchBookId() == 0 && c.BranchEndingsMask() == 0);
 }
 
 void TestCodecStrict() {
@@ -750,13 +765,158 @@ void TestDressHabitAlbum() {
     // Album: pages of six; flips clamp; any press leaves.
     s.Start(CareKind::Album, Ctx(kAllStickers), 0, &out);
     v = s.View();
-    assert(v.pages == kAlbumPages && v.page == 0 && v.stickers == kAllStickers && kAlbumPages == 4);
+    assert(v.pages == kAlbumPages && v.page == 0 && v.stickers == kAllStickers && kAlbumPages == 5);
     assert(!s.Input(GameInput::Up, 1).redraw);
     for (int i = 0; i < 10; ++i) s.Input(GameInput::Down, 2);
     assert(s.View().page == kAlbumPages - 1);
     assert(s.Input(GameInput::Press, 3).finished);
     for (uint8_t k = 1; k <= static_cast<uint8_t>(CareKind::Album); ++k)
         assert(std::string(CareKindName(static_cast<CareKind>(k))) != "none");
+}
+
+void TestV9Batch2CareStore() {
+    // Source guard table: every new V9 kind x all 6 MemorySources.
+    const MemorySource all_sources[] = {
+        MemorySource::DialChoice, MemorySource::Button, MemorySource::Device,
+        MemorySource::Parent, MemorySource::Voice, MemorySource::Network,
+    };
+    const uint32_t m0 = Minute(2026, 11, 20, 8);
+    const uint32_t d0 = CareDay(m0);
+    uint64_t id = 5000;
+    for (MemorySource src : all_sources) {
+        CareStore t{};
+        const bool is_dev = src == MemorySource::Device;
+        const bool is_par = src == MemorySource::Parent;
+        assert((t.Apply(Ev(id++, CareEventKind::ToothBrushed, src, m0)) == CareResult::Applied) == is_dev);
+        assert((t.Apply(Ev(id++, CareEventKind::HandWashed, src, m0)) == CareResult::Applied) == is_dev);
+        assert((t.Apply(Ev(id++, CareEventKind::SeriesFinished, src, m0, 0, 1)) == CareResult::Applied) == is_dev);
+        assert((t.Apply(Ev(id++, CareEventKind::BranchEnding, src, m0, 10, 0)) == CareResult::Applied) == is_dev);
+        assert((t.Apply(Ev(id++, CareEventKind::AgeBandSet, src, 0, 0, 2)) == CareResult::Applied) == is_par);
+        assert((t.Apply(Ev(id++, CareEventKind::MicEnabledSet, src, 0, 0, 0)) == CareResult::Applied) == is_par);
+    }
+
+    // ToothBrushed streak, multi-brush same day, gap reset, HandWashed, stickers.
+    CareStore c{};
+    assert(!c.HasV5Data() && c.GetAgeBand() == AgeBand::Unset && c.MicEnabled());
+    assert(std::string(AgeBandName(AgeBand::Age6Plus)) == "6+");
+    for (int d = 0; d < 7; ++d) {
+        assert(c.Apply(Ev(id++, CareEventKind::ToothBrushed, MemorySource::Device,
+                          m0 + d * 1440)) == CareResult::Applied);
+    }
+    // Second brush on day 6 increments count without breaking streak.
+    assert(c.Apply(Ev(id++, CareEventKind::ToothBrushed, MemorySource::Device,
+                      m0 + 6 * 1440 + 600)) == CareResult::Applied);
+    assert(c.ToothBrushes() == 8 && c.ToothStreak() == 7 && c.ToothBest() == 7 &&
+           c.ToothLastDay() == d0 + 6);
+    // Gap resets streak to 1, best stays 7.
+    assert(c.Apply(Ev(id++, CareEventKind::ToothBrushed, MemorySource::Device,
+                      m0 + 9 * 1440)) == CareResult::Applied);
+    assert(c.ToothStreak() == 1 && c.ToothBest() == 7 && c.ToothBrushes() == 9);
+    assert(c.Apply(Ev(id++, CareEventKind::HandWashed, MemorySource::Device,
+                      m0 + 9 * 1440)) == CareResult::Applied);
+    assert(c.HandWashes() == 1);
+    assert(c.EarnStickers(MemoryStore::Growth{}) ==
+           (StickerBit(Sticker::FirstTooth) | StickerBit(Sticker::Tooth7)));
+
+    // Branch endings & series completion.
+    assert(c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, m0, 0, 0)) ==
+           CareResult::Rejected);  // book id 0 invalid
+    assert(c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, m0, 5, 8)) ==
+           CareResult::Rejected);  // ending index > 7 invalid
+    assert(c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, m0, 5, 1)) ==
+           CareResult::Applied);
+    assert(c.EarnStickers(MemoryStore::Growth{}) == 0);
+    assert(c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, m0, 5, 3)) ==
+           CareResult::Applied);
+    assert(c.BranchBookId() == 5 && c.BranchEndingsMask() == ((1u << 1) | (1u << 3)));
+    assert(c.EarnStickers(MemoryStore::Growth{}) == StickerBit(Sticker::Explorer));
+    // Switching to another branch book resets the mask; Explorer sticker stays.
+    assert(c.Apply(Ev(id++, CareEventKind::BranchEnding, MemorySource::Device, m0, 6, 0)) ==
+           CareResult::Applied);
+    assert(c.BranchBookId() == 6 && c.BranchEndingsMask() == 1u &&
+           (c.Stickers() & StickerBit(Sticker::Explorer)));
+    assert(c.Apply(Ev(id++, CareEventKind::SeriesFinished, MemorySource::Device, m0, 0, 0)) ==
+           CareResult::Rejected);
+    assert(c.Apply(Ev(id++, CareEventKind::SeriesFinished, MemorySource::Device, m0, 0, 2)) ==
+           CareResult::Applied);
+    assert(c.Stickers() & StickerBit(Sticker::SeriesDone));
+
+    // Stars 0..3 cap, CategoryStars, TenStars, unknown id ignored safely.
+    CareStore st{};
+    assert(StarSlotOfGameId(1) == 0 && StarSlotOfGameId(5) == 4 && StarSlotOfGameId(21) == 5 &&
+           StarSlotOfGameId(29) == 13 && StarSlotOfGameId(31) == 14 && StarSlotOfGameId(39) == 22 &&
+           StarSlotOfGameId(30) == -1 && StarSlotOfGameId(100) == -1);
+    for (int k = 0; k < 5; ++k) st.NoteGameCompleted(2, m0);  // Candle capped at 3
+    assert(st.GameStars(2) == 3 && st.TotalStars() == 3 && !st.AnyCategoryAllStarred());
+    st.NoteGameCompleted(3, m0);  // Clap = 1 -> Sound star games (2, 3) all >= 1
+    assert(st.AnyCategoryAllStarred());
+    assert(st.EarnStickers(MemoryStore::Growth{}) == StickerBit(Sticker::CategoryStars));
+    for (uint16_t gid : {uint16_t(1), uint16_t(21), uint16_t(28)}) {
+        st.NoteGameCompleted(gid, m0);
+        st.NoteGameCompleted(gid, m0);
+    }
+    assert(st.TotalStars() == 10);
+    assert(st.EarnStickers(MemoryStore::Growth{}) == StickerBit(Sticker::TenStars));
+    st.NoteGameCompleted(105, m0);  // external pack id: no star crash/change
+    assert(st.TotalStars() == 10 && st.GameStars(105) == 0);
+
+    // 7-day rolling review window.
+    CareStore wk{};
+    wk.Apply(Ev(id++, CareEventKind::Fed, MemorySource::DialChoice, m0, 0, 1));
+    wk.Apply(Ev(id++, CareEventKind::Bathed, MemorySource::Device, m0));
+    wk.NoteGameCompleted(1, m0);
+    assert(wk.WeekAnchorDay() == d0 && wk.WeekMaskOn(d0) == (kWeekEat | kWeekCare | kWeekPlay));
+    wk.Apply(Ev(id++, CareEventKind::Fed, MemorySource::DialChoice, m0 + 3 * 1440, 0, 2));
+    assert(wk.WeekAnchorDay() == d0 + 3 && wk.WeekMaskOn(d0 + 3) == kWeekEat &&
+           wk.WeekMaskOn(d0 + 1) == 0 && wk.WeekMaskOn(d0) == (kWeekEat | kWeekCare | kWeekPlay));
+    // Jump >= 7 days clears old days.
+    wk.NoteWeekActivity(d0 + 12, kWeekHabit);
+    assert(wk.WeekAnchorDay() == d0 + 12 && wk.WeekMaskOn(d0 + 12) == kWeekHabit &&
+           wk.WeekMaskOn(d0 + 3) == 0);
+
+    // Strict canonical v5 extension codec + 256-bit single-bit-flip fuzz.
+    assert(c.Apply(Ev(id++, CareEventKind::AgeBandSet, MemorySource::Parent, 0, 0, 3)) ==
+           CareResult::Applied);
+    assert(c.Apply(Ev(id++, CareEventKind::MicEnabledSet, MemorySource::Parent, 0, 0, 0)) ==
+           CareResult::Applied);
+    assert(c.HasV5Data());
+    uint8_t base[CareStore::kBytes], ext[CareStore::kV5ExtBytes];
+    assert(c.Encode(base, sizeof(base)) && c.EncodeV5Ext(ext, sizeof(ext)));
+    CareStore round{};
+    assert(CareStore::Decode(base, sizeof(base), &round) && round.DecodeV5Ext(ext, sizeof(ext)) &&
+           round == c);
+    size_t v5_rejected = 0;
+    for (size_t i = 0; i < sizeof(ext); ++i) {
+        for (int bit = 0; bit < 8; ++bit) {
+            uint8_t x[CareStore::kV5ExtBytes];
+            std::memcpy(x, ext, sizeof(x));
+            x[i] ^= static_cast<uint8_t>(1u << bit);
+            CareStore d = round;
+            if (!d.DecodeV5Ext(x, sizeof(x))) {
+                assert(d == round);  // untouched on failure
+                ++v5_rejected;
+                continue;
+            }
+            uint8_t y[CareStore::kV5ExtBytes];
+            assert(d.EncodeV5Ext(y, sizeof(y)) && std::memcmp(x, y, sizeof(x)) == 0);
+        }
+    }
+    assert(v5_rejected > 25);
+    // Explicit invalid v5 fields rejected.
+    auto bad_ext = [&](auto mutate) {
+        uint8_t x[CareStore::kV5ExtBytes];
+        std::memcpy(x, ext, sizeof(x));
+        mutate(x);
+        CareStore d = round;
+        const bool ok = d.DecodeV5Ext(x, sizeof(x));
+        if (!ok) assert(d == round);
+        return !ok;
+    };
+    assert(bad_ext([](uint8_t* x) { x[0] = 2; }));        // bad format
+    assert(bad_ext([](uint8_t* x) { x[1] = 5; }));        // age_band > 4
+    assert(bad_ext([](uint8_t* x) { x[2] = 2; }));        // reserved flag bit
+    assert(bad_ext([](uint8_t* x) { x[3] = 0; }));        // book id non-zero, mask 0
+    assert(bad_ext([](uint8_t* x) { x[23] = 0x10; }));    // week_bits top nibble non-zero
 }
 
 }  // namespace
@@ -776,6 +936,7 @@ int main() {
     TestBathTickleNoFalseTriggers();
     TestBrushLullTidyDiary();
     TestDressHabitAlbum();
-    std::puts("PASS: V8 care rules, guards, codec, festivals, diary and care sessions");
+    TestV9Batch2CareStore();
+    std::puts("PASS: V8/V9 care rules, guards, v5 codec, festivals, diary and care sessions");
     return 0;
 }

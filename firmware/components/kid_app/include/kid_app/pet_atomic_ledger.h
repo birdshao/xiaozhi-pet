@@ -27,8 +27,12 @@ namespace kid_app {
 // settings and the next commit writes v3. Schema v4 (V8) appends the
 // CareStore (needs, taste, stickers, wardrobe, habit, birthday) the same
 // way: v1..v3 blobs load with an empty care store and the next commit
-// writes v4 to the other slot. Not the legacy kid_pet or kid_bridge NVS
-// format.
+// writes v4 to the other slot. Schema v5 (V9 2A) appends the 32-byte
+// CareStore v5 extension (game stars, tooth/hand counts & tooth streak,
+// 7-day review bits, age band, mic switch, branching book endings) before
+// the CRC: v1..v4 blobs load cleanly with defaulted v5 fields and the next
+// commit writes v5 to the other slot. Not the legacy kid_pet or kid_bridge
+// NVS format.
 // One task must own this object (do not call from HTTP/ISR callbacks).
 class PetAtomicLedger {
 public:
@@ -36,13 +40,15 @@ public:
                                        PetDeviceBridge::kCapacity * 24 + 4;
     static constexpr size_t kV2Bytes = kV1Bytes + MemoryStore::kBytes;
     static constexpr size_t kV3Bytes = kV2Bytes + ParentSettingsCodec::kBytes;
-    static constexpr size_t kBytes = kV3Bytes + CareStore::kBytes;
+    static constexpr size_t kV4Bytes = kV3Bytes + CareStore::kBytes;
+    static constexpr size_t kBytes = kV4Bytes + CareStore::kV5ExtBytes;
     class Store {
     public:
         using Blob = std::array<uint8_t, kBytes>;
         virtual ~Store() = default;
-        // On Ok, *length is the stored size: kBytes (v4), kV3Bytes, kV2Bytes or kV1Bytes
-        // (older, in the prefix of *out). Any other size fails decode as corrupt.
+        // On Ok, *length is the stored size: kBytes (v5), kV4Bytes, kV3Bytes,
+        // kV2Bytes or kV1Bytes (older, in the prefix of *out). Any other size
+        // fails decode as corrupt.
         virtual BlobReadStatus Read(unsigned slot, Blob* out, size_t* length) = 0;
         virtual bool Write(unsigned slot, const Blob& value) = 0;
     };

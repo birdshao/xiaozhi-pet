@@ -538,9 +538,22 @@ class StateSyncTests(unittest.TestCase):
                     self.snapshot(ledger_schema=4, stickers="0")):
             result = self.put(bad)
             self.assertEqual(result.status_code, 422, bad.get("stickers"))
-        self.assertEqual(self.put(self.snapshot(ledger_schema=5, stickers=[])).json()["detail"],
+        self.assertEqual(self.put(self.snapshot(ledger_schema=6, stickers=[])).json()["detail"],
                          "UNSUPPORTED_LEDGER_SCHEMA")
-        # A worst-case v4 snapshot (all 32 ids) still fits the size limit.
+        # V9 2A (ledger schema 5): new stickers 19..24 named; 4 -> 5 upgrade is duplicate.
+        v5_base = self.snapshot(generation=50, ledger_schema=4, stickers=[0, 7])
+        self.assertEqual(self.put(v5_base).json()["result"], "accepted")
+        v5_up = dict(v5_base, ledger_schema=5, battery={"pct": 80, "charging": False})
+        self.assertEqual(self.put(v5_up).json()["result"], "duplicate")
+        self.assertEqual(self.table("SELECT ledger_schema FROM device_state")[0][0], 5)
+        v5_new = self.snapshot(generation=51, ledger_schema=5,
+                               stickers=[19, 20, 21, 22, 23, 24])
+        self.assertEqual(self.put(v5_new).json()["result"], "accepted")
+        self.assertEqual(self.memories()["memory"]["stickers"], [
+            {"id": 19, "name": "first_tooth"}, {"id": 20, "name": "tooth_7"},
+            {"id": 21, "name": "ten_stars"}, {"id": 22, "name": "category_stars"},
+            {"id": 23, "name": "series_done"}, {"id": 24, "name": "explorer"}])
+        # A worst-case v5 snapshot (all 32 ids) still fits the size limit.
         top = 2 ** 53 - 1
         worst = self.snapshot(
             ledger_schema=4, stickers=list(range(32)), generation=2 ** 63 - 1, fw_version="x" * 40,

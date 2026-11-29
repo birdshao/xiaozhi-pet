@@ -308,7 +308,7 @@ size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capac
 
     Writer w{out, capacity};
     w.Format("{\"schema_version\":\"2.0\",\"generation\":%" PRIu64
-             ",\"ledger_schema\":4,\"fw_version\":\"%s\",\"rtc_day\":%" PRIu32,
+             ",\"ledger_schema\":5,\"fw_version\":\"%s\",\"rtc_day\":%" PRIu32,
              in.generation, in.fw_version, in.rtc_day);
     w.Format(",\"pet\":{\"mode\":\"%s\",\"mood\":\"%s\",\"interaction_count\":%" PRIu32
              ",\"active_page\":%u,\"quiet\":%s}",

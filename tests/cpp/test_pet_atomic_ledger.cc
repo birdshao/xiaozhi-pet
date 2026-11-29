@@ -211,7 +211,8 @@ int main() {
     static_assert(Ledger::kV1Bytes==1480, "Atomic journal v1 format is frozen");
     static_assert(Ledger::kV2Bytes==1768, "v2 appends the 288 byte memory block");
     static_assert(Ledger::kV3Bytes==1796, "v3 appends the 28 byte parent settings");
-    static_assert(Ledger::kBytes==1892, "v4 appends the 96 byte care store");
+    static_assert(Ledger::kV4Bytes==1892, "v4 appends the 96 byte care store");
+    static_assert(Ledger::kBytes==1924, "v5 appends the 32 byte care v5 extension");
     TestAtomicFeedCommitCrashAndAck();
     TestCapacityAndNoLostUpdates();
     TestStrictMigrationAndCorruption();

@@ -63,7 +63,7 @@ CASES = {
                   pet=("QUIET", "SLEEPY", 0xFFFFFFFF, 0xFFFF, True), battery=(100, False),
                   awaiting=[MAX_ID - i for i in range(8)],
                   receipts=[(MAX_ID - 100 - i, "rejected") for i in range(16)],
-                  stickers=list(range(19))),
+                  stickers=list(range(25))),
 }
 
 
@@ -73,7 +73,7 @@ def reference_snapshot(case):
     body = {
         "schema_version": "2.0",
         "generation": case["generation"],
-        "ledger_schema": 4,  # V8: the care store rides in the ledger
+        "ledger_schema": 5,  # V9 2A: care v5 extension rides in the ledger
         "fw_version": "pet-2026.11.06",
         "rtc_day": case["rtc_day"],
         "pet": {"mode": mode, "mood": mood, "interaction_count": count, "active_page": page,

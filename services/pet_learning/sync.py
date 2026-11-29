@@ -34,13 +34,14 @@ from .memory_codec import (CodecError, MILESTONES, Memory, decode_memory,
 from .routers.parent import check_origin, client_ip
 
 SCHEMA_VERSION = "2.0"
-LEDGER_SCHEMAS = frozenset({3, 4})
-# V8 (ledger schema 4): sticker ids are bit numbers of kid_app::Sticker
-# (care_store.h), append-only. Unknown ids from a newer device are kept
-# and shown without a name.
+LEDGER_SCHEMAS = frozenset({3, 4, 5})
+# V8 (ledger schema 4) + V9 Batch 2 (ledger schema 5): sticker ids are bit
+# numbers of kid_app::Sticker (care_store.h), append-only. Unknown ids from
+# a newer device are kept and shown without a name.
 STICKERS = ("first_book", "five_books", "ten_books", "first_game", "ten_games", "first_like",
             "seven_days", "first_feed", "ten_feeds", "first_bath", "first_brush", "first_tickle",
-            "first_lull", "habit_3", "habit_7", "habit_14", "birthday", "festival", "care_star")
+            "first_lull", "habit_3", "habit_7", "habit_14", "birthday", "festival", "care_star",
+            "first_tooth", "tooth_7", "ten_stars", "category_stars", "series_done", "explorer")
 MAX_STICKER_ID = 31
 # Compact JSON at every schema maximum is 4440 bytes (test_worst_case_snapshot_fits_the_limit).
 MAX_STATE_BYTES = 5120
@@ -242,15 +243,19 @@ class StateSync:
             ledger["stickers"] = snap.stickers
         canonical = json.dumps(ledger, sort_keys=True, separators=(",", ":"))
         state_sha = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-        # V8 firmware update: the first ledger-v4 snapshot repeats the last
-        # v3 generation (loading never commits) with an empty sticker list.
-        # Its v3 view hashes like the stored row: same state, new schema.
-        upgrade_sha = None
-        if snap.ledger_schema == 4 and snap.stickers == []:
+        # Firmware schema upgrade (v3->v4, v3->v5, v4->v5): the first snapshot
+        # after OTA repeats the previous generation (loading never commits) with
+        # identical ledger content. Accept it as duplicate rather than conflict.
+        upgrade_shas: dict[int, str] = {}
+        if snap.ledger_schema in (4, 5) and snap.stickers == []:
             v3 = {k: v for k, v in ledger.items() if k != "stickers"}
             v3["ledger_schema"] = 3
-            upgrade_sha = hashlib.sha256(json.dumps(v3, sort_keys=True, separators=(",", ":"))
-                                         .encode("utf-8")).hexdigest()
+            upgrade_shas[3] = hashlib.sha256(
+                json.dumps(v3, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        if snap.ledger_schema == 5:
+            v4 = dict(ledger, ledger_schema=4)
+            upgrade_shas[4] = hashlib.sha256(
+                json.dumps(v4, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         full = json.dumps(snap.model_dump(), sort_keys=True, separators=(",", ":"))
         upload_sha = hashlib.sha256(full.encode("utf-8")).hexdigest()
 
@@ -270,14 +275,14 @@ class StateSync:
                 acked = self._accept(db, device_id, snap, memory, settings, state_sha, now,
                                      upload_sha=upload_sha)
             elif snap.generation == row["generation"]:
+                prior_sha = upgrade_shas.get(row["ledger_schema"])
                 if hmac.compare_digest(row["state_sha"], state_sha):
                     result = "duplicate"
                     acked = self._accept(db, device_id, snap, memory, settings, state_sha, now,
                                          project=False, upload_sha=upload_sha)
-                elif (upgrade_sha is not None and row["ledger_schema"] == 3 and
-                      hmac.compare_digest(row["state_sha"], upgrade_sha)):
-                    # Schema upgrade of the same generation (V8 OTA): not a
-                    # conflict; store the v4 hash and the (empty) stickers.
+                elif prior_sha is not None and hmac.compare_digest(row["state_sha"], prior_sha):
+                    # Schema upgrade of the same generation (V8/V9 OTA): not a
+                    # conflict; store the new schema hash and stickers.
                     result = "duplicate"
                     acked = self._accept(db, device_id, snap, memory, settings, state_sha, now,
                                          upload_sha=upload_sha)

@@ -118,7 +118,7 @@ void TestRealV3BlobUpgrades(const std::string& dir) {
            CommitResult::Duplicate);
     assert(disk.writes == 0);  // loading never writes
 
-    // First V8 commit: v4 into the other slot; the v3 slot stays as rollback.
+    // First commit on v5 firmware: v5 into the other slot; the v3 slot stays as rollback.
     uint32_t earned = 0;
     assert(l.RecordCare(Care(200, CareEventKind::Fed, MemorySource::DialChoice, kMinute, 0, 1),
                         &earned) == CommitResult::Committed);
@@ -128,7 +128,7 @@ void TestRealV3BlobUpgrades(const std::string& dir) {
     assert(earned & StickerBit(Sticker::FirstLike));
     assert(disk.lengths[1] == Ledger::kBytes && disk.lengths[0] == Ledger::kV3Bytes &&
            disk.slots[0] == v3_bytes);
-    assert(ActiveSlot(disk) == 1 && disk.slots[1][4] == 4 && disk.slots[1][5] == 0);  // v4
+    assert(ActiveSlot(disk) == 1 && disk.slots[1][4] == 5 && disk.slots[1][5] == 0);  // v5
 
     Ledger after(disk);
     assert(after.Load() == Ledger::LoadResult::Ready);
@@ -138,26 +138,85 @@ void TestRealV3BlobUpgrades(const std::string& dir) {
     assert(after.RecordCare(Care(200, CareEventKind::Fed, MemorySource::DialChoice, kMinute, 0, 1)) ==
            CommitResult::Duplicate);
 
-    // A corrupt care section is a corrupt v4 blob: the v3 slot is used.
+    // A corrupt care section is a corrupt v5 blob: the v3 slot is used.
     FakeNvs bad = disk;
-    bad.slots[1][Ledger::kV3Bytes - 4 + 95] = 1;  // reserved byte of the care store
+    bad.slots[1][Ledger::kV3Bytes - 4 + 95] = 1;  // reserved byte of the base care store
     PutCrc(bad.slots[1].data(), Ledger::kBytes);
     Ledger fallback(bad);
     assert(fallback.Load() == Ledger::LoadResult::Ready);
     assert(fallback.Generation() == 5 && fallback.Care() == CareStore{});
-    // A v3-sized blob that claims version 4 is corrupt.
+    // A v3-sized blob that claims version 5 is corrupt.
     FakeNvs liar = FromV3Fixture(dir);
-    liar.slots[0][4] = 4;
+    liar.slots[0][4] = 5;
     PutCrc(liar.slots[0].data(), Ledger::kV3Bytes);
     Ledger rejected(liar);
     assert(rejected.Load() == Ledger::LoadResult::Corrupt);
-    // A v4-sized blob that claims version 3 is corrupt too.
-    FakeNvs liar4 = disk;
-    liar4.present[0] = false;
-    liar4.slots[1][4] = 3;
-    PutCrc(liar4.slots[1].data(), Ledger::kBytes);
-    Ledger rejected4(liar4);
-    assert(rejected4.Load() == Ledger::LoadResult::Corrupt);
+    // A v5-sized blob that claims version 4 is corrupt too.
+    FakeNvs liar5 = disk;
+    liar5.present[0] = false;
+    liar5.slots[1][4] = 4;
+    PutCrc(liar5.slots[1].data(), Ledger::kBytes);
+    Ledger rejected5(liar5);
+    assert(rejected5.Load() == Ledger::LoadResult::Corrupt);
+}
+
+void TestRealV4BlobUpgradesToV5(const std::string& dir) {
+    const auto v4 = ReadFile(dir + "/v4_pre_v9.bin");
+    assert(v4.size() == Ledger::kV4Bytes);
+    FakeNvs disk;
+    disk.present[0] = true;
+    disk.lengths[0] = v4.size();
+    std::memcpy(disk.slots[0].data(), v4.data(), v4.size());
+    const auto v4_bytes = disk.slots[0];
+
+    Ledger l(disk);
+    assert(l.Load() == Ledger::LoadResult::Ready);
+    assert(l.Generation() == 5);
+    assert(l.Care().FoodCount(Food::Fish) == 1 &&
+           (l.Care().Stickers() & StickerBit(Sticker::FirstFeed)) &&
+           l.Care().BirthMonth() == 5 && l.Care().BirthDay() == 20 &&
+           l.Care().GetHabit().habit == Habit::BrushTeeth);
+    // Defaulted v5 extension fields before the first v5 commit:
+    assert(!l.Care().HasV5Data() && l.Care().GetAgeBand() == AgeBand::Unset &&
+           l.Care().MicEnabled() && l.Care().TotalStars() == 0);
+    assert(disk.writes == 0);
+
+    // First v5 commit goes to slot 1; slot 0 retains the untouched v4 blob as rollback.
+    uint32_t earned = 0;
+    assert(l.RecordCare(Care(250, CareEventKind::ToothBrushed, MemorySource::Device, kMinute),
+                        &earned) == CommitResult::Committed);
+    assert(earned & StickerBit(Sticker::FirstTooth));
+    assert(disk.lengths[1] == Ledger::kBytes && disk.lengths[0] == Ledger::kV4Bytes &&
+           disk.slots[0] == v4_bytes && disk.slots[1][4] == 5);
+
+    // Reboot loads v5 cleanly.
+    Ledger reboot(disk);
+    assert(reboot.Load() == Ledger::LoadResult::Ready && reboot.Generation() == 6 &&
+           reboot.Care() == l.Care() && reboot.Care().ToothBrushes() == 1 &&
+           reboot.Care().WeekMaskOn(kDay) == kWeekCare);
+
+    // Corrupt v5 extension byte falls back to the intact v4 slot 0.
+    FakeNvs bad_ext = disk;
+    bad_ext.slots[1][Ledger::kV4Bytes - 4 + 2] = 0x02;  // reserved flag bit in v5 ext
+    PutCrc(bad_ext.slots[1].data(), Ledger::kBytes);
+    Ledger fb(bad_ext);
+    assert(fb.Load() == Ledger::LoadResult::Ready && fb.Generation() == 5 &&
+           fb.Care().FoodCount(Food::Fish) == 1 && fb.Care().ToothBrushes() == 0);
+
+    // GameCompleted{Device} advances stars + stickers in the same atomic commit.
+    uint64_t gid = 260;
+    for (uint16_t game : {uint16_t(2), uint16_t(3)}) {
+        MemoryEvent ge{};
+        ge.id = gid++;
+        ge.kind = MemoryEventKind::GameCompleted;
+        ge.source = MemorySource::Device;
+        ge.day = kDay;
+        ge.option = game;
+        assert(reboot.RecordMemory(ge, kMinute) == CommitResult::Committed);
+    }
+    assert(reboot.Care().GameStars(2) == 1 && reboot.Care().GameStars(3) == 1 &&
+           (reboot.Care().Stickers() & StickerBit(Sticker::CategoryStars)) &&
+           (reboot.Care().WeekMaskOn(kDay) & kWeekPlay));
 }
 
 void TestGuardsReplayAndPowerLoss() {
@@ -168,9 +227,12 @@ void TestGuardsReplayAndPowerLoss() {
     // Voice and network never write care or growth: no commit at all.
     for (CareEventKind k : {CareEventKind::Fed, CareEventKind::Bathed, CareEventKind::HabitDone,
                             CareEventKind::Dressed, CareEventKind::HabitSet,
-                            CareEventKind::FestivalSeen}) {
+                            CareEventKind::FestivalSeen, CareEventKind::ToothBrushed,
+                            CareEventKind::HandWashed, CareEventKind::SeriesFinished,
+                            CareEventKind::BranchEnding, CareEventKind::AgeBandSet,
+                            CareEventKind::MicEnabledSet}) {
         for (MemorySource src : {MemorySource::Voice, MemorySource::Network}) {
-            assert(l.RecordCare(Care(300 + static_cast<uint64_t>(k), k, src, kMinute, 0, 1)) ==
+            assert(l.RecordCare(Care(300 + static_cast<uint64_t>(k), k, src, kMinute, 1, 1)) ==
                    CommitResult::Rejected);
         }
     }
@@ -248,10 +310,12 @@ void TestStickersMemoryAndWipe() {
 
 int main(int argc, char** argv) {
     const std::string dir = argc > 1 ? argv[1] : "tests/fixtures/ledger";
-    static_assert(Ledger::kV3Bytes == 1796 && Ledger::kBytes == 1892, "v4 = v3 + 96");
+    static_assert(Ledger::kV3Bytes == 1796 && Ledger::kV4Bytes == 1892 && Ledger::kBytes == 1924,
+                  "v4 = v3 + 96, v5 = v4 + 32");
     TestRealV3BlobUpgrades(dir);
+    TestRealV4BlobUpgradesToV5(dir);
     TestGuardsReplayAndPowerLoss();
     TestStickersMemoryAndWipe();
-    std::puts("PASS: V8 ledger v4: real v3 blob upgrade, care guards, replay, power loss, stickers");
+    std::puts("PASS: V9 ledger v5: real v3/v4 blob upgrade, care v5 ext, guards, replay, power loss, stickers");
     return 0;
 }
