@@ -416,71 +416,92 @@ class V10MediaBundleTests(unittest.TestCase):
         self.assertNotIn("好习惯课堂开课啦", concise)
         self.assertIn("开饭前应该先做什么", concise)
 
-        cjk_font = build_v10_media_bundle._load_cjk_font(16)
-        if cjk_font is not None:
-            # Verify upgraded eye-friendly spacious course layout:
-            # (a) Single-line top bar y in [6..34]
-            # (b) Enlarged stem box (304, 42, 680, 266) + pure paper breathing band y in [268..276]
-            # (c) Enlarged option cards y in [284..470] with big icon ink & bottom micro-label at y=446
+        cjk_bold = build_v10_media_bundle._load_cjk_bold_font(22)
+        if cjk_bold is not None:
+            # Verify upgraded bold-typography spacious course layout (zero icon shrinking!):
+            # (a) Top header y in [4..38]: left 20px Bold progress badge + right 21-22px Bold question bar
+            # (b) Unshrunk stem box (304, 42, 680, 266, r=96) + pure paper breathing band y in [269..276]
+            # (c) Right-rail 19px Bold `拨轮选卡 / 短按确认` in blank space y in [198..252]
+            # (d) Unshrunk option cards y in [284..470] (r=74/72) + 23-24px Bold black label at y=446
             for rel_course_png, is_two_opt in (
                 ("courses/daily_good_habits/round_01_screen.png", True),
-                ("courses/animal_friends_habits/round_01_screen.png", False),
+                ("courses/animal_friends_habits/round_01_screen.png", True),
+                ("courses/animal_friends_habits/round_06_screen.png", False),
             ):
                 with Image.open(self.out / rel_course_png) as cim:
                     lum = cim.convert("L")
-                    top_ext = lum.crop((48, 6, 752, 34)).getextrema()
-                    self.assertLess(top_ext[0], 140)
-                    self.assertGreater(top_ext[1], 235)
+                    badge_ext = lum.crop((16, 4, 196, 38)).getextrema()
+                    self.assertLessEqual(badge_ext[0], 20)
+                    self.assertGreaterEqual(badge_ext[1], 245)
 
-                    # Pure paper 18px breathing gap between stem bottom (266) and option top (284)
+                    top_q_ext = lum.crop((220, 4, 780, 38)).getextrema()
+                    self.assertLessEqual(top_q_ext[0], 20)
+                    self.assertGreaterEqual(top_q_ext[1], 245)
+
+                    # Pure paper breathing gap between stem bottom (266) and option highlight top (277)
                     gap_ext = lum.crop((312, 269, 672, 276)).getextrema()
                     self.assertGreaterEqual(gap_ext[0], 235, f"{rel_course_png} middle breathing band should stay clean")
 
-                    # Enlarged stem clue icon fills substantial central height inside (304, 42, 680, 266)
+                    # Unshrunk stem clue icon fills substantial central height inside (304, 42, 680, 266)
                     stem_ink = sum(1 for px in lum.crop((340, 62, 644, 246)).getdata() if px < 120)
                     self.assertGreater(stem_ink, 1800, f"{rel_course_png} stem clue art too small")
 
-                    # Enlarged first option card symbol & bottom micro-label
+                    # Right-rail blank space below dial icon carries bold `拨轮选卡 / 短按确认`
+                    rail_txt_ext = lum.crop((700, 198, 792, 252)).getextrema()
+                    self.assertLessEqual(rail_txt_ext[0], 20, f"{rel_course_png} missing right-rail bold gesture label")
+                    rail_txt_ink = sum(1 for px in lum.crop((700, 198, 792, 252)).getdata() if px < 80)
+                    self.assertGreater(rail_txt_ink, 180, f"{rel_course_png} right-rail gesture text too thin/small")
+
+                    # Unshrunk first option card symbol & pure-black 23-24px Bold bottom label
                     first_x0 = 106 if is_two_opt else 25
                     first_w = 280 if is_two_opt else 242
                     opt_art_ink = sum(
                         1
-                        for px in lum.crop((first_x0 + 24, 296, first_x0 + first_w - 24, 426)).getdata()
+                        for px in lum.crop((first_x0 + 24, 294, first_x0 + first_w - 24, 426)).getdata()
                         if px < 130
                     )
                     self.assertGreater(opt_art_ink, 1400, f"{rel_course_png} option icon too small")
-                    opt_lbl_ext = lum.crop((first_x0 + 20, 434, first_x0 + first_w - 20, 462)).getextrema()
-                    self.assertLess(opt_lbl_ext[0], 160)
+                    opt_lbl_crop = lum.crop((first_x0 + 20, 432, first_x0 + first_w - 20, 462))
+                    self.assertLessEqual(opt_lbl_crop.getextrema()[0], 20)
+                    opt_lbl_ink = sum(1 for px in opt_lbl_crop.getdata() if px < 80)
+                    self.assertGreater(opt_lbl_ink, 140, f"{rel_course_png} option bold Chinese label too small")
 
-            # Verify book bottom parent caption bar y in [436..478] & clean >=12px breathing gap y in [425..434]
+            # Verify book bottom bold parent caption bar y in [430..478], clean safety strip y in [425..427],
+            # and top-sky 18px Bold book-title + page-number corner badge!
             for rel_book_png in (
                 "books/tuantuan_garden/page_08_before.png",
                 "books/tuantuan_garden/page_08_after_reveal.png",
                 "books/tuantuan_garden/page_01_mono.png",
                 "books/tuantuan_moon/page_02_after_reveal.png",
+                "books/tuantuan_star/page_01_grey.png",
                 "books/interactive_test/page_01_after_reveal.png",
+                "books/interactive_test/page_04_mono.png",
             ):
                 with Image.open(self.out / rel_book_png) as bim:
                     lum_b = bim.convert("L")
-                    bar_crop = lum_b.crop((28, 438, 772, 476))
+                    bar_crop = lum_b.crop((16, 432, 784, 476))
                     ext = bar_crop.getextrema()
-                    self.assertEqual(ext[0], 0, f"{rel_book_png} caption bar missing crisp black text")
+                    self.assertEqual(ext[0], 0, f"{rel_book_png} caption bar missing crisp black ink")
                     self.assertEqual(ext[1], 255, f"{rel_book_png} caption bar missing pure white backing")
-                    # The 12px safety strip y in [425..434] right above y=436 caption bar has zero character/prop intrusion
-                    margin_vals = set(lum_b.crop((44, 425, 756, 434)).getdata())
+                    # Safety strip y in [425..427] right above y=428 outer halo has zero character/prop intrusion
+                    margin_vals = set(lum_b.crop((44, 425, 756, 427)).getdata())
                     self.assertEqual(
                         len(margin_vals),
                         1,
-                        f"{rel_book_png} foreground art intrudes into 12px margin above caption bar: {margin_vals}",
+                        f"{rel_book_png} foreground art intrudes into safety margin above caption bar: {margin_vals}",
                     )
+                    # Top sky band contains the 18px Bold rounded book-title + page-number badge
+                    sky_ext = lum_b.crop((10, 4, 790, 70)).getextrema()
+                    self.assertEqual(sky_ext[0], 0, f"{rel_book_png} missing sky corner badge ink")
+                    self.assertEqual(sky_ext[1], 255, f"{rel_book_png} missing sky corner badge backing")
 
-            # Before vs after_reveal right pill differs (action prompt -> warm reveal phrase)
+            # Before vs after_reveal right pill differs (solid black action pill -> framed white reveal pill)
             with Image.open(self.out / "books/tuantuan_garden/page_08_before.png") as b_im, Image.open(
                 self.out / "books/tuantuan_garden/page_08_after_reveal.png"
             ) as a_im:
                 self.assertNotEqual(
-                    b_im.convert("L").crop((540, 438, 772, 476)).tobytes(),
-                    a_im.convert("L").crop((540, 438, 772, 476)).tobytes(),
+                    b_im.convert("L").crop((520, 432, 784, 476)).tobytes(),
+                    a_im.convert("L").crop((520, 432, 784, 476)).tobytes(),
                 )
 
         # 2) Minimal Linux container fallback (`LCP_CJK_FONT=__none__`) never crashes
@@ -488,6 +509,7 @@ class V10MediaBundleTests(unittest.TestCase):
             "os.environ", {"LCP_CJK_FONT": "__none__"}
         ):
             self.assertIsNone(tuantuan_series._load_cjk_font(17))
+            self.assertIsNone(tuantuan_series._load_cjk_bold_font(22))
             fallback_page = Path(tmp) / "p_nofont.png"
             tuantuan_series.render_page(
                 {"bg": "night", "props": [], "cat": [240, 240, 72, "happy", 1], "foreground": []},

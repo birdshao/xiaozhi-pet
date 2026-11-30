@@ -237,6 +237,7 @@ def _pil():
 
 
 _load_cjk_font = tuantuan_series._load_cjk_font
+_load_cjk_bold_font = tuantuan_series._load_cjk_bold_font
 
 
 def _normalize_tts_mode(tts: str) -> str:
@@ -1853,6 +1854,21 @@ def _concise_course_prompt_zh(prompt_text: str, question_art: str = "") -> str:
             tail2 = "，".join(clauses[-2:])
             if len(tail2) >= 12:
                 clean = tail2
+    # Condense extra-long 2-clause prompts (> 27 chars) so 21px-22px Bold fits cleanly on one line
+    if len(clean) > 27:
+        for verbose, compact_phrase in (
+            ("尖顶小木屋门口放着香喷喷的大肉骨头，帮家里看门的好朋友是谁？", "木屋门口放着香喷喷肉骨头，帮家里看门的是谁？"),
+            ("摇晃的水草旁边冒出一串圆圆的小水泡，住在清清河水里游呀游的是谁？", "水草旁冒出圆圆小水泡，住在河水里游呀游的是谁？"),
+            ("香香的花朵旁边挂着六角形小蜂巢，飞来飞去勤劳采花蜜的是谁呀？", "花朵旁挂着六角形小蜂巢，飞来飞去采花蜜的是谁？"),
+            ("阿嚏！鼻子痒痒打喷嚏流鼻涕的时候，用什么轻轻捂住擦干净最有礼貌？", "阿嚏！打喷嚏流鼻涕时，用什么捂住擦干净最有礼貌？"),
+            ("跑完步满头大汗、水杯空空口渴啦，喝什么对小朋友的肚子最健康？", "跑完步满头大汗口渴啦，喝什么对小肚子最健康？"),
+            ("夏天大太阳晒得热乎乎，出门去公园散步时戴上什么不怕晒伤呢？", "大太阳晒得热乎乎，出门散步戴上什么不怕晒伤？"),
+            ("四条边整整齐齐，请从下面两张卡里找出和上面一样的正方形。", "四条边整整齐齐，请从下面找出一样的正方形。"),
+            ("地板上散落着搭完的积木和小球，玩好玩具以后应该怎么做呢？", "地板上散落着积木和小球，玩好玩具后应该怎么做？"),
+        ):
+            if clean == verbose:
+                clean = compact_phrase
+                break
     return clean
 
 
@@ -1865,13 +1881,18 @@ def _draw_centered_text(draw, cx: float, y_mid: float, text: str, *, font, fill:
 
 
 COURSE_SHORT_TITLES_ZH: dict[str, str] = {
+    "邮局卡片": "邮局卡片",
     "小小邮局分卡片": "小小邮局",
     "听声找动物": "听声找动物",
     "看图数一数": "看图数数",
+    "认识图形与配对进阶": "认识图形",
     "图形星星找朋友": "图形配对",
+    "大小比较与观察力": "大小比较",
     "大大小小比一比": "比比大小",
+    "数感进阶：点数与对应": "数感点数",
     "一到五数一数": "数数课堂",
     "小动物朋友与生活习性": "动物习性",
+    "积木高塔：多一个与少一个": "积木高塔",
     "搭积木算多一少一": "积木加减",
     "团团好习惯课堂": "好习惯",
 }
@@ -1881,7 +1902,9 @@ def _short_course_title_zh(raw_title: str) -> str:
     clean = raw_title.strip()
     if clean in COURSE_SHORT_TITLES_ZH:
         return COURSE_SHORT_TITLES_ZH[clean]
-    return clean if len(clean) <= 6 else clean[:5]
+    if "：" in clean:
+        clean = clean.split("：", 1)[0].strip()
+    return clean if len(clean) <= 5 else clean[:4]
 
 
 def _render_course_screen(
@@ -1893,39 +1916,51 @@ def _render_course_screen(
     course_title: str = "",
     prompt_text: str = "",
 ) -> bytes:
-    """Render an eye-friendly 800x480 ePaper course screen with large icons & top co-learning bar."""
+    """Render an eye-friendly 800x480 ePaper course screen with bold 20-24px CJK & unshrunk large icons."""
     image_mod, draw_mod, _ = _pil()
     # Warm off-white e-ink paper background ( luminance 245 )
     img = image_mod.new("L", (SCREEN_W, SCREEN_H), 245)
     d = draw_mod.Draw(img)
     ink = 18
 
-    font_top_16 = _load_cjk_font(16)
-    font_top_15 = _load_cjk_font(15)
-    font_opt = _load_cjk_font(15)
+    font_badge_20 = _load_cjk_bold_font(20)
+    font_top_22 = _load_cjk_bold_font(22)
+    font_top_21 = _load_cjk_bold_font(21)
+    font_top_20 = _load_cjk_bold_font(20)
+    font_opt_24 = _load_cjk_bold_font(24)
+    font_opt_23 = _load_cjk_bold_font(23)
+    font_opt_22 = _load_cjk_bold_font(22)
+    font_rail_19 = _load_cjk_bold_font(19)
 
-    # 0. Clean single-line top bar in y=[6..34] merging course counter + parent co-learning prompt
-    if font_top_15 is not None:
+    # 0. Top header y in [4..38]:
+    #    - Left high-contrast badge above TuanTuan's head (`20px` Bold, e.g. `动物习性 1/10`)
+    #    - Right wide co-learning question bar (`21px-22px` Bold, single-line without shrinking stem box!)
+    if font_badge_20 is not None and font_top_20 is not None:
         short_title = _short_course_title_zh(course_title or "启蒙课")
-        concise_q = _concise_course_prompt_zh(prompt_text, question_art)
-        merged_top = f"{short_title} {round_idx}/{max(round_total, 1)} · 陪学：{concise_q}"
-        chosen_top_font = (
-            font_top_16
-            if (font_top_16 is not None and d.textlength(merged_top, font=font_top_16) <= 728.0)
-            else font_top_15
-        )
-        fitted_top = tuantuan_series._fit_single_line_zh(d, merged_top, chosen_top_font, 728.0)
-        top_w = d.textlength(fitted_top, font=chosen_top_font)
-        bar_half = min(382.0, max(240.0, math.ceil(top_w / 2.0 + 18.0)))
-        bx0 = round(SCREEN_W / 2.0 - bar_half)
-        bx1 = round(SCREEN_W / 2.0 + bar_half)
-        d.rounded_rectangle((bx0, 6, bx1, 34), radius=10, fill=253, outline=162, width=2)
-        _draw_centered_text(d, SCREEN_W / 2.0, 20.0, fitted_top, font=chosen_top_font, fill=26)
+        badge_txt = f"{short_title} {round_idx}/{max(round_total, 1)}"
+        badge_w = math.ceil(d.textlength(badge_txt, font=font_badge_20) + 24.0)
+        bx0, by0, by1 = 16, 4, 38
+        bx1 = bx0 + badge_w
+        d.rounded_rectangle((bx0, by0, bx1, by1), radius=11, fill=ink, outline=ink, width=2)
+        _draw_centered_text(d, (bx0 + bx1) / 2.0, 21.0, badge_txt, font=font_badge_20, fill=255)
 
-    # 1. Left: bold half-body tabby TuanTuan (three stripes, dual-sparkle eyes, blush, collar bell, paws)
+        qx_bar0 = bx1 + 8
+        qx_bar1 = 786
+        avail_q_px = float(qx_bar1 - qx_bar0 - 24)
+        concise_q = _concise_course_prompt_zh(prompt_text, question_art)
+        chosen_top_font = font_top_20
+        for cand_f in (font_top_22, font_top_21, font_top_20):
+            if cand_f is not None and d.textlength(concise_q, font=cand_f) <= avail_q_px:
+                chosen_top_font = cand_f
+                break
+        fitted_q = tuantuan_series._fit_single_line_zh(d, concise_q, chosen_top_font, avail_q_px)
+        d.rounded_rectangle((qx_bar0, by0, qx_bar1, by1), radius=11, fill=253, outline=ink, width=3)
+        _draw_centered_text(d, (qx_bar0 + qx_bar1) / 2.0, 21.0, fitted_q, font=chosen_top_font, fill=0)
+
+    # 1. Left: bold half-body tabby TuanTuan (100% unshrunk: cx=148, head_cy=132, hr=66.0)
     _draw_halfbody_tuantuan(img, d, cx=148, head_cy=132, hr=66.0)
 
-    # 2. Center: enlarged visual question stem box (304, 42, w=376, h=224 -> bottom 266)
+    # 2. Center: enlarged visual question stem box (100% unshrunk: 304, 42, w=376, h=224 -> bottom 266, radius=96.0)
     qx0, qy0, qx1, qy1 = 304, 42, 680, 266
     d.rounded_rectangle((qx0, qy0, qx1, qy1), radius=26, fill=253, outline=ink, width=6)
     d.rounded_rectangle((qx0 + 9, qy0 + 9, qx1 - 9, qy1 - 9), radius=18, outline=178, width=2)
@@ -1938,12 +1973,13 @@ def _render_course_screen(
         img=img,
     )
 
-    # 3. Right rail: spacious large progress dots + DialSelectPress guide badge (x in [690..792])
+    # 3. Right rail: full-size progress dots + DialSelectPress icon in y=[46..188],
+    #    freeing pure blank space y=[196..254] right below for 19px Bold `拨轮选卡 / 短按确认`!
     dots_n = min(max(round_total, 1), 12)
     cols = 2 if dots_n > 6 else 1
     rows_per_col = math.ceil(dots_n / cols)
-    row_step = 40 if rows_per_col <= 5 else 35
-    start_py = round(154 - (rows_per_col - 1) * row_step / 2.0)
+    row_step = 29 if rows_per_col <= 5 else 25
+    start_py = 56 if rows_per_col <= 5 else 54
     for k in range(dots_n):
         col = k // rows_per_col
         row = k % rows_per_col
@@ -1958,11 +1994,15 @@ def _render_course_screen(
         else:
             d.ellipse((px - 8, py - 8, px + 8, py + 8), fill=255, outline=ink, width=3)
 
-    _draw_dial_select_guide_icon(d, cx=772, cy=154, ink=ink)
+    _draw_dial_select_guide_icon(d, cx=772, cy=118, ink=ink)
+    if font_rail_19 is not None:
+        _draw_centered_text(d, 745.0, 211.0, "拨轮选卡", font=font_rail_19, fill=0)
+        _draw_centered_text(d, 745.0, 238.0, "短按确认", font=font_rail_19, fill=0)
 
     # Note: y in [266..284] is preserved as a clean 18px pure paper breathing band!
 
     # 4. Bottom: enlarged option cards y in [284..470] (height 186px; w=280 for 2 opts, w=242 for 3 opts)
+    #    Option artwork keeps 100% full radius (74.0 / 72.0) while bottom blank band displays 23-24px Bold Chinese!
     count = len(options)
     if count <= 2:
         card_w = 280
@@ -1973,8 +2013,8 @@ def _render_course_screen(
     total_w = count * card_w + (count - 1) * gap
     start_x = (SCREEN_W - total_w) // 2
     oy0, oy1 = 284, 470
-    if font_opt is not None:
-        sym_cy = 363
+    if font_opt_22 is not None:
+        sym_cy = 358
         sym_radius = 74.0 if count <= 2 else 72.0
     else:
         sym_cy = (oy0 + oy1) // 2
@@ -1997,11 +2037,18 @@ def _render_course_screen(
             radius=sym_radius,
             img=img,
         )
-        if font_opt is not None:
+        if font_opt_22 is not None:
             short_tag = _short_course_option_tag_zh(str(opt.get("art", "")), str(opt.get("label", "")))
-            short_tag = tuantuan_series._fit_single_line_zh(d, short_tag, font_opt, float(card_w - 28))
+            preferred_opt_font = (
+                font_opt_24
+                if (count <= 2 and font_opt_24 is not None and len(short_tag) <= 4)
+                else font_opt_23
+                if (font_opt_23 is not None and len(short_tag) <= 4)
+                else font_opt_22
+            )
+            short_tag = tuantuan_series._fit_single_line_zh(d, short_tag, preferred_opt_font, float(card_w - 28))
             if short_tag:
-                _draw_centered_text(d, (x0 + x1) / 2.0, 446.0, short_tag, font=font_opt, fill=54)
+                _draw_centered_text(d, (x0 + x1) / 2.0, 446.0, short_tag, font=preferred_opt_font, fill=0)
 
     buf = tempfile.SpooledTemporaryFile()
     img.save(buf, format="PNG")
@@ -2274,7 +2321,9 @@ def _resolve_interaction_labels(book_id: str, action: str, story_page: dict, com
 def _extract_story_page_interaction(
     *,
     book_id: str,
+    book_title: str = "",
     p_num: int,
+    page_total: int = 0,
     story_page: dict,
     compiled_page: dict,
     compiled_dir: Path,
@@ -2336,7 +2385,9 @@ def _extract_story_page_interaction(
                     tmp_after,
                     caption_text=str(story_page.get("text", "")),
                     book_id=book_id,
+                    book_title=book_title,
                     page_number=p_num,
+                    page_total=page_total,
                     action=action,
                     revealed=True,
                     question=story_page.get("question"),
@@ -2456,7 +2507,9 @@ def export_books(
                             raw_tmp,
                             caption_text=str(page.get("text", "")),
                             book_id=book_id,
+                            book_title=str(story.get("title", "")),
                             page_number=p_num,
+                            page_total=page_total,
                             action=page.get("action"),
                             revealed=False,
                             question=page.get("question"),
@@ -2467,7 +2520,9 @@ def export_books(
 
                 interaction_out = _extract_story_page_interaction(
                     book_id=book_id,
+                    book_title=str(story.get("title", "")),
                     p_num=p_num,
+                    page_total=page_total,
                     story_page=page,
                     compiled_page=compiled_page,
                     compiled_dir=compiled_book_dir,
