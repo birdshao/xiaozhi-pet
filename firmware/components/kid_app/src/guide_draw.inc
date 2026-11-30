@@ -2,15 +2,15 @@
 // Included by scene_model.cc inside its anonymous namespace.
 //
 // Safety invariants:
-//   1. Default badge centre is (766, 80) (or (54, 78) on DiaryScene where the
-//      diary page frame reaches x = 760), strictly inside [742..790] x [54..106]
-//      (or [30..78] x [52..104]).
-//   2. y >= 52 > SceneComposer::kStatusBottom (40): ZERO pixels in InStatusBox.
-//   3. y <= 106 < SceneComposer::kGameRailTop (296) and < kRailTop (380):
+//   1. Default badge centre is (754, 86) (or (54, 82) on DiaryScene where the
+//      diary page frame reaches x = 760), with 56x58 bold gesture glyphs and an
+//      optional 68x70 double-ring coaching capsule inside [720..787] x [52..121]
+//      (or [20..87] x [48..117] on DiaryScene).
+//   2. y >= 48 > SceneComposer::kStatusBottom (40): ZERO pixels in InStatusBox.
+//   3. y <= 121 < SceneComposer::kGameRailTop (296) and < kRailTop (380):
 //      never enters card rails, maze/ball/dice boards, or bottom corners.
-//   4. Default scene inference never depends on highlight, options[], cursor,
-//      ball/maze position, emotion, pose, status or HomeLook, preserving all
-//      rail-only and status-only partial refresh invariants.
+//   4. Round progress dots sit at x = 668 (40 px right of the question card),
+//      leaving >= 38 px of clean paper before the badge capsule.
 
 ActionHint DefaultGameActionHint(const GameView& g) {
     if (g.sound == kSoundParrot) {
@@ -88,7 +88,7 @@ ActionHint EffectiveSceneActionHint(const SceneModel& model) {
     if (BookMissingOf(model) != BookMissing::None) return ActionHint::None;
     switch (model.kind) {
         case SceneKind::Home:
-            return ActionHint::DialSelectPress;
+            return model.home_selection == 0 ? ActionHint::BootTalk : ActionHint::DialSelectPress;
         case SceneKind::Shelf:
             return model.shelf.count > 0 ? ActionHint::DialPressHoldBack : ActionHint::None;
         case SceneKind::Care:
@@ -103,105 +103,130 @@ ActionHint EffectiveSceneActionHint(const SceneModel& model) {
     return ActionHint::None;
 }
 
-// Draws one compact 1-bit gesture/key glyph inside [cx - 19, cx + 19] x [cy - 20, cy + 20].
+// Dedicated rhythm tap cue for RhythmBand::Listen: crossed drumsticks tapping a
+// mini snare drum with a beat sparkle, unmistakable from the toothbrush hourglass.
+void DrawRhythmTapHintGlyph(MonoFrame& f, int cx, int cy) {
+    // Mini snare drum at bottom.
+    FillRoundRect(f, cx - 19, cy + 4, 38, 19, 6);
+    FillRect(f, cx - 14, cy + 9, 28, 10, false);
+    FillEllipse(f, cx, cy + 4, 19, 6, false);
+    Ring(f, cx, cy + 4, 19, 6, 3);
+    Stroke(f, cx - 10, cy + 10, cx - 4, cy + 18, 2);
+    Stroke(f, cx - 4, cy + 18, cx + 4, cy + 10, 2);
+    Stroke(f, cx + 4, cy + 10, cx + 10, cy + 18, 2);
+    // Twin drumsticks striking down from both sides + beat sparkle.
+    Stroke(f, cx - 23, cy - 20, cx - 5, cy - 3, 4);
+    Disk(f, cx - 4, cy - 2, 4);
+    Stroke(f, cx + 23, cy - 20, cx + 5, cy - 3, 4);
+    Disk(f, cx + 4, cy - 2, 4);
+    Sparkle(f, cx, cy - 19, 6);
+}
+
+// Draws one bold, child-legible 1-bit gesture/key glyph (~56x58 visual footprint,
+// strokes strictly inside [cx - 26, cx + 26] x [cy - 27, cy + 27]).
 void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
     switch (hint) {
         case ActionHint::DialSelectPress: {
-            // Up/down dial triangles + centre press dot.
-            FillTriangle(f, cx, cy - 19, cx - 7, cy - 11, cx + 7, cy - 11);
-            FillTriangle(f, cx, cy + 19, cx - 7, cy + 11, cx + 7, cy + 11);
-            Ring(f, cx, cy, 8, 8, 2);
-            Disk(f, cx, cy, 4);
+            // Bold up/down dial triangles + thick dial ring + solid centre press dot.
+            FillTriangle(f, cx, cy - 26, cx - 10, cy - 15, cx + 10, cy - 15);
+            FillTriangle(f, cx, cy + 26, cx - 10, cy + 15, cx + 10, cy + 15);
+            Ring(f, cx, cy, 11, 11, 4);
+            Disk(f, cx, cy, 5);
             break;
         }
         case ActionHint::DialPressHoldBack: {
-            // Left: up/down + press dot; right: curved return-back arrow.
-            const int lx = cx - 8;
-            FillTriangle(f, lx, cy - 17, lx - 6, cy - 10, lx + 6, cy - 10);
-            FillTriangle(f, lx, cy + 17, lx - 6, cy + 10, lx + 6, cy + 10);
-            Disk(f, lx, cy, 4);
-            Arc(f, cx + 6, cy + 1, 9, 10, -80, 110, 3);
-            FillTriangle(f, cx + 1, cy - 9, cx + 8, cy - 14, cx + 8, cy - 4);
+            // Left: bold up/down + centre dot; right: thick curved return-back arrow.
+            const int lx = cx - 11;
+            FillTriangle(f, lx, cy - 24, lx - 8, cy - 14, lx + 8, cy - 14);
+            FillTriangle(f, lx, cy + 24, lx - 8, cy + 14, lx + 8, cy + 14);
+            Ring(f, lx, cy, 8, 8, 3);
+            Disk(f, lx, cy, 3);
+            Arc(f, cx + 8, cy + 2, 13, 15, -82, 115, 4);
+            FillTriangle(f, cx + 1, cy - 13, cx + 11, cy - 20, cx + 11, cy - 6);
             break;
         }
         case ActionHint::BootTalk: {
-            // Side round key on right + three voice wave arcs to the left.
-            FillRoundRect(f, cx + 8, cy - 10, 9, 20, 4);
-            Disk(f, cx + 4, cy, 2);
-            for (int k = 1; k <= 2; ++k) {
-                Arc(f, cx + 6, cy, 7 + k * 6, 8 + k * 6, 135, 225, 3);
+            // Device right-edge contour + raised side BOOT button + three bold voice wave arcs.
+            Stroke(f, cx + 22, cy - 22, cx + 22, cy + 22, 3);
+            FillRoundRect(f, cx + 10, cy - 13, 12, 26, 6);
+            Disk(f, cx + 15, cy, 2, false);
+            for (int k = 0; k < 3; ++k) {
+                Arc(f, cx + 8, cy, 11 + k * 8, 12 + k * 8, 135, 225, 4 - (k == 2 ? 1 : 0));
             }
             break;
         }
         case ActionHint::HoldDialRecord: {
-            // Held solid centre button + concentric hold ring + mic arcs on right.
-            Ring(f, cx - 5, cy, 12, 12, 3);
-            Disk(f, cx - 5, cy, 7);
-            Arc(f, cx + 3, cy, 10, 12, -45, 45, 3);
-            Arc(f, cx + 3, cy, 15, 17, -40, 40, 2);
+            // Held solid centre button + bold outer hold ring + mic voice waves on right.
+            Ring(f, cx - 7, cy, 16, 16, 4);
+            Disk(f, cx - 7, cy, 9);
+            Arc(f, cx + 3, cy, 15, 18, -45, 45, 4);
+            Arc(f, cx + 3, cy, 22, 25, -40, 40, 3);
             break;
         }
         case ActionHint::PressToStart: {
-            // Downward finger arrow pressing into a target ring.
-            Stroke(f, cx, cy - 18, cx, cy - 5, 4);
-            FillTriangle(f, cx, cy - 1, cx - 7, cy - 9, cx + 7, cy - 9);
-            Ring(f, cx, cy + 7, 11, 8, 3);
-            Disk(f, cx, cy + 7, 4);
+            // Chunky downward finger/arrow pressing into a target button ring.
+            Stroke(f, cx, cy - 25, cx, cy - 7, 6);
+            FillTriangle(f, cx, cy, cx - 11, cy - 12, cx + 11, cy - 12);
+            Ring(f, cx, cy + 11, 16, 11, 4);
+            Disk(f, cx, cy + 11, 5);
             break;
         }
         case ActionHint::TiltBoard: {
-            // Tilted mini board + left/right tilt arrows.
-            Stroke(f, cx - 11, cy - 6, cx + 9, cy - 12, 3);
-            Stroke(f, cx + 9, cy - 12, cx + 12, cy + 6, 3);
-            Stroke(f, cx + 12, cy + 6, cx - 8, cy + 12, 3);
-            Stroke(f, cx - 8, cy + 12, cx - 11, cy - 6, 3);
-            FillTriangle(f, cx - 18, cy, cx - 12, cy - 5, cx - 12, cy + 5);
-            FillTriangle(f, cx + 18, cy, cx + 12, cy - 5, cx + 12, cy + 5);
+            // Bold tilted mini board + chunky left/right tilt arrows.
+            Stroke(f, cx - 14, cy - 8, cx + 11, cy - 15, 4);
+            Stroke(f, cx + 11, cy - 15, cx + 15, cy + 8, 4);
+            Stroke(f, cx + 15, cy + 8, cx - 10, cy + 15, 4);
+            Stroke(f, cx - 10, cy + 15, cx - 14, cy - 8, 4);
+            Disk(f, cx + 1, cy, 3);
+            FillTriangle(f, cx - 26, cy + 1, cx - 17, cy - 7, cx - 17, cy + 9);
+            FillTriangle(f, cx + 26, cy - 1, cx + 17, cy - 9, cx + 17, cy + 7);
             break;
         }
         case ActionHint::ShakeGentle: {
-            // Upright mini board + double motion arcs on both sides.
-            RoundRectRing(f, cx - 7, cy - 12, 14, 24, 4, 3);
-            Disk(f, cx, cy + 6, 2);
+            // Bold upright mini board + double motion arcs on both sides.
+            RoundRectRing(f, cx - 10, cy - 17, 20, 34, 6, 4);
+            Disk(f, cx, cy + 9, 3);
             for (int side : {-1, 1}) {
                 const int a0 = side < 0 ? 135 : -45;
                 const int a1 = side < 0 ? 225 : 45;
-                Arc(f, cx + side * 4, cy, 10, 12, a0, a1, 2);
-                Arc(f, cx + side * 4, cy, 14, 16, a0, a1, 2);
+                Arc(f, cx + side * 5, cy, 14, 17, a0, a1, 3);
+                Arc(f, cx + side * 5, cy, 20, 23, a0, a1, 3);
             }
             break;
         }
         case ActionHint::FlipFaceDown: {
-            // Curved flip-over arrow above a solid face-down board.
-            Arc(f, cx, cy - 2, 12, 11, 200, 340, 3);
-            FillTriangle(f, cx + 13, cy + 1, cx + 7, cy - 6, cx + 16, cy - 6);
-            FillRoundRect(f, cx - 13, cy + 6, 26, 9, 3);
+            // Thick curved flip-over arrow above a solid face-down board.
+            Arc(f, cx - 1, cy - 4, 17, 15, 195, 340, 4);
+            FillTriangle(f, cx + 18, cy + 1, cx + 9, cy - 8, cx + 22, cy - 8);
+            FillRoundRect(f, cx - 19, cy + 8, 38, 13, 5);
             break;
         }
         case ActionHint::FlipFaceUp: {
-            // Hollow face-up board with a friendly dot + upward flip arrow below.
-            RoundRectRing(f, cx - 13, cy - 15, 26, 11, 3, 3);
-            Disk(f, cx, cy - 10, 2);
-            Arc(f, cx, cy + 1, 12, 11, 20, 160, 3);
-            FillTriangle(f, cx + 13, cy - 2, cx + 7, cy + 5, cx + 16, cy + 5);
+            // Bold hollow face-up board with screen dot + upward flip arrow below.
+            RoundRectRing(f, cx - 19, cy - 22, 38, 15, 5, 4);
+            Disk(f, cx, cy - 15, 3);
+            Arc(f, cx - 1, cy + 2, 17, 15, 20, 165, 4);
+            FillTriangle(f, cx + 18, cy - 3, cx + 9, cy + 6, cx + 22, cy + 6);
             break;
         }
         case ActionHint::MicBlow: {
-            // Puffing cheek ring on left + three breeze streams to the right.
-            Ring(f, cx - 11, cy, 6, 7, 3);
-            Stroke(f, cx - 3, cy - 6, cx + 14, cy - 9, 2);
-            Stroke(f, cx - 2, cy, cx + 16, cy, 3);
-            Stroke(f, cx - 3, cy + 6, cx + 14, cy + 9, 2);
-            Arc(f, cx + 13, cy - 5, 4, 4, -90, 90, 2);
+            // Puffing cheek face contour on left + three bold breeze streams to the right.
+            Ring(f, cx - 15, cy, 9, 11, 4);
+            Disk(f, cx - 8, cy, 3);
+            Stroke(f, cx - 4, cy - 8, cx + 18, cy - 13, 3);
+            Stroke(f, cx - 3, cy, cx + 22, cy, 4);
+            Stroke(f, cx - 4, cy + 8, cx + 18, cy + 13, 3);
+            Arc(f, cx + 17, cy - 8, 5, 5, -100, 90, 3);
+            Arc(f, cx + 17, cy + 8, 5, 5, -90, 100, 3);
             break;
         }
         case ActionHint::MicClap: {
-            // Two angled palms meeting + burst sparkle above.
-            Blob(f, cx - 6, cy + 4, 6, 11, 3);
-            Blob(f, cx + 6, cy + 4, 6, 11, 3);
-            Sparkle(f, cx, cy - 13, 6);
-            Stroke(f, cx - 12, cy - 10, cx - 8, cy - 6, 2);
-            Stroke(f, cx + 12, cy - 10, cx + 8, cy - 6, 2);
+            // Two plump meeting palms + big burst sparkle above.
+            Blob(f, cx - 8, cy + 6, 9, 15, 4);
+            Blob(f, cx + 8, cy + 6, 9, 15, 4);
+            Sparkle(f, cx, cy - 17, 8);
+            Stroke(f, cx - 17, cy - 14, cx - 11, cy - 8, 3);
+            Stroke(f, cx + 17, cy - 14, cx + 11, cy - 8, 3);
             break;
         }
         case ActionHint::None:
@@ -213,15 +238,26 @@ void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
     const ActionHint hint = EffectiveSceneActionHint(model);
     if (hint == ActionHint::None) return;
     // DiaryScene's page border reaches x = 760, so place its badge in the clear
-    // top-left safe pocket (54, 78); every other scene uses (766, 80).
+    // top-left safe pocket (54, 82); every other scene uses (754, 86).
     const bool diary = model.kind == SceneKind::Care && model.care.kind == CareKind::Diary;
-    const int cx = diary ? 54 : 766;
-    const int cy = diary ? 78 : 80;
-    FillRoundRect(f, cx - 21, cy - 23, 43, 47, 10, false);
+    const int cx = diary ? 54 : 754;
+    const int cy = diary ? 82 : 86;
+    FillRoundRect(f, cx - 29, cy - 30, 59, 61, 14, false);
     if (model.guide_emphasis) {
-        FillRoundRect(f, cx - 23, cy - 25, 47, 51, 12, false);
-        RoundRectRing(f, cx - 23, cy - 25, 47, 51, 12, 3);
-        Sparkle(f, cx - 18, cy - 20, 4);
+        FillRoundRect(f, cx - 34, cy - 34, 68, 70, 18, false);
+        RoundRectRing(f, cx - 34, cy - 34, 68, 70, 18, 4);
+        RoundRectRing(f, cx - 29, cy - 29, 58, 60, 14, 2);
+        Disk(f, cx - 27, cy - 27, 7, false);
+        Sparkle(f, cx - 27, cy - 27, 6);
     }
-    DrawActionHintGlyph(f, hint, cx, cy);
+    const bool rhythm_listen =
+        model.kind == SceneKind::Game &&
+        model.game.sound == kSoundRhythm &&
+        static_cast<RhythmPhase>(model.game.sa) == RhythmPhase::Listen &&
+        (model.hint == ActionHint::None || model.hint == ActionHint::PressToStart);
+    if (rhythm_listen) {
+        DrawRhythmTapHintGlyph(f, cx, cy);
+    } else {
+        DrawActionHintGlyph(f, hint, cx, cy);
+    }
 }

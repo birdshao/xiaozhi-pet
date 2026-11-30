@@ -789,7 +789,7 @@ private:
             m.hint = ActionHint::DialSelectPress;
             if (!AddScene("guide_01_dial_select_press", "action_guide", "tab1_firmware",
                           "引导角标 1/11：拨轮选卡 + 短按确认（DialSelectPress）",
-                          "右上安全区 (766,80) 绘制上下三角+中心圆点角标 · 首次进入自动播报 750 号引导语",
+                          "右上安全区 (754,86) 放大绘制 56×58 加粗上下箭头+拨轮角标 · 首次进入自动播报 750 号引导语",
                           "上下拨动右侧拨轮移动高亮框 → 轻轻短按一下拨轮中心确认选择",
                           m, "audio/guide/guide_750.wav")) return false;
         }
@@ -804,21 +804,22 @@ private:
             m.hint = ActionHint::DialPressHoldBack;
             if (!AddScene("guide_02_dial_press_hold_back", "action_guide", "tab1_firmware",
                           "引导角标 2/11：选卡进入 + 长按返回（DialPressHoldBack）",
-                          "左侧拨轮点按 + 右侧弯折返回箭头 · 用于二级游戏菜单、贴纸相册与绘本书架",
+                          "左侧拨轮点按 + 右侧加粗弯折返回箭头 · 用于二级游戏菜单、贴纸相册与绘本书架",
                           "上下拨动挑卡片 → 短按打开该分类/游戏 → 长按 1 秒返回上一级或回家",
                           m, "audio/guide/guide_751.wav")) return false;
         }
-        // 3: BootTalk (Home side BOOT talk cue)
+        // 3: BootTalk (Home side BOOT talk cue, slot 0 selected)
         {
             SceneModel m{};
             m.kind = SceneKind::Home;
             m.emotion = Emotion::Listening;
+            m.home_selection = 0;
             m.status = DefaultStatus(10, 15, 24);
             m.look.stage = 2;
             m.hint = ActionHint::BootTalk;
             if (!AddScene("guide_03_boot_talk", "action_guide", "tab1_firmware",
                           "引导角标 3/11：侧边圆键语音对话（BootTalk）",
-                          "右侧实体圆键 + 双道声波弧线 · 引导孩子按机身侧边 BOOT 圆键跟小智团团说话",
+                          "首页第 0 格默认联动侧键语音波纹角标 · 引导孩子按机身侧边 BOOT 圆键跟小智团团说话",
                           "短按机身右侧独立小圆键（BOOT）开始语音聊天，团团竖起耳朵认真倾听",
                           m, "audio/guide/guide_752.wav")) return false;
         }
@@ -1104,20 +1105,20 @@ private:
              "v10_seq_hard", "V10 新游戏 ⑤ 先做什么再做什么（3 星中间步推理）",
              "3 星高阶池 · 隐藏第 1 步或中间第 2 步问号格，逆向/补全洗手或蝴蝶蜕变生活链条", 31},
             {PlayGame::WhereIsIt,
-             "v10_where_easy", "V10 新游戏 ⑥ 空间方位小侦探（入门上下方位）",
-             "PlayWhereCueArt 方位指示卡 · 认识『在上面 / 在下面』，从三幅小场景中定位主角位置", 6,
+             "v10_where_easy", "V10 新游戏 ⑥ 空间方位小侦探（入门上下与盒内方位）",
+             "统一开口小木箱参照系 · 认识『在木箱上面 / 下面 / 里面』，题干与三张选项卡容器造型完全一致", 4,
              "v10_where_hard", "V10 新游戏 ⑥ 空间方位小侦探（3 星里外左右）",
-             "3 星高阶池 · 涵盖『在盒子里面 / 在左边 / 在右边』精细空间方位辨析", 37},
+             "3 星高阶池 · 同一开口小木箱参照物下辨析『在木箱里面 / 在上面 / 在左边』精细空间方位", 50},
             {PlayGame::EmotionMatch,
-             "v10_emotion_easy", "V10 新游戏 ⑦ 懂情绪好朋友（情境识情绪）",
-             "SEL 社会情感启蒙 · 收到礼物/吃冰淇淋等生活情境配对开心/难过/害怕/困倦表情卡", 7,
-             "v10_emotion_hard", "V10 新游戏 ⑦ 懂情绪好朋友（3 星共情反向配对）",
-             "3 星高阶池 · 看到难过/害怕表情反推积木倒了或打雷情境，培养同理心与情绪表达", 41},
+             "v10_emotion_easy", "V10 新游戏 ⑦ 懂情绪好朋友（收到蝴蝶结礼物→开心）",
+             "具象小故事配大五官表情 · 丝带蝴蝶结礼物盒情境配对笑弯眼开心/落泪难过/圆眼惊讶表情卡", 58,
+             "v10_emotion_hard", "V10 新游戏 ⑦ 懂情绪好朋友（3 星共情反向配对：难过→积木倒了）",
+             "3 星高阶池 · 看到撇嘴泪珠难过表情反推倒塌积木小故事，培养同理心与情绪表达", 1},
             {PlayGame::DailySafety,
-             "v10_safety_easy", "V10 新游戏 ⑧ 安全好习惯小卫士（红绿灯过马路）",
-             "儿童安全启蒙 · 识别红灯停、绿灯走斑马线等户外交通安全行为", 8,
-             "v10_safety_hard", "V10 新游戏 ⑧ 安全好习惯小卫士（3 星居家防烫与收纳）",
-             "3 星高阶池 · 滚烫开水壶不触碰、打雷进屋躲避、玩完玩具收回箱等安全卫生习惯", 43},
+             "v10_safety_easy", "V10 新游戏 ⑧ 安全好习惯小卫士（红绿灯小人与斑马线）",
+             "儿童安全具象简笔画 · 红灯小人站立停步 vs 斑马线行走，告别抽象符号秒懂交通规则", 58,
+             "v10_safety_hard", "V10 新游戏 ⑧ 安全好习惯小卫士（3 星防烫水壶与收玩具）",
+             "3 星高阶池 · 滚烫冒热气水壶摆手不碰、玩完积木收回玩具箱等居家安全习惯", 48},
         };
         for (const auto& vp : kV10Games) {
             if (!ExportOneCardRound(vp.id_easy, "games_v10_brain", vp.pg, 0, vp.seed_easy,
@@ -1128,6 +1129,23 @@ private:
                                     vp.title_hard, vp.sub_hard, 1)) {
                 return false;
             }
+        }
+        // Extra showcase scenes for redrawn sun-hat/scarf/mittens, thundercloud emotion & half-body cheer!
+        if (!ExportOneCardRound("v10_safety_sunny_gear", "games_v10_brain", PlayGame::DailySafety,
+                                0, 8, "V10 安全常识特写：烈日防晒戴宽檐遮阳帽",
+                                "具象穿戴简笔画 · 太阳晒晒选蝴蝶结宽檐太阳帽（对比流苏针织围巾与保暖连指手套）", 0)) {
+            return false;
+        }
+        if (!ExportOneCardRound("v10_emotion_thunder", "games_v10_brain", PlayGame::EmotionMatch,
+                                0, 7, "V10 情绪故事特写：乌云闪电轰隆隆（吓一跳）",
+                                "具象乌云大闪电取代抽象感叹号 · 引导宝宝识别打雷害怕情绪并获得温暖安抚", 0)) {
+            return false;
+        }
+        if (!ExportOneCardRound("v10_seq_cheer_right", "games_v10_brain", PlayGame::SequenceNext,
+                                2, 5, "答对欢呼姿态特写：半身团团高举双爪笑弯眼",
+                                "半身灵动团团 · 答对瞬间双爪高举欢呼 + 笑弯眼冒爱心，严格守住 y < 296 局刷边界",
+                                0, GameFeedback::Right)) {
+            return false;
         }
 
         // 3. All 9 expanded classic card games (36-52 rounds each) + Clock & Weather
@@ -1399,8 +1417,8 @@ private:
             m.kind = SceneKind::Game;
             m.game = gv;
             if (!AddScene("rhythm_phase2_listen", "rhythm_and_sound", "tab2_games",
-                          "节奏乐队阶段 2/3：轮到宝宝跟拍（拨轮或轻摇）",
-                          "右上自动浮现短按节拍角标 · 每次按键或轻摇实时合成零延迟鼓/沙锤音反馈",
+                          "节奏乐队阶段 2/3：轮到宝宝跟拍（双鼓槌节拍专属角标）",
+                          "右上自动浮现双鼓槌敲鼓专属节奏角标 + 半身团团拢耳倾听 · 每次按键或轻摇实时合成零延迟鼓/沙锤音反馈",
                           "按刚才听到的快慢节奏短按拨轮中心（或轻轻摇晃机身），±200ms 宽容窗口呵护小手",
                           m, "audio/rhythm/rhythm_01.wav", kRhythmBandGameId, rhythm_rule, 2)) return false;
         }
@@ -1535,9 +1553,9 @@ private:
             m.kind = SceneKind::Care;
             m.care = cs.View();
             if (!AddScene("care_bath_mud", "care_and_ritual", "tab1_firmware",
-                          "洗澡搓泡泡：每日变化泥点位置（轻摇搓洗）",
-                          "V9 每日随机分布小泥点 · 每轻摇一次搓出一朵泡泡擦净一处泥点（猛烈摇晃温和提示『轻一点哦』不计进度）",
-                          "拿着团团轻轻摇晃搓满泡泡 → 准备进入翻转冲水环节",
+                          "洗澡搓泡泡：团团坐进大浴盆（轻摇搓洗泥点）",
+                          "团团乖乖坐进中央偏左泡沫猫爪大浴盆（配小黄鸭）· 每轻摇一次冒出晶莹泡泡擦净一处泥点",
+                          "拿着团团轻轻摇晃搓满泡泡 → 准备进入翻转花洒冲水环节",
                           m, "audio/guide/guide_756.wav")) return false;
 
             // Advance to rinse phase (phase == 1)
@@ -1548,8 +1566,8 @@ private:
             mr.kind = SceneKind::Care;
             mr.care = cs.View();
             if (!AddScene("care_bath_rinse", "care_and_ritual", "tab1_firmware",
-                          "洗澡冲水阶段：翻转机身哗啦冲走泡沫",
-                          "泡泡搓满后切换至冲水提示（右上角角标同步变为翻转扣下 FlipFaceDown）",
+                          "洗澡冲水阶段：花洒洒水哗啦冲走泡沫",
+                          "泡泡搓满后头顶花洒喷洒水珠星芒（右上角角标同步变为翻转扣下 FlipFaceDown）",
                           "把团团翻转朝下再翻回正面，哗啦一声冲干净泡泡香喷喷",
                           mr, "audio/guide/guide_757.wav")) return false;
         }
@@ -1657,7 +1675,7 @@ private:
             mp1.care = cs.View();
             if (!AddScene("care_diary_page1", "care_and_ritual", "tab1_firmware",
                           "睡前日记第 1 页：今日陪伴温馨小结",
-                          "图文记录今天吃过的美食、读过的绘本、玩过的游戏、照顾次数与好习惯小勾（日记页角标自动移至左上安全袋 (54,78)）",
+                          "图文记录今天吃过的美食、读过的绘本、玩过的游戏、照顾次数与好习惯小勾（日记页角标自动移至左上安全袋 (54,82)）",
                           "听团团轻声回顾今天的一天 → 周日晚间短按或下拨翻到第 2 页『本周回顾』",
                           mp1, "audio/guide/guide_754.wav")) return false;
 
@@ -1683,7 +1701,7 @@ private:
                 "第 7~12 枚里程碑贴纸：相伴七天 / 第一次喂食 / 十次喂食 / 第一次洗澡 / 第一次梳毛 / 第一次挠痒",
                 "第 13~18 枚里程碑贴纸：第一次哄睡 / 习惯三天 / 习惯七天 / 习惯十四天 / 生日快乐 / 节日相伴",
                 "第 19~24 枚 V9 新增贴纸：照顾之星 / 第一次刷牙 / 刷牙七天 / 十星小达人 / 全星分类 / 系列读完",
-                "第 25 枚终极荣誉贴纸：小小探险家 Explorer（探索多结局分支绘本解锁！）",
+                "第 25 枚终极荣誉旗帜贴纸 + 5 格精致圆角虚线收藏卡槽与星花装饰（固定 3×2 收集册构图）",
             };
             for (uint8_t p = 0; p < kAlbumPages; ++p) {
                 SceneModel m{};
@@ -1770,19 +1788,72 @@ private:
                 loaded_from_kpb = (ti == 3);
             }
             if (!loaded_from_kpb) {
-                // Render 3 distinct rich firmware scenes and downsample via real DownsampleThumb!
+                // Render 3 clean, rail-free hardcover story cover scenes ("团团挥手太阳",
+                // "团团围巾夜灯", "星空弯月酣睡") and downsample via real DownsampleThumb!
+                auto scrub_ui_and_draw_cover_ground = [](MonoFrame& f, bool garden_flowers) {
+                    // Remove Home 5-slot navigation rail (y >= 376) and top-right UI hint badge.
+                    for (int y = 376; y < MonoFrame::kHeight; ++y) {
+                        f.PaintSpan(0, MonoFrame::kWidth - 1, y, 0xFF, false);
+                    }
+                    for (int y = 42; y <= 130; ++y) {
+                        f.PaintSpan(714, MonoFrame::kWidth - 1, y, 0xFF, false);
+                    }
+                    // Bold storybook horizon line (8 px thick -> 2 crisp rows in 200x120 thumb).
+                    for (int y = 412; y < 420; ++y) {
+                        f.PaintSpan(56, 744, y, 0xFF, true);
+                    }
+                    auto fill_disc = [&](int cx, int cy, int r, bool black) {
+                        for (int dy = -r; dy <= r; ++dy) {
+                            for (int dx = -r; dx <= r; ++dx) {
+                                if (dx * dx + dy * dy <= r * r) f.SetPixel(cx + dx, cy + dy, black);
+                            }
+                        }
+                    };
+                    if (garden_flowers) {
+                        // Garden blossoms & grass tufts along the meadow path.
+                        for (int fx : {136, 232, 584, 676}) {
+                            for (int y = 382; y < 412; ++y) f.PaintSpan(fx - 3, fx + 3, y, 0xFF, true);
+                            for (int k = 0; k < 5; ++k) {
+                                const double a = (-90 + 72 * k) * 3.14159265358979323846 / 180.0;
+                                fill_disc(fx + static_cast<int>(std::lround(14.0 * std::cos(a))),
+                                          374 + static_cast<int>(std::lround(14.0 * std::sin(a))),
+                                          10, true);
+                            }
+                            fill_disc(fx, 374, 7, false);
+                        }
+                    } else {
+                        // Twinkling evening stars + cozy woven rug band at bottom.
+                        const int stars[][2] = {{148, 92}, {256, 76}, {588, 96}};
+                        for (const auto& st : stars) {
+                            for (int d = -18; d <= 18; ++d) {
+                                f.PaintSpan(st[0] - 3, st[0] + 3, st[1] + d, 0xFF, true);
+                                f.PaintSpan(st[0] + d, st[0] + d, st[1] - 3, 0xFF, true);
+                                f.PaintSpan(st[0] - 18, st[0] + 18, st[1], 0xFF, true);
+                            }
+                            fill_disc(st[0], st[1], 7, true);
+                        }
+                        for (int y = 424; y < 448; ++y) {
+                            f.PaintSpan(140, 660, y, (y % 4 < 2) ? 0xAA : 0x55, true);
+                        }
+                    }
+                };
                 SceneModel c0{}, c1{}, c2{};
                 c0.kind = SceneKind::Home;
+                c0.emotion = Emotion::Happy;
                 c0.pose = ScenePose::Morning;
                 c0.look.stage = 2;
                 c1.kind = SceneKind::Home;
+                c1.emotion = Emotion::Happy;
                 c1.pose = ScenePose::Hearts2;
-                c1.look.worn = {2, 1, 0, 1, 1};
+                c1.look.stage = 2;
+                c1.look.worn = {2, 1, 0, 0, 1};
                 c2.kind = SceneKind::Sleep;
                 MonoFrame f0, f1, f2;
                 SceneComposer::Render(c0, f0);
                 SceneComposer::Render(c1, f1);
                 SceneComposer::Render(c2, f2);
+                scrub_ui_and_draw_cover_ground(f0, /*garden_flowers=*/true);
+                scrub_ui_and_draw_cover_ground(f1, /*garden_flowers=*/false);
                 DownsampleThumb(f0.Data().data(), thumbs[0].data());
                 DownsampleThumb(f1.Data().data(), thumbs[1].data());
                 DownsampleThumb(f2.Data().data(), thumbs[2].data());

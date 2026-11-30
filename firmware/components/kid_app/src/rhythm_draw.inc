@@ -117,14 +117,19 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
     const bool cheer = phase == 3 || g.feedback == GameFeedback::Right;
     const bool listen = phase == 2;
 
-    const Emotion emotion = cheer    ? Emotion::Happy
-                            : listen ? Emotion::Listening
+    const Emotion emotion = cheer                                  ? Emotion::Happy
+                            : listen                               ? Emotion::Listening
                             : g.feedback == GameFeedback::TryAgain ? Emotion::Curious
                                                                    : Emotion::Speaking;
     const Eyes eyes = cheer ? Eyes::Laugh : Eyes::ByEmotion;
+    const HalfBodyPose body_pose = cheer    ? HalfBodyPose::CheerUp
+                                   : listen ? HalfBodyPose::CupEar
+                                            : HalfBodyPose::PointRight;
     const int head_x = 150;
-    const int head_y = cheer ? 182 : 170;  // happy nod on Cheer
+    const int head_y = cheer ? 172 : 166;
+    HalfBodyBehind(f, head_x, head_y, 62, body_pose);
     CatHead(f, head_x, head_y, 62, emotion, eyes);
+    HalfBodyFront(f, head_x, head_y, 62, body_pose);
     // Band headband across TuanTuan's forehead (stays well below y = 40).
     Stroke(f, head_x - 42, head_y - 44, head_x + 42, head_y - 44, 6);
     Disk(f, head_x + 46, head_y - 40, 6);
@@ -134,11 +139,8 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
         Heart(f, 254, 54, 16);
         Sparkle(f, 276, 150, 14);
     } else if (listen) {
-        // Listening arcs around TuanTuan's ears: "now your turn!".
-        for (int side : {-1, 1}) {
-            Arc(f, head_x + side * 66, head_y - 26, 22, 26, side < 0 ? 140 : -40,
-                side < 0 ? 220 : 40, 4);
-        }
+        // Listening arcs around TuanTuan's left ear too ("now your turn!").
+        Arc(f, head_x - 66, head_y - 26, 22, 26, 140, 220, 4);
         if (g.sd) QuestionMark(f, 274, 84, 18, 6);
     } else {
         // Demo: musical notes floating beside TuanTuan while she plays.
@@ -160,10 +162,11 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
         else Ring(f, bx, 228, 8, 8, 3);
     }
 
-    // Round progress dots on the right (identical placement to GameScene).
+    // Round progress dots grouped at x = 668 beside the question card (40 px gap),
+    // leaving ample breathing room before the (754, 86) action hint badge.
     const int total_rounds = std::min<int>(g.rounds ? g.rounds : 3, 5);
     for (int i = 0; i < total_rounds; ++i) {
-        const int x = 720, y = 64 + i * 44;
+        const int x = 668, y = 64 + i * 44;
         if (i + 1 < g.round) {
             Disk(f, x, y, 12);
         } else if (i + 1 == g.round) {

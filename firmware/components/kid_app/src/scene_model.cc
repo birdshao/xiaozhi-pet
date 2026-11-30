@@ -456,6 +456,123 @@ void CatHead(MonoFrame& f, int cx, int cy, int scale, Emotion emotion,
     }
 }
 
+// Expressive half-body poses for Game, Sound, Care, and Diary scenes so
+// TuanTuan never floats as a disembodied head. All pixels stay strictly above
+// SceneComposer::kGameRailTop (296) whenever cy <= 176.
+enum class HalfBodyPose : uint8_t { PointRight, ChinThink, CheerUp, CupEar, CozyRest };
+
+void DrawCutePaw(MonoFrame& f, int px, int py, int rx, int ry, int w, bool pads_top = false) {
+    Blob(f, px, py, rx, ry, w);
+    if (pads_top) {
+        const int pad_r = std::max(2, rx / 5);
+        for (int dx : {-rx * 45 / 100, 0, rx * 45 / 100}) {
+            Disk(f, px + dx, py - ry * 42 / 100, pad_r);
+        }
+        FillEllipse(f, px, py + ry * 16 / 100, std::max(3, rx * 38 / 100),
+                    std::max(2, ry * 28 / 100));
+    } else {
+        const int pad_w = std::max(2, w - 1);
+        Stroke(f, px - rx / 3, py + ry / 4, px - rx / 3, py + ry - 2, pad_w);
+        Stroke(f, px + rx / 3, py + ry / 4, px + rx / 3, py + ry - 2, pad_w);
+    }
+}
+
+void HalfBodyBehind(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose) {
+    auto s = [scale](int d) { return d * scale / 100; };
+    const int w = std::max(3, s(7));
+    const int body_y = cy + s(110);
+    const int body_ry = std::min(s(38), 278 - body_y);
+    const int mat_ry = std::min(std::max(5, s(13)), 10);
+    const int mat_y = std::min(body_y + body_ry + 2, 286 - mat_ry);
+
+    // Soft dithered floor cushion mat beneath TuanTuan.
+    FillEllipse(f, cx, mat_y, s(126), mat_ry, false);
+    Shade(f, cx, mat_y, s(126), mat_ry, 4);
+    Ring(f, cx, mat_y, s(126), mat_ry, std::max(2, s(3)));
+
+    // Gently curled tail peeking from the left hip.
+    const int tail_w = std::max(7, s(16));
+    const int tail_in = std::max(3, tail_w - 2 * std::max(2, s(4)));
+    Arc(f, cx - s(66), body_y + s(2), s(34), s(20), 105, 255, tail_w);
+    Arc(f, cx - s(66), body_y + s(2), s(34), s(20), 110, 250, tail_in, false);
+
+    // Raised arms anchored behind the lower head so CatHead covers the joint cleanly.
+    const int arm_w = std::max(9, s(22));
+    const int arm_in = std::max(4, arm_w - 2 * w);
+    if (pose == HalfBodyPose::CheerUp) {
+        for (int side : {-1, 1}) {
+            Stroke(f, cx + side * s(50), cy + s(88), cx + side * s(122), cy - s(4), arm_w);
+            Stroke(f, cx + side * s(50), cy + s(88), cx + side * s(122), cy - s(4), arm_in, false);
+        }
+    } else if (pose == HalfBodyPose::CupEar) {
+        Stroke(f, cx + s(50), cy + s(88), cx + s(120), cy - s(10), arm_w);
+        Stroke(f, cx + s(50), cy + s(88), cx + s(120), cy - s(10), arm_in, false);
+    } else if (pose == HalfBodyPose::PointRight) {
+        Stroke(f, cx + s(48), cy + s(92), cx + s(114), cy + s(64), arm_w);
+        Stroke(f, cx + s(48), cy + s(92), cx + s(114), cy + s(64), arm_in, false);
+    }
+}
+
+void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
+                   bool draw_bell = true) {
+    auto s = [scale](int d) { return d * scale / 100; };
+    const int w = std::max(3, s(7));
+    const int body_y = cy + s(110);
+    const int body_rx = s(76);
+    const int body_ry = std::min(s(38), 278 - body_y);
+
+    // Plump shoulders and dithered tummy patch.
+    Blob(f, cx, body_y, body_rx, body_ry, w);
+    Shade(f, cx, body_y + s(4), s(40), std::max(6, body_ry * 62 / 100), 3);
+
+    // Redraw clean chin arc where the head meets the shoulders.
+    Arc(f, cx, cy, s(112), s(96), 28, 152, w);
+
+    // Collar band & little round bell (omitted when wearing a scarf/bowtie/medal).
+    if (draw_bell) {
+        Arc(f, cx, cy + s(74), s(58), s(24), 22, 158, std::max(3, s(6)));
+        const int bell_r = std::max(5, s(12));
+        const int bell_y = cy + s(102);
+        Disk(f, cx, bell_y, bell_r, false);
+        Ring(f, cx, bell_y, bell_r, bell_r, std::max(2, s(4)));
+        Disk(f, cx, bell_y + std::max(1, bell_r / 4), std::max(2, s(3)));
+        Stroke(f, cx - bell_r + 2, bell_y - 1, cx + bell_r - 2, bell_y - 1, std::max(2, s(3)));
+    }
+
+    const int paw_w = std::max(3, s(6));
+    const int rest_y = std::min(body_y + body_ry - std::max(2, s(4)), 284 - std::max(6, s(13)));
+    switch (pose) {
+        case HalfBodyPose::CheerUp:
+            for (int side : {-1, 1}) {
+                DrawCutePaw(f, cx + side * s(126), cy - s(10), s(21), s(23), paw_w, true);
+            }
+            break;
+        case HalfBodyPose::CupEar:
+            DrawCutePaw(f, cx - s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
+            DrawCutePaw(f, cx + s(122), cy - s(14), s(20), s(22), paw_w, true);
+            for (int k = 1; k <= 2; ++k) {
+                Arc(f, cx + s(130), cy - s(20), s(18) + k * s(13), s(22) + k * s(13), -42, 38,
+                    std::max(2, s(5) - (k == 2)));
+            }
+            break;
+        case HalfBodyPose::ChinThink:
+            DrawCutePaw(f, cx + s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
+            Stroke(f, cx - s(52), body_y - s(4), cx - s(28), cy + s(66), std::max(8, s(18)));
+            Stroke(f, cx - s(52), body_y - s(4), cx - s(28), cy + s(66), std::max(3, s(8)), false);
+            DrawCutePaw(f, cx - s(26), cy + s(62), s(19), s(17), paw_w, false);
+            break;
+        case HalfBodyPose::PointRight:
+            DrawCutePaw(f, cx - s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
+            DrawCutePaw(f, cx + s(118), cy + s(60), s(20), s(18), paw_w, true);
+            break;
+        case HalfBodyPose::CozyRest:
+            for (int side : {-1, 1}) {
+                DrawCutePaw(f, cx + side * s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
+            }
+            break;
+    }
+}
+
 // Filled heart: two lobes centred on row cy, tip r * 4 / 3 below.
 void Heart(MonoFrame& f, int cx, int cy, int r) {
     Disk(f, cx - r / 2, cy, r / 2 + 2);
@@ -1498,16 +1615,30 @@ void GameScene(MonoFrame& f, const GameView& g) {
         SoundScene(f, g);
         return;
     }
-    // TuanTuan watches; a correct answer (and only that) gets hearts.
+    const bool listen_prompt =
+        !g.hidden && g.feedback == GameFeedback::None && g.rounds > 0 && g.motion == 0 &&
+        g.play == 0 &&
+        (g.question_art == 0 || g.question_art == static_cast<uint16_t>(GameArt::Listen) ||
+         g.question_art == static_cast<uint16_t>(SoundArt::AnimalEar) ||
+         g.question_art == static_cast<uint16_t>(SoundArt::CarHorn));
+    // TuanTuan watches with an expressive half-body pose; a correct answer gets cheers & hearts.
     const Emotion emotion = g.hidden                               ? Emotion::Sleepy
                             : g.feedback == GameFeedback::Right    ? Emotion::Happy
                             : g.feedback == GameFeedback::TryAgain ? Emotion::Curious
+                            : listen_prompt                        ? Emotion::Listening
                                                                    : Emotion::Neutral;
     const Eyes eyes = g.hidden                             ? Eyes::Closed
                       : g.feedback == GameFeedback::Right  ? Eyes::Laugh
                       : g.feedback == GameFeedback::Reveal ? Eyes::WinkLeft
                                                            : Eyes::ByEmotion;
-    CatHead(f, 150, 172, 62, emotion, eyes);
+    const HalfBodyPose body_pose = g.hidden                               ? HalfBodyPose::CozyRest
+                                   : g.feedback == GameFeedback::Right    ? HalfBodyPose::CheerUp
+                                   : g.feedback == GameFeedback::TryAgain ? HalfBodyPose::ChinThink
+                                   : listen_prompt                        ? HalfBodyPose::CupEar
+                                                                          : HalfBodyPose::PointRight;
+    HalfBodyBehind(f, 150, 168, 62, body_pose);
+    CatHead(f, 150, 168, 62, emotion, eyes);
+    HalfBodyFront(f, 150, 168, 62, body_pose);
     if (g.feedback == GameFeedback::Right) {
         Heart(f, 52, 64, 22);
         Heart(f, 254, 54, 16);
@@ -1522,9 +1653,10 @@ void GameScene(MonoFrame& f, const GameView& g) {
     RoundRectRing(f, 336, 26, 292, 252, 28, 6);
     GameArtIcon(f, g.question_art ? g.question_art : static_cast<uint16_t>(GameArt::Listen),
                 482, 152, 96);
-    // Progress: done rounds filled, the current one ringed with a dot.
+    // Progress grouped beside the question card at x = 668 (40 px gap), leaving
+    // clean paper before the (754, 86) operation hint badge.
     for (int i = 0; i < g.rounds && i < 5; ++i) {
-        const int x = 720, y = 64 + i * 44;
+        const int x = 668, y = 64 + i * 44;
         if (i + 1 < g.round) {
             Disk(f, x, y, 12);
         } else if (i + 1 == g.round) {
@@ -2023,13 +2155,13 @@ void Hearts(MonoFrame& f, uint8_t n, int cx, int cy) {
 // with a question mark. Pictures reuse the rail and care icons.
 void StickerBadge(MonoFrame& f, uint8_t id, bool earned, int cx, int cy) {
     if (!earned) {
-        for (int deg = 0; deg < 360; deg += 30) Arc(f, cx, cy, 62, 62, deg, deg + 16, 5);
-        QuestionMark(f, cx, cy - 6, 20, 8);
+        for (int deg = 0; deg < 360; deg += 30) Arc(f, cx, cy, 54, 54, deg, deg + 16, 4);
+        QuestionMark(f, cx, cy - 6, 18, 7);
         return;
     }
-    Ring(f, cx, cy, 64, 64, 9);
+    Ring(f, cx, cy, 56, 56, 7);
     auto count_dots = [&](int n) {
-        for (int k = 0; k < n; ++k) Disk(f, cx - (n - 1) * 9 + k * 18, cy + 40, 6);
+        for (int k = 0; k < n; ++k) Disk(f, cx - (n - 1) * 9 + k * 18, cy + 36, 5);
     };
     switch (id) {
         case 0: case 1: case 2:  // books 1 / 5 / 10
@@ -2041,71 +2173,119 @@ void StickerBadge(MonoFrame& f, uint8_t id, bool earned, int cx, int cy) {
             count_dots(id - 2);
             break;
         case 5: Heart(f, cx, cy - 16, 22); break;                     // first like
-        case 6: FilledStar(f, cx, cy, 40); count_dots(3); break;      // seven days
+        case 6: FilledStar(f, cx, cy - 2, 36); count_dots(3); break;  // seven days
         case 7: case 8:                                               // feeds 1 / 10
-            FoodIcon(f, 1, cx, cy - 8, 34);
+            FoodIcon(f, 1, cx, cy - 8, 32);
             count_dots(id - 6);
             break;
-        case 9: CareArtIcon(f, static_cast<uint16_t>(CareArt::Bubbles), cx, cy, 38); break;
-        case 10: CareArtIcon(f, static_cast<uint16_t>(CareArt::Comb), cx, cy, 38); break;
-        case 11: CareArtIcon(f, static_cast<uint16_t>(CareArt::Feather), cx, cy, 38); break;
-        case 12: Moon(f, cx - 4, cy, 30, true); break;
+        case 9: CareArtIcon(f, static_cast<uint16_t>(CareArt::Bubbles), cx, cy, 36); break;
+        case 10: CareArtIcon(f, static_cast<uint16_t>(CareArt::Comb), cx, cy, 36); break;
+        case 11: CareArtIcon(f, static_cast<uint16_t>(CareArt::Feather), cx, cy, 36); break;
+        case 12: Moon(f, cx - 4, cy, 28, true); break;
         case 13: case 14: case 15:  // habit 3 / 7 / 14 days
-            CheckMark(f, cx, cy - 10, 26, 9, true);
+            CheckMark(f, cx, cy - 10, 24, 8, true);
             count_dots(id - 12);
             break;
         case 16:  // birthday: a small cake with a candle
-            FillRoundRect(f, cx - 34, cy - 4, 68, 34, 8);
-            FillRect(f, cx - 4, cy - 30, 8, 26);
-            FillEllipse(f, cx, cy - 38, 6, 9);
+            FillRoundRect(f, cx - 32, cy - 4, 64, 32, 8);
+            FillRect(f, cx - 4, cy - 28, 8, 24);
+            FillEllipse(f, cx, cy - 35, 6, 8);
             break;
         case 17:  // festival: a lantern
-            FillEllipse(f, cx, cy, 30, 24);
-            FillRect(f, cx - 14, cy - 30, 28, 8);
-            FillRect(f, cx - 14, cy + 22, 28, 8);
+            FillEllipse(f, cx, cy, 28, 22);
+            FillRect(f, cx - 14, cy - 28, 28, 8);
+            FillRect(f, cx - 14, cy + 20, 28, 8);
             break;
-        case 18: FilledStar(f, cx, cy, 46); break;  // care star
+        case 18: FilledStar(f, cx, cy, 42); break;  // care star
         case 19:  // first tooth: toothbrush
-            FillRect(f, cx - 34, cy - 4, 58, 12);
-            FillRect(f, cx + 10, cy - 22, 24, 18);
+            FillRect(f, cx - 32, cy - 4, 54, 12);
+            FillRect(f, cx + 8, cy - 20, 22, 16);
             break;
         case 20:  // tooth 7: brush + mini star
-            FillRect(f, cx - 34, cy + 8, 58, 10);
-            FillRect(f, cx + 10, cy - 8, 22, 16);
-            FilledStar(f, cx - 14, cy - 22, 16);
+            FillRect(f, cx - 32, cy + 8, 54, 10);
+            FillRect(f, cx + 8, cy - 8, 20, 16);
+            FilledStar(f, cx - 14, cy - 20, 15);
             break;
         case 21:  // ten stars: big star + twin mini stars
-            FilledStar(f, cx, cy + 6, 30);
-            FilledStar(f, cx - 28, cy - 24, 12);
-            FilledStar(f, cx + 28, cy - 24, 12);
+            FilledStar(f, cx, cy + 6, 28);
+            FilledStar(f, cx - 26, cy - 22, 11);
+            FilledStar(f, cx + 26, cy - 22, 11);
             break;
         case 22:  // category stars: crown over star
             FillRect(f, cx - 26, cy + 8, 52, 12);
             FillRect(f, cx - 26, cy - 10, 10, 18);
             FillRect(f, cx - 5, cy - 18, 10, 26);
             FillRect(f, cx + 16, cy - 10, 10, 18);
-            FilledStar(f, cx, cy - 30, 12);
+            FilledStar(f, cx, cy - 28, 11);
             break;
         case 23:  // series done: stacked books
-            FillRect(f, cx - 28, cy - 24, 56, 14);
-            FillRect(f, cx - 22, cy - 6, 56, 14);
-            FillRect(f, cx - 28, cy + 12, 56, 14);
+            FillRect(f, cx - 26, cy - 22, 52, 13);
+            FillRect(f, cx - 20, cy - 5, 52, 13);
+            FillRect(f, cx - 26, cy + 12, 52, 13);
             break;
-        case 24:  // explorer: flag
-            FillRect(f, cx - 22, cy - 34, 8, 68);
-            FillRect(f, cx - 14, cy - 34, 42, 26);
+        case 24:  // explorer: waving pennant flag with finial ball & sparkle
+            Disk(f, cx - 19, cy - 30, 5);
+            FillRect(f, cx - 22, cy - 28, 6, 54);
+            FillRoundRect(f, cx - 30, cy + 23, 22, 6, 3);
+            FillTriangle(f, cx - 16, cy - 28, cx + 30, cy - 13, cx - 16, cy + 2);
+            FillTriangle(f, cx - 11, cy - 21, cx + 14, cy - 13, cx - 11, cy - 5, false);
+            Sparkle(f, cx + 18, cy + 16, 8);
             break;
-        default: QuestionMark(f, cx, cy - 6, 20, 8); break;
+        default: QuestionMark(f, cx, cy - 6, 18, 7); break;
     }
 }
 
+void DrawDashedRoundSlot(MonoFrame& f, int cx, int cy, int w, int h, int r) {
+    const int x0 = cx - w / 2, x1 = cx + w / 2;
+    const int y0 = cy - h / 2, y1 = cy + h / 2;
+    for (int x = x0 + r; x <= x1 - r - 10; x += 20) {
+        Stroke(f, x, y0, std::min(x + 11, x1 - r), y0, 3);
+        Stroke(f, x, y1, std::min(x + 11, x1 - r), y1, 3);
+    }
+    for (int y = y0 + r; y <= y1 - r - 10; y += 20) {
+        Stroke(f, x0, y, x0, std::min(y + 11, y1 - r), 3);
+        Stroke(f, x1, y, x1, std::min(y + 11, y1 - r), 3);
+    }
+    Arc(f, x0 + r, y0 + r, r, r, 195, 255, 3);
+    Arc(f, x1 - r, y0 + r, r, r, 285, 345, 3);
+    Arc(f, x1 - r, y1 - r, r, r, 15, 75, 3);
+    Arc(f, x0 + r, y1 - r, r, r, 105, 165, 3);
+}
+
 void AlbumScene(MonoFrame& f, const CareView& c) {
+    // Album binder rings along the left margin (strictly y >= 80 > 40).
+    for (int ry : {96, 174, 258, 336}) {
+        Arc(f, 32, ry, 13, 11, 105, 255, 4);
+        Disk(f, 44, ry, 5);
+    }
+    // Fixed 3x2 rounded collector grid on every page (rightmost edge 686 < 720,
+    // top edge 64 > 40) so page 5 looks like a real sticker book, never blank.
     const int per_page = 6;
     for (int i = 0; i < per_page; ++i) {
         const int id = c.page * per_page + i;
-        if (id >= 25) break;  // kStickerCount
-        const int cx = 170 + (i % 3) * 230, cy = 132 + (i / 3) * 180;
-        StickerBadge(f, static_cast<uint8_t>(id), (c.stickers >> id) & 1u, cx, cy);
+        const int cx = 166 + (i % 3) * 216, cy = 136 + (i / 3) * 170;
+        if (id < 25) {
+            const bool earned = ((c.stickers >> id) & 1u) != 0;
+            if (earned) {
+                RoundRectRing(f, cx - 88, cy - 72, 176, 144, 22, 4);
+                Sparkle(f, cx - 68, cy - 52, 5);
+                Sparkle(f, cx + 68, cy - 52, 5);
+            } else {
+                DrawDashedRoundSlot(f, cx, cy, 176, 144, 22);
+            }
+            StickerBadge(f, static_cast<uint8_t>(id), earned, cx, cy);
+        } else {
+            // Trailing collector slots on page 5: dashed rounded frame + corner
+            // ornaments + dainty star emblem.
+            DrawDashedRoundSlot(f, cx, cy, 176, 144, 22);
+            Sparkle(f, cx + 66, cy - 50, 6);
+            Sparkle(f, cx - 66, cy + 50, 6);
+            Disk(f, cx - 66, cy - 50, 2);
+            Disk(f, cx + 66, cy + 50, 2);
+            for (int deg = 0; deg < 360; deg += 36) Arc(f, cx, cy, 34, 34, deg, deg + 18, 3);
+            FilledStar(f, cx, cy + 2, 20, true);
+            FilledStar(f, cx, cy + 2, 10, false);
+        }
     }
     for (int p = 0; p < c.pages; ++p) {
         if (p == c.page) Disk(f, 400 + (2 * p - (c.pages - 1)) * 22, 440, 11);
@@ -2120,8 +2300,10 @@ void DiaryScene(MonoFrame& f, const CareView& c) {
         WeekDiaryScene(f, c);
         return;
     }
-    CatHead(f, 150, 190, 60, Emotion::Happy, Eyes::Laugh);
-    Accessories(f, c.worn, 0, 150, 190, 60);
+    HalfBodyBehind(f, 150, 182, 60, HalfBodyPose::PointRight);
+    CatHead(f, 150, 182, 60, Emotion::Happy, Eyes::Laugh);
+    Accessories(f, c.worn, 0, 150, 182, 60);
+    HalfBodyFront(f, 150, 182, 60, HalfBodyPose::PointRight, c.worn[kSlotNeck] == 0);
     // The page: one row per thing that happened today.
     RoundRectRing(f, 300, 40, 460, 400, 24, 6);
     Stroke(f, 330, 40, 330, 440, 3);
@@ -2156,14 +2338,24 @@ void CareScene(MonoFrame& f, const CareView& c) {
         DiaryScene(f, c);
         return;
     }
+    if (c.kind == CareKind::Bath) {
+        DrawBathTubScene(f, c);
+        return;
+    }
     const bool resting = c.kind == CareKind::Lull && c.goal && c.progress * 2 >= c.goal;
     const bool happy = c.hearts > 0;
     const Emotion emotion = happy ? Emotion::Happy : resting ? Emotion::Sleepy : Emotion::Neutral;
     const Eyes eyes = happy ? Eyes::Laugh : resting ? Eyes::Closed : Eyes::ByEmotion;
     const bool dress = c.kind == CareKind::Dress;
-    const int hx = dress ? 400 : 200, hy = dress ? 160 : 160, scale = 80;
+    const HalfBodyPose body_pose =
+        happy                                         ? HalfBodyPose::CheerUp
+        : (resting || dress || c.kind == CareKind::Lull) ? HalfBodyPose::CozyRest
+                                                      : HalfBodyPose::PointRight;
+    const int hx = dress ? 400 : 200, hy = 158, scale = 78;
+    HalfBodyBehind(f, hx, hy, scale, body_pose);
     CatHead(f, hx, hy, scale, emotion, eyes);
     Accessories(f, c.worn, 0, hx, hy, scale);
+    HalfBodyFront(f, hx, hy, scale, body_pose, c.worn[kSlotNeck] == 0);
     // Hearts after a care, top right (clear of the corner boxes).
     if (happy && !dress && c.kind != CareKind::Feed) Hearts(f, c.hearts, 580, 64);
     if (dress) {
@@ -2176,18 +2368,6 @@ void CareScene(MonoFrame& f, const CareView& c) {
                 FillEllipse(f, px, 196, 96, 18, false);
                 Ring(f, px, 196, 96, 18, 5);
                 if (c.hearts) Hearts(f, c.hearts, px, 100);
-                break;
-            case CareKind::Bath:
-                MudSpots(f, c, hx, hy);  // V9 (dated baths only)
-                Ring(f, px, 230, 140, 46, 7);
-                ShadeRect(f, px - 120, 232, 240, 30, 4);
-                for (uint8_t i = 0; i < c.progress && i < 3; ++i)
-                    Ring(f, px - 80 + i * 80, 170 - (i % 2) * 40, 26 + i * 4, 26 + i * 4, 5);
-                if (c.phase == 1 && !happy) {  // rinse: turn the board over
-                    Arc(f, px, 90, 60, 40, 200, 340, 7);
-                    FillTriangle(f, px + 56, 76, px + 76, 100, px + 40, 104);
-                    for (int k = -2; k <= 2; ++k) FillEllipse(f, px + k * 26, 140 + (k & 1) * 10, 5, 9);
-                }
                 break;
             case CareKind::Brush:
                 FurKnots(f, c, hx, hy);  // V9 (dated only)
@@ -2534,7 +2714,13 @@ void PressCue(MonoFrame& f, int cx, int cy, bool filled) {
 
 void SoundScene(MonoFrame& f, const GameView& g) {
     if (g.sound == kSoundParrot) {  // V9
+        const auto p_phase = static_cast<ParrotPhase>(g.sa);
+        const HalfBodyPose p_pose = p_phase == ParrotPhase::Recording ? HalfBodyPose::CupEar
+                                    : p_phase == ParrotPhase::Playing ? HalfBodyPose::CheerUp
+                                                                      : HalfBodyPose::PointRight;
+        HalfBodyBehind(f, 150, 172, 62, p_pose);
         ParrotScene(f, g);
+        HalfBodyFront(f, 150, 172, 62, p_pose);
         return;
     }
     if (g.sound == kSoundRhythm) {  // V9-3B
@@ -2545,6 +2731,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
     int head_x = 150;
     Emotion emotion = Emotion::Neutral;
     Eyes eyes = Eyes::ByEmotion;
+    HalfBodyPose body_pose = HalfBodyPose::PointRight;
     if (g.sound == kSoundSongs && g.sa == static_cast<uint8_t>(SongPhase::NoSongs)) {
         const uint8_t missing = g.sb >> 4;
         BookMissingPicture(f, missing == static_cast<uint8_t>(SongMissing::NoCard)
@@ -2560,10 +2747,13 @@ void SoundScene(MonoFrame& f, const GameView& g) {
                 head_x += kSway[g.sc & 3];
                 emotion = lullaby ? Emotion::Sleepy : Emotion::Happy;
                 eyes = lullaby ? Eyes::Closed : Eyes::ByEmotion;
+                body_pose = lullaby ? HalfBodyPose::CozyRest : HalfBodyPose::CupEar;
             } else if (g.sa == static_cast<uint8_t>(SongPhase::Loading)) {
                 emotion = Emotion::Thinking;
+                body_pose = HalfBodyPose::ChinThink;
             } else {
                 emotion = Emotion::Happy;
+                body_pose = HalfBodyPose::PointRight;
             }
             break;
         }
@@ -2571,10 +2761,14 @@ void SoundScene(MonoFrame& f, const GameView& g) {
             const auto phase = static_cast<RoutinePhase>(g.sa);
             emotion = phase == RoutinePhase::Praise ? Emotion::Happy : Emotion::Neutral;
             eyes = phase == RoutinePhase::Praise ? Eyes::Laugh : Eyes::ByEmotion;
+            body_pose =
+                phase == RoutinePhase::Praise ? HalfBodyPose::CheerUp : HalfBodyPose::PointRight;
             break;
         }
     }
-    CatHead(f, head_x, 172, 62, emotion, eyes);
+    HalfBodyBehind(f, head_x, 168, 62, body_pose);
+    CatHead(f, head_x, 168, 62, emotion, eyes);
+    HalfBodyFront(f, head_x, 168, 62, body_pose);
     RoundRectRing(f, kCardX, kCardY, kCardW, kCardH, 28, 6);
 
     if (g.sound == kSoundSongs) {
