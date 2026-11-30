@@ -418,33 +418,61 @@ class V10MediaBundleTests(unittest.TestCase):
 
         cjk_font = build_v10_media_bundle._load_cjk_font(16)
         if cjk_font is not None:
-            # Verify course screen renders all 3 subtle parent co-learning zones cleanly
-            course_png = self.out / "courses/daily_good_habits/round_01_screen.png"
-            with Image.open(course_png) as cim:
-                lum = cim.convert("L")
-                # (a) Top micro-header y in [6..26]
-                top_ext = lum.crop((200, 6, 600, 26)).getextrema()
-                self.assertLess(top_ext[0], 180)
-                # (b) Co-learning prompt strip y in [258..288]
-                strip_ext = lum.crop((140, 258, 660, 288)).getextrema()
-                self.assertLess(strip_ext[0], 80)
-                self.assertGreater(strip_ext[1], 245)
-                # (c) Option card bottom-edge micro-label y in [430..452]
-                opt_lbl_ext = lum.crop((200, 430, 320, 452)).getextrema()
-                self.assertLess(opt_lbl_ext[0], 160)
+            # Verify upgraded eye-friendly spacious course layout:
+            # (a) Single-line top bar y in [6..34]
+            # (b) Enlarged stem box (304, 42, 680, 266) + pure paper breathing band y in [268..276]
+            # (c) Enlarged option cards y in [284..470] with big icon ink & bottom micro-label at y=446
+            for rel_course_png, is_two_opt in (
+                ("courses/daily_good_habits/round_01_screen.png", True),
+                ("courses/animal_friends_habits/round_01_screen.png", False),
+            ):
+                with Image.open(self.out / rel_course_png) as cim:
+                    lum = cim.convert("L")
+                    top_ext = lum.crop((48, 6, 752, 34)).getextrema()
+                    self.assertLess(top_ext[0], 140)
+                    self.assertGreater(top_ext[1], 235)
 
-            # Verify book bottom parent caption bar y in [436..478] in grey, mono, and v4 reveal
+                    # Pure paper 18px breathing gap between stem bottom (266) and option top (284)
+                    gap_ext = lum.crop((312, 269, 672, 276)).getextrema()
+                    self.assertGreaterEqual(gap_ext[0], 235, f"{rel_course_png} middle breathing band should stay clean")
+
+                    # Enlarged stem clue icon fills substantial central height inside (304, 42, 680, 266)
+                    stem_ink = sum(1 for px in lum.crop((340, 62, 644, 246)).getdata() if px < 120)
+                    self.assertGreater(stem_ink, 1800, f"{rel_course_png} stem clue art too small")
+
+                    # Enlarged first option card symbol & bottom micro-label
+                    first_x0 = 106 if is_two_opt else 25
+                    first_w = 280 if is_two_opt else 242
+                    opt_art_ink = sum(
+                        1
+                        for px in lum.crop((first_x0 + 24, 296, first_x0 + first_w - 24, 426)).getdata()
+                        if px < 130
+                    )
+                    self.assertGreater(opt_art_ink, 1400, f"{rel_course_png} option icon too small")
+                    opt_lbl_ext = lum.crop((first_x0 + 20, 434, first_x0 + first_w - 20, 462)).getextrema()
+                    self.assertLess(opt_lbl_ext[0], 160)
+
+            # Verify book bottom parent caption bar y in [436..478] & clean >=12px breathing gap y in [425..434]
             for rel_book_png in (
                 "books/tuantuan_garden/page_08_before.png",
                 "books/tuantuan_garden/page_08_after_reveal.png",
                 "books/tuantuan_garden/page_01_mono.png",
                 "books/tuantuan_moon/page_02_after_reveal.png",
+                "books/interactive_test/page_01_after_reveal.png",
             ):
                 with Image.open(self.out / rel_book_png) as bim:
-                    bar_crop = bim.convert("L").crop((28, 438, 772, 476))
+                    lum_b = bim.convert("L")
+                    bar_crop = lum_b.crop((28, 438, 772, 476))
                     ext = bar_crop.getextrema()
                     self.assertEqual(ext[0], 0, f"{rel_book_png} caption bar missing crisp black text")
                     self.assertEqual(ext[1], 255, f"{rel_book_png} caption bar missing pure white backing")
+                    # The 12px safety strip y in [425..434] right above y=436 caption bar has zero character/prop intrusion
+                    margin_vals = set(lum_b.crop((44, 425, 756, 434)).getdata())
+                    self.assertEqual(
+                        len(margin_vals),
+                        1,
+                        f"{rel_book_png} foreground art intrudes into 12px margin above caption bar: {margin_vals}",
+                    )
 
             # Before vs after_reveal right pill differs (action prompt -> warm reveal phrase)
             with Image.open(self.out / "books/tuantuan_garden/page_08_before.png") as b_im, Image.open(

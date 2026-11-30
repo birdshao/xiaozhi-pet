@@ -492,6 +492,10 @@ def normalize_firmware(
                 guide_voice_audio = matched_guide["audio"]
                 guide_voice_text = matched_guide["text"]
 
+        inferred_game_id = 0
+        if tab1_group == "game" or tab2_group:
+            inferred_game_id = _infer_screen_game_id(scr, sid, title_zh, subtitle_zh)
+
         screens.append(
             {
                 "id": sid,
@@ -505,6 +509,7 @@ def normalize_firmware(
                 "image": image_rel,
                 "audio": audio_rel,
                 "stars": stars,
+                "game_id": inferred_game_id,
                 "is_v10_new": is_v10_new,
                 "rule_audio": rule_audio,
                 "rule_text": rule_text,
@@ -630,6 +635,24 @@ def _build_game_rule_lookup(
             lookup[f"key:{v['slug'].lower().replace('_', '')}"] = v
         lookup[f"title:{v['when_zh']}"] = v
     return lookup
+
+
+def _infer_screen_game_id(
+    scr: dict[str, Any],
+    sid: str,
+    title_zh: str,
+    subtitle_zh: str,
+) -> int:
+    gid = _first_int(scr, ("game_id", "play_game_id", "rule_game_id", "content_id"))
+    if gid and gid > 0:
+        return gid
+    blob_norm = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", f"{sid} {title_zh} {subtitle_zh}".lower())
+    if any(k in blob_norm for k in ("memory6", "6牌翻牌", "6张翻牌", "记忆翻牌6")):
+        return 22
+    for enum_key, (mapped_gid, aliases) in GAME_ALIASES.items():
+        if enum_key in blob_norm or any(a.lower().replace("_", "") in blob_norm for a in aliases):
+            return 22 if enum_key == "memory6" else mapped_gid
+    return 0
 
 
 def _match_game_rule(
@@ -1059,6 +1082,7 @@ def normalize_books(books_raw: Any, *, preview_root: Path, manifest_dir: Path) -
             manifest_dir=manifest_dir,
             item_dir=item_dir,
         )
+        series_raw = b.get("series") if isinstance(b.get("series"), dict) else None
         books.append(
             {
                 "id": bid,
@@ -1068,6 +1092,7 @@ def normalize_books(books_raw: Any, *, preview_root: Path, manifest_dir: Path) -
                 "note": _first_str(b, ("note", "positioning", "category_zh", "summary", "description", "subtitle_zh"), " · ".join(tags)),
                 "is_new": is_new,
                 "interactive": has_kpb4,
+                "series": series_raw,
                 "tts_engine": _first_str(b, ("tts_engine",), ""),
                 "voice_name": _first_str(b, ("voice_name", "voice"), ""),
                 "tags": tags,
@@ -1254,6 +1279,7 @@ def _extract_branches_and_questions(
                 "prompt": q_prompt,
                 "audio": q_audio,
                 "kind": "like" if is_like else "quiz",
+                "like_topic": _first_str(q, ("like_topic", "topic", "preference_slot"), ""),
                 "answer_index": None if is_like else ans_idx,
                 "options": q_opts,
             }

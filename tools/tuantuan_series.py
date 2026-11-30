@@ -321,11 +321,11 @@ class Art:
             d.chord((-90, 250, 430, 430), 180, 360, fill=170, outline=85, width=2)
             d.chord((340, 262, 890, 440), 180, 360, fill=170, outline=85, width=2)
             d.rectangle((0, 326, W, H), fill=170)
-            d.line((0, 326, W, 326), fill=0, width=3)
-            for gx, gy in ((72, 366), (168, 434), (488, 362), (698, 430), (748, 365)):
-                self._grass_tuft(gx, gy, 13)
-            for fx, fy in ((118, 396), (642, 392)):
-                self._tiny_blossom(fx, fy, 7)
+            d.line((0, 326, W, 326), fill=0, width=4)
+            for gx, gy in ((72, 366), (168, 414), (488, 362), (698, 412), (748, 365)):
+                self._grass_tuft(gx, gy, 14)
+            for fx, fy in ((118, 392), (642, 390)):
+                self._tiny_blossom(fx, fy, 8)
         elif kind == "night":
             d.rectangle((0, 0, W, H), fill=85)
             # Soft glowing cloud layers drifting above horizon
@@ -333,8 +333,8 @@ class Art:
                 d.ellipse((cx - cr * 1.3, cy - cr * 0.65, cx + cr * 1.3, cy + cr * 0.65),
                           fill=170, outline=0, width=2)
             for sx, sy in ((64, 54), (248, 46), (446, 58), (736, 52), (96, 168), (728, 184)):
-                d.line((sx - 5, sy, sx + 5, sy), fill=255, width=2)
-                d.line((sx, sy - 5, sx, sy + 5), fill=255, width=2)
+                d.line((sx - 6, sy, sx + 6, sy), fill=255, width=3)
+                d.line((sx, sy - 6, sx, sy + 6), fill=255, width=3)
             d.rectangle((0, 382, W, H), fill=0)
             d.line((0, 382, W, 382), fill=170, width=3)
             d.line((0, 386, W, 386), fill=255, width=1)
@@ -343,45 +343,45 @@ class Art:
             # Cozy subtle wallpaper stripe & wainscoting trim
             for wx in range(56, W, 96):
                 d.line((wx, 18, wx, 292), fill=170, width=1)
-            d.rectangle((0, 296, W, 352), fill=170, outline=0, width=2)
+            d.rectangle((0, 296, W, 352), fill=170, outline=0, width=3)
             d.line((0, 304, W, 304), fill=255, width=2)
             # Warm wooden floorboards
             d.rectangle((0, 352, W, H), fill=170)
             d.line((0, 352, W, 352), fill=0, width=4)
-            for fy in (388, 426, 462):
+            for fy in (386, 420):
                 d.line((0, fy, W, fy), fill=85, width=2)
-            for fx, fy0, fy1 in ((140, 352, 388), (420, 388, 426), (660, 352, 388), (260, 426, 462)):
+            for fx, fy0, fy1 in ((140, 352, 386), (420, 386, 420), (660, 352, 386)):
                 d.line((fx, fy0, fx, fy1), fill=85, width=2)
         elif kind == "water":
             d.rectangle((0, 0, W, 248), fill=255)
             d.chord((-60, 198, 360, 310), 180, 360, fill=170, outline=0, width=2)
             d.chord((450, 204, 860, 312), 180, 360, fill=170, outline=0, width=2)
             d.rectangle((0, 248, W, H), fill=170)
-            d.line((0, 248, W, 248), fill=0, width=3)
+            d.line((0, 248, W, 248), fill=0, width=4)
             # Reeds at pond edge & shimmering water ripples
             for rx in (58, 74, 728, 744):
-                d.line((rx, 252, rx - 4, 202), fill=0, width=3)
-                d.ellipse((rx - 7, 196, rx + 1, 214), fill=85, outline=0, width=2)
-            for y in range(282, H - 20, 42):
+                d.line((rx, 252, rx - 4, 200), fill=0, width=4)
+                d.ellipse((rx - 7, 194, rx + 2, 214), fill=85, outline=0, width=2)
+            for y in (282, 326, 370):
                 d.arc((64, y, 212, y + 28), 195, 345, fill=255, width=4)
                 d.arc((64, y + 3, 212, y + 31), 200, 340, fill=0, width=2)
-                d.arc((430, y + 12, 586, y + 40), 195, 345, fill=255, width=4)
-                d.arc((430, y + 15, 586, y + 43), 200, 340, fill=0, width=2)
+                d.arc((430, y + 10, 586, y + 38), 195, 345, fill=255, width=4)
+                d.arc((430, y + 13, 586, y + 41), 200, 340, fill=0, width=2)
         elif kind == "garden":
             d.rectangle((0, 0, W, 286), fill=255)
             # Charming garden picket fence
             self._fence_row(216, 294, 18, W - 18, 62)
             # Lush grass band with flower clusters
             d.rectangle((0, 294, W, 366), fill=170)
-            d.line((0, 294, W, 294), fill=0, width=3)
+            d.line((0, 294, W, 294), fill=0, width=4)
             for gx in (58, 152, 342, 468, 736):
-                self._grass_tuft(gx, 342, 12)
+                self._grass_tuft(gx, 342, 13)
             for fx, fy in ((96, 326), (702, 324)):
-                self._tiny_blossom(fx, fy, 7)
+                self._tiny_blossom(fx, fy, 8)
             # Rich tilled soil bed
             d.rectangle((0, 366, W, H), fill=85)
-            d.line((0, 366, W, 366), fill=0, width=3)
-            for y in (394, 426, 458):
+            d.line((0, 366, W, 366), fill=0, width=4)
+            for y in (392, 418):
                 d.line((36, y, W - 36, y), fill=170, width=3)
                 for dot_x in range(80, W - 60, 110):
                     d.ellipse((dot_x - 3, y - 8, dot_x + 3, y - 4), fill=255)
@@ -392,36 +392,36 @@ class Art:
                 d.ellipse((cx - cw, -36, cx + cw, 44), fill=255, outline=85, width=2)
             for rx in range(54, W - 40, 92):
                 ry = 74 + (rx * 17) % 140
-                d.line((rx, ry, rx - 10, ry + 24), fill=85, width=2)
+                d.line((rx, ry, rx - 10, ry + 24), fill=85, width=3)
             d.rectangle((0, 330, W, H), fill=85)
-            d.line((0, 330, W, 330), fill=0, width=3)
-            for px, py in ((168, 416), (618, 428)):
-                d.ellipse((px - 78, py - 17, px + 78, py + 17), fill=255, outline=0, width=3)
-                d.arc((px - 46, py - 9, px + 46, py + 9), 10, 170, fill=85, width=2)
+            d.line((0, 330, W, 330), fill=0, width=4)
+            for px, py in ((168, 396), (618, 402)):
+                d.ellipse((px - 78, py - 16, px + 78, py + 16), fill=255, outline=0, width=3)
+                d.arc((px - 46, py - 8, px + 46, py + 8), 10, 170, fill=85, width=2)
         elif kind == "clinic":
             d.rectangle((0, 0, W, 350), fill=255)
             # Warm clinic wall dado rail & friendly cross emblem
             d.rectangle((0, 298, W, 350), fill=170)
-            d.line((0, 298, W, 298), fill=0, width=2)
+            d.line((0, 298, W, 298), fill=0, width=3)
             d.line((0, 350, W, 350), fill=0, width=4)
-            d.rounded_rectangle((54, 54, 114, 114), radius=12, fill=255, outline=0, width=3)
-            d.rectangle((79, 66, 89, 102), fill=85, outline=0, width=2)
-            d.rectangle((66, 79, 102, 89), fill=85, outline=0, width=2)
+            d.rounded_rectangle((54, 54, 118, 118), radius=12, fill=255, outline=0, width=4)
+            d.rectangle((81, 66, 91, 106), fill=85, outline=0, width=2)
+            d.rectangle((66, 81, 106, 91), fill=85, outline=0, width=2)
             d.rectangle((0, 350, W, H), fill=170)
             for tx in range(80, W, 120):
-                d.line((tx, 350, tx - 28, H), fill=255, width=2)
-            d.line((0, 408, W, 408), fill=255, width=2)
+                d.line((tx, 350, tx - 24, 424), fill=255, width=2)
+            d.line((0, 404, W, 404), fill=255, width=2)
         elif kind == "park":
             d.rectangle((0, 0, W, 308), fill=255)
             # Distant park bushes along horizon
             for bx in (70, 150, 640, 730):
                 d.chord((bx - 56, 266, bx + 56, 348), 180, 360, fill=170, outline=0, width=3)
             d.rectangle((0, 308, W, H), fill=170)
-            d.line((0, 308, W, 308), fill=0, width=3)
-            d.polygon([(0, 428), (W, 392), (W, 454), (0, H)], fill=255, outline=0, width=3)
-            for gx, gy in ((86, 362), (312, 352), (694, 368)):
-                self._grass_tuft(gx, gy, 12)
-            self._tiny_blossom(196, 376, 7)
+            d.line((0, 308, W, 308), fill=0, width=4)
+            d.polygon([(0, 402), (W, 376), (W, 420), (0, 422)], fill=255, outline=0, width=3)
+            for gx, gy in ((86, 362), (312, 352), (694, 364)):
+                self._grass_tuft(gx, gy, 13)
+            self._tiny_blossom(196, 372, 8)
         elif kind == "market":
             d.rectangle((0, 0, W, 326), fill=255)
             # Festive market bunting flags across top sky
@@ -429,10 +429,10 @@ class Art:
             for idx, fx in enumerate(range(60, W - 60, 76)):
                 fy = 36 + (fx - 20) * 16 // (W - 40)
                 shade = 85 if idx % 2 == 0 else 170
-                d.polygon([(fx - 18, fy), (fx + 18, fy + 1), (fx, fy + 28)],
-                          fill=shade, outline=0, width=2)
+                d.polygon([(fx - 19, fy), (fx + 19, fy + 1), (fx, fy + 30)],
+                          fill=shade, outline=0, width=3)
             d.rectangle((0, 326, W, H), fill=170)
-            d.line((0, 326, W, 326), fill=0, width=3)
+            d.line((0, 326, W, 326), fill=0, width=4)
             for cx in range(60, W - 40, 110):
                 d.rounded_rectangle((cx - 26, 362, cx + 26, 378), radius=4, fill=255, outline=85, width=2)
         else:
@@ -468,34 +468,34 @@ class Art:
             a = t2_a + (t2_b - t2_a) * k / 24.0
             px, py = d_off + r2 * math.cos(a), r2 * math.sin(a)
             pts.append((x + (px * ct - py * st) * s, y + (px * st + py * ct) * s))
-        self.d.polygon(pts, fill=255, outline=0, width=4)
+        self.d.polygon(pts, fill=255, outline=0, width=5)
 
     def smiling_moon(self, x, y, s):
         self.moon(x, y, s)
         d = self.d
         # Gentle smiling closed eye & rosy cheek centered inside the plump white crescent
-        d.arc((x - s * 0.76, y - s * 0.12, x - s * 0.44, y + s * 0.12), 15, 165, fill=0, width=3)
+        d.arc((x - s * 0.76, y - s * 0.12, x - s * 0.44, y + s * 0.12), 15, 165, fill=0, width=4)
         d.ellipse((x - s * 0.80, y + s * 0.14, x - s * 0.54, y + s * 0.30), fill=170)
-        d.arc((x - s * 0.62, y + s * 0.18, x - s * 0.32, y + s * 0.40), 20, 155, fill=0, width=3)
+        d.arc((x - s * 0.62, y + s * 0.18, x - s * 0.32, y + s * 0.40), 20, 155, fill=0, width=4)
 
-    def star(self, x, y, s, *, outline=0, width=3):
+    def star(self, x, y, s, *, outline=0, width=4):
         pts = []
         for k in range(10):
             r = s if k % 2 == 0 else s * 0.45
             a = -math.pi / 2 + k * math.pi / 5
             pts.append((x + math.cos(a) * r, y + math.sin(a) * r))
-        self.d.polygon(pts, fill=255, outline=outline, width=width)
+        self.d.polygon(pts, fill=255, outline=outline, width=max(4, width))
 
     def cloud(self, x, y, s):
         d = self.d
         lobes = ((-s * 0.85, s * 0.08, s * 0.56), (0, -s * 0.12, s * 0.76), (s * 0.85, s * 0.10, s * 0.54))
         for dx, dy, r in lobes:
-            d.ellipse((x + dx - r - 4, y + dy - r - 4, x + dx + r + 4, y + dy + r + 4), fill=0)
-        d.rounded_rectangle((x - s * 1.32, y - s * 0.12, x + s * 1.30, y + s * 0.62), radius=16, fill=0)
+            d.ellipse((x + dx - r - 5, y + dy - r - 5, x + dx + r + 5, y + dy + r + 5), fill=0)
+        d.rounded_rectangle((x - s * 1.33, y - s * 0.13, x + s * 1.31, y + s * 0.63), radius=16, fill=0)
         for dx, dy, r in lobes:
             d.ellipse((x + dx - r, y + dy - r, x + dx + r, y + dy + r), fill=255)
         d.rounded_rectangle((x - s * 1.26, y - s * 0.08, x + s * 1.24, y + s * 0.56), radius=14, fill=255)
-        d.arc((x - s * 0.55, y + s * 0.05, x + s * 0.25, y + s * 0.42), 20, 160, fill=170, width=3)
+        d.arc((x - s * 0.55, y + s * 0.05, x + s * 0.25, y + s * 0.42), 20, 160, fill=170, width=4)
 
     def thick_cloud_curtain(self, x, y, s):
         # Overlapping dense clouds with a tiny moon tip peeking behind
@@ -512,148 +512,150 @@ class Art:
             (x + s * 0.16, y - s * 0.05),
             (x + s * 0.24, y + s),
             (x - s * 0.24, y + s),
-        ], fill=85, outline=0, width=4)
-        d.line((x - s * 0.03, y + s * 0.18, x - s * 0.05, y + s * 0.82), fill=0, width=2)
+        ], fill=85, outline=0, width=5)
+        d.line((x - s * 0.03, y + s * 0.18, x - s * 0.05, y + s * 0.82), fill=0, width=3)
         # Layered leafy crown
         for dx, dy, rx, ry in ((-0.42, -0.22, 0.52, 0.44), (0.42, -0.20, 0.52, 0.44), (0.0, -0.52, 0.66, 0.54)):
             d.ellipse((x + s * (dx - rx), y + s * (dy - ry), x + s * (dx + rx), y + s * (dy + ry)),
-                      fill=170, outline=0, width=4)
+                      fill=170, outline=0, width=5)
         d.arc((x - s * 0.42, y - s * 0.86, x + s * 0.28, y - s * 0.32), 200, 320, fill=255, width=4)
 
     def flower(self, x, y, s):
         d = self.d
-        d.line((x, y, x, y + s * 1.55), fill=0, width=4)
+        d.line((x, y, x, y + s * 1.50), fill=0, width=5)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * 0.34 - s * 0.28, y + s * 0.65,
-                       x + sx * s * 0.34 + s * 0.28, y + s * 0.98), fill=170, outline=0, width=3)
+            d.ellipse((x + sx * s * 0.34 - s * 0.28, y + s * 0.62,
+                       x + sx * s * 0.34 + s * 0.28, y + s * 0.96), fill=170, outline=0, width=4)
         for k in range(6):
             a = k * math.pi / 3
             cx, cy = x + math.cos(a) * s * 0.58, y + math.sin(a) * s * 0.58
             d.ellipse((cx - s * 0.38, cy - s * 0.38, cx + s * 0.38, cy + s * 0.38),
-                      fill=255, outline=0, width=3)
-        d.ellipse((x - s * 0.32, y - s * 0.32, x + s * 0.32, y + s * 0.32), fill=85, outline=0, width=3)
+                      fill=255, outline=0, width=4)
+        d.ellipse((x - s * 0.32, y - s * 0.32, x + s * 0.32, y + s * 0.32), fill=85, outline=0, width=4)
         d.ellipse((x - s * 0.12, y - s * 0.16, x - s * 0.02, y - s * 0.06), fill=255)
 
     def flower_bud(self, x, y, s):
         d = self.d
-        d.line((x, y + s * 0.15, x, y + s * 1.45), fill=0, width=5)
+        d.line((x, y + s * 0.15, x, y + s * 1.42), fill=0, width=6)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * 0.40 - s * 0.34, y + s * 0.62,
-                       x + sx * s * 0.40 + s * 0.34, y + s * 1.02), fill=170, outline=0, width=3)
+            d.ellipse((x + sx * s * 0.40 - s * 0.34, y + s * 0.60,
+                       x + sx * s * 0.40 + s * 0.34, y + s * 1.00), fill=170, outline=0, width=4)
         # Closed plump tulip-like bud with calyx leaves
-        d.ellipse((x - s * 0.44, y - s * 0.62, x + s * 0.44, y + s * 0.32),
-                  fill=255, outline=0, width=4)
-        d.arc((x - s * 0.22, y - s * 0.56, x + s * 0.22, y + s * 0.16), 70, 270, fill=85, width=3)
-        d.polygon([(x - s * 0.46, y + s * 0.24), (x, y - s * 0.06), (x + s * 0.46, y + s * 0.24),
-                   (x, y + s * 0.38)], fill=85, outline=0, width=3)
+        d.ellipse((x - s * 0.46, y - s * 0.64, x + s * 0.46, y + s * 0.32),
+                  fill=255, outline=0, width=5)
+        d.arc((x - s * 0.22, y - s * 0.56, x + s * 0.22, y + s * 0.16), 70, 270, fill=85, width=4)
+        d.polygon([(x - s * 0.48, y + s * 0.24), (x, y - s * 0.06), (x + s * 0.48, y + s * 0.24),
+                   (x, y + s * 0.38)], fill=85, outline=0, width=4)
 
     def blooming_flower(self, x, y, s):
         d = self.d
-        d.line((x, y + s * 0.15, x, y + s * 1.65), fill=0, width=5)
+        d.line((x, y + s * 0.15, x, y + s * 1.56), fill=0, width=6)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * 0.48 - s * 0.38, y + s * 0.78,
-                       x + sx * s * 0.48 + s * 0.38, y + s * 1.18), fill=170, outline=0, width=3)
+            d.ellipse((x + sx * s * 0.48 - s * 0.38, y + s * 0.74,
+                       x + sx * s * 0.48 + s * 0.38, y + s * 1.14), fill=170, outline=0, width=4)
         for k in range(8):
             a = k * math.pi / 4
             cx, cy = x + math.cos(a) * s * 0.72, y + math.sin(a) * s * 0.72
             shade = 255 if k % 2 == 0 else 170
-            d.ellipse((cx - s * 0.42, cy - s * 0.42, cx + s * 0.42, cy + s * 0.42),
-                      fill=shade, outline=0, width=3)
-        d.ellipse((x - s * 0.44, y - s * 0.44, x + s * 0.44, y + s * 0.44), fill=85, outline=0, width=4)
+            d.ellipse((cx - s * 0.43, cy - s * 0.43, cx + s * 0.43, cy + s * 0.43),
+                      fill=shade, outline=0, width=4)
+        d.ellipse((x - s * 0.45, y - s * 0.45, x + s * 0.45, y + s * 0.45), fill=85, outline=0, width=5)
         # Happy smiling blossom center + sparkle
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * 0.15 - 3, y - s * 0.10 - 3,
-                       x + sx * s * 0.15 + 3, y - s * 0.10 + 3), fill=255)
+            d.ellipse((x + sx * s * 0.15 - 3.5, y - s * 0.10 - 3.5,
+                       x + sx * s * 0.15 + 3.5, y - s * 0.10 + 3.5), fill=255)
         d.arc((x - s * 0.18, y - s * 0.02, x + s * 0.18, y + s * 0.20), 15, 165, fill=255, width=3)
-        self.star(x - s * 1.05, y - s * 0.85, s * 0.22, outline=0, width=2)
-        self.star(x + s * 1.08, y - s * 0.72, s * 0.18, outline=0, width=2)
+        self.star(x - s * 1.05, y - s * 0.85, s * 0.22, outline=0, width=3)
+        self.star(x + s * 1.08, y - s * 0.72, s * 0.18, outline=0, width=3)
 
     def butterfly(self, x, y, s):
         d = self.d
         for sx in (-1, 1):
             d.ellipse((x + sx * s * 0.72 - s * 0.68, y - s * 0.88,
-                       x + sx * s * 0.72 + s * 0.68, y + s * 0.12), fill=255, outline=0, width=3)
+                       x + sx * s * 0.72 + s * 0.68, y + s * 0.12), fill=255, outline=0, width=4)
             d.ellipse((x + sx * s * 0.56 - s * 0.48, y - s * 0.05,
-                       x + sx * s * 0.56 + s * 0.48, y + s * 0.72), fill=170, outline=0, width=3)
+                       x + sx * s * 0.56 + s * 0.48, y + s * 0.72), fill=170, outline=0, width=4)
             d.ellipse((x + sx * s * 0.72 - s * 0.20, y - s * 0.52,
-                       x + sx * s * 0.72 + s * 0.20, y - s * 0.18), fill=85, outline=0, width=2)
-        d.rounded_rectangle((x - s * 0.12, y - s * 0.58, x + s * 0.12, y + s * 0.72),
-                            radius=4, fill=0)
+                       x + sx * s * 0.72 + s * 0.20, y - s * 0.18), fill=85, outline=0, width=3)
+        d.rounded_rectangle((x - s * 0.13, y - s * 0.58, x + s * 0.13, y + s * 0.72),
+                            radius=5, fill=0)
         for sx in (-1, 1):
             d.arc((x + (0 if sx > 0 else -s * 0.55), y - s * 1.05,
                    x + (s * 0.55 if sx > 0 else 0), y - s * 0.45),
-                  200 if sx > 0 else 220, 340, fill=0, width=3)
+                  200 if sx > 0 else 220, 340, fill=0, width=4)
 
     def ball(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * 0.85, y + s * 0.82, x + s * 0.85, y + s * 1.12), fill=170)
+        d.ellipse((x - s * 0.85, y + s * 0.80, x + s * 0.85, y + s * 1.06), fill=170)
         d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
         d.pieslice((x - s, y - s, x + s, y + s), 200, 340, fill=170, outline=0, width=4)
         d.arc((x - s, y - s * 0.42, x + s, y + s * 0.42), 0, 180, fill=0, width=4)
         d.ellipse((x - s * 0.36, y - s * 0.58, x - s * 0.12, y - s * 0.36), fill=255)
 
     def path(self, x, y, s):
-        self.d.polygon([(x - s * 0.28, H), (x + s * 0.28, H), (x + s * 0.22, y + s * 0.5),
+        self.d.polygon([(x - s * 0.28, 422), (x + s * 0.28, 422), (x + s * 0.22, min(420, y + s * 0.5)),
                         (x + s * 1.92, y - s * 0.4), (x + s * 1.60, y - s * 0.58),
                         (x, y + s * 0.18), (x - s * 1.60, y - s * 0.58), (x - s * 1.92, y - s * 0.4),
-                        (x - s * 0.22, y + s * 0.5)], fill=255, outline=0, width=4)
+                        (x - s * 0.22, min(420, y + s * 0.5))], fill=255, outline=0, width=5)
 
     def bunny(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * 0.82, y + s * 1.02, x + s * 0.82, y + s * 1.32), fill=170)
-        d.ellipse((x + s * 0.65, y + s * 0.55, x + s * 1.12, y + s * 1.02), fill=255, outline=0, width=3)
-        d.ellipse((x - s * 0.86, y - s * 0.12, x + s * 0.86, y + s * 1.18), fill=255, outline=0, width=4)
-        d.ellipse((x - s * 0.50, y + s * 0.22, x + s * 0.50, y + s * 1.02), fill=170)
+        lw = max(4, min(6, round(s * 0.068)))
+        d.ellipse((x - s * 0.82, y + s * 0.98, x + s * 0.82, y + s * 1.24), fill=170)
+        d.ellipse((x + s * 0.65, y + s * 0.55, x + s * 1.12, y + s * 1.00), fill=255, outline=0, width=lw - 1)
+        d.ellipse((x - s * 0.86, y - s * 0.12, x + s * 0.86, y + s * 1.16), fill=255, outline=0, width=lw)
+        d.ellipse((x - s * 0.50, y + s * 0.22, x + s * 0.50, y + s * 1.00), fill=170)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * 0.34 - s * 0.20, y - s * 2.02,
-                       x + sx * s * 0.34 + s * 0.20, y - s * 0.66), fill=255, outline=0, width=4)
-            d.ellipse((x + sx * s * 0.34 - s * 0.09, y - s * 1.78,
-                       x + sx * s * 0.34 + s * 0.09, y - s * 0.84), fill=170)
-        d.ellipse((x - s * 0.64, y - s * 0.98, x + s * 0.64, y + s * 0.22), fill=255, outline=0, width=4)
+            d.ellipse((x + sx * s * 0.34 - s * 0.21, y - s * 2.00,
+                       x + sx * s * 0.34 + s * 0.21, y - s * 0.66), fill=255, outline=0, width=lw)
+            d.ellipse((x + sx * s * 0.34 - s * 0.10, y - s * 1.76,
+                       x + sx * s * 0.34 + s * 0.10, y - s * 0.84), fill=170)
+        d.ellipse((x - s * 0.66, y - s * 0.98, x + s * 0.66, y + s * 0.22), fill=255, outline=0, width=lw)
         for sx in (-1, 1):
             ex, ey = x + sx * s * 0.25, y - s * 0.46
-            r = max(4, s * 0.11)
+            r = max(5, s * 0.12)
             d.ellipse((ex - r, ey - r * 1.15, ex + r, ey + r * 1.15), fill=0)
             d.ellipse((ex - r * 0.45, ey - r * 0.65, ex + r * 0.15, ey - r * 0.05), fill=255)
             d.ellipse((ex + sx * s * 0.18 - s * 0.11, y - s * 0.26,
                        ex + sx * s * 0.18 + s * 0.11, y - s * 0.12), fill=170)
         d.polygon([(x - s * 0.09, y - s * 0.30), (x + s * 0.09, y - s * 0.30),
                    (x, y - s * 0.18)], fill=85, outline=0, width=2)
-        d.arc((x - s * 0.18, y - s * 0.20, x, y - s * 0.04), 10, 170, fill=0, width=3)
-        d.arc((x, y - s * 0.20, x + s * 0.18, y - s * 0.04), 10, 170, fill=0, width=3)
+        d.arc((x - s * 0.18, y - s * 0.20, x, y - s * 0.04), 10, 170, fill=0, width=max(3, lw - 1))
+        d.arc((x, y - s * 0.20, x + s * 0.18, y - s * 0.04), 10, 170, fill=0, width=max(3, lw - 1))
 
     def duck(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * 0.85, y + s * 0.68, x + s * 0.85, y + s * 0.96), fill=170)
-        d.ellipse((x - s, y - s * 0.36, x + s * 0.92, y + s * 0.80), fill=255, outline=0, width=4)
-        d.arc((x - s * 0.55, y - s * 0.10, x + s * 0.38, y + s * 0.52), 15, 170, fill=0, width=4)
-        d.ellipse((x + s * 0.32, y - s * 1.02, x + s * 1.26, y - s * 0.08), fill=255, outline=0, width=4)
+        lw = max(4, min(6, round(s * 0.072)))
+        d.ellipse((x - s * 0.85, y + s * 0.66, x + s * 0.85, y + s * 0.92), fill=170)
+        d.ellipse((x - s, y - s * 0.36, x + s * 0.92, y + s * 0.80), fill=255, outline=0, width=lw)
+        d.arc((x - s * 0.55, y - s * 0.10, x + s * 0.38, y + s * 0.52), 15, 170, fill=0, width=lw)
+        d.ellipse((x + s * 0.32, y - s * 1.02, x + s * 1.26, y - s * 0.08), fill=255, outline=0, width=lw)
         d.polygon([(x + s * 1.20, y - s * 0.66), (x + s * 1.78, y - s * 0.50),
-                   (x + s * 1.20, y - s * 0.34)], fill=85, outline=0, width=3)
+                   (x + s * 1.20, y - s * 0.34)], fill=85, outline=0, width=max(3, lw - 1))
         ex, ey = x + s * 0.84, y - s * 0.64
-        d.ellipse((ex - s * 0.10, ey - s * 0.11, ex + s * 0.10, ey + s * 0.11), fill=0)
+        d.ellipse((ex - s * 0.11, ey - s * 0.12, ex + s * 0.11, ey + s * 0.12), fill=0)
         d.ellipse((ex - s * 0.04, ey - s * 0.06, ex + s * 0.03, ey + s * 0.01), fill=255)
 
     def fish(self, x, y, s):
         d = self.d
         d.polygon([(x - s * 0.88, y), (x - s * 1.66, y - s * 0.54), (x - s * 1.66, y + s * 0.54)],
-                  fill=170, outline=0, width=4)
-        d.ellipse((x - s, y - s * 0.54, x + s, y + s * 0.54), fill=255, outline=0, width=4)
-        d.arc((x - s * 0.22, y - s * 0.36, x + s * 0.18, y + s * 0.36), 110, 250, fill=0, width=3)
+                  fill=170, outline=0, width=5)
+        d.ellipse((x - s, y - s * 0.54, x + s, y + s * 0.54), fill=255, outline=0, width=5)
+        d.arc((x - s * 0.22, y - s * 0.36, x + s * 0.18, y + s * 0.36), 110, 250, fill=0, width=4)
         ex, ey = x + s * 0.48, y - s * 0.12
-        d.ellipse((ex - s * 0.11, ey - s * 0.11, ex + s * 0.11, ey + s * 0.11), fill=0)
+        d.ellipse((ex - s * 0.12, ey - s * 0.12, ex + s * 0.12, ey + s * 0.12), fill=0)
         d.ellipse((ex - s * 0.04, ey - s * 0.06, ex + s * 0.03, ey + s * 0.01), fill=255)
 
     def doll(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * 0.52, y - s * 1.42, x + s * 0.52, y - s * 0.38), fill=255, outline=0, width=4)
-        d.rounded_rectangle((x - s * 0.72, y - s * 0.40, x + s * 0.72, y + s * 0.92), s * 0.22,
-                            fill=170, outline=0, width=4)
+        d.ellipse((x - s * 0.52, y - s * 1.42, x + s * 0.52, y - s * 0.38), fill=255, outline=0, width=5)
+        d.rounded_rectangle((x - s * 0.72, y - s * 0.40, x + s * 0.72, y + s * 0.90), s * 0.22,
+                            fill=170, outline=0, width=5)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * 0.18 - s * 0.07, y - s * 0.98,
-                       x + sx * s * 0.18 + s * 0.07, y - s * 0.84), fill=0)
-        d.arc((x - s * 0.18, y - s * 0.82, x + s * 0.18, y - s * 0.62), 15, 165, fill=0, width=3)
-        self.star(x, y + s * 0.24, s * 0.24, outline=0, width=2)
+            d.ellipse((x + sx * s * 0.18 - s * 0.08, y - s * 0.98,
+                       x + sx * s * 0.18 + s * 0.08, y - s * 0.82), fill=0)
+        d.arc((x - s * 0.18, y - s * 0.82, x + s * 0.18, y - s * 0.62), 15, 165, fill=0, width=4)
+        self.star(x, y + s * 0.24, s * 0.24, outline=0, width=3)
 
     def window(self, x, y, s):
         d = self.d
@@ -684,14 +686,14 @@ class Art:
 
     def bed(self, x, y, s):
         d = self.d
-        # Headboard & bedframe
-        d.rounded_rectangle((x - s * 1.58, y - s * 0.45, x - s * 1.28, y + s * 1.05),
-                            radius=10, fill=170, outline=0, width=4)
-        d.rounded_rectangle((x - s * 1.55, y, x + s * 1.58, y + s * 0.92), s * 0.18, fill=255,
+        # Headboard & bedframe (kept vertically compact <= y + s*0.82 so caption bar stays clear)
+        d.rounded_rectangle((x - s * 1.58, y - s * 0.42, x - s * 1.28, y + s * 0.82),
+                            radius=10, fill=170, outline=0, width=5)
+        d.rounded_rectangle((x - s * 1.55, y, x + s * 1.58, y + s * 0.74), s * 0.18, fill=255,
                             outline=0, width=5)
-        d.rounded_rectangle((x - s * 1.46, y + s * 0.32, x + s * 1.50, y + s * 1.08), s * 0.22,
+        d.rounded_rectangle((x - s * 1.46, y + s * 0.28, x + s * 1.50, y + s * 0.82), s * 0.20,
                             fill=170, outline=0, width=5)
-        d.rounded_rectangle((x - s * 1.38, y - s * 0.18, x - s * 0.46, y + s * 0.34), s * 0.18,
+        d.rounded_rectangle((x - s * 1.38, y - s * 0.18, x - s * 0.46, y + s * 0.32), s * 0.18,
                             fill=255, outline=0, width=4)
 
     def basin(self, x, y, s):
@@ -744,16 +746,16 @@ class Art:
 
     def empty_basket(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * .95, y + s * .48, x + s * .95, y + s * .74), fill=170)
+        d.ellipse((x - s * .95, y + s * .46, x + s * .95, y + s * .70), fill=170)
         d.arc((x - s * .76, y - s * .95, x + s * .76, y + s * .42), 180, 360, fill=0, width=6)
-        d.ellipse((x - s, y - s * .30, x + s, y + s * .06), fill=170, outline=0, width=4)
+        d.ellipse((x - s, y - s * .30, x + s, y + s * .06), fill=170, outline=0, width=5)
         d.polygon([(x - s, y - s * .12), (x + s, y - s * .12),
-                   (x + s * .78, y + s * .62), (x - s * .78, y + s * .62)],
-                  fill=255, outline=0, width=4)
+                   (x + s * .78, y + s * .60), (x - s * .78, y + s * .60)],
+                  fill=255, outline=0, width=5)
         for wy in (0.12, 0.36):
-            d.line((x - s * .84, y + s * wy, x + s * .84, y + s * wy), fill=85, width=3)
+            d.line((x - s * .84, y + s * wy, x + s * .84, y + s * wy), fill=85, width=4)
         for wx in (-0.48, 0.0, 0.48):
-            d.line((x + s * wx, y - s * .08, x + s * wx * .82, y + s * .58), fill=85, width=3)
+            d.line((x + s * wx, y - s * .08, x + s * wx * .82, y + s * .56), fill=85, width=4)
 
     def banana_bunch(self, x, y, s):
         d = self.d
@@ -768,55 +770,55 @@ class Art:
                 (bx + s * .08, by + s * .02),
                 (bx - s * .32, by - s * .46),
             ]
-            d.polygon(pts, fill=255 if idx % 2 == 0 else 170, outline=0, width=3)
+            d.polygon(pts, fill=255 if idx % 2 == 0 else 170, outline=0, width=4)
         d.rounded_rectangle((x - s * .62, y - s * .56, x - s * .34, y - s * .34),
-                            radius=4, fill=85, outline=0, width=3)
+                            radius=4, fill=85, outline=0, width=4)
 
     def fruit_basket_full(self, x, y, s):
         # Overflowing red apples & yellow bananas tucked into woven bamboo basket
-        self.apple(x - s * .44, y - s * .30, s * .40)
-        self.apple(x + s * .02, y - s * .40, s * .42)
-        self.banana_bunch(x + s * .44, y - s * .26, s * .58)
-        self.empty_basket(x, y + s * .12, s)
-        self.star(x - s * 1.02, y - s * .58, s * .20, outline=0, width=2)
-        self.star(x + s * 1.06, y - s * .52, s * .18, outline=0, width=2)
+        self.apple(x - s * .44, y - s * .30, s * .42)
+        self.apple(x + s * .02, y - s * .40, s * .44)
+        self.banana_bunch(x + s * .44, y - s * .26, s * .60)
+        self.empty_basket(x, y + s * .10, s)
+        self.star(x - s * 1.02, y - s * .58, s * .22, outline=0, width=3)
+        self.star(x + s * 1.06, y - s * .52, s * .20, outline=0, width=3)
 
     def bed_cover(self, x, y, s):
         d = self.d
-        d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .69),
+        d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .54),
                             radius=17, fill=255, outline=0, width=5)
         d.rounded_rectangle((x - s * 1.46, y - s * .21, x + s * 1.46, y + s * .02),
                             radius=8, fill=170, outline=0, width=4)
         for offset in (-.72, 0, .72):
-            self.star(x + s * offset, y + s * .34, s * .13, outline=0, width=2)
+            self.star(x + s * offset, y + s * .26, s * .14, outline=0, width=3)
 
     def wagon(self, x, y, s):
         d = self.d
-        d.line((x - s * .82, y - s * .64, x - s * .60, y + s * .10), fill=0, width=5)
-        d.line((x - s * 1.04, y - s * .64, x - s * .64, y - s * .64), fill=0, width=5)
+        d.line((x - s * .82, y - s * .64, x - s * .60, y + s * .10), fill=0, width=6)
+        d.line((x - s * 1.04, y - s * .64, x - s * .64, y - s * .64), fill=0, width=6)
         d.rounded_rectangle((x - s * .83, y - s * .13, x + s, y + s * .42),
-                            radius=s * .13, fill=255, outline=0, width=4)
+                            radius=s * .13, fill=255, outline=0, width=5)
         d.line((x - s * .64, y + s * .13, x + s * .80, y + s * .13), fill=85, width=4)
         for offset in (-.48, .59):
             cx = x + s * offset
-            d.ellipse((cx - s * .21, y + s * .29, cx + s * .21, y + s * .71),
+            d.ellipse((cx - s * .21, y + s * .29, cx + s * .21, y + s * .69),
                       fill=0, outline=255, width=2)
-            d.ellipse((cx - s * .072, y + s * .42, cx + s * .072, y + s * .56), fill=255)
+            d.ellipse((cx - s * .072, y + s * .41, cx + s * .072, y + s * .55), fill=255)
 
     def leaf(self, x, y, s):
         d = self.d
-        d.polygon(((x - s, y + s * .66), (x - s * .85, y - s * .05),
+        d.polygon(((x - s, y + s * .62), (x - s * .85, y - s * .05),
                    (x - s * .38, y - s * .63), (x + s, y - s * .86),
-                   (x + s * .71, y + s * .17), (x + s * .20, y + s * .59)),
-                  fill=255, outline=0, width=4)
-        d.line((x - s, y + s * .66, x + s * .66, y - s * .59), fill=0, width=4)
+                   (x + s * .71, y + s * .17), (x + s * .20, y + s * .56)),
+                  fill=255, outline=0, width=5)
+        d.line((x - s, y + s * .62, x + s * .66, y - s * .59), fill=0, width=4)
         d.line((x - s * .05, y - s * .05, x - s * .12, y - s * .43), fill=0, width=3)
 
     def pup(self, x, y, s):
-        self.d.ellipse((x - s * .78, y + s * 1.48, x + s * .78, y + s * 1.76), fill=170)
-        self.d.ellipse((x - s * .69, y + s * .38, x + s * .69, y + s * 1.66),
+        self.d.ellipse((x - s * .78, y + s * 1.44, x + s * .78, y + s * 1.70), fill=170)
+        self.d.ellipse((x - s * .69, y + s * .38, x + s * .69, y + s * 1.62),
                        fill=255, outline=0, width=5)
-        self.d.ellipse((x - s * .40, y + s * .68, x + s * .40, y + s * 1.46), fill=170)
+        self.d.ellipse((x - s * .40, y + s * .68, x + s * .40, y + s * 1.44), fill=170)
         self.d.arc((x + s * .38, y + s * .47, x + s * 1.20, y + s * 1.39),
                    320, 100, fill=0, width=6)
         self.d.line((x - s * .44, y + s * .74, x + s * .44, y + s * .74), fill=85, width=5)
@@ -831,35 +833,35 @@ class Art:
     def _reach(self, x, y, s, direction):
         d = self.d
         d.line((x - direction * s * .71, y + s * .26,
-                x + direction * s * .53, y - s * .18), fill=0, width=8)
+                x + direction * s * .53, y - s * .18), fill=0, width=9)
         d.line((x - direction * s * .71, y + s * .26,
                 x + direction * s * .53, y - s * .18), fill=255, width=4)
         end = x + direction * s * .60
-        d.ellipse((end - s * .22, y - s * .38, end + s * .22, y + s * .05),
-                  fill=255, outline=0, width=4)
+        d.ellipse((end - s * .24, y - s * .40, end + s * .24, y + s * .06),
+                  fill=255, outline=0, width=5)
 
     def speech_bubble(self, x, y, s):
         d = self.d
         d.rounded_rectangle((x - s, y - s * .58, x + s, y + s * .48),
-                            radius=14, fill=255, outline=0, width=4)
+                            radius=14, fill=255, outline=0, width=5)
         d.polygon(((x - s * .46, y + s * .43), (x - s * .55, y + s * .75),
-                   (x - s * .08, y + s * .43)), fill=255, outline=0, width=3)
+                   (x - s * .08, y + s * .43)), fill=255, outline=0, width=4)
         for offset in (-.43, 0, .43):
             dot = x + offset * s
-            d.ellipse((dot - 4, y - 5, dot + 4, y + 3), fill=0)
+            d.ellipse((dot - 5, y - 6, dot + 5, y + 4), fill=0)
 
     def round_card(self, x, y, s):
-        self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
+        self.d.ellipse((x - s, y - s, x + s, y + s), fill=255, outline=0, width=6)
 
     def square_card(self, x, y, s):
-        self.d.rectangle((x - s, y - s, x + s, y + s), fill=255, outline=0, width=5)
+        self.d.rectangle((x - s, y - s, x + s, y + s), fill=255, outline=0, width=6)
 
     def stamp(self, x, y, s):
         self.star(x, y, s, outline=0, width=5)
 
     def raindrop(self, x, y, s):
-        self.d.polygon([(x, y - s), (x - s * .42, y + s * .05), (x + s * .42, y + s * .05)], fill=0)
-        self.d.ellipse((x - s * .42, y - s * .28, x + s * .42, y + s * .54), fill=0)
+        self.d.polygon([(x, y - s), (x - s * .44, y + s * .05), (x + s * .44, y + s * .05)], fill=0)
+        self.d.ellipse((x - s * .44, y - s * .28, x + s * .44, y + s * .56), fill=0)
         self.d.ellipse((x - s * .18, y - s * .12, x - s * .02, y + s * .12), fill=255)
 
     def splash_droplets(self, x, y, s):
@@ -867,46 +869,46 @@ class Art:
         for sx in (-1, 1):
             d.arc((x + (0 if sx > 0 else -s * 1.45), y - s * 0.95,
                    x + (s * 1.45 if sx > 0 else 0), y + s * 0.35),
-                  200 if sx > 0 else 210, 335, fill=0, width=3)
-            for dx, dy, scale in ((0.85, -0.62, 0.24), (1.28, -0.22, 0.28), (1.06, 0.22, 0.22)):
+                  200 if sx > 0 else 210, 335, fill=0, width=4)
+            for dx, dy, scale in ((0.85, -0.62, 0.26), (1.28, -0.22, 0.30), (1.06, 0.22, 0.24)):
                 self.raindrop(x + sx * s * dx, y + s * dy, s * scale)
 
     def pot(self, x, y, s):
         d = self.d
         d.polygon([(x - s, y), (x - s * .67, y + s), (x + s * .67, y + s),
-                   (x + s, y)], fill=170, outline=0, width=4)
-        d.ellipse((x - s, y - s * .22, x + s, y + s * .22), fill=255, outline=0, width=4)
+                   (x + s, y)], fill=170, outline=0, width=5)
+        d.ellipse((x - s, y - s * .22, x + s, y + s * .22), fill=255, outline=0, width=5)
 
     def bird(self, x, y, s):
         d = self.d
         d.polygon([(x - s * .5, y + s * .1), (x - s, y - s * .2),
-                   (x - s * .55, y + s * .52)], fill=170, outline=0, width=3)
+                   (x - s * .55, y + s * .52)], fill=170, outline=0, width=4)
         d.ellipse((x - s * .65, y - s * .3, x + s * .66, y + s * .65),
-                  fill=255, outline=0, width=4)
+                  fill=255, outline=0, width=5)
         d.ellipse((x + s * .08, y - s * .67, x + s * .77, y + s * .05),
-                  fill=255, outline=0, width=4)
+                  fill=255, outline=0, width=5)
         d.polygon([(x + s * .73, y - s * .37), (x + s * 1.04, y - s * .23),
-                   (x + s * .73, y - s * .13)], fill=85, outline=0, width=2)
+                   (x + s * .73, y - s * .13)], fill=85, outline=0, width=3)
         ex, ey = x + s * .50, y - s * .36
-        d.ellipse((ex - s * .08, ey - s * .09, ex + s * .08, ey + s * .09), fill=0)
+        d.ellipse((ex - s * .09, ey - s * .10, ex + s * .09, ey + s * .10), fill=0)
         d.ellipse((ex - s * .03, ey - s * .05, ex + s * .02, ey), fill=255)
         d.arc((x - s * .48, y - s * .05, x + s * .22, y + s * .44),
-              12, 169, fill=0, width=3)
+              12, 169, fill=0, width=4)
 
     def dog(self, x, y, s):
         d = self.d
         d.ellipse((x - s * .73, y - s * .65, x + s * .73, y + s * .72),
-                  fill=255, outline=0, width=4)
+                  fill=255, outline=0, width=5)
         for direction in (-1, 1):
             cx = x + direction * s * .68
             d.ellipse((cx - s * .24, y - s * .48, cx + s * .24, y + s * .48),
-                      fill=85, outline=0, width=3)
+                      fill=85, outline=0, width=4)
             ex, ey = x + direction * s * .28, y - s * .08
-            d.ellipse((ex - s * .09, ey - s * .11, ex + s * .09, ey + s * .11), fill=0)
+            d.ellipse((ex - s * .10, ey - s * .12, ex + s * .10, ey + s * .12), fill=0)
             d.ellipse((ex - s * .04, ey - s * .06, ex + s * .02, ey), fill=255)
-        d.ellipse((x - s * .16, y + s * .09, x + s * .16, y + s * .27), fill=0)
-        d.arc((x - s * .23, y + s * .16, x + s * .23, y + s * .48),
-              12, 168, fill=0, width=3)
+        d.ellipse((x - s * .17, y + s * .09, x + s * .17, y + s * .28), fill=0)
+        d.arc((x - s * .24, y + s * .16, x + s * .24, y + s * .48),
+              12, 168, fill=0, width=4)
 
     def awning(self, x, y, s):
         d = self.d
@@ -916,120 +918,120 @@ class Art:
         for idx in range(stripes):
             x0 = x - s + idx * sw
             shade = 255 if idx % 2 == 0 else 85
-            d.rectangle((x0, y - s * .18, x0 + sw, y + s * .10), fill=shade, outline=0, width=3)
-            d.chord((x0, y - s * .02, x0 + sw, y + s * .22), 0, 180, fill=shade, outline=0, width=3)
-        d.line((x - s * .88, y + s * .18, x - s * .88, H), fill=85, width=6)
+            d.rectangle((x0, y - s * .18, x0 + sw, y + s * .10), fill=shade, outline=0, width=4)
+            d.chord((x0, y - s * .02, x0 + sw, y + s * .22), 0, 180, fill=shade, outline=0, width=4)
+        d.line((x - s * .88, y + s * .18, x - s * .88, 422), fill=85, width=6)
 
     def tile(self, x, y, s):
-        self.d.polygon([(x - s * .7, y - s * .25), (x + s * .7, y - s * .25),
-                        (x + s, y + s * .25), (x - s, y + s * .25)],
-                       fill=255, outline=0, width=3)
+        self.d.polygon([(x - s * .7, y - s * .22), (x + s * .7, y - s * .22),
+                        (x + s, y + s * .22), (x - s, y + s * .22)],
+                       fill=255, outline=0, width=4)
 
     def garden_bed(self, x, y, s):
         d = self.d
-        d.rounded_rectangle((x - s * 1.4, y - s * .32, x + s * 1.4, y + s * .42),
-                            radius=10, fill=170, outline=0, width=4)
-        d.rectangle((x - s * 1.25, y - s * .18, x + s * 1.25, y + s * .25),
-                    fill=85, outline=0, width=3)
-        for dy in (-0.04, 0.10):
+        d.rounded_rectangle((x - s * 1.4, y - s * .30, x + s * 1.4, y + s * .36),
+                            radius=10, fill=170, outline=0, width=5)
+        d.rectangle((x - s * 1.25, y - s * .16, x + s * 1.25, y + s * .22),
+                    fill=85, outline=0, width=4)
+        for dy in (-0.04, 0.09):
             d.line((x - s * 1.1, y + s * dy, x + s * 1.1, y + s * dy), fill=255, width=2)
 
     def sprout(self, x, y, s):
         d = self.d
-        d.pieslice((x - s * .7, y + s * .1, x + s * .7, y + s * .8), 180, 360,
-                   fill=85, outline=0, width=3)
-        d.line((x, y + s * .2, x, y - s * .45), fill=0, width=5)
+        d.pieslice((x - s * .7, y + s * .1, x + s * .7, y + s * .78), 180, 360,
+                   fill=85, outline=0, width=4)
+        d.line((x, y + s * .2, x, y - s * .46), fill=0, width=6)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * .42 - s * .38, y - s * .72,
+            d.ellipse((x + sx * s * .42 - s * .38, y - s * .74,
                        x + sx * s * .42 + s * .38, y - s * .22),
-                      fill=255, outline=0, width=4)
+                      fill=255, outline=0, width=5)
 
     def watering_can(self, x, y, s):
         d = self.d
-        d.arc((x - s * .65, y - s * .85, x + s * .45, y + s * .15), 160, 30, fill=0, width=5)
-        d.line((x + s * .42, y + s * .05, x + s * 1.05, y - s * .42), fill=0, width=7)
+        d.arc((x - s * .65, y - s * .85, x + s * .45, y + s * .15), 160, 30, fill=0, width=6)
+        d.line((x + s * .42, y + s * .05, x + s * 1.05, y - s * .42), fill=0, width=8)
         d.ellipse((x + s * .92, y - s * .58, x + s * 1.20, y - s * .28),
-                  fill=170, outline=0, width=3)
+                  fill=170, outline=0, width=4)
         d.rounded_rectangle((x - s * .62, y - s * .35, x + s * .52, y + s * .52),
-                            radius=10, fill=255, outline=0, width=4)
-        self.star(x - s * .05, y + s * .08, s * .20, outline=0, width=2)
+                            radius=10, fill=255, outline=0, width=5)
+        self.star(x - s * .05, y + s * .08, s * .22, outline=0, width=3)
         for dx, dy in ((1.28, -0.10), (1.42, 0.14), (1.18, 0.22)):
-            self.raindrop(x + s * dx, y + s * dy, s * .18)
+            self.raindrop(x + s * dx, y + s * dy, s * .20)
 
     def carrot(self, x, y, s):
         d = self.d
         for angle in (-0.45, 0.0, 0.45):
             lx = x + math.sin(angle) * s * .38
             d.ellipse((lx - s * .18, y - s * 1.05, lx + s * .18, y - s * .35),
-                      fill=85, outline=0, width=3)
+                      fill=85, outline=0, width=4)
         d.polygon([(x - s * .48, y - s * .42), (x + s * .48, y - s * .42),
-                   (x + s * .12, y + s * .88), (x - s * .12, y + s * .88)],
-                  fill=170, outline=0, width=4)
+                   (x + s * .12, y + s * .86), (x - s * .12, y + s * .86)],
+                  fill=170, outline=0, width=5)
         for ry in (-0.12, 0.18, 0.48):
             w = s * (0.28 - ry * 0.22)
-            d.line((x - w, y + s * ry, x + w, y + s * ry), fill=0, width=3)
+            d.line((x - w, y + s * ry, x + w, y + s * ry), fill=0, width=4)
 
     def apple(self, x, y, s):
         d = self.d
         d.ellipse((x - s * .78, y - s * .58, x + s * .78, y + s * .78),
-                  fill=170, outline=0, width=4)
+                  fill=170, outline=0, width=5)
         d.arc((x - s * .48, y - s * .32, x - s * .08, y + s * .22), 110, 250, fill=255, width=4)
-        d.line((x, y - s * .55, x + s * .08, y - s * .92), fill=0, width=5)
+        d.line((x, y - s * .55, x + s * .08, y - s * .92), fill=0, width=6)
         d.ellipse((x + s * .06, y - s * .95, x + s * .52, y - s * .62),
-                  fill=255, outline=0, width=3)
+                  fill=255, outline=0, width=4)
 
     def apple_tree(self, x, y, s):
         d = self.d
         d.polygon([(x - s * .18, y), (x + s * .18, y),
-                   (x + s * .26, y + s * 1.06), (x - s * .26, y + s * 1.06)],
-                  fill=85, outline=0, width=4)
+                   (x + s * .26, y + s * 1.02), (x - s * .26, y + s * 1.02)],
+                  fill=85, outline=0, width=5)
         for dx, dy, rx, ry in ((-0.46, -0.28, 0.56, 0.48), (0.46, -0.26, 0.56, 0.48), (0.0, -0.58, 0.72, 0.56)):
             d.ellipse((x + s * (dx - rx), y + s * (dy - ry), x + s * (dx + rx), y + s * (dy + ry)),
-                      fill=170, outline=0, width=4)
+                      fill=170, outline=0, width=5)
         for ax, ay in ((-0.40, -0.45), (0.38, -0.38), (0.02, -0.04)):
-            self.apple(x + s * ax, y + s * ay, s * .24)
+            self.apple(x + s * ax, y + s * ay, s * .27)
 
     def harvest_basket(self, x, y, s):
-        self.carrot(x - s * .36, y - s * .28, s * .46)
-        self.apple(x + s * .32, y - s * .22, s * .38)
-        self.toy_basket(x, y + s * .12, s)
+        self.carrot(x - s * .36, y - s * .28, s * .48)
+        self.apple(x + s * .32, y - s * .22, s * .40)
+        self.toy_basket(x, y + s * .10, s)
 
     def lotus_umbrella(self, x, y, s):
         d = self.d
-        d.line((x, y - s * .15, x - s * .12, y + s * 1.05), fill=0, width=5)
-        d.arc((x - s * .36, y + s * .82, x - s * .04, y + s * 1.18), 0, 180, fill=0, width=5)
+        d.line((x, y - s * .15, x - s * .12, y + s * 1.05), fill=0, width=6)
+        d.arc((x - s * .36, y + s * .82, x - s * .04, y + s * 1.18), 0, 180, fill=0, width=6)
         d.pieslice((x - s * 1.05, y - s * .75, x + s * 1.05, y + s * .45),
-                   180, 360, fill=255, outline=0, width=4)
+                   180, 360, fill=255, outline=0, width=5)
         for dx in (-0.52, 0.0, 0.52):
-            d.line((x, y - s * .15, x + s * dx, y - s * .58), fill=85, width=3)
+            d.line((x, y - s * .15, x + s * dx, y - s * .58), fill=85, width=4)
 
     def rain_umbrella(self, x, y, s):
         d = self.d
-        d.line((x, y - s * .18, x, y + s * 1.06), fill=0, width=5)
-        d.arc((x - s * .32, y + s * .84, x + s * .02, y + s * 1.20), 0, 180, fill=0, width=5)
+        d.line((x, y - s * .18, x, y + s * 1.06), fill=0, width=6)
+        d.arc((x - s * .32, y + s * .84, x + s * .02, y + s * 1.20), 0, 180, fill=0, width=6)
         d.pieslice((x - s * 1.10, y - s * .82, x + s * 1.10, y + s * .42),
-                   180, 360, fill=255, outline=0, width=4)
+                   180, 360, fill=255, outline=0, width=5)
         d.pieslice((x - s * .46, y - s * .82, x + s * .46, y + s * .42),
-                   180, 360, fill=170, outline=0, width=3)
-        d.line((x, y - s * .82, x, y - s * .98), fill=0, width=5)
+                   180, 360, fill=170, outline=0, width=4)
+        d.line((x, y - s * .82, x, y - s * .98), fill=0, width=6)
 
     def puddle(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * 1.2, y - s * .28, x + s * 1.2, y + s * .28),
-                  fill=255, outline=0, width=3)
-        d.arc((x - s * .7, y - s * .14, x + s * .7, y + s * .14), 10, 170, fill=85, width=3)
+        d.ellipse((x - s * 1.2, y - s * .25, x + s * 1.2, y + s * .25),
+                  fill=255, outline=0, width=4)
+        d.arc((x - s * .7, y - s * .12, x + s * .7, y + s * .12), 10, 170, fill=85, width=3)
 
     def frog(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * .95, y + s * .25, x + s * .95, y + s * .72),
-                  fill=255, outline=0, width=3)
+        d.ellipse((x - s * .95, y + s * .24, x + s * .95, y + s * .68),
+                  fill=255, outline=0, width=4)
         d.ellipse((x - s * .68, y - s * .42, x + s * .68, y + s * .48),
-                  fill=170, outline=0, width=4)
+                  fill=170, outline=0, width=5)
         for sx in (-1, 1):
             cx = x + sx * s * .34
             d.ellipse((cx - s * .22, y - s * .72, cx + s * .22, y - s * .28),
-                      fill=255, outline=0, width=4)
-            d.ellipse((cx - s * .10, y - s * .58, cx + s * .10, y - s * .38), fill=0)
+                      fill=255, outline=0, width=5)
+            d.ellipse((cx - s * .11, y - s * .58, cx + s * .11, y - s * .38), fill=0)
             d.ellipse((cx - s * .04, y - s * .54, cx + s * .02, y - s * .48), fill=255)
         d.arc((x - s * .35, y - s * .15, x + s * .35, y + s * .25), 15, 165, fill=0, width=4)
 
@@ -1038,7 +1040,7 @@ class Art:
         bg_clear = 255 if self.bg_kind != "rain" else 170
         for radius, shade in ((1.0, 85), (0.82, 170), (0.64, 255), (0.46, bg_clear)):
             r = s * radius
-            d.pieslice((x - r, y - r, x + r, y + r), 180, 360, fill=shade, outline=0, width=3)
+            d.pieslice((x - r, y - r, x + r, y + r), 180, 360, fill=shade, outline=0, width=4)
         d.line((x - s * 1.04, y, x + s * 1.04, y), fill=bg_clear, width=6)
 
     def music_note(self, x, y, s):
@@ -1046,7 +1048,7 @@ class Art:
         for dx in (-0.36, 0.36):
             nx = x + s * dx
             d.ellipse((nx - s * .22, y + s * .18, nx + s * .18, y + s * .48), fill=0)
-            d.line((nx + s * .14, y + s * .30, nx + s * .14, y - s * .48), fill=0, width=4)
+            d.line((nx + s * .14, y + s * .30, nx + s * .14, y - s * .48), fill=0, width=5)
         d.line((x - s * .22, y - s * .48, x + s * .50, y - s * .62), fill=0, width=6)
 
     def market_stall(self, x, y, s):
@@ -1058,79 +1060,80 @@ class Art:
             x0 = x - s * 1.05 + idx * s * 0.42
             shade = 255 if idx % 2 == 0 else 85
             d.rectangle((x0, y - s * .86, x0 + s * 0.42, y - s * .50),
-                        fill=shade, outline=0, width=3)
+                        fill=shade, outline=0, width=4)
             d.chord((x0, y - s * .60, x0 + s * 0.42, y - s * .38), 0, 180,
-                    fill=shade, outline=0, width=3)
+                    fill=shade, outline=0, width=4)
         d.rounded_rectangle((x - s, y + s * .05, x + s, y + s * .70),
-                            radius=8, fill=170, outline=0, width=4)
-        d.line((x - s * .94, y + s * .36, x + s * .94, y + s * .36), fill=85, width=3)
+                            radius=8, fill=170, outline=0, width=5)
+        d.line((x - s * .94, y + s * .36, x + s * .94, y + s * .36), fill=85, width=4)
 
     def mama_cat(self, x, y, s):
         self.tuantuan(x, y, s, "curious", 1, "wave")
         d = self.d
         d.polygon([(x - s * .72, y + s * .92), (x + s * .72, y + s * .92),
-                   (x + s * .92, y + s * 1.92), (x - s * .92, y + s * 1.92)],
-                  fill=170, outline=0, width=4)
-        d.rounded_rectangle((x - s * .34, y + s * 1.18, x + s * .34, y + s * 1.66),
-                            radius=8, fill=255, outline=0, width=3)
-        self.star(x, y + s * 1.42, s * .18, outline=0, width=2)
+                   (x + s * .92, y + s * 1.90), (x - s * .92, y + s * 1.90)],
+                  fill=170, outline=0, width=5)
+        d.rounded_rectangle((x - s * .34, y + s * 1.18, x + s * .34, y + s * 1.64),
+                            radius=8, fill=255, outline=0, width=4)
+        self.star(x, y + s * 1.41, s * .18, outline=0, width=3)
 
     def shopping_bag(self, x, y, s):
         d = self.d
-        d.arc((x - s * .42, y - s * .88, x + s * .42, y - s * .05), 180, 360, fill=0, width=5)
-        d.rounded_rectangle((x - s * .68, y - s * .38, x + s * .68, y + s * .68),
-                            radius=10, fill=255, outline=0, width=4)
-        self.star(x, y + s * .15, s * .26, outline=0, width=3)
+        d.arc((x - s * .42, y - s * .88, x + s * .42, y - s * .05), 180, 360, fill=0, width=6)
+        d.rounded_rectangle((x - s * .68, y - s * .38, x + s * .68, y + s * .66),
+                            radius=10, fill=255, outline=0, width=5)
+        self.star(x, y + s * .15, s * .28, outline=0, width=4)
 
     def bear_vendor(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * .86, y + s * 1.56, x + s * .86, y + s * 1.88), fill=170)
+        lw = max(4, min(6, round(s * 0.062)))
+        d.ellipse((x - s * .86, y + s * 1.54, x + s * .86, y + s * 1.82), fill=170)
         for sx in (-1, 1):
-            d.ellipse((x + sx * s * .58 - s * .26, y - s * .92,
-                       x + sx * s * .58 + s * .26, y - s * .40),
-                      fill=170, outline=0, width=4)
-            d.ellipse((x + sx * s * .58 - s * .12, y - s * .78,
-                       x + sx * s * .58 + s * .12, y - s * .52), fill=85)
-        d.ellipse((x - s * .78, y + s * .45, x + s * .78, y + s * 1.75),
-                  fill=255, outline=0, width=4)
+            d.ellipse((x + sx * s * .58 - s * .27, y - s * .92,
+                       x + sx * s * .58 + s * .27, y - s * .40),
+                      fill=170, outline=0, width=lw)
+            d.ellipse((x + sx * s * .58 - s * .13, y - s * .78,
+                       x + sx * s * .58 + s * .13, y - s * .52), fill=85)
+        d.ellipse((x - s * .78, y + s * .45, x + s * .78, y + s * 1.72),
+                  fill=255, outline=0, width=lw)
         d.ellipse((x - s * .78, y - s * .75, x + s * .78, y + s * .68),
-                  fill=170, outline=0, width=4)
-        d.ellipse((x - s * .35, y - s * .05, x + s * .35, y + s * .48),
-                  fill=255, outline=0, width=3)
+                  fill=170, outline=0, width=lw)
+        d.ellipse((x - s * .36, y - s * .05, x + s * .36, y + s * .48),
+                  fill=255, outline=0, width=max(3, lw - 1))
         for sx in (-1, 1):
             ex, ey = x + sx * s * .28, y - s * .17
-            d.ellipse((ex - s * .09, ey - s * .10, ex + s * .09, ey + s * .10), fill=0)
+            d.ellipse((ex - s * .10, ey - s * .11, ex + s * .10, ey + s * .11), fill=0)
             d.ellipse((ex - s * .04, ey - s * .05, ex + s * .02, ey + s * .01), fill=255)
-        d.ellipse((x - s * .12, y + s * .02, x + s * .12, y + s * .18), fill=0)
-        d.arc((x - s * .22, y + s * .12, x + s * .22, y + s * .38), 15, 165, fill=0, width=3)
+        d.ellipse((x - s * .13, y + s * .02, x + s * .13, y + s * .18), fill=0)
+        d.arc((x - s * .22, y + s * .12, x + s * .22, y + s * .38), 15, 165, fill=0, width=4)
 
     def doctor_bear(self, x, y, s):
         self.bear_vendor(x, y, s)
         d = self.d
-        d.line((x - s * .62, y - s * .52, x + s * .62, y - s * .52), fill=0, width=4)
-        d.ellipse((x - s * .22, y - s * .74, x + s * .22, y - s * .30),
-                  fill=255, outline=0, width=4)
-        d.line((x, y + s * .68, x, y + s * 1.68), fill=0, width=3)
+        d.line((x - s * .62, y - s * .52, x + s * .62, y - s * .52), fill=0, width=5)
+        d.ellipse((x - s * .24, y - s * .76, x + s * .24, y - s * .28),
+                  fill=255, outline=0, width=5)
+        d.line((x, y + s * .68, x, y + s * 1.66), fill=0, width=4)
 
     def bear_cub(self, x, y, s):
         self.bear_vendor(x, y, s)
         self.d.ellipse((x - s * .44, y + s * .72, x + s * .44, y + s * 1.48),
-                       fill=170, outline=0, width=2)
+                       fill=170, outline=0, width=3)
 
     def heart_pulse(self, x, y, s):
         d = self.d
         # Glowing warm heart with rhythmic pulse rings on bear cub's chest
         for mul in (1.35, 1.05):
             r = s * mul
-            d.arc((x - r, y - r * .85, x + r, y + r * .95), 205, 335, fill=0, width=3)
-            d.arc((x - r, y - r * .85, x + r, y + r * .95), 25, 155, fill=0, width=3)
+            d.arc((x - r, y - r * .85, x + r, y + r * .95), 205, 335, fill=0, width=4)
+            d.arc((x - r, y - r * .85, x + r, y + r * .95), 25, 155, fill=0, width=4)
         pts = []
         for deg in range(0, 360, 8):
             t = math.radians(deg)
             hx = 16 * (math.sin(t) ** 3)
             hy = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))
-            pts.append((x + hx * (s / 20.0), y + hy * (s / 20.0)))
-        d.polygon(pts, fill=255, outline=0, width=4)
+            pts.append((x + hx * (s / 19.0), y + hy * (s / 19.0)))
+        d.polygon(pts, fill=255, outline=0, width=5)
         # Inner heartbeat line
         d.line([
             (x - s * .48, y + s * .04),
@@ -1139,23 +1142,23 @@ class Art:
             (x + s * .10, y + s * .28),
             (x + s * .22, y + s * .04),
             (x + s * .48, y + s * .04),
-        ], fill=0, width=3)
-        self.star(x + s * 1.15, y - s * .75, s * .24, outline=0, width=2)
+        ], fill=0, width=4)
+        self.star(x + s * 1.15, y - s * .75, s * .24, outline=0, width=3)
 
     def stethoscope(self, x, y, s):
         d = self.d
-        d.arc((x - s * .65, y - s * .85, x + s * .65, y + s * .15), 0, 180, fill=0, width=5)
+        d.arc((x - s * .65, y - s * .85, x + s * .65, y + s * .15), 0, 180, fill=0, width=6)
         for sx in (-1, 1):
-            d.line((x + sx * s * .65, y - s * .35, x + sx * s * .48, y - s * .78), fill=0, width=5)
-            d.ellipse((x + sx * s * .48 - s * .10, y - s * .88,
-                       x + sx * s * .48 + s * .10, y - s * .68), fill=0)
-        d.line((x, y + s * .15, x, y + s * .45), fill=0, width=5)
-        d.ellipse((x - s * .42, y + s * .32, x + s * .42, y + s * .98),
-                  fill=255, outline=0, width=4)
+            d.line((x + sx * s * .65, y - s * .35, x + sx * s * .48, y - s * .78), fill=0, width=6)
+            d.ellipse((x + sx * s * .48 - s * .11, y - s * .89,
+                       x + sx * s * .48 + s * .11, y - s * .67), fill=0)
+        d.line((x, y + s * .15, x, y + s * .45), fill=0, width=6)
+        d.ellipse((x - s * .44, y + s * .32, x + s * .44, y + s * .98),
+                  fill=255, outline=0, width=5)
         d.polygon([(x, y + s * .84), (x - s * .22, y + s * .60),
                    (x - s * .10, y + s * .46), (x, y + s * .56),
                    (x + s * .10, y + s * .46), (x + s * .22, y + s * .60)],
-                  fill=85, outline=0, width=2)
+                  fill=85, outline=0, width=3)
 
     def height_chart(self, x, y, s):
         d = self.d
@@ -1214,41 +1217,41 @@ class Art:
     def snack_platter(self, x, y, s):
         d = self.d
         # Picnic mat + central full platter + two empty bowls beside it
-        d.rounded_rectangle((x - s * 1.65, y - s * .12, x + s * 1.65, y + s * .66),
-                            radius=14, fill=255, outline=0, width=3)
+        d.rounded_rectangle((x - s * 1.65, y - s * .12, x + s * 1.65, y + s * .58),
+                            radius=14, fill=255, outline=0, width=4)
         for bx in (-1.15, 1.15):
             cx = x + s * bx
-            d.pieslice((cx - s * .38, y - s * .04, cx + s * .38, y + s * .46),
-                       0, 180, fill=170, outline=0, width=3)
-            d.ellipse((cx - s * .38, y + s * .12, cx + s * .38, y + s * .28),
-                      fill=255, outline=0, width=3)
-        d.ellipse((x - s * .68, y - s * .10, x + s * .68, y + s * .42),
-                  fill=170, outline=0, width=4)
+            d.pieslice((cx - s * .40, y - s * .04, cx + s * .40, y + s * .46),
+                       0, 180, fill=170, outline=0, width=4)
+            d.ellipse((cx - s * .40, y + s * .12, cx + s * .40, y + s * .28),
+                      fill=255, outline=0, width=4)
+        d.ellipse((x - s * .70, y - s * .10, x + s * .70, y + s * .42),
+                  fill=170, outline=0, width=5)
         for dx, dy in ((-0.26, 0.04), (0.26, 0.04), (-0.18, -0.18), (0.18, -0.18)):
             cx, cy = x + s * dx, y + s * dy
-            d.ellipse((cx - s * .19, cy - s * .15, cx + s * .19, cy + s * .15),
-                      fill=255, outline=0, width=3)
-            d.ellipse((cx - 2, cy - 2, cx + 2, cy + 2), fill=85)
+            d.ellipse((cx - s * .20, cy - s * .16, cx + s * .20, cy + s * .16),
+                      fill=255, outline=0, width=4)
+            d.ellipse((cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5), fill=85)
 
     def shared_bowls(self, x, y, s):
         d = self.d
         # Picnic mat + empty center plate + two bowls neatly filled with treats & happy notes!
-        d.rounded_rectangle((x - s * 1.65, y - s * .12, x + s * 1.65, y + s * .66),
-                            radius=14, fill=255, outline=0, width=3)
-        d.ellipse((x - s * .42, y + s * .08, x + s * .42, y + s * .34),
-                  fill=255, outline=85, width=3)
+        d.rounded_rectangle((x - s * 1.65, y - s * .12, x + s * 1.65, y + s * .58),
+                            radius=14, fill=255, outline=0, width=4)
+        d.ellipse((x - s * .44, y + s * .08, x + s * .44, y + s * .34),
+                  fill=255, outline=85, width=4)
         for bx in (-1.02, 1.02):
             cx = x + s * bx
             for pdx in (-0.15, 0.15):
                 px, py = cx + s * pdx, y - s * .02
-                d.ellipse((px - s * .19, py - s * .15, px + s * .19, py + s * .15),
-                          fill=255, outline=0, width=3)
-                d.ellipse((px - 2, py - 2, px + 2, py + 2), fill=85)
-            d.pieslice((cx - s * .44, y - s * .02, cx + s * .44, y + s * .52),
-                       0, 180, fill=170, outline=0, width=4)
-        self.music_note(x - s * .62, y - s * .72, s * .44)
-        self.music_note(x + s * .64, y - s * .78, s * .42)
-        self.star(x, y - s * .52, s * .22, outline=0, width=2)
+                d.ellipse((px - s * .20, py - s * .16, px + s * .20, py + s * .16),
+                          fill=255, outline=0, width=4)
+                d.ellipse((px - 2.5, py - 2.5, px + 2.5, py + 2.5), fill=85)
+            d.pieslice((cx - s * .46, y - s * .02, cx + s * .46, y + s * .50),
+                       0, 180, fill=170, outline=0, width=5)
+        self.music_note(x - s * .62, y - s * .72, s * .46)
+        self.music_note(x + s * .64, y - s * .78, s * .44)
+        self.star(x, y - s * .52, s * .24, outline=0, width=3)
 
     def crescent_cradle(self, x, y, s):
         self.smiling_moon(x, y, s)
@@ -1258,37 +1261,25 @@ class Art:
         for sx in (-0.32, 0.32):
             cx = x + sx * s
             self.d.arc((cx - s * .16, y - s * .04, cx + s * .16, y + s * .16),
-                       15, 165, fill=0, width=3)
+                       15, 165, fill=0, width=4)
 
     def lantern_glow(self, x, y, s):
         d = self.d
-        d.ellipse((x - s * .95, y - s * .92, x + s * .95, y + s * .72), fill=255, outline=170, width=2)
-        d.pieslice((x - s * .58, y - s * .62, x + s * .58, y + s * .42),
-                   180, 360, fill=255, outline=0, width=4)
-        d.rounded_rectangle((x - s * .68, y - s * .10, x + s * .68, y + s * .18),
-                            radius=6, fill=85, outline=0, width=4)
-        self.star(x, y - s * .28, s * .18, outline=0, width=2)
+        d.ellipse((x - s * .95, y - s * .92, x + s * .95, y + s * .72), fill=255, outline=170, width=3)
+        d.pieslice((x - s * .60, y - s * .64, x + s * .60, y + s * .44),
+                   180, 360, fill=255, outline=0, width=5)
+        d.rounded_rectangle((x - s * .70, y - s * .10, x + s * .70, y + s * .18),
+                            radius=6, fill=85, outline=0, width=5)
+        self.star(x, y - s * .28, s * .20, outline=0, width=3)
 
     def curtain_window(self, x, y, s):
         self.night_window(x, y, s)
 
     # the cat (unified firmware tabby TuanTuan) ---------------------
     def tuantuan(self, x, y, s, mood="happy", turn=0, pose=None):
-        """Unified tabby TuanTuan matching firmware CatHead + lively half/full body.
-
-        (x, y) = head centre, s = head radius.
-        Includes all 5 signature traits:
-        1) Three forehead tabby stripes + double-layered pointed ears with grey hollows;
-        2) Soulful eyes: open eyes always carry 1 large + 1 small pure-white highlight,
-           supporting `happy` (curved laughing eyes), `curious` (head-tilt bright eyes),
-           `sleepy` (gentle closed eyes with long lashes), `surprised` (wide eyes + O mouth),
-           `yawn` (drowsy yawn), and `peekaboo` (paws covering eyes);
-        3) Warm grey oval blush cheeks (with dither accents) + inverted triangle nose + W mouth;
-        4) Rounded trapezoid body + light-grey round belly + collar & bell + expressive paws
-           + striped curved tail + soft ground shadow oval!
-        """
+        """Unified tabby TuanTuan matching firmware CatHead + lively half/full body."""
         d = self.d
-        lw = max(3, round(s * 0.055))
+        lw = max(4, min(7, round(s * 0.064)))
         facing = 1 if turn >= 0 else -1
         if pose is None:
             if mood == "peekaboo":
@@ -1305,9 +1296,9 @@ class Art:
         # 0. Soft elliptical ground shadow (white halo on dark night ground so silhouette pops)
         shadow_fill = 170
         if self.bg_kind == "night":
-            d.ellipse((x - s * 1.18, y + s * 1.80, x + s * 1.18, y + s * 2.24), fill=170)
+            d.ellipse((x - s * 1.16, y + s * 1.78, x + s * 1.16, y + s * 2.12), fill=170)
             shadow_fill = 85
-        d.ellipse((x - s * 1.05, y + s * 1.84, x + s * 1.05, y + s * 2.18), fill=shadow_fill)
+        d.ellipse((x - s * 1.04, y + s * 1.82, x + s * 1.04, y + s * 2.08), fill=shadow_fill)
 
         # Optional subtle white rim halo on dark night background so black outline stays crisp
         if self.bg_kind == "night":
@@ -1316,7 +1307,7 @@ class Art:
         # 1. Curved tabby tail with stripes (behind torso, opposite to facing direction)
         tside = -facing
         tx0 = x + tside * s * 0.62
-        ty0 = y + s * 1.62
+        ty0 = y + s * 1.60
         tail_pts = [
             (tx0, ty0 - s * 0.14),
             (tx0 + tside * s * 0.56, ty0 - s * 0.42),
@@ -1333,36 +1324,36 @@ class Art:
             sx_t = tx0 + tside * s * (0.82 * frac)
             sy_t = ty0 - s * (0.72 * frac)
             d.line((sx_t - s * 0.08, sy_t - s * 0.10, sx_t + s * 0.08, sy_t + s * 0.10),
-                   fill=0, width=max(3, lw))
+                   fill=0, width=max(4, lw))
 
         # 2. Rounded trapezoid body + soft grey belly + cute bottom feet pads
         body_pts = [
             (x - s * 0.68, y + s * 0.72),
             (x + s * 0.68, y + s * 0.72),
-            (x + s * 0.92, y + s * 1.88),
-            (x - s * 0.92, y + s * 1.88),
+            (x + s * 0.92, y + s * 1.84),
+            (x - s * 0.92, y + s * 1.84),
         ]
         d.polygon(body_pts, fill=255, outline=0, width=lw)
-        d.rounded_rectangle((x - s * 0.88, y + s * 1.56, x + s * 0.88, y + s * 1.96),
+        d.rounded_rectangle((x - s * 0.88, y + s * 1.52, x + s * 0.88, y + s * 1.92),
                             radius=max(8, round(s * 0.22)), fill=255, outline=0, width=lw)
         # Light-grey round tummy patch
-        d.ellipse((x - s * 0.52, y + s * 0.96, x + s * 0.52, y + s * 1.84), fill=170)
+        d.ellipse((x - s * 0.52, y + s * 0.96, x + s * 0.52, y + s * 1.80), fill=170)
         # Little feet pads
         for sx in (-1, 1):
             fx = x + sx * s * 0.48
-            fy = y + s * 1.92
-            d.ellipse((fx - s * 0.26, fy - s * 0.14, fx + s * 0.26, fy + s * 0.15),
-                      fill=255, outline=0, width=max(2, lw - 1))
-            d.line((fx - s * 0.07, fy + s * 0.02, fx - s * 0.07, fy + s * 0.12), fill=0, width=2)
-            d.line((fx + s * 0.07, fy + s * 0.02, fx + s * 0.07, fy + s * 0.12), fill=0, width=2)
+            fy = y + s * 1.88
+            d.ellipse((fx - s * 0.26, fy - s * 0.14, fx + s * 0.26, fy + s * 0.14),
+                      fill=255, outline=0, width=max(3, lw - 1))
+            d.line((fx - s * 0.07, fy + s * 0.02, fx - s * 0.07, fy + s * 0.11), fill=0, width=2)
+            d.line((fx + s * 0.07, fy + s * 0.02, fx + s * 0.07, fy + s * 0.11), fill=0, width=2)
 
         # 3. Collar & golden/grey bell under chin
         d.rounded_rectangle((x - s * 0.66, y + s * 0.76, x + s * 0.66, y + s * 0.96),
-                            radius=max(4, round(s * 0.08)), fill=85, outline=0, width=max(2, lw - 1))
-        bell_r = max(6, s * 0.18)
+                            radius=max(4, round(s * 0.08)), fill=85, outline=0, width=max(3, lw - 1))
+        bell_r = max(6.5, s * 0.18)
         bx, by = x + turn * s * 0.06, y + s * 1.00
         d.ellipse((bx - bell_r, by - bell_r, bx + bell_r, by + bell_r),
-                  fill=255, outline=0, width=max(2, lw - 1))
+                  fill=255, outline=0, width=max(3, lw - 1))
         d.line((bx - bell_r * 0.78, by - bell_r * 0.12, bx + bell_r * 0.78, by - bell_r * 0.12),
                fill=0, width=2)
         d.ellipse((bx - max(2, bell_r * 0.22), by + bell_r * 0.05,
@@ -1374,16 +1365,16 @@ class Art:
             ear_lift = (tilt_dy if sx == facing else -tilt_dy * 0.5)
             outer_ear = [
                 (x + sx * s * 0.98, y - s * 0.08 + ear_lift * 0.3),
-                (x + sx * s * 0.84, y - s * 1.32 - ear_lift),
+                (x + sx * s * 0.84, y - s * 1.30 - ear_lift),
                 (x + sx * s * 0.18, y - s * 0.80),
             ]
             inner_ear = [
                 (x + sx * s * 0.82, y - s * 0.26 + ear_lift * 0.2),
-                (x + sx * s * 0.76, y - s * 1.04 - ear_lift * 0.8),
+                (x + sx * s * 0.76, y - s * 1.02 - ear_lift * 0.8),
                 (x + sx * s * 0.36, y - s * 0.72),
             ]
             d.polygon(outer_ear, fill=255, outline=0, width=lw)
-            d.polygon(inner_ear, fill=170, outline=0, width=max(2, lw - 2))
+            d.polygon(inner_ear, fill=170, outline=0, width=max(3, lw - 2))
 
         # 5. Plump cat head (slightly wider than tall, matching firmware CatHead 124:100)
         rx = s * 1.08
@@ -1392,7 +1383,7 @@ class Art:
 
         # 6. Three signature forehead tabby stripes
         ex = turn * s * 0.11
-        stripe_w = max(3, round(s * 0.09))
+        stripe_w = max(4, round(s * 0.095))
         d.line((x + ex * 0.5 - s * 0.22, y - ry * 0.92,
                 x + ex * 0.5 - s * 0.15, y - ry * 0.62), fill=0, width=stripe_w)
         d.line((x + ex * 0.5, y - ry * 0.96,
@@ -1411,7 +1402,7 @@ class Art:
             for k in (-1, 1):
                 d.line((x + ex * 0.4 + sx * s * 0.80, y + s * 0.20 + k * s * 0.10,
                         x + ex * 0.4 + sx * s * 1.24, y + s * 0.14 + k * s * 0.18),
-                       fill=0, width=max(2, round(s * 0.038)))
+                       fill=0, width=max(3, round(s * 0.045)))
 
         # 8. Soulful eyes (double white highlights when open!)
         if mood != "peekaboo":
@@ -1420,39 +1411,33 @@ class Art:
                 cy = y - s * 0.04 + (tilt_dy * 0.25 * sx * facing if mood == "curious" else 0.0)
                 if mood in ("sleepy", "yawn"):
                     d.arc((cx - s * 0.20, cy - s * 0.10, cx + s * 0.20, cy + s * 0.16),
-                          15, 165, fill=0, width=max(3, lw))
-                    # Gentle long eyelashes at outer corner
+                          15, 165, fill=0, width=max(4, lw))
                     d.line((cx + sx * s * 0.17, cy + s * 0.08,
-                            cx + sx * s * 0.27, cy + s * 0.17), fill=0, width=max(2, lw - 1))
+                            cx + sx * s * 0.27, cy + s * 0.17), fill=0, width=max(3, lw - 1))
                     d.line((cx + sx * s * 0.09, cy + s * 0.14,
                             cx + sx * s * 0.15, cy + s * 0.23), fill=0, width=max(2, lw - 2))
                 elif mood == "laugh":
                     d.arc((cx - s * 0.20, cy - s * 0.08, cx + s * 0.20, cy + s * 0.22),
-                          195, 345, fill=0, width=max(4, lw + 1))
+                          195, 345, fill=0, width=max(5, lw + 1))
                 elif mood == "happy":
-                    # Expressive curved happy eye-arch option OR big soulful eyes:
-                    # Draw big soulful eyes with 2 pure-white highlights + joyful curved lower lid!
-                    erx = s * 0.18
-                    ery = s * 0.21
+                    erx = s * 0.185
+                    ery = s * 0.215
                     d.ellipse((cx - erx, cy - ery, cx + erx, cy + ery), fill=0)
-                    # Large upper sparkle + small lower-opposite sparkle
-                    hl1 = max(2.5, s * 0.068)
-                    hl2 = max(1.5, s * 0.034)
+                    hl1 = max(2.8, s * 0.070)
+                    hl2 = max(1.6, s * 0.036)
                     d.ellipse((cx - erx * 0.38 - hl1, cy - ery * 0.36 - hl1,
                                cx - erx * 0.38 + hl1, cy - ery * 0.36 + hl1), fill=255)
                     d.ellipse((cx + erx * 0.34 - hl2, cy + ery * 0.32 - hl2,
                                cx + erx * 0.34 + hl2, cy + ery * 0.32 + hl2), fill=255)
-                    # Subtle happy smiling cheek lift at bottom of eye
                     d.arc((cx - erx * 0.95, cy + ery * 0.45, cx + erx * 0.95, cy + ery * 1.45),
                           205, 335, fill=255, width=max(2, round(s * 0.04)))
                 else:
-                    # `curious`, `surprised`, or default: big round soulful pupils + 2 white highlights
-                    erx = s * (0.20 if mood in ("curious", "surprised") else 0.18)
-                    ery = s * (0.24 if mood in ("curious", "surprised") else 0.21)
+                    erx = s * (0.205 if mood in ("curious", "surprised") else 0.185)
+                    ery = s * (0.245 if mood in ("curious", "surprised") else 0.215)
                     d.ellipse((cx - erx, cy - ery, cx + erx, cy + ery), fill=0)
                     gaze = turn * s * 0.025
-                    hl1 = max(2.5, s * 0.072)
-                    hl2 = max(1.5, s * 0.036)
+                    hl1 = max(2.8, s * 0.074)
+                    hl2 = max(1.6, s * 0.038)
                     d.ellipse((cx + gaze - erx * 0.34 - hl1, cy - ery * 0.36 - hl1,
                                cx + gaze - erx * 0.34 + hl1, cy - ery * 0.36 + hl1), fill=255)
                     d.ellipse((cx + gaze + erx * 0.34 - hl2, cy + ery * 0.34 - hl2,
@@ -1463,7 +1448,7 @@ class Art:
         d.polygon([(nx - s * 0.10, ny - s * 0.05),
                    (nx + s * 0.10, ny - s * 0.05),
                    (nx, ny + s * 0.08)], fill=85, outline=0, width=max(2, lw - 2))
-        mw = max(2, round(s * 0.045))
+        mw = max(3, round(s * 0.052))
         if mood == "surprised":
             d.ellipse((nx - s * 0.10, ny + s * 0.14, nx + s * 0.10, ny + s * 0.36),
                       fill=170, outline=0, width=mw)
@@ -1479,15 +1464,15 @@ class Art:
 
         # 10. Expressive little paws (drawn in front of torso/head depending on pose)
         def _paw_at(px0, py0, px1, py1, paw_r):
-            d.line((px0, py0, px1, py1), fill=0, width=max(6, round(paw_r * 2.1)))
-            d.line((px0, py0, px1, py1), fill=255, width=max(3, round(paw_r * 1.2)))
+            d.line((px0, py0, px1, py1), fill=0, width=max(7, round(paw_r * 2.15)))
+            d.line((px0, py0, px1, py1), fill=255, width=max(3, round(paw_r * 1.18)))
             d.ellipse((px1 - paw_r, py1 - paw_r, px1 + paw_r, py1 + paw_r),
-                      fill=255, outline=0, width=max(2, lw - 1))
+                      fill=255, outline=0, width=max(3, lw - 1))
             for tdx in (-0.38, 0.0, 0.38):
                 d.line((px1 + tdx * paw_r, py1 - paw_r * 0.75,
                         px1 + tdx * paw_r, py1 - paw_r * 0.32), fill=0, width=2)
 
-        pr = max(6, s * 0.19)
+        pr = max(6.5, s * 0.19)
         if pose == "cover_eyes":
             for sx in (-1, 1):
                 _paw_at(x + sx * s * 0.62, y + s * 0.95,
@@ -1609,6 +1594,179 @@ PROP_NAMES = (
 )
 
 
+_PROP_BOUNDS: dict[str, tuple[float, float, float, float]] = {
+    "apple": (-0.80, -0.96, 0.80, 0.80),
+    "apple_tree": (-1.04, -1.16, 1.04, 1.04),
+    "awning": (-1.01, -0.80, 1.01, 0.25),
+    "ball": (-1.02, -1.02, 1.02, 1.08),
+    "banana_bunch": (-0.78, -0.58, 0.95, 0.52),
+    "basin": (-1.02, -0.62, 1.02, 0.65),
+    "bear_cub": (-0.88, -0.94, 0.88, 1.85),
+    "bear_vendor": (-0.88, -0.94, 0.88, 1.85),
+    "bed": (-1.60, -0.44, 1.60, 0.84),
+    "bed_cover": (-1.48, -0.23, 1.48, 0.56),
+    "bird": (-1.02, -0.69, 1.06, 0.68),
+    "blooming_flower": (-1.28, -1.17, 1.28, 1.58),
+    "brave_badge": (-0.70, -0.70, 0.70, 1.01),
+    "bunny": (-0.88, -2.02, 1.15, 1.27),
+    "butterfly": (-1.42, -1.07, 1.42, 0.75),
+    "carrot": (-0.50, -1.07, 0.50, 0.89),
+    "check_light": (-0.67, -0.22, 0.91, 0.22),
+    "cloud": (-1.48, -0.95, 1.48, 0.72),
+    "crescent_cradle": (-1.02, -1.02, 0.72, 1.02),
+    "curtain_window": (-1.16, -0.76, 1.16, 0.89),
+    "doctor_bear": (-0.88, -0.94, 0.88, 1.85),
+    "dog": (-0.94, -0.67, 0.94, 0.75),
+    "doll": (-0.74, -1.44, 0.74, 0.93),
+    "duck": (-1.02, -1.04, 1.81, 0.95),
+    "empty_basket": (-1.02, -0.97, 1.02, 0.73),
+    "fish": (-1.68, -0.56, 1.03, 0.57),
+    "flower": (-0.98, -0.91, 0.98, 1.53),
+    "flower_bud": (-0.76, -0.66, 0.76, 1.45),
+    "folded_towel": (-1.02, -0.44, 1.02, 0.45),
+    "frog": (-0.97, -0.74, 0.97, 0.71),
+    "fruit_basket_full": (-1.25, -0.87, 1.28, 0.83),
+    "garden_bed": (-1.42, -0.32, 1.42, 0.39),
+    "harvest_basket": (-1.02, -0.81, 1.02, 0.73),
+    "heart_pulse": (-1.24, -1.17, 1.40, 1.31),
+    "height_chart": (-0.30, -1.70, 0.30, 1.23),
+    "lantern_glow": (-0.97, -0.94, 0.97, 0.75),
+    "leaf": (-1.03, -0.88, 1.03, 0.67),
+    "lotus_umbrella": (-1.07, -0.77, 1.07, 1.21),
+    "mama_cat": (-1.66, -1.40, 1.31, 2.10),
+    "market_stall": (-1.07, -0.88, 1.07, 0.73),
+    "moon": (-1.02, -1.02, 0.72, 1.02),
+    "music_note": (-0.60, -0.66, 0.57, 0.51),
+    "night_window": (-1.16, -0.76, 1.16, 0.89),
+    "path": (-1.94, -0.82, 1.94, 0.21),
+    "paw_left": (-0.86, -0.42, 0.75, 0.33),
+    "paw_right": (-0.74, -0.42, 0.87, 0.33),
+    "postbox": (-1.02, -0.68, 1.02, 0.69),
+    "pot": (-1.02, -0.24, 1.02, 1.03),
+    "puddle": (-1.22, -0.27, 1.22, 0.28),
+    "pup": (-0.94, -0.67, 1.23, 1.73),
+    "rain_umbrella": (-1.12, -1.00, 1.12, 1.23),
+    "rainbow": (-1.02, -1.02, 1.02, 0.0),
+    "raindrop": (-0.46, -1.02, 0.46, 0.59),
+    "round_card": (-1.02, -1.02, 1.02, 1.02),
+    "seesaw": (-1.30, -0.54, 1.28, 0.55),
+    "shared_bowls": (-1.67, -1.10, 1.67, 0.61),
+    "shopping_bag": (-0.70, -0.90, 0.70, 0.69),
+    "sleepy_cloud": (-1.48, -0.95, 1.48, 0.72),
+    "slide": (-0.99, -1.07, 1.11, 0.91),
+    "smiling_moon": (-1.02, -1.02, 0.72, 1.02),
+    "snack_platter": (-1.67, -0.36, 1.67, 0.61),
+    "speech_bubble": (-1.02, -0.60, 1.02, 0.78),
+    "splash_droplets": (-1.44, -0.97, 1.44, 0.38),
+    "sprout": (-0.82, -0.76, 0.82, 0.49),
+    "square_card": (-1.02, -1.02, 1.02, 1.02),
+    "stamp": (-0.98, -1.02, 0.98, 0.83),
+    "star": (-0.98, -1.02, 0.98, 0.83),
+    "stethoscope": (-0.70, -0.91, 0.70, 1.01),
+    "sun": (-1.42, -1.54, 1.60, 1.54),
+    "thick_cloud_curtain": (-1.72, -0.96, 1.72, 0.81),
+    "tile": (-1.02, -0.24, 1.02, 0.25),
+    "toy_basket": (-1.02, -0.87, 1.02, 0.63),
+    "tree": (-0.96, -1.08, 0.96, 1.03),
+    "wagon": (-1.06, -0.68, 1.03, 0.70),
+    "watering_can": (-0.67, -0.87, 1.53, 0.55),
+    "window": (-1.16, -0.94, 1.16, 1.05),
+}
+
+_HERO_PROP_NAMES = frozenset({
+    "watering_can", "flower_bud", "blooming_flower", "flower", "sprout",
+    "carrot", "apple", "banana_bunch", "empty_basket", "fruit_basket_full",
+    "harvest_basket", "toy_basket", "shopping_bag", "lotus_umbrella",
+    "rain_umbrella", "rainbow", "stethoscope", "heart_pulse", "brave_badge",
+    "check_light", "moon", "smiling_moon", "crescent_cradle", "star",
+    "lantern_glow", "music_note", "ball", "doll", "wagon", "pot", "basin",
+    "folded_towel", "postbox", "round_card", "square_card", "stamp",
+    "snack_platter", "shared_bowls", "speech_bubble", "splash_droplets",
+    "butterfly", "leaf",
+})
+_COMPANION_PROP_NAMES = frozenset({
+    "bunny", "duck", "fish", "bird", "dog", "pup", "frog",
+    "mama_cat", "bear_vendor", "doctor_bear", "bear_cub",
+})
+_WIDE_BG_PROP_NAMES = frozenset({"path", "awning", "thick_cloud_curtain", "tile"})
+
+BOOK_SAFE_TOP = 24.0
+BOOK_SAFE_BOTTOM = 422.0
+
+
+def _clamp_box(
+    x: float,
+    y: float,
+    s: float,
+    bounds: tuple[float, float, float, float],
+    *,
+    x_min: float = 18.0,
+    x_max: float = 782.0,
+    y_min: float = BOOK_SAFE_TOP,
+    y_max: float = BOOK_SAFE_BOTTOM,
+) -> tuple[float, float, float]:
+    lx, ty, rx, by = bounds
+    span_y = max(0.05, by - ty)
+    span_x = max(0.05, rx - lx)
+    s = min(s, (y_max - y_min) / span_y, (x_max - x_min) / span_x)
+    min_cx = x_min - lx * s
+    max_cx = x_max - rx * s
+    cx = (min_cx + max_cx) * 0.5 if min_cx > max_cx else max(min_cx, min(max_cx, float(x)))
+    min_cy = y_min - ty * s
+    max_cy = y_max - by * s
+    cy = (min_cy + max_cy) * 0.5 if min_cy > max_cy else max(min_cy, min(max_cy, float(y)))
+    return cx, cy, s
+
+
+def _question_safe_bottom(question: dict | None) -> float:
+    if not question or not question.get("options"):
+        return BOOK_SAFE_BOTTOM
+    min_opt_y = min(float(opt.get("y", BOOK_SAFE_BOTTOM)) for opt in question["options"])
+    return min(BOOK_SAFE_BOTTOM, max(240.0, min_opt_y - 8.0))
+
+
+def _fit_cat_spec(cat_spec: list, *, y_max: float) -> list:
+    cx, cy, s = float(cat_spec[0]), float(cat_spec[1]), float(cat_spec[2])
+    mood = cat_spec[3] if len(cat_spec) > 3 else "curious"
+    facing = cat_spec[4] if len(cat_spec) > 4 else 1
+    pose = cat_spec[5] if len(cat_spec) > 5 else "sit"
+    cat_bounds = (-1.31, -1.31, 1.66, 2.10) if facing == -1 else (-1.66, -1.31, 1.31, 2.10)
+    nx, ny, ns = _clamp_box(cx, cy, s * 1.22, cat_bounds, y_max=y_max)
+    return [nx, ny, ns, mood, facing, pose]
+
+
+def _fit_prop_spec(
+    name: str,
+    x: float,
+    y: float,
+    s: float,
+    *,
+    y_max: float,
+    bed_anchor: tuple[float, float, float, float] | None = None,
+) -> tuple[float, float, float]:
+    scale = (
+        1.25 if name in _HERO_PROP_NAMES
+        else 1.21 if name in _COMPANION_PROP_NAMES
+        else 1.18
+    )
+    bounds = _PROP_BOUNDS.get(name, (-1.05, -1.05, 1.05, 1.05))
+    x_pad = 8.0 if name in _WIDE_BG_PROP_NAMES else 18.0
+    target_y = float(y)
+    if name == "bed_cover" and bed_anchor is not None:
+        orig_bed_y, orig_bed_s, final_bed_y, final_bed_s = bed_anchor
+        if orig_bed_s > 0:
+            target_y = final_bed_y + (float(y) - orig_bed_y) * (final_bed_s / orig_bed_s)
+    return _clamp_box(
+        float(x),
+        target_y,
+        float(s) * scale,
+        bounds,
+        x_min=x_pad,
+        x_max=800.0 - x_pad,
+        y_max=y_max,
+    )
+
+
 def render_page(
     art_spec: dict,
     target: Path,
@@ -1622,13 +1780,33 @@ def render_page(
 ) -> None:
     art = Art()
     art.background(art_spec["bg"])
+    safe_y_max = _question_safe_bottom(question)
+    bed_anchor: tuple[float, float, float, float] | None = None
     for layer in ("props", "foreground"):
         if layer == "foreground" and art_spec.get("cat"):
-            art.tuantuan(*art_spec["cat"])
+            fitted_cat = _fit_cat_spec(art_spec["cat"], y_max=safe_y_max)
+            if bed_anchor is not None and len(art_spec["cat"]) >= 3:
+                orig_bed_y, orig_bed_s, final_bed_y, _ = bed_anchor
+                bed_dy = final_bed_y - orig_bed_y
+                if bed_dy < -2.0:
+                    _, ny, ns = _clamp_box(
+                        fitted_cat[0],
+                        float(art_spec["cat"][1]) + bed_dy * 0.65,
+                        fitted_cat[2],
+                        (-1.66, -1.31, 1.66, 2.10),
+                        y_max=safe_y_max,
+                    )
+                    fitted_cat[1], fitted_cat[2] = ny, ns
+            art.tuantuan(*fitted_cat)
         for name, x, y, s in art_spec.get(layer, []):
             if name not in PROP_NAMES:
                 raise ValueError(f"unknown prop {name}")
-            getattr(art, name)(x, y, s)
+            nx, ny, ns = _fit_prop_spec(
+                name, x, y, s, y_max=safe_y_max, bed_anchor=bed_anchor,
+            )
+            if name == "bed":
+                bed_anchor = (float(y), float(s), ny, ns)
+            getattr(art, name)(nx, ny, ns)
     if caption_text:
         art.draw_parent_caption(
             caption_text,
@@ -1645,52 +1823,52 @@ def render_icon(kind: str, target: Path, size: int = ICON_SIZE) -> None:
     image_mod, draw_mod = _pil()
     image = image_mod.new("L", (size, size), 255)
     d = draw_mod.Draw(image)
-    d.rectangle((0, 0, size - 1, size - 1), outline=0, width=4)
+    d.rectangle((0, 0, size - 1, size - 1), outline=0, width=5)
     c = size // 2
     if kind == "left":
-        d.polygon([(14, c), (c, 16), (c, size - 16)], fill=0)
-        d.rectangle((c, c - 10, size - 14, c + 10), fill=0)
+        d.polygon([(11, c), (c + 2, 13), (c + 2, size - 13)], fill=0)
+        d.rectangle((c + 2, c - 12, size - 11, c + 12), fill=0)
     elif kind == "right":
-        d.polygon([(size - 14, c), (c, 16), (c, size - 16)], fill=0)
-        d.rectangle((14, c - 10, c, c + 10), fill=0)
+        d.polygon([(size - 11, c), (c - 2, 13), (c - 2, size - 13)], fill=0)
+        d.rectangle((11, c - 12, c - 2, c + 12), fill=0)
     elif kind == "invite":
-        d.rounded_rectangle((17, 22, size - 17, size - 32), radius=10, outline=0, width=5)
-        d.line((35, size - 31, 31, size - 19, 50, size - 31), fill=0, width=4)
-        for delta in (-14, 0, 14):
-            d.ellipse((c + delta - 3, c - 9, c + delta + 3, c - 3), fill=0)
+        d.rounded_rectangle((13, 18, size - 13, size - 28), radius=12, outline=0, width=5)
+        d.line((32, size - 27, 27, size - 14, 48, size - 27), fill=0, width=5)
+        for delta in (-15, 0, 15):
+            d.ellipse((c + delta - 4, c - 9, c + delta + 4, c - 1), fill=0)
     elif kind == "pause":
-        for delta in (-11, 11):
-            d.rounded_rectangle((c + delta - 5, 22, c + delta + 5, size - 22),
+        for delta in (-13, 13):
+            d.rounded_rectangle((c + delta - 6, 18, c + delta + 6, size - 18),
                                 radius=4, fill=0)
     elif kind in ("cat", "tuantuan"):
         art = Art(size, size)
         art.image = image
         art.d = d
-        art.tuantuan(c, c - 12, 24, "curious")
+        art.tuantuan(c + 3, c - 10, 27, "curious")
     elif kind in ("bunny", "rabbit"):
         art = Art(size, size)
         art.image = image
         art.d = d
-        art.bunny(c, c + 12, 21)
+        art.bunny(c, c + 15, 25)
     elif kind in ("ball", "doll", "bird", "dog", "wagon", "leaf", "carrot", "apple",
                   "lotus_umbrella", "rainbow", "stethoscope", "slide", "crescent_cradle"):
         art = Art(size, size)
         art.image = image
         art.d = d
-        radii = {"ball": 28, "doll": 28, "wagon": 35, "leaf": 35, "carrot": 32, "apple": 32,
-                 "lotus_umbrella": 32, "rainbow": 36, "stethoscope": 32, "slide": 32,
-                 "crescent_cradle": 32}
-        dy = 8 if kind == "doll" else 14 if kind == "rainbow" else 4 if kind == "carrot" else 0
-        getattr(art, kind)(c, c + dy, radii.get(kind, 39))
+        radii = {"ball": 34, "doll": 33, "wagon": 38, "leaf": 38, "carrot": 36, "apple": 37,
+                 "lotus_umbrella": 36, "rainbow": 40, "stethoscope": 37, "slide": 36,
+                 "crescent_cradle": 36, "bird": 36, "dog": 38}
+        dy = 10 if kind == "doll" else 18 if kind == "rainbow" else 6 if kind == "carrot" else 0
+        getattr(art, kind)(c, c + dy, radii.get(kind, 38))
     elif kind == "moon":
         art = Art(size, size)
         art.image = image
         art.d = d
-        art.crescent_cradle(c, c, 32)
+        art.crescent_cradle(c + 4, c, 36)
     elif kind in ("two", "three"):
-        offsets = (-18, 18) if kind == "two" else (-24, 0, 24)
+        offsets = (-19, 19) if kind == "two" else (-26, 0, 26)
         for dx in offsets:
-            d.ellipse((c + dx - 9, c - 9, c + dx + 9, c + 9), fill=0)
+            d.ellipse((c + dx - 10, c - 10, c + dx + 10, c + 10), fill=0)
     else:
         raise ValueError(f"unknown icon {kind}")
     image.save(target, format="PNG")

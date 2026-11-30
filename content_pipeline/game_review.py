@@ -374,48 +374,48 @@ EXTRA_SCHEMATICS = {
 
 
 def _schematic(art: str) -> str:
-    """Small original SVG diagrams for review only; unified with clue & habit art."""
+    """Bold eye-friendly SVG diagrams for adult review; unified with clue & habit art."""
     first = (
-        '<svg viewBox="0 0 120 80" width="130" height="87" role="img" aria-label="'
+        '<svg viewBox="0 0 120 80" width="168" height="112" role="img" aria-label="'
         + escape(art, quote=True)
         + '" xmlns="http://www.w3.org/2000/svg">'
     )
     last = "</svg>"
-    stroke = 'stroke="#252525" stroke-width="3" fill="none"'
+    stroke = 'stroke="#252525" stroke-width="4" fill="#ededed"'
     scale = 1
     if art in SIZED_ART:
         art, size = art.rsplit("_", 1)
         scale = {"small": 0.6, "medium": 0.8, "large": 1}[size]
     if art == "circle":
-        shape = f'<circle cx="60" cy="40" r="28" {stroke}/>'
+        shape = f'<circle cx="60" cy="40" r="31" {stroke}/>'
     elif art == "square":
-        shape = f'<rect x="32" y="12" width="56" height="56" {stroke}/>'
+        shape = f'<rect x="29" y="9" width="62" height="62" rx="6" {stroke}/>'
     elif art == "triangle":
-        shape = f'<polygon points="60,8 96,68 24,68" {stroke}/>'
+        shape = f'<polygon points="60,6 99,70 21,70" {stroke}/>'
     elif art == "star":
-        shape = f'<polygon points="60,7 73,30 101,33 80,51 87,75 60,61 33,75 40,51 19,33 47,30" {stroke}/>'
+        shape = f'<polygon points="60,5 74,29 103,33 81,52 88,76 60,62 32,76 39,52 17,33 46,29" {stroke}/>'
     elif art == "heart":
-        shape = f'<path d="M60 68 C18 43 20 15 41 15 C52 15 58 22 60 26 C70 8 96 12 99 31 C101 49 83 59 60 68Z" {stroke}/>'
+        shape = f'<path d="M60 70 C16 44 18 14 40 14 C52 14 58 22 60 26 C70 7 98 11 101 31 C103 50 84 60 60 70Z" {stroke}/>'
     elif art.startswith("dots") and art[4:].isdigit():
         count = int(art[4:])
         if not 1 <= count <= 5:
             raise ContentError("review: unsupported dot count")
-        positions = [(22 + 18 * i, 40) for i in range(count)]
-        shape = "".join(f'<circle cx="{x}" cy="{y}" r="7" fill="#252525"/>' for x, y in positions)
+        positions = [(20 + 20 * i, 40) for i in range(count)]
+        shape = "".join(f'<circle cx="{x}" cy="{y}" r="8.5" fill="#252525"/>' for x, y in positions)
     elif art.startswith("blocks") and art[6:].isdigit():
         count = int(art[6:])
         if not 1 <= count <= 5:
             raise ContentError("review: unsupported block count")
         shape = "".join(
-            f'<rect x="{12 + i * 21}" y="28" width="18" height="22" {stroke}/>'
+            f'<rect x="{10 + i * 21}" y="25" width="19" height="28" rx="3" {stroke}/>'
             for i in range(count)
         )
     elif art == "ball_big":
-        shape = f'<circle cx="60" cy="40" r="33" {stroke}/>'
+        shape = f'<circle cx="60" cy="40" r="34" {stroke}/>'
     elif art == "ball_small":
-        shape = f'<circle cx="60" cy="40" r="16" {stroke}/>'
+        shape = f'<circle cx="60" cy="40" r="18" {stroke}/>'
     elif art == "listen":
-        shape = '<text x="60" y="46" fill="#252525" font-size="22" text-anchor="middle">♫</text>'
+        shape = '<text x="60" y="48" fill="#252525" font-size="28" font-weight="bold" text-anchor="middle">♫</text>'
     elif art in ANIMAL_DRAWINGS:
         shape = f"<g>{ANIMAL_DRAWINGS[art]}</g>"
     elif art in EXTRA_SCHEMATICS:
@@ -433,7 +433,7 @@ def _schematic(art: str) -> str:
 def draw_course_tuantuan(draw, cx: int, cy: int, radius: float = 52.0, mood: str = "curious") -> None:
     """Draw half-body firmware tabby TuanTuan on a Pillow ImageDraw (`L` mode)."""
     s = float(radius)
-    lw = max(2, round(s * 0.065))
+    lw = max(4, round(s * 0.08))
     # Soft cushion shadow
     draw.ellipse((cx - s * 1.05, cy + s * 1.62, cx + s * 1.05, cy + s * 1.92), fill=170)
     # Curved striped tail on left
@@ -504,36 +504,42 @@ def draw_course_tuantuan(draw, cx: int, cy: int, radius: float = 52.0, mood: str
 
 
 def draw_course_art(draw, art_name: str, cx: int, cy: int, radius: float) -> None:
-    """Draw any classic or V10 clue/habit course symbol onto a Pillow ImageDraw."""
+    """Draw any classic or V10 clue/habit course symbol onto a Pillow ImageDraw (`L` 4-grey)."""
     scale = 1.0
     base = art_name
     if art_name in SIZED_ART:
         base, size_tag = art_name.rsplit("_", 1)
-        scale = {"small": 0.48, "medium": 0.74, "large": 1.0}[size_tag]
-    r = radius * scale
+        scale = {"small": 0.54, "medium": 0.78, "large": 1.0}[size_tag]
+    r = float(radius) * scale
     ink = 0
     dark = 85
     mid = 170
     white = 255
+    lw = max(4, min(7, round(r * 0.076)))
+    lw_sub = max(3, lw - 1)
+    lw_heavy = min(8, lw + 1)
 
-    def _star(sx, sy, sr, fill_c=white, width_c=3):
+    def _star(sx, sy, sr, fill_c=white, width_c=None):
+        wc = lw_sub if width_c is None else width_c
         pts = []
         for k in range(10):
-            rr = sr if k % 2 == 0 else sr * 0.44
+            rr = sr if k % 2 == 0 else sr * 0.45
             ang = -math.pi / 2 + k * math.pi / 5
             pts.append((sx + math.cos(ang) * rr, sy + math.sin(ang) * rr))
-        draw.polygon(pts, fill=fill_c, outline=ink, width=width_c)
+        draw.polygon(pts, fill=fill_c, outline=ink, width=wc)
 
-    def _heart(hx, hy, hr, fill_c=mid, width_c=3):
+    def _heart(hx, hy, hr, fill_c=mid, width_c=None):
+        wc = lw_sub if width_c is None else width_c
         pts = []
         for deg in range(0, 360, 8):
             t = math.radians(deg)
             px = 16 * (math.sin(t) ** 3)
             py = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))
-            pts.append((hx + px * (hr / 18.0), hy + py * (hr / 18.0)))
-        draw.polygon(pts, fill=fill_c, outline=ink, width=width_c)
+            pts.append((hx + px * (hr / 17.5), hy + py * (hr / 17.5)))
+        draw.polygon(pts, fill=fill_c, outline=ink, width=wc)
 
-    def _crescent(mx, my, mr, width_c=3):
+    def _crescent(mx, my, mr, width_c=None):
+        wc = lw_sub if width_c is None else width_c
         d_off, r2, tilt = 0.55, 0.85, -0.22
         ix = (1.0 + d_off * d_off - r2 * r2) / (2.0 * d_off)
         iy = math.sqrt(max(0.0, 1.0 - ix * ix))
@@ -549,400 +555,433 @@ def draw_course_art(draw, art_name: str, cx: int, cy: int, radius: float) -> Non
             a = t2_a + (t2_b - t2_a) * k / 20.0
             px, py = d_off + r2 * math.cos(a), r2 * math.sin(a)
             pts.append((mx + (px * ct - py * st) * mr, my + (px * st + py * ct) * mr))
-        draw.polygon(pts, fill=white, outline=ink, width=width_c)
+        draw.polygon(pts, fill=white, outline=ink, width=wc)
 
     if base == "circle":
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=mid, outline=ink, width=4)
+        cr = r * 0.88
+        draw.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=mid, outline=ink, width=lw)
     elif base == "square":
-        s = r * 0.88
-        draw.rounded_rectangle((cx - s, cy - s, cx + s, cy + s), radius=6, fill=mid, outline=ink, width=4)
+        s = r * 0.82
+        draw.rounded_rectangle((cx - s, cy - s, cx + s, cy + s), radius=max(6, round(r * 0.12)), fill=mid, outline=ink, width=lw)
     elif base == "triangle":
-        pts = [(cx, cy - r), (cx + r * 0.95, cy + r * 0.82), (cx - r * 0.95, cy + r * 0.82)]
-        draw.polygon(pts, fill=mid, outline=ink, width=4)
+        pts = [(cx, cy - r * 0.88), (cx + r * 0.92, cy + r * 0.80), (cx - r * 0.92, cy + r * 0.80)]
+        draw.polygon(pts, fill=mid, outline=ink, width=lw)
     elif base == "star":
-        _star(cx, cy, r, fill_c=mid, width_c=4)
+        _star(cx, cy, r * 0.92, fill_c=mid, width_c=lw)
     elif base == "heart":
-        _heart(cx, cy, r, fill_c=mid, width_c=4)
+        _heart(cx, cy + r * 0.04, r * 0.92, fill_c=mid, width_c=lw)
     elif base.startswith("dots") and base[4:].isdigit():
         n = int(base[4:])
         layouts = {
             1: [(0.0, 0.0)],
             2: [(-0.48, 0.0), (0.48, 0.0)],
-            3: [(-0.56, 0.34), (0.0, -0.36), (0.56, 0.34)],
-            4: [(-0.46, -0.42), (0.46, -0.42), (-0.46, 0.42), (0.46, 0.42)],
-            5: [(-0.52, -0.48), (0.52, -0.48), (0.0, 0.0), (-0.52, 0.48), (0.52, 0.48)],
+            3: [(-0.54, 0.34), (0.0, -0.38), (0.54, 0.34)],
+            4: [(-0.46, -0.44), (0.46, -0.44), (-0.46, 0.44), (0.46, 0.44)],
+            5: [(-0.54, -0.50), (0.54, -0.50), (0.0, 0.0), (-0.54, 0.50), (0.54, 0.50)],
         }
-        dr = max(8.0, r * 0.24)
+        dr = max(10.0, r * 0.27)
+        hl = max(2.5, dr * 0.26)
         for dx, dy in layouts[n]:
             px, py = cx + dx * r, cy + dy * r
             draw.ellipse((px - dr, py - dr, px + dr, py + dr), fill=ink, outline=ink)
+            draw.ellipse((px - dr * 0.38 - hl, py - dr * 0.38 - hl, px - dr * 0.38 + hl, py - dr * 0.38 + hl), fill=white)
     elif base.startswith("blocks") and base[6:].isdigit():
         n = int(base[6:])
-        bw = r * 0.92
-        bh = max(12.0, min(22.0, (r * 1.75) / max(n, 3)))
-        total_h = n * bh + (n - 1) * 3
+        bw = r * 1.12
+        gap = max(3.0, r * 0.05)
+        bh = max(14.0, min(r * 0.44, (r * 1.72 - (n - 1) * gap) / max(n, 2)))
+        total_h = n * bh + (n - 1) * gap
         top_y = cy - total_h / 2
+        stud_r = max(3.5, bh * 0.18)
         for idx in range(n):
-            y0 = top_y + idx * (bh + 3)
-            draw.rounded_rectangle((cx - bw / 2, y0, cx + bw / 2, y0 + bh),
-                                   radius=4, fill=mid if idx % 2 == 0 else white, outline=ink, width=3)
-            draw.ellipse((cx - 3, y0 + bh / 2 - 3, cx + 3, y0 + bh / 2 + 3), fill=ink)
+            y0 = top_y + idx * (bh + gap)
+            draw.rounded_rectangle(
+                (cx - bw / 2, y0, cx + bw / 2, y0 + bh),
+                radius=max(5, round(bh * 0.22)),
+                fill=mid if idx % 2 == 0 else white,
+                outline=ink,
+                width=lw_sub,
+            )
+            draw.ellipse((cx - stud_r, y0 + bh / 2 - stud_r, cx + stud_r, y0 + bh / 2 + stud_r), fill=ink)
     elif base in ("ball_big", "ball_small"):
-        br = r * (1.02 if base == "ball_big" else 0.46)
-        draw.ellipse((cx - br, cy - br, cx + br, cy + br), fill=white, outline=ink, width=4)
-        draw.pieslice((cx - br, cy - br, cx + br, cy + br), 200, 340, fill=mid, outline=ink, width=3)
-        draw.arc((cx - br, cy - br * 0.35, cx + br, cy + br * 0.35), 0, 180, fill=ink, width=3)
+        br = r * (0.90 if base == "ball_big" else 0.50)
+        draw.ellipse((cx - br, cy - br, cx + br, cy + br), fill=white, outline=ink, width=lw)
+        draw.pieslice((cx - br, cy - br, cx + br, cy + br), 200, 340, fill=mid, outline=ink, width=lw_sub)
+        draw.arc((cx - br, cy - br * 0.35, cx + br, cy + br * 0.35), 0, 180, fill=ink, width=lw_sub)
     elif base == "cat":
-        hr = r * 0.72
+        hr = r * 0.74
+        cy_c = cy + r * 0.05
         for sx in (-1, 1):
-            draw.polygon([(cx + sx * hr * 0.94, cy - hr * 0.12),
-                          (cx + sx * hr * 0.84, cy - hr * 1.24),
-                          (cx + sx * hr * 0.20, cy - hr * 0.74)], fill=white, outline=ink, width=3)
-            draw.polygon([(cx + sx * hr * 0.78, cy - hr * 0.26),
-                          (cx + sx * hr * 0.73, cy - hr * 0.96),
-                          (cx + sx * hr * 0.36, cy - hr * 0.66)], fill=mid, outline=ink, width=2)
-        draw.rounded_rectangle((cx - hr * 0.62, cy + hr * 0.76, cx + hr * 0.62, cy + hr * 0.96),
-                               radius=3, fill=dark, outline=ink, width=2)
-        draw.ellipse((cx - hr * 0.18, cy + hr * 0.86, cx + hr * 0.18, cy + hr * 1.22),
-                     fill=white, outline=ink, width=2)
-        draw.ellipse((cx - hr * 1.04, cy - hr * 0.82, cx + hr * 1.04, cy + hr * 0.86),
-                     fill=white, outline=ink, width=4)
-        for dx, top_f in ((-0.22, -0.78), (0.0, -0.82), (0.22, -0.78)):
-            draw.line((cx + hr * dx, cy + hr * top_f, cx + hr * dx * 0.7, cy - hr * 0.46), fill=ink, width=3)
+            draw.polygon([
+                (cx + sx * hr * 0.94, cy_c - hr * 0.10),
+                (cx + sx * hr * 0.84, cy_c - hr * 1.18),
+                (cx + sx * hr * 0.18, cy_c - hr * 0.72),
+            ], fill=white, outline=ink, width=lw_sub)
+            draw.polygon([
+                (cx + sx * hr * 0.78, cy_c - hr * 0.24),
+                (cx + sx * hr * 0.73, cy_c - hr * 0.92),
+                (cx + sx * hr * 0.34, cy_c - hr * 0.64),
+            ], fill=mid, outline=ink, width=max(2, lw_sub - 1))
+        draw.rounded_rectangle((cx - hr * 0.62, cy_c + hr * 0.72, cx + hr * 0.62, cy_c + hr * 0.94),
+                               radius=4, fill=dark, outline=ink, width=lw_sub)
+        draw.ellipse((cx - hr * 0.19, cy_c + hr * 0.80, cx + hr * 0.19, cy_c + hr * 1.14),
+                     fill=white, outline=ink, width=max(2, lw_sub - 1))
+        draw.ellipse((cx - hr * 1.04, cy_c - hr * 0.80, cx + hr * 1.04, cy_c + hr * 0.84),
+                     fill=white, outline=ink, width=lw)
+        for dx, top_f in ((-0.22, -0.76), (0.0, -0.80), (0.22, -0.76)):
+            draw.line((cx + hr * dx, cy_c + hr * top_f, cx + hr * dx * 0.72, cy_c - hr * 0.44), fill=ink, width=lw_sub)
         for sx in (-1, 1):
-            ex, ey = cx + sx * hr * 0.38, cy - hr * 0.04
-            er = max(5.0, hr * 0.20)
+            ex, ey = cx + sx * hr * 0.38, cy_c - hr * 0.04
+            er = max(5.5, hr * 0.21)
             draw.ellipse((ex - er * 0.88, ey - er, ex + er * 0.88, ey + er), fill=ink)
             draw.ellipse((ex - er * 0.55, ey - er * 0.65, ex - er * 0.05, ey - er * 0.15), fill=white)
             draw.ellipse((ex + er * 0.15, ey + er * 0.15, ex + er * 0.45, ey + er * 0.45), fill=white)
-            draw.ellipse((cx + sx * hr * 0.64 - hr * 0.18, cy + hr * 0.22,
-                          cx + sx * hr * 0.64 + hr * 0.18, cy + hr * 0.40), fill=mid)
-            draw.line((cx + sx * hr * 0.76, cy + hr * 0.18, cx + sx * hr * 1.22, cy + hr * 0.10), fill=ink, width=2)
-            draw.line((cx + sx * hr * 0.76, cy + hr * 0.34, cx + sx * hr * 1.22, cy + hr * 0.42), fill=ink, width=2)
-        draw.polygon([(cx - hr * 0.11, cy + hr * 0.16), (cx + hr * 0.11, cy + hr * 0.16),
-                      (cx, cy + hr * 0.28)], fill=dark, outline=ink, width=2)
-        draw.arc((cx - hr * 0.24, cy + hr * 0.20, cx, cy + hr * 0.44), 15, 170, fill=ink, width=3)
-        draw.arc((cx, cy + hr * 0.20, cx + hr * 0.24, cy + hr * 0.44), 10, 165, fill=ink, width=3)
+            draw.ellipse((cx + sx * hr * 0.64 - hr * 0.19, cy_c + hr * 0.20,
+                          cx + sx * hr * 0.64 + hr * 0.19, cy_c + hr * 0.38), fill=mid)
+            draw.line((cx + sx * hr * 0.76, cy_c + hr * 0.16, cx + sx * hr * 1.20, cy_c + hr * 0.08), fill=ink, width=max(3, lw_sub - 1))
+            draw.line((cx + sx * hr * 0.76, cy_c + hr * 0.32, cx + sx * hr * 1.20, cy_c + hr * 0.40), fill=ink, width=max(3, lw_sub - 1))
+        draw.polygon([(cx - hr * 0.12, cy_c + hr * 0.15), (cx + hr * 0.12, cy_c + hr * 0.15),
+                      (cx, cy_c + hr * 0.28)], fill=dark, outline=ink, width=max(2, lw_sub - 1))
+        draw.arc((cx - hr * 0.25, cy_c + hr * 0.20, cx, cy_c + hr * 0.44), 15, 170, fill=ink, width=lw_sub)
+        draw.arc((cx, cy_c + hr * 0.20, cx + hr * 0.25, cy_c + hr * 0.44), 10, 165, fill=ink, width=lw_sub)
     elif base == "dog":
-        hr = r * 0.72
+        hr = r * 0.80
         for sx in (-1, 1):
-            draw.ellipse((cx + sx * hr * 0.88 - hr * 0.28, cy - hr * 0.45,
-                          cx + sx * hr * 0.88 + hr * 0.28, cy + hr * 0.65), fill=dark, outline=ink, width=3)
-        draw.ellipse((cx - hr * 0.85, cy - hr * 0.72, cx + hr * 0.85, cy + hr * 0.85), fill=white, outline=ink, width=4)
+            draw.ellipse((cx + sx * hr * 0.86 - hr * 0.30, cy - hr * 0.46,
+                          cx + sx * hr * 0.86 + hr * 0.30, cy + hr * 0.68), fill=dark, outline=ink, width=lw_sub)
+        draw.ellipse((cx - hr * 0.86, cy - hr * 0.74, cx + hr * 0.86, cy + hr * 0.86), fill=white, outline=ink, width=lw)
+        er = max(6.0, hr * 0.18)
         for sx in (-1, 1):
-            ex, ey = cx + sx * hr * 0.34, cy - hr * 0.10
-            draw.ellipse((ex - 6, ey - 7, ex + 6, ey + 7), fill=ink)
-            draw.ellipse((ex - 3, ey - 4, ex, ey - 1), fill=white)
-        draw.ellipse((cx - 8, cy + 5, cx + 8, cy + 17), fill=ink)
-        draw.arc((cx - 16, cy + 12, cx + 16, cy + 30), 15, 165, fill=ink, width=3)
+            ex, ey = cx + sx * hr * 0.34, cy - hr * 0.12
+            draw.ellipse((ex - er * 0.9, ey - er, ex + er * 0.9, ey + er), fill=ink)
+            draw.ellipse((ex - er * 0.5, ey - er * 0.6, ex - er * 0.05, ey - er * 0.15), fill=white)
+        draw.ellipse((cx - hr * 0.20, cy + hr * 0.08, cx + hr * 0.20, cy + hr * 0.32), fill=ink)
+        draw.arc((cx - hr * 0.34, cy + hr * 0.20, cx + hr * 0.34, cy + hr * 0.58), 15, 165, fill=ink, width=lw_sub)
     elif base == "bird":
-        br = r * 0.70
-        draw.polygon([(cx - br * 1.25, cy - br * 0.1), (cx - br * 0.65, cy + br * 0.1),
-                      (cx - br * 1.1, cy + br * 0.55)], fill=mid, outline=ink, width=3)
-        draw.ellipse((cx - br * 0.8, cy - br * 0.45, cx + br * 0.65, cy + br * 0.68), fill=white, outline=ink, width=4)
-        draw.ellipse((cx + br * 0.15, cy - br * 0.88, cx + br * 0.92, cy - br * 0.12), fill=white, outline=ink, width=4)
-        draw.polygon([(cx + br * 0.88, cy - br * 0.58), (cx + br * 1.32, cy - br * 0.42),
-                      (cx + br * 0.88, cy - br * 0.28)], fill=dark, outline=ink, width=2)
-        draw.ellipse((cx + br * 0.55 - 4, cy - br * 0.58 - 4, cx + br * 0.55 + 4, cy - br * 0.58 + 4), fill=ink)
+        br = r * 0.78
+        draw.polygon([(cx - br * 1.18, cy - br * 0.08), (cx - br * 0.58, cy + br * 0.12),
+                      (cx - br * 1.04, cy + br * 0.56)], fill=mid, outline=ink, width=lw_sub)
+        draw.ellipse((cx - br * 0.78, cy - br * 0.42, cx + br * 0.68, cy + br * 0.72), fill=white, outline=ink, width=lw)
+        draw.arc((cx - br * 0.46, cy - br * 0.06, cx + br * 0.28, cy + br * 0.50), 15, 168, fill=ink, width=lw_sub)
+        draw.ellipse((cx + br * 0.12, cy - br * 0.86, cx + br * 0.92, cy - br * 0.08), fill=white, outline=ink, width=lw)
+        draw.polygon([(cx + br * 0.86, cy - br * 0.56), (cx + br * 1.24, cy - br * 0.40),
+                      (cx + br * 0.86, cy - br * 0.24)], fill=dark, outline=ink, width=lw_sub)
+        er = max(4.5, br * 0.13)
+        ex, ey = cx + br * 0.54, cy - br * 0.52
+        draw.ellipse((ex - er, ey - er, ex + er, ey + er), fill=ink)
+        draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.10, ey), fill=white)
     elif base == "fish":
-        fr = r * 0.78
-        draw.polygon([(cx - fr * 0.75, cy), (cx - fr * 1.32, cy - fr * 0.52),
-                      (cx - fr * 1.32, cy + fr * 0.52)], fill=mid, outline=ink, width=3)
-        draw.ellipse((cx - fr * 0.85, cy - fr * 0.55, cx + fr * 0.95, cy + fr * 0.55), fill=white, outline=ink, width=4)
-        draw.ellipse((cx + fr * 0.42 - 5, cy - 8, cx + fr * 0.42 + 5, cy + 2), fill=ink)
-        draw.arc((cx - fr * 0.2, cy - fr * 0.35, cx + fr * 0.2, cy + fr * 0.35), 110, 250, fill=ink, width=3)
+        fr = r * 0.82
+        draw.polygon([(cx - fr * 0.72, cy), (cx - fr * 1.22, cy - fr * 0.56),
+                      (cx - fr * 1.22, cy + fr * 0.56)], fill=mid, outline=ink, width=lw_sub)
+        draw.ellipse((cx - fr * 0.80, cy - fr * 0.58, cx + fr * 0.98, cy + fr * 0.58), fill=white, outline=ink, width=lw)
+        er = max(5.5, fr * 0.15)
+        ex, ey = cx + fr * 0.44, cy - fr * 0.12
+        draw.ellipse((ex - er, ey - er, ex + er, ey + er), fill=ink)
+        draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.10, ey), fill=white)
+        draw.arc((cx - fr * 0.20, cy - fr * 0.38, cx + fr * 0.22, cy + fr * 0.38), 110, 250, fill=ink, width=lw_sub)
     elif base == "rabbit":
-        rr = r * 0.68
+        rr = r * 0.70
+        cy_r = cy + r * 0.18
         for sx in (-1, 1):
-            draw.ellipse((cx + sx * rr * 0.38 - rr * 0.22, cy - rr * 1.48,
-                          cx + sx * rr * 0.38 + rr * 0.22, cy - rr * 0.22), fill=white, outline=ink, width=3)
-            draw.ellipse((cx + sx * rr * 0.38 - rr * 0.10, cy - rr * 1.28,
-                          cx + sx * rr * 0.38 + rr * 0.10, cy - rr * 0.42), fill=mid)
-        draw.ellipse((cx - rr * 0.88, cy - rr * 0.42, cx + rr * 0.88, cy + rr * 0.96), fill=white, outline=ink, width=4)
+            draw.ellipse((cx + sx * rr * 0.40 - rr * 0.24, cy_r - rr * 1.50,
+                          cx + sx * rr * 0.40 + rr * 0.24, cy_r - rr * 0.18), fill=white, outline=ink, width=lw_sub)
+            draw.ellipse((cx + sx * rr * 0.40 - rr * 0.11, cy_r - rr * 1.28,
+                          cx + sx * rr * 0.40 + rr * 0.11, cy_r - rr * 0.38), fill=mid)
+        draw.ellipse((cx - rr * 0.94, cy_r - rr * 0.44, cx + rr * 0.94, cy_r + rr * 0.94), fill=white, outline=ink, width=lw)
+        er = max(5.0, rr * 0.17)
         for sx in (-1, 1):
-            ex, ey = cx + sx * rr * 0.34, cy + rr * 0.14
-            draw.ellipse((ex - 5, ey - 6, ex + 5, ey + 6), fill=ink)
-            draw.ellipse((ex - 2, ey - 3, ex + 1, ey), fill=white)
-        draw.polygon([(cx - 5, cy + rr * 0.34), (cx + 5, cy + rr * 0.34), (cx, cy + rr * 0.46)], fill=dark)
-        draw.arc((cx - 12, cy + rr * 0.40, cx, cy + rr * 0.60), 15, 170, fill=ink, width=3)
-        draw.arc((cx, cy + rr * 0.40, cx + 12, cy + rr * 0.60), 10, 165, fill=ink, width=3)
+            ex, ey = cx + sx * rr * 0.36, cy_r + rr * 0.12
+            draw.ellipse((ex - er * 0.88, ey - er, ex + er * 0.88, ey + er), fill=ink)
+            draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.12, ey - er * 0.05), fill=white)
+        draw.polygon([(cx - rr * 0.13, cy_r + rr * 0.32), (cx + rr * 0.13, cy_r + rr * 0.32), (cx, cy_r + rr * 0.46)], fill=dark)
+        draw.arc((cx - rr * 0.24, cy_r + rr * 0.38, cx, cy_r + rr * 0.62), 15, 170, fill=ink, width=lw_sub)
+        draw.arc((cx, cy_r + rr * 0.38, cx + rr * 0.24, cy_r + rr * 0.62), 10, 165, fill=ink, width=lw_sub)
     elif base == "frog":
-        fr = r * 0.72
-        draw.ellipse((cx - fr * 0.96, cy - fr * 0.32, cx + fr * 0.96, cy + fr * 0.88), fill=mid, outline=ink, width=4)
+        fr = r * 0.80
+        cy_f = cy + r * 0.06
+        draw.ellipse((cx - fr * 0.98, cy_f - fr * 0.30, cx + fr * 0.98, cy_f + fr * 0.88), fill=mid, outline=ink, width=lw)
+        er = max(5.0, fr * 0.16)
         for sx in (-1, 1):
-            ex, ey = cx + sx * fr * 0.48, cy - fr * 0.48
-            draw.ellipse((ex - fr * 0.34, ey - fr * 0.34, ex + fr * 0.34, ey + fr * 0.34), fill=white, outline=ink, width=3)
-            draw.ellipse((ex - 5, ey - 5, ex + 5, ey + 5), fill=ink)
-            draw.ellipse((ex - 2, ey - 3, ex + 1, ey), fill=white)
-        draw.arc((cx - fr * 0.56, cy - fr * 0.02, cx + fr * 0.56, cy + fr * 0.56), 15, 165, fill=ink, width=4)
+            ex, ey = cx + sx * fr * 0.48, cy_f - fr * 0.46
+            draw.ellipse((ex - fr * 0.34, ey - fr * 0.34, ex + fr * 0.34, ey + fr * 0.34), fill=white, outline=ink, width=lw_sub)
+            draw.ellipse((ex - er, ey - er, ex + er, ey + er), fill=ink)
+            draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.15, ey), fill=white)
+        draw.arc((cx - fr * 0.58, cy_f - fr * 0.02, cx + fr * 0.58, cy_f + fr * 0.58), 15, 165, fill=ink, width=lw)
     elif base == "bee":
-        br = r * 0.70
+        br = r * 0.78
+        cy_b = cy + r * 0.06
         for dx in (-0.22, 0.22):
-            draw.ellipse((cx + br * dx - br * 0.34, cy - br * 0.98,
-                          cx + br * dx + br * 0.34, cy - br * 0.16), fill=white, outline=ink, width=3)
-        draw.ellipse((cx - br * 0.92, cy - br * 0.42, cx + br * 0.88, cy + br * 0.68), fill=white, outline=ink, width=4)
+            draw.ellipse((cx + br * dx - br * 0.36, cy_b - br * 0.98,
+                          cx + br * dx + br * 0.36, cy_b - br * 0.14), fill=white, outline=ink, width=lw_sub)
+        draw.ellipse((cx - br * 0.94, cy_b - br * 0.42, cx + br * 0.90, cy_b + br * 0.68), fill=white, outline=ink, width=lw)
         for sx_line in (-0.28, 0.12, 0.48):
             lx = cx + br * sx_line
-            draw.line((lx, cy - br * 0.36, lx, cy + br * 0.62), fill=ink, width=6)
-        draw.polygon([(cx + br * 0.88, cy + br * 0.04), (cx + br * 1.24, cy + br * 0.14),
-                      (cx + br * 0.88, cy + br * 0.24)], fill=ink)
-        draw.ellipse((cx - br * 0.58 - 4, cy - 2, cx - br * 0.58 + 4, cy + 6), fill=ink)
+            draw.line((lx, cy_b - br * 0.36, lx, cy_b + br * 0.62), fill=ink, width=lw_heavy)
+        draw.polygon([(cx + br * 0.88, cy_b + br * 0.02), (cx + br * 1.22, cy_b + br * 0.14),
+                      (cx + br * 0.88, cy_b + br * 0.26)], fill=ink)
+        er = max(4.5, br * 0.13)
+        draw.ellipse((cx - br * 0.58 - er, cy_b + br * 0.04 - er, cx - br * 0.58 + er, cy_b + br * 0.04 + er), fill=ink)
     elif base == "listen":
-        sr = r * 0.65
+        sr = r * 0.74
         draw.polygon([
-            (cx - sr * 0.95, cy - sr * 0.32), (cx - sr * 0.45, cy - sr * 0.32),
-            (cx + sr * 0.12, cy - sr * 0.82), (cx + sr * 0.12, cy + sr * 0.82),
-            (cx - sr * 0.45, cy + sr * 0.32), (cx - sr * 0.95, cy + sr * 0.32),
-        ], fill=mid, outline=ink, width=4)
-        for mul in (0.55, 0.95, 1.32):
+            (cx - sr * 0.95, cy - sr * 0.34), (cx - sr * 0.44, cy - sr * 0.34),
+            (cx + sr * 0.14, cy - sr * 0.86), (cx + sr * 0.14, cy + sr * 0.86),
+            (cx - sr * 0.44, cy + sr * 0.34), (cx - sr * 0.95, cy + sr * 0.34),
+        ], fill=mid, outline=ink, width=lw)
+        for mul in (0.54, 0.92, 1.28):
             wr = sr * mul
-            draw.arc((cx - wr * 0.2, cy - wr, cx + wr * 1.25, cy + wr), -48, 48, fill=ink, width=4)
+            draw.arc((cx - wr * 0.2, cy - wr, cx + wr * 1.22, cy + wr), -48, 48, fill=ink, width=lw)
     # ---- Animal clues ----
     elif base == "clue_cat_paw":
-        px, py = cx - r * 0.46, cy + r * 0.18
-        draw.ellipse((px - r * 0.34, py - r * 0.26, px + r * 0.34, py + r * 0.28), fill=dark, outline=ink, width=3)
-        for tdx, tdy in ((-0.34, -0.36), (-0.12, -0.50), (0.14, -0.50), (0.34, -0.34)):
+        px, py = cx - r * 0.48, cy + r * 0.18
+        draw.ellipse((px - r * 0.38, py - r * 0.28, px + r * 0.38, py + r * 0.30), fill=dark, outline=ink, width=lw_sub)
+        for tdx, tdy in ((-0.38, -0.40), (-0.13, -0.56), (0.15, -0.56), (0.38, -0.38)):
             tx, ty = px + r * tdx, py + r * tdy
-            draw.ellipse((tx - r * 0.13, ty - r * 0.15, tx + r * 0.13, ty + r * 0.15), fill=dark, outline=ink, width=2)
-        yx, yy, yr = cx + r * 0.48, cy + r * 0.06, r * 0.44
-        draw.ellipse((yx - yr, yy - yr, yx + yr, yy + yr), fill=white, outline=ink, width=3)
-        draw.arc((yx - yr * 0.8, yy - yr * 0.6, yx + yr * 0.8, yy + yr * 0.6), 15, 175, fill=ink, width=3)
-        draw.arc((yx - yr * 0.6, yy - yr * 0.8, yx + yr * 0.6, yy + yr * 0.8), 110, 260, fill=ink, width=3)
-        draw.arc((yx + yr * 0.4, yy + yr * 0.3, yx + yr * 1.3, yy + yr * 1.0), 0, 160, fill=ink, width=3)
+            draw.ellipse((tx - r * 0.15, ty - r * 0.17, tx + r * 0.15, ty + r * 0.17), fill=dark, outline=ink, width=lw_sub)
+        yx, yy, yr = cx + r * 0.48, cy + r * 0.04, r * 0.50
+        draw.ellipse((yx - yr, yy - yr, yx + yr, yy + yr), fill=white, outline=ink, width=lw)
+        draw.arc((yx - yr * 0.82, yy - yr * 0.62, yx + yr * 0.82, yy + yr * 0.62), 15, 175, fill=ink, width=lw_sub)
+        draw.arc((yx - yr * 0.62, yy - yr * 0.82, yx + yr * 0.62, yy + yr * 0.82), 110, 260, fill=ink, width=lw_sub)
+        draw.arc((yx + yr * 0.35, yy + yr * 0.28, yx + yr * 1.18, yy + yr * 0.96), 0, 160, fill=ink, width=lw_sub)
     elif base == "clue_rabbit_carrot":
         kx, ky = cx - r * 0.44, cy + r * 0.08
         for ang in (-0.42, 0.0, 0.42):
-            lx = kx + math.sin(ang) * r * 0.22
-            draw.ellipse((lx - r * 0.10, ky - r * 0.82, lx + r * 0.10, ky - r * 0.28), fill=dark, outline=ink, width=2)
-        draw.polygon([(kx - r * 0.30, ky - r * 0.32), (kx + r * 0.30, ky - r * 0.32),
-                      (kx + r * 0.08, ky + r * 0.76), (kx - r * 0.08, ky + r * 0.76)],
-                     fill=mid, outline=ink, width=3)
-        # Bunny ears peeking behind grass tuft
-        gx, gy = cx + r * 0.44, cy + r * 0.48
+            lx = kx + math.sin(ang) * r * 0.25
+            draw.ellipse((lx - r * 0.12, ky - r * 0.88, lx + r * 0.12, ky - r * 0.28), fill=dark, outline=ink, width=lw_sub)
+        draw.polygon([(kx - r * 0.34, ky - r * 0.34), (kx + r * 0.34, ky - r * 0.34),
+                      (kx + r * 0.09, ky + r * 0.82), (kx - r * 0.09, ky + r * 0.82)],
+                     fill=mid, outline=ink, width=lw)
+        gx, gy = cx + r * 0.46, cy + r * 0.50
         for sx in (-1, 1):
-            draw.ellipse((gx + sx * r * 0.20 - r * 0.13, gy - r * 1.16,
-                          gx + sx * r * 0.20 + r * 0.13, gy - r * 0.18), fill=white, outline=ink, width=3)
-        draw.polygon([(gx - r * 0.52, gy + r * 0.28), (gx - r * 0.32, gy - r * 0.22),
-                      (gx - r * 0.10, gy + r * 0.12), (gx + r * 0.12, gy - r * 0.26),
-                      (gx + r * 0.32, gy + r * 0.12), (gx + r * 0.52, gy - r * 0.18),
-                      (gx + r * 0.56, gy + r * 0.28)], fill=dark, outline=ink, width=3)
+            draw.ellipse((gx + sx * r * 0.22 - r * 0.15, gy - r * 1.24,
+                          gx + sx * r * 0.22 + r * 0.15, gy - r * 0.16), fill=white, outline=ink, width=lw_sub)
+        draw.polygon([(gx - r * 0.56, gy + r * 0.32), (gx - r * 0.34, gy - r * 0.24),
+                      (gx - r * 0.10, gy + r * 0.14), (gx + r * 0.12, gy - r * 0.28),
+                      (gx + r * 0.34, gy + r * 0.14), (gx + r * 0.54, gy - r * 0.20),
+                      (gx + r * 0.58, gy + r * 0.32)], fill=dark, outline=ink, width=lw_sub)
     elif base == "clue_bird_nest":
-        draw.line((cx - r * 1.05, cy + r * 0.48, cx + r * 1.05, cy + r * 0.26), fill=ink, width=6)
-        for edx in (-0.22, 0.18):
-            draw.ellipse((cx + r * edx - r * 0.20, cy - r * 0.36,
-                          cx + r * edx + r * 0.20, cy + r * 0.12), fill=white, outline=ink, width=3)
-        draw.pieslice((cx - r * 0.68, cy - r * 0.42, cx + r * 0.68, cy + r * 0.42),
-                      0, 180, fill=mid, outline=ink, width=4)
+        draw.line((cx - r * 1.04, cy + r * 0.50, cx + r * 1.04, cy + r * 0.28), fill=ink, width=lw_heavy)
+        for edx in (-0.24, 0.20):
+            draw.ellipse((cx + r * edx - r * 0.24, cy - r * 0.44,
+                          cx + r * edx + r * 0.24, cy + r * 0.14), fill=white, outline=ink, width=lw_sub)
+        draw.pieslice((cx - r * 0.78, cy - r * 0.46, cx + r * 0.78, cy + r * 0.48),
+                      0, 180, fill=mid, outline=ink, width=lw)
     elif base == "clue_bee_flower":
-        fx, fy = cx - r * 0.48, cy - r * 0.05
-        draw.line((fx, fy, fx, cy + r * 0.78), fill=ink, width=4)
+        fx, fy = cx - r * 0.48, cy - r * 0.04
+        draw.line((fx, fy, fx, cy + r * 0.82), fill=ink, width=lw)
         for k in range(5):
             ang = k * math.tau / 5
-            px, py = fx + math.cos(ang) * r * 0.28, fy + math.sin(ang) * r * 0.28
-            draw.ellipse((px - r * 0.18, py - r * 0.18, px + r * 0.18, py + r * 0.18),
-                         fill=white, outline=ink, width=2)
-        draw.ellipse((fx - r * 0.14, fy - r * 0.14, fx + r * 0.14, fy + r * 0.14), fill=dark, outline=ink, width=2)
-        for hx, hy in ((0.38, -0.28), (0.66, 0.18), (0.16, 0.18)):
+            px, py = fx + math.cos(ang) * r * 0.32, fy + math.sin(ang) * r * 0.32
+            draw.ellipse((px - r * 0.20, py - r * 0.20, px + r * 0.20, py + r * 0.20),
+                         fill=white, outline=ink, width=lw_sub)
+        draw.ellipse((fx - r * 0.16, fy - r * 0.16, fx + r * 0.16, fy + r * 0.16), fill=dark, outline=ink, width=lw_sub)
+        for hx, hy in ((0.40, -0.30), (0.70, 0.20), (0.16, 0.20)):
             pts = [
-                (cx + r * hx + math.cos(math.pi / 6 + k * math.pi / 3) * r * 0.28,
-                 cy + r * hy + math.sin(math.pi / 6 + k * math.pi / 3) * r * 0.28)
+                (cx + r * hx + math.cos(math.pi / 6 + k * math.pi / 3) * r * 0.31,
+                 cy + r * hy + math.sin(math.pi / 6 + k * math.pi / 3) * r * 0.31)
                 for k in range(6)
             ]
-            draw.polygon(pts, fill=mid, outline=ink, width=3)
+            draw.polygon(pts, fill=mid, outline=ink, width=lw_sub)
     elif base == "clue_frog_lily":
-        draw.pieslice((cx - r * 0.88, cy - r * 0.52, cx + r * 0.88, cy + r * 0.48),
-                      25, 335, fill=mid, outline=ink, width=4)
-        draw.ellipse((cx - r * 0.34, cy - r * 0.20, cx - r * 0.08, cy + r * 0.04), fill=white, outline=ink, width=2)
-        draw.arc((cx - r * 0.95, cy + r * 0.46, cx + r * 0.95, cy + r * 0.82), 10, 170, fill=ink, width=3)
+        draw.pieslice((cx - r * 0.94, cy - r * 0.56, cx + r * 0.94, cy + r * 0.52),
+                      25, 335, fill=mid, outline=ink, width=lw)
+        draw.ellipse((cx - r * 0.36, cy - r * 0.22, cx - r * 0.08, cy + r * 0.06), fill=white, outline=ink, width=lw_sub)
+        draw.arc((cx - r * 0.96, cy + r * 0.48, cx + r * 0.96, cy + r * 0.86), 10, 170, fill=ink, width=lw_sub)
     elif base == "clue_dog_bone":
-        hx, hy = cx - r * 0.38, cy + r * 0.08
-        draw.polygon([(hx - r * 0.56, hy - r * 0.18), (hx, hy - r * 0.68), (hx + r * 0.56, hy - r * 0.18)],
-                     fill=mid, outline=ink, width=3)
-        draw.rectangle((hx - r * 0.44, hy - r * 0.18, hx + r * 0.44, hy + r * 0.58), fill=white, outline=ink, width=3)
-        draw.pieslice((hx - r * 0.18, hy + r * 0.12, hx + r * 0.18, hy + r * 0.96), 180, 360, fill=dark, outline=ink, width=2)
-        bx, by = cx + r * 0.54, cy + r * 0.24
+        hx, hy = cx - r * 0.40, cy + r * 0.08
+        draw.polygon([(hx - r * 0.60, hy - r * 0.18), (hx, hy - r * 0.74), (hx + r * 0.60, hy - r * 0.18)],
+                     fill=mid, outline=ink, width=lw)
+        draw.rectangle((hx - r * 0.48, hy - r * 0.18, hx + r * 0.48, hy + r * 0.64), fill=white, outline=ink, width=lw)
+        draw.pieslice((hx - r * 0.20, hy + r * 0.12, hx + r * 0.20, hy + r * 1.04), 180, 360, fill=dark, outline=ink, width=lw_sub)
+        bx, by = cx + r * 0.56, cy + r * 0.24
         for sx in (-1, 1):
             for sy in (-1, 1):
-                draw.ellipse((bx + sx * r * 0.28 - r * 0.12, by + sy * r * 0.10 - r * 0.12,
-                              bx + sx * r * 0.28 + r * 0.12, by + sy * r * 0.10 + r * 0.12),
-                             fill=white, outline=ink, width=2)
-        draw.rectangle((bx - r * 0.26, by - r * 0.11, bx + r * 0.26, by + r * 0.11), fill=white, outline=ink, width=2)
+                draw.ellipse((bx + sx * r * 0.30 - r * 0.14, by + sy * r * 0.11 - r * 0.14,
+                              bx + sx * r * 0.30 + r * 0.14, by + sy * r * 0.11 + r * 0.14),
+                             fill=white, outline=ink, width=lw_sub)
+        draw.rectangle((bx - r * 0.28, by - r * 0.12, bx + r * 0.28, by + r * 0.12), fill=white, outline=ink, width=lw_sub)
     elif base == "clue_fish_bubbles":
-        for wx in (-0.58, -0.28):
+        for wx in (-0.58, -0.24):
             x0 = cx + r * wx
-            draw.arc((x0 - r * 0.18, cy - r * 0.72, x0 + r * 0.18, cy + r * 0.04), 90, 270, fill=ink, width=4)
-            draw.arc((x0 - r * 0.18, cy - r * 0.04, x0 + r * 0.18, cy + r * 0.74), 270, 90, fill=ink, width=4)
-        for bx, by, br_mul in ((0.20, 0.36, 0.14), (0.46, -0.02, 0.20), (0.24, -0.46, 0.26)):
+            draw.arc((x0 - r * 0.20, cy - r * 0.78, x0 + r * 0.20, cy + r * 0.04), 90, 270, fill=ink, width=lw)
+            draw.arc((x0 - r * 0.20, cy - r * 0.04, x0 + r * 0.20, cy + r * 0.78), 270, 90, fill=ink, width=lw)
+        for bx, by, br_mul in ((0.22, 0.38, 0.17), (0.50, -0.02, 0.23), (0.26, -0.48, 0.29)):
             rr = r * br_mul
             draw.ellipse((cx + r * bx - rr, cy + r * by - rr, cx + r * bx + rr, cy + r * by + rr),
-                         fill=white, outline=ink, width=3)
+                         fill=white, outline=ink, width=lw_sub)
     # ---- Habit clues & options ----
     elif base == "clue_dirty_hands":
-        for fdx, ftop in ((-0.36, -0.78), (-0.12, -0.88), (0.12, -0.84), (0.36, -0.70)):
-            draw.rounded_rectangle((cx + r * fdx - r * 0.10, cy + r * ftop,
-                                    cx + r * fdx + r * 0.10, cy + r * 0.05),
-                                   radius=5, fill=white, outline=ink, width=3)
-        draw.rounded_rectangle((cx - r * 0.50, cy - r * 0.18, cx + r * 0.50, cy + r * 0.72),
-                               radius=14, fill=white, outline=ink, width=4)
-        for mdx, mdy, mr in ((-0.20, 0.16, 0.13), (0.18, 0.30, 0.15), (-0.06, 0.48, 0.11), (-0.72, -0.18, 0.08), (0.74, 0.04, 0.09)):
+        for fdx, ftop in ((-0.38, -0.82), (-0.13, -0.90), (0.13, -0.86), (0.38, -0.72)):
+            draw.rounded_rectangle((cx + r * fdx - r * 0.11, cy + r * ftop,
+                                    cx + r * fdx + r * 0.11, cy + r * 0.05),
+                                   radius=max(5, round(r * 0.08)), fill=white, outline=ink, width=lw_sub)
+        draw.rounded_rectangle((cx - r * 0.54, cy - r * 0.18, cx + r * 0.54, cy + r * 0.76),
+                               radius=max(12, round(r * 0.20)), fill=white, outline=ink, width=lw)
+        for mdx, mdy, mr in ((-0.22, 0.16, 0.14), (0.20, 0.30, 0.16), (-0.06, 0.50, 0.12), (-0.74, -0.18, 0.09), (0.76, 0.04, 0.10)):
             draw.ellipse((cx + r * mdx - r * mr, cy + r * mdy - r * mr,
-                          cx + r * mdx + r * mr, cy + r * mdy + r * mr), fill=dark, outline=ink, width=2)
+                          cx + r * mdx + r * mr, cy + r * mdy + r * mr), fill=dark, outline=ink, width=max(2, lw_sub - 1))
     elif base == "clue_sweet_bedtime":
-        draw.rounded_rectangle((cx - r * 0.88, cy, cx - r * 0.02, cy + r * 0.62),
-                               radius=6, fill=mid, outline=ink, width=3)
-        draw.ellipse((cx - r * 0.58, cy - r * 0.24, cx - r * 0.32, cy + r * 0.02), fill=dark, outline=ink, width=2)
-        _crescent(cx + r * 0.54, cy - r * 0.14, r * 0.48, width_c=3)
+        draw.rounded_rectangle((cx - r * 0.92, cy - r * 0.02, cx - r * 0.02, cy + r * 0.68),
+                               radius=8, fill=mid, outline=ink, width=lw)
+        draw.ellipse((cx - r * 0.60, cy - r * 0.30, cx - r * 0.32, cy - r * 0.02), fill=dark, outline=ink, width=lw_sub)
+        _crescent(cx + r * 0.54, cy - r * 0.14, r * 0.54, width_c=lw)
     elif base == "clue_messy_toys":
-        draw.line((cx - r, cy + r * 0.68, cx + r, cy + r * 0.68), fill=ink, width=3)
-        draw.rectangle((cx - r * 0.82, cy + r * 0.12, cx - r * 0.34, cy + r * 0.60), fill=mid, outline=ink, width=3)
-        draw.polygon([(cx + r * 0.02, cy - r * 0.12), (cx + r * 0.34, cy + r * 0.58),
-                      (cx - r * 0.26, cy + r * 0.58)], fill=white, outline=ink, width=3)
-        draw.ellipse((cx + r * 0.42, cy + r * 0.14, cx + r * 0.92, cy + r * 0.64), fill=dark, outline=ink, width=3)
+        draw.line((cx - r * 0.98, cy + r * 0.72, cx + r * 0.98, cy + r * 0.72), fill=ink, width=lw)
+        draw.rectangle((cx - r * 0.86, cy + r * 0.08, cx - r * 0.34, cy + r * 0.62), fill=mid, outline=ink, width=lw)
+        draw.polygon([(cx + r * 0.02, cy - r * 0.18), (cx + r * 0.36, cy + r * 0.60),
+                      (cx - r * 0.28, cy + r * 0.60)], fill=white, outline=ink, width=lw)
+        draw.ellipse((cx + r * 0.42, cy + r * 0.10, cx + r * 0.94, cy + r * 0.64), fill=dark, outline=ink, width=lw)
     elif base == "clue_sneeze_nose":
-        draw.ellipse((cx - r * 0.82, cy - r * 0.56, cx + r * 0.14, cy + r * 0.56), fill=white, outline=ink, width=4)
-        draw.polygon([(cx + r * 0.14, cy - r * 0.08), (cx + r * 0.38, cy + r * 0.06),
-                      (cx + r * 0.14, cy + r * 0.18)], fill=white, outline=ink, width=3)
-        for dy in (-0.30, 0.04, 0.38):
-            draw.line((cx + r * 0.46, cy + r * 0.06, cx + r * 0.96, cy + r * dy), fill=ink, width=3)
-            draw.ellipse((cx + r * 0.94, cy + r * dy - 3, cx + r * 1.04, cy + r * dy + 3), fill=dark)
+        draw.ellipse((cx - r * 0.86, cy - r * 0.60, cx + r * 0.16, cy + r * 0.60), fill=white, outline=ink, width=lw)
+        draw.polygon([(cx + r * 0.16, cy - r * 0.10), (cx + r * 0.40, cy + r * 0.06),
+                      (cx + r * 0.16, cy + r * 0.20)], fill=white, outline=ink, width=lw_sub)
+        dr = max(4.0, r * 0.07)
+        for dy in (-0.34, 0.04, 0.42):
+            draw.line((cx + r * 0.48, cy + r * 0.06, cx + r * 0.94, cy + r * dy), fill=ink, width=lw_sub)
+            draw.ellipse((cx + r * 0.94 - dr, cy + r * dy - dr, cx + r * 0.94 + dr, cy + r * dy + dr), fill=dark, outline=ink, width=2)
     elif base == "clue_hot_sun":
         for k in range(8):
             a = k * math.pi / 4
-            draw.line((cx + math.cos(a) * r * 0.62, cy + math.sin(a) * r * 0.62,
-                       cx + math.cos(a) * r * 0.98, cy + math.sin(a) * r * 0.98), fill=ink, width=4)
-        draw.ellipse((cx - r * 0.50, cy - r * 0.50, cx + r * 0.50, cy + r * 0.50), fill=white, outline=ink, width=4)
+            draw.line((cx + math.cos(a) * r * 0.64, cy + math.sin(a) * r * 0.64,
+                       cx + math.cos(a) * r * 0.96, cy + math.sin(a) * r * 0.96), fill=ink, width=lw)
+        draw.ellipse((cx - r * 0.54, cy - r * 0.54, cx + r * 0.54, cy + r * 0.54), fill=white, outline=ink, width=lw)
     elif base == "clue_morning_sun":
-        draw.line((cx - r * 0.95, cy + r * 0.45, cx + r * 0.95, cy + r * 0.45), fill=ink, width=3)
-        draw.pieslice((cx - r * 0.82, cy - r * 0.15, cx + r * 0.18, cy + r * 0.95), 180, 360, fill=white, outline=ink, width=3)
-        ax, ay, ar = cx + r * 0.52, cy - r * 0.06, r * 0.38
-        draw.ellipse((ax - ar, ay - ar, ax + ar, ay + ar), fill=white, outline=ink, width=3)
-        draw.line((ax, ay, ax, ay - ar * 0.58), fill=ink, width=3)
-        draw.line((ax, ay, ax + ar * 0.48, ay + ar * 0.22), fill=ink, width=3)
+        draw.line((cx - r * 0.96, cy + r * 0.48, cx + r * 0.96, cy + r * 0.48), fill=ink, width=lw)
+        draw.pieslice((cx - r * 0.86, cy - r * 0.18, cx + r * 0.20, cy + r * 0.98), 180, 360, fill=white, outline=ink, width=lw)
+        ax, ay, ar = cx + r * 0.52, cy - r * 0.06, r * 0.42
+        draw.ellipse((ax - ar, ay - ar, ax + ar, ay + ar), fill=white, outline=ink, width=lw)
+        draw.line((ax, ay, ax, ay - ar * 0.58), fill=ink, width=lw_sub)
+        draw.line((ax, ay, ax + ar * 0.48, ay + ar * 0.22), fill=ink, width=lw_sub)
     elif base == "clue_sweaty_cup":
-        draw.polygon([(cx - r * 0.36, cy - r * 0.46), (cx + r * 0.36, cy - r * 0.46),
-                      (cx + r * 0.26, cy + r * 0.68), (cx - r * 0.26, cy + r * 0.68)],
-                     fill=white, outline=ink, width=4)
-        for sx in (-0.72, 0.72):
+        draw.polygon([(cx - r * 0.40, cy - r * 0.50), (cx + r * 0.40, cy - r * 0.50),
+                      (cx + r * 0.28, cy + r * 0.72), (cx - r * 0.28, cy + r * 0.72)],
+                     fill=white, outline=ink, width=lw)
+        for sx in (-0.74, 0.74):
             dx = cx + r * sx
-            draw.polygon([(dx, cy - r * 0.38), (dx - r * 0.14, cy), (dx + r * 0.14, cy)], fill=dark)
-            draw.ellipse((dx - r * 0.14, cy - r * 0.12, dx + r * 0.14, cy + r * 0.20), fill=dark)
+            draw.polygon([(dx, cy - r * 0.42), (dx - r * 0.16, cy), (dx + r * 0.16, cy)], fill=dark, outline=ink, width=2)
+            draw.ellipse((dx - r * 0.16, cy - r * 0.12, dx + r * 0.16, cy + r * 0.22), fill=dark, outline=ink, width=2)
     elif base == "clue_sleepy_moon":
-        _star(cx - r * 0.52, cy - r * 0.28, r * 0.26, fill_c=white, width_c=3)
-        _crescent(cx + r * 0.36, cy + r * 0.04, r * 0.64, width_c=3)
+        _star(cx - r * 0.52, cy - r * 0.30, r * 0.30, fill_c=white, width_c=lw_sub)
+        _crescent(cx + r * 0.36, cy + r * 0.04, r * 0.68, width_c=lw)
     elif base == "clue_shape_wheel":
-        draw.ellipse((cx - r * 0.85, cy - r * 0.85, cx + r * 0.85, cy + r * 0.85), fill=white, outline=ink, width=5)
+        draw.ellipse((cx - r * 0.88, cy - r * 0.88, cx + r * 0.88, cy + r * 0.88), fill=white, outline=ink, width=lw_heavy)
         for k in range(4):
             a = k * math.pi / 4
-            draw.line((cx - math.cos(a) * r * 0.80, cy - math.sin(a) * r * 0.80,
-                       cx + math.cos(a) * r * 0.80, cy + math.sin(a) * r * 0.80), fill=ink, width=3)
-        draw.ellipse((cx - r * 0.24, cy - r * 0.24, cx + r * 0.24, cy + r * 0.24), fill=mid, outline=ink, width=3)
+            draw.line((cx - math.cos(a) * r * 0.82, cy - math.sin(a) * r * 0.82,
+                       cx + math.cos(a) * r * 0.82, cy + math.sin(a) * r * 0.82), fill=ink, width=lw_sub)
+        draw.ellipse((cx - r * 0.26, cy - r * 0.26, cx + r * 0.26, cy + r * 0.26), fill=mid, outline=ink, width=lw_sub)
     elif base == "clue_shape_window":
-        s = r * 0.82
-        draw.rectangle((cx - s, cy - s, cx + s, cy + s), fill=white, outline=ink, width=5)
-        draw.line((cx, cy - s, cx, cy + s), fill=ink, width=4)
-        draw.line((cx - s, cy, cx + s, cy), fill=ink, width=4)
+        s = r * 0.84
+        draw.rectangle((cx - s, cy - s, cx + s, cy + s), fill=white, outline=ink, width=lw_heavy)
+        draw.line((cx, cy - s, cx, cy + s), fill=ink, width=lw)
+        draw.line((cx - s, cy, cx + s, cy), fill=ink, width=lw)
     elif base == "clue_shape_tent":
-        draw.polygon([(cx, cy - r * 0.88), (cx + r * 0.94, cy + r * 0.78), (cx - r * 0.94, cy + r * 0.78)],
-                     fill=white, outline=ink, width=4)
-        draw.polygon([(cx, cy + r * 0.05), (cx + r * 0.30, cy + r * 0.78), (cx - r * 0.30, cy + r * 0.78)],
-                     fill=dark, outline=ink, width=3)
+        draw.polygon([(cx, cy - r * 0.88), (cx + r * 0.96, cy + r * 0.80), (cx - r * 0.96, cy + r * 0.80)],
+                     fill=white, outline=ink, width=lw)
+        draw.polygon([(cx, cy + r * 0.04), (cx + r * 0.32, cy + r * 0.80), (cx - r * 0.32, cy + r * 0.80)],
+                     fill=dark, outline=ink, width=lw_sub)
     elif base == "clue_shape_night_star":
-        draw.line((cx - r * 0.78, cy + r * 0.78, cx + r * 0.18, cy - r * 0.12), fill=ink, width=5)
-        _star(cx + r * 0.34, cy - r * 0.28, r * 0.54, fill_c=white, width_c=3)
+        draw.line((cx - r * 0.80, cy + r * 0.80, cx + r * 0.18, cy - r * 0.12), fill=ink, width=lw_heavy)
+        _star(cx + r * 0.34, cy - r * 0.28, r * 0.56, fill_c=white, width_c=lw)
     elif base == "clue_shape_gift_heart":
-        draw.rounded_rectangle((cx - r * 0.88, cy - r * 0.60, cx + r * 0.88, cy + r * 0.62),
-                               radius=8, fill=white, outline=ink, width=4)
-        draw.line((cx - r * 0.84, cy - r * 0.54, cx, cy + r * 0.06, cx + r * 0.84, cy - r * 0.54), fill=ink, width=3)
-        _heart(cx, cy + r * 0.12, r * 0.38, fill_c=mid, width_c=3)
+        draw.rounded_rectangle((cx - r * 0.90, cy - r * 0.62, cx + r * 0.90, cy + r * 0.64),
+                               radius=10, fill=white, outline=ink, width=lw)
+        draw.line((cx - r * 0.86, cy - r * 0.56, cx, cy + r * 0.06, cx + r * 0.86, cy - r * 0.56), fill=ink, width=lw_sub)
+        _heart(cx, cy + r * 0.14, r * 0.42, fill_c=mid, width_c=lw_sub)
     elif base == "clue_size_big":
-        draw.rectangle((cx - r * 0.92, cy - r * 0.24, cx - r * 0.42, cy + r * 0.26), fill=white, outline=dark, width=2)
-        draw.line((cx - r * 0.30, cy, cx + r * 0.06, cy), fill=ink, width=4)
-        draw.polygon([(cx + r * 0.14, cy), (cx - r * 0.04, cy - r * 0.16), (cx - r * 0.04, cy + r * 0.16)], fill=ink)
-        draw.rounded_rectangle((cx + r * 0.22, cy - r * 0.76, cx + r * 1.02, cy + r * 0.76),
-                               radius=8, fill=mid, outline=ink, width=5)
+        draw.rectangle((cx - r * 0.94, cy - r * 0.26, cx - r * 0.42, cy + r * 0.26), fill=white, outline=dark, width=lw_sub)
+        draw.line((cx - r * 0.30, cy, cx + r * 0.08, cy), fill=ink, width=lw)
+        draw.polygon([(cx + r * 0.16, cy), (cx - r * 0.04, cy - r * 0.18), (cx - r * 0.04, cy + r * 0.18)], fill=ink)
+        draw.rounded_rectangle((cx + r * 0.22, cy - r * 0.78, cx + r * 1.02, cy + r * 0.78),
+                               radius=10, fill=mid, outline=ink, width=lw_heavy)
     elif base == "clue_size_small":
-        draw.rounded_rectangle((cx - r * 1.02, cy - r * 0.76, cx - r * 0.22, cy + r * 0.76),
-                               radius=8, fill=white, outline=dark, width=2)
-        draw.line((cx - r * 0.10, cy, cx + r * 0.26, cy), fill=ink, width=4)
-        draw.polygon([(cx + r * 0.34, cy), (cx + r * 0.16, cy - r * 0.16), (cx + r * 0.16, cy + r * 0.16)], fill=ink)
-        draw.rounded_rectangle((cx + r * 0.44, cy - r * 0.24, cx + r * 0.92, cy + r * 0.24),
-                               radius=4, fill=mid, outline=ink, width=5)
+        draw.rounded_rectangle((cx - r * 1.02, cy - r * 0.78, cx - r * 0.22, cy + r * 0.78),
+                               radius=10, fill=white, outline=dark, width=lw_sub)
+        draw.line((cx - r * 0.10, cy, cx + r * 0.28, cy), fill=ink, width=lw)
+        draw.polygon([(cx + r * 0.36, cy), (cx + r * 0.16, cy - r * 0.18), (cx + r * 0.16, cy + r * 0.18)], fill=ink)
+        draw.rounded_rectangle((cx + r * 0.44, cy - r * 0.26, cx + r * 0.94, cy + r * 0.26),
+                               radius=6, fill=mid, outline=ink, width=lw_heavy)
     elif base == "habit_wash_soap":
-        draw.line((cx - r * 0.82, cy - r * 0.55, cx - r * 0.12, cy - r * 0.55), fill=ink, width=6)
-        draw.line((cx - r * 0.12, cy - r * 0.55, cx - r * 0.12, cy - r * 0.26), fill=ink, width=6)
-        for dx in (-0.24, -0.12, 0.0):
-            draw.line((cx + r * dx, cy - r * 0.12, cx + r * dx, cy + r * 0.46), fill=ink, width=3)
-        draw.rounded_rectangle((cx + r * 0.18, cy + r * 0.06, cx + r * 0.88, cy + r * 0.56),
-                               radius=10, fill=white, outline=ink, width=3)
-        for bx, by, br_m in ((0.34, -0.16, 0.14), (0.64, -0.24, 0.18)):
+        draw.line((cx - r * 0.86, cy - r * 0.58, cx - r * 0.10, cy - r * 0.58), fill=ink, width=lw_heavy)
+        draw.line((cx - r * 0.10, cy - r * 0.58, cx - r * 0.10, cy - r * 0.26), fill=ink, width=lw_heavy)
+        for dx in (-0.26, -0.10, 0.06):
+            draw.line((cx + r * dx, cy - r * 0.14, cx + r * dx, cy + r * 0.52), fill=ink, width=lw_sub)
+        draw.rounded_rectangle((cx + r * 0.18, cy + r * 0.04, cx + r * 0.94, cy + r * 0.62),
+                               radius=12, fill=white, outline=ink, width=lw)
+        for bx, by, br_m in ((0.36, -0.20, 0.16), (0.68, -0.28, 0.20)):
             draw.ellipse((cx + r * bx - r * br_m, cy + r * by - r * br_m,
-                          cx + r * bx + r * br_m, cy + r * by + r * br_m), fill=white, outline=ink, width=2)
+                          cx + r * bx + r * br_m, cy + r * by + r * br_m), fill=white, outline=ink, width=lw_sub)
     elif base == "habit_toothbrush":
-        draw.rounded_rectangle((cx - r * 0.92, cy + r * 0.12, cx + r * 0.92, cy + r * 0.36),
-                               radius=6, fill=mid, outline=ink, width=3)
-        draw.rectangle((cx - r * 0.82, cy - r * 0.24, cx - r * 0.24, cy + r * 0.12), fill=white, outline=ink, width=3)
-        _star(cx + r * 0.52, cy - r * 0.34, r * 0.30, fill_c=white, width_c=3)
+        draw.rounded_rectangle((cx - r * 0.94, cy + r * 0.12, cx + r * 0.94, cy + r * 0.40),
+                               radius=8, fill=mid, outline=ink, width=lw)
+        draw.rectangle((cx - r * 0.84, cy - r * 0.28, cx - r * 0.22, cy + r * 0.12), fill=white, outline=ink, width=lw)
+        for bdx in (-0.64, -0.44):
+            draw.line((cx + r * bdx, cy - r * 0.26, cx + r * bdx, cy + r * 0.10), fill=ink, width=max(2, lw_sub - 1))
+        _star(cx + r * 0.54, cy - r * 0.34, r * 0.34, fill_c=white, width_c=lw_sub)
     elif base == "habit_toy_box":
-        draw.rectangle((cx - r * 0.52, cy - r * 0.58, cx - r * 0.06, cy - r * 0.12), fill=mid, outline=ink, width=3)
-        draw.ellipse((cx + r * 0.08, cy - r * 0.58, cx + r * 0.56, cy - r * 0.10), fill=white, outline=ink, width=3)
-        draw.rounded_rectangle((cx - r * 0.78, cy - r * 0.14, cx + r * 0.78, cy + r * 0.72),
-                               radius=8, fill=white, outline=ink, width=4)
-        draw.arc((cx - r * 0.28, cy + r * 0.12, cx + r * 0.28, cy + r * 0.48), 15, 165, fill=ink, width=3)
+        draw.rectangle((cx - r * 0.56, cy - r * 0.62, cx - r * 0.06, cy - r * 0.12), fill=mid, outline=ink, width=lw_sub)
+        draw.ellipse((cx + r * 0.08, cy - r * 0.62, cx + r * 0.60, cy - r * 0.10), fill=white, outline=ink, width=lw_sub)
+        draw.rounded_rectangle((cx - r * 0.84, cy - r * 0.14, cx + r * 0.84, cy + r * 0.76),
+                               radius=10, fill=white, outline=ink, width=lw)
+        draw.arc((cx - r * 0.32, cy + r * 0.12, cx + r * 0.32, cy + r * 0.52), 15, 165, fill=ink, width=lw)
     elif base == "habit_tissue":
-        draw.polygon([(cx - r * 0.36, cy + r * 0.05), (cx - r * 0.12, cy - r * 0.68),
-                      (cx + r * 0.28, cy - r * 0.58), (cx + r * 0.38, cy + r * 0.05)],
-                     fill=white, outline=ink, width=3)
-        draw.rounded_rectangle((cx - r * 0.76, cy + r * 0.02, cx + r * 0.76, cy + r * 0.68),
-                               radius=8, fill=mid, outline=ink, width=4)
+        draw.polygon([(cx - r * 0.40, cy + r * 0.05), (cx - r * 0.14, cy - r * 0.72),
+                      (cx + r * 0.30, cy - r * 0.62), (cx + r * 0.42, cy + r * 0.05)],
+                     fill=white, outline=ink, width=lw)
+        draw.rounded_rectangle((cx - r * 0.82, cy + r * 0.02, cx + r * 0.82, cy + r * 0.72),
+                               radius=10, fill=mid, outline=ink, width=lw)
     elif base == "habit_sun_hat":
-        draw.ellipse((cx - r * 0.96, cy + r * 0.12, cx + r * 0.96, cy + r * 0.48), fill=white, outline=ink, width=4)
-        draw.pieslice((cx - r * 0.62, cy - r * 0.52, cx + r * 0.62, cy + r * 0.68), 180, 360, fill=mid, outline=ink, width=4)
+        draw.ellipse((cx - r * 0.96, cy + r * 0.12, cx + r * 0.96, cy + r * 0.50), fill=white, outline=ink, width=lw)
+        draw.pieslice((cx - r * 0.66, cy - r * 0.56, cx + r * 0.66, cy + r * 0.68), 180, 360, fill=mid, outline=ink, width=lw)
+        draw.line((cx - r * 0.64, cy + r * 0.06, cx + r * 0.64, cy + r * 0.06), fill=ink, width=lw)
     elif base == "habit_warm_water":
-        draw.rounded_rectangle((cx - r * 0.48, cy - r * 0.26, cx + r * 0.38, cy + r * 0.72),
-                               radius=8, fill=white, outline=ink, width=4)
-        draw.arc((cx + r * 0.20, cy - r * 0.06, cx + r * 0.68, cy + r * 0.50), 270, 90, fill=ink, width=4)
+        draw.rounded_rectangle((cx - r * 0.52, cy - r * 0.26, cx + r * 0.40, cy + r * 0.76),
+                               radius=10, fill=white, outline=ink, width=lw)
+        draw.arc((cx + r * 0.22, cy - r * 0.06, cx + r * 0.72, cy + r * 0.54), 270, 90, fill=ink, width=lw)
         for sx in (-0.22, 0.12):
-            draw.arc((cx + r * sx - 8, cy - r * 0.72, cx + r * sx + 8, cy - r * 0.36), 90, 270, fill=ink, width=3)
+            draw.arc((cx + r * sx - r * 0.12, cy - r * 0.76, cx + r * sx + r * 0.12, cy - r * 0.36), 90, 270, fill=ink, width=lw_sub)
     elif base == "habit_sleep_bed":
-        draw.rounded_rectangle((cx - r * 0.88, cy - r * 0.06, cx + r * 0.88, cy + r * 0.66),
-                               radius=8, fill=mid, outline=ink, width=4)
-        draw.rounded_rectangle((cx - r * 0.80, cy - r * 0.32, cx - r * 0.24, cy + r * 0.02),
-                               radius=6, fill=white, outline=ink, width=3)
-        _star(cx + r * 0.34, cy + r * 0.30, r * 0.22, fill_c=white, width_c=2)
+        draw.rounded_rectangle((cx - r * 0.92, cy - r * 0.06, cx + r * 0.92, cy + r * 0.70),
+                               radius=10, fill=mid, outline=ink, width=lw)
+        draw.rounded_rectangle((cx - r * 0.82, cy - r * 0.36, cx - r * 0.22, cy + r * 0.02),
+                               radius=8, fill=white, outline=ink, width=lw_sub)
+        _star(cx + r * 0.36, cy + r * 0.32, r * 0.26, fill_c=white, width_c=lw_sub)
     elif base == "habit_share_hands":
-        draw.ellipse((cx - r * 0.36, cy - r * 0.58, cx + r * 0.36, cy + r * 0.14), fill=white, outline=ink, width=4)
-        _heart(cx, cy - r * 0.22, r * 0.20, fill_c=mid, width_c=2)
-        draw.arc((cx - r * 0.86, cy - r * 0.06, cx - r * 0.06, cy + r * 0.66), 20, 165, fill=ink, width=5)
-        draw.arc((cx + r * 0.06, cy - r * 0.06, cx + r * 0.86, cy + r * 0.66), 15, 160, fill=ink, width=5)
+        draw.ellipse((cx - r * 0.40, cy - r * 0.62, cx + r * 0.40, cy + r * 0.16), fill=white, outline=ink, width=lw)
+        _heart(cx, cy - r * 0.22, r * 0.24, fill_c=mid, width_c=lw_sub)
+        draw.arc((cx - r * 0.90, cy - r * 0.06, cx - r * 0.06, cy + r * 0.70), 20, 165, fill=ink, width=lw_heavy)
+        draw.arc((cx + r * 0.06, cy - r * 0.06, cx + r * 0.90, cy + r * 0.70), 15, 160, fill=ink, width=lw_heavy)
     elif base == "habit_mud_apple":
-        draw.ellipse((cx - r * 0.58, cy - r * 0.42, cx + r * 0.58, cy + r * 0.68), fill=mid, outline=ink, width=4)
-        draw.line((cx, cy - r * 0.42, cx + r * 0.12, cy - r * 0.74), fill=ink, width=4)
-        for mdx, mdy in ((-0.22, 0.02), (0.20, 0.22), (-0.06, 0.38)):
-            draw.ellipse((cx + r * mdx - 6, cy + r * mdy - 6, cx + r * mdx + 6, cy + r * mdy + 6), fill=ink)
+        draw.ellipse((cx - r * 0.66, cy - r * 0.46, cx + r * 0.66, cy + r * 0.74), fill=mid, outline=ink, width=lw)
+        draw.line((cx, cy - r * 0.46, cx + r * 0.14, cy - r * 0.80), fill=ink, width=lw)
+        mr = max(5.0, r * 0.10)
+        for mdx, mdy in ((-0.24, 0.02), (0.22, 0.24), (-0.06, 0.42)):
+            draw.ellipse((cx + r * mdx - mr, cy + r * mdy - mr, cx + r * mdx + mr, cy + r * mdy + mr), fill=ink)
     elif base == "habit_candy_jar":
-        draw.rounded_rectangle((cx - r * 0.56, cy - r * 0.38, cx + r * 0.56, cy + r * 0.72),
-                               radius=10, fill=white, outline=ink, width=4)
-        draw.rounded_rectangle((cx - r * 0.42, cy - r * 0.58, cx + r * 0.42, cy - r * 0.36),
-                               radius=4, fill=dark, outline=ink, width=3)
-        for cdx, cdy in ((-0.22, 0.34), (0.22, 0.34), (0.0, 0.02)):
-            draw.ellipse((cx + r * cdx - r * 0.18, cy + r * cdy - r * 0.18,
-                          cx + r * cdx + r * 0.18, cy + r * cdy + r * 0.18), fill=mid, outline=ink, width=2)
+        draw.rounded_rectangle((cx - r * 0.62, cy - r * 0.38, cx + r * 0.62, cy + r * 0.76),
+                               radius=12, fill=white, outline=ink, width=lw)
+        draw.rounded_rectangle((cx - r * 0.46, cy - r * 0.62, cx + r * 0.46, cy - r * 0.36),
+                               radius=5, fill=dark, outline=ink, width=lw_sub)
+        for cdx, cdy in ((-0.24, 0.36), (0.24, 0.36), (0.0, 0.02)):
+            draw.ellipse((cx + r * cdx - r * 0.20, cy + r * cdy - r * 0.20,
+                          cx + r * cdx + r * 0.20, cy + r * cdy + r * 0.20), fill=mid, outline=ink, width=lw_sub)
     elif base == "habit_kick_ball":
-        draw.ellipse((cx + r * 0.16, cy - r * 0.58, cx + r * 0.82, cy + r * 0.08), fill=white, outline=ink, width=4)
-        draw.line((cx - r * 0.82, cy + r * 0.48, cx + r * 0.04, cy - r * 0.06), fill=ink, width=4)
-        draw.rectangle((cx - r * 0.76, cy + r * 0.22, cx - r * 0.34, cy + r * 0.64), fill=mid, outline=ink, width=3)
+        draw.ellipse((cx + r * 0.14, cy - r * 0.62, cx + r * 0.86, cy + r * 0.10), fill=white, outline=ink, width=lw)
+        draw.line((cx - r * 0.86, cy + r * 0.50, cx + r * 0.06, cy - r * 0.06), fill=ink, width=lw)
+        draw.rectangle((cx - r * 0.80, cy + r * 0.22, cx - r * 0.32, cy + r * 0.68), fill=mid, outline=ink, width=lw_sub)
     elif base == "habit_ice_cone":
-        draw.polygon([(cx - r * 0.38, cy - r * 0.02), (cx + r * 0.38, cy - r * 0.02),
-                      (cx, cy + r * 0.80)], fill=mid, outline=ink, width=4)
-        for sdx, sdy in ((-0.20, -0.20), (0.20, -0.20), (0.0, -0.46)):
-            draw.ellipse((cx + r * sdx - r * 0.26, cy + r * sdy - r * 0.26,
-                          cx + r * sdx + r * 0.26, cy + r * sdy + r * 0.26), fill=white, outline=ink, width=3)
+        draw.polygon([(cx - r * 0.42, cy - r * 0.02), (cx + r * 0.42, cy - r * 0.02),
+                      (cx, cy + r * 0.82)], fill=mid, outline=ink, width=lw)
+        for sdx, sdy in ((-0.22, -0.22), (0.22, -0.22), (0.0, -0.48)):
+            draw.ellipse((cx + r * sdx - r * 0.28, cy + r * sdy - r * 0.28,
+                          cx + r * sdx + r * 0.28, cy + r * sdy + r * 0.28), fill=white, outline=ink, width=lw_sub)
     elif base == "habit_loud_drum":
-        draw.rounded_rectangle((cx - r * 0.64, cy - r * 0.12, cx + r * 0.64, cy + r * 0.66),
-                               radius=8, fill=mid, outline=ink, width=4)
-        draw.ellipse((cx - r * 0.64, cy - r * 0.24, cx + r * 0.64, cy + r * 0.06), fill=white, outline=ink, width=3)
-        draw.line((cx - r * 0.76, cy - r * 0.66, cx - r * 0.14, cy - r * 0.14), fill=ink, width=4)
-        draw.line((cx + r * 0.76, cy - r * 0.66, cx + r * 0.14, cy - r * 0.14), fill=ink, width=4)
+        draw.rounded_rectangle((cx - r * 0.68, cy - r * 0.12, cx + r * 0.68, cy + r * 0.70),
+                               radius=10, fill=mid, outline=ink, width=lw)
+        draw.ellipse((cx - r * 0.68, cy - r * 0.26, cx + r * 0.68, cy + r * 0.06), fill=white, outline=ink, width=lw)
+        draw.line((cx - r * 0.78, cy - r * 0.68, cx - r * 0.14, cy - r * 0.14), fill=ink, width=lw)
+        draw.line((cx + r * 0.78, cy - r * 0.68, cx + r * 0.14, cy - r * 0.14), fill=ink, width=lw)
     else:
         raise ValueError(f"unsupported course art: {art_name!r}")
 
