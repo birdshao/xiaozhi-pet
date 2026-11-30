@@ -139,8 +139,8 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
             const int lx = cx - 11;
             FillTriangle(f, lx, cy - 24, lx - 8, cy - 14, lx + 8, cy - 14);
             FillTriangle(f, lx, cy + 24, lx - 8, cy + 14, lx + 8, cy + 14);
-            Ring(f, lx, cy, 8, 8, 4);
-            Disk(f, lx, cy, 4);
+            Ring(f, lx, cy, 9, 9, 3);
+            Disk(f, lx, cy, 3);
             Arc(f, cx + 8, cy + 2, 13, 15, -82, 115, 5);
             FillTriangle(f, cx + 1, cy - 13, cx + 11, cy - 20, cx + 11, cy - 6);
             break;

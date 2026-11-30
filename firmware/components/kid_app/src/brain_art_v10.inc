@@ -136,13 +136,17 @@ void DrawOddOneOutRow(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         return;
     }
 
-    QuestionMark(f, cx, cy - p(64), p(15), w + 1);
+    QuestionMark(f, cx, cy - p(62), p(16), std::max(4, p(7)));
     for (int i = 0; i < 3; ++i) {
-        const int x = cx + (i - 1) * p(62);
-        GameArtIcon(f, items[i], x, cy + p(14), p(33));
+        const int x = cx + (i - 1) * p(68);
+        GameArtIcon(f, items[i], x, cy + p(16), p(29));
     }
-    Stroke(f, cx - p(31), cy - p(22), cx - p(31), cy + p(54), std::max(3, w - 2));
-    Stroke(f, cx + p(31), cy - p(22), cx + p(31), cy + p(54), std::max(3, w - 2));
+    for (int s : {-1, 1}) {
+        const int dx = cx + s * p(34);
+        for (int k = -1; k <= 1; ++k) {
+            Disk(f, dx, cy + p(16) + k * p(20), std::max(2, p(3)));
+        }
+    }
 }
 
 void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
@@ -254,20 +258,21 @@ void DrawSeqStripIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
 
     const uint8_t story = static_cast<uint8_t>((art >> 2) & 0x0F);
     const uint8_t hidden = static_cast<uint8_t>(art & 3);
+    const int box_t = std::max(4, p(6));
     for (uint8_t i = 0; i < 3; ++i) {
-        const int x = cx + (static_cast<int>(i) - 1) * p(62);
+        const int x = cx + (static_cast<int>(i) - 1) * p(66);
         if (i == hidden) {
-            RoundRectRing(f, x - p(28), cy - p(36), 2 * p(28), p(72), p(12), w + 1);
-            QuestionMark(f, x, cy - p(6), p(17), w + 1);
+            RoundRectRing(f, x - p(27), cy - p(38), 2 * p(27), p(76), p(12), box_t);
+            QuestionMark(f, x, cy - p(8), p(16), std::max(4, p(6)));
         } else {
-            GameArtIcon(f, PlaySeqStepArt(story, i), x, cy, p(33));
+            GameArtIcon(f, PlaySeqStepArt(story, i), x, cy, p(31));
         }
     }
-    // Bold rightward flow arrows between panels.
+    // Crisp rightward flow arrows between panels.
     for (int a : {-1, 1}) {
-        const int ax = cx + a * p(31);
-        Stroke(f, ax - p(7), cy, ax + p(3), cy, w);
-        FillTriangle(f, ax + p(9), cy, ax + p(1), cy - p(9), ax + p(1), cy + p(9));
+        const int ax = cx + a * p(33);
+        Stroke(f, ax - p(6), cy, ax + p(2), cy, std::max(4, p(5)));
+        FillTriangle(f, ax + p(8), cy, ax, cy - p(8), ax, cy + p(8));
     }
 }
 

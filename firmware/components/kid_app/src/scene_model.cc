@@ -863,40 +863,40 @@ void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
 void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
     switch (slot) {
         case 0:  // Chat: plump speech bubble with three bold dots
-            RoundRectRing(f, cx - 42, cy - 27, 84, 50, 18, 6, ink);
-            FillTriangle(f, cx - 26, cy + 16, cx - 6, cy + 16, cx - 30, cy + 30, ink);
-            FillTriangle(f, cx - 21, cy + 15, cx - 10, cy + 15, cx - 24, cy + 23, !ink);
+            RoundRectRing(f, cx - 42, cy - 26, 84, 48, 17, 6, ink);
+            FillTriangle(f, cx - 26, cy + 15, cx - 6, cy + 15, cx - 30, cy + 28, ink);
+            FillTriangle(f, cx - 21, cy + 14, cx - 10, cy + 14, cx - 24, cy + 21, !ink);
             for (int i = -1; i <= 1; ++i) Disk(f, cx + i * 19, cy - 2, 6, ink);
             break;
         case 1:  // Story: wide open hardcover book
             for (int side : {-1, 1}) {
-                Stroke(f, cx, cy - 20, cx + side * 23, cy - 28, 6, ink);
-                Stroke(f, cx + side * 23, cy - 28, cx + side * 46, cy - 23, 6, ink);
-                Stroke(f, cx + side * 46, cy - 23, cx + side * 46, cy + 24, 6, ink);
-                Stroke(f, cx + side * 46, cy + 24, cx + side * 23, cy + 19, 6, ink);
-                Stroke(f, cx + side * 23, cy + 19, cx, cy + 28, 6, ink);
+                Stroke(f, cx, cy - 19, cx + side * 23, cy - 27, 6, ink);
+                Stroke(f, cx + side * 23, cy - 27, cx + side * 46, cy - 22, 6, ink);
+                Stroke(f, cx + side * 46, cy - 22, cx + side * 46, cy + 23, 6, ink);
+                Stroke(f, cx + side * 46, cy + 23, cx + side * 23, cy + 18, 6, ink);
+                Stroke(f, cx + side * 23, cy + 18, cx, cy + 26, 6, ink);
                 for (int i = 0; i < 3; ++i)
-                    Stroke(f, cx + side * 12, cy - 11 + i * 11, cx + side * 34, cy - 13 + i * 11, 4, ink);
+                    Stroke(f, cx + side * 12, cy - 10 + i * 10, cx + side * 34, cy - 12 + i * 10, 4, ink);
             }
-            Stroke(f, cx, cy - 20, cx, cy + 28, 6, ink);
+            Stroke(f, cx, cy - 19, cx, cy + 26, 6, ink);
             break;
-        case 2:  // Game: chunky die showing five
-            RoundRectRing(f, cx - 32, cy - 29, 64, 58, 14, 6, ink);
+        case 2:  // Game: chunky die showing five (centre dot covers y=425 when cy=420)
+            RoundRectRing(f, cx - 31, cy - 27, 62, 54, 14, 6, ink);
             for (int dx : {-14, 14})
-                for (int dy : {-13, 13}) Disk(f, cx + dx, cy + dy, 6, ink);
+                for (int dy : {-12, 12}) Disk(f, cx + dx, cy + dy, 5, ink);
             Disk(f, cx, cy, 6, ink);
             break;
         case 3:  // Feed: plump fish
-            Ring(f, cx - 10, cy, 35, 23, 6, ink);
-            FillTriangle(f, cx + 18, cy, cx + 48, cy - 23, cx + 48, cy + 23, ink);
+            Ring(f, cx - 10, cy, 35, 22, 6, ink);
+            FillTriangle(f, cx + 18, cy, cx + 48, cy - 22, cx + 48, cy + 22, ink);
             Disk(f, cx - 26, cy - 4, 6, ink);
-            Arc(f, cx - 3, cy, 12, 16, -60, 60, 5, ink);
+            Arc(f, cx - 3, cy, 12, 15, -60, 60, 5, ink);
             break;
         case 4:  // Sleep: bold crescent moon and twinkling stars
-            Disk(f, cx - 7, cy + 2, 29, ink);
-            Disk(f, cx + 8, cy - 8, 24, !ink);
-            Sparkle(f, cx + 27, cy - 20, 12, ink);
-            Sparkle(f, cx + 36, cy + 14, 7, ink);
+            Disk(f, cx - 7, cy + 1, 27, ink);
+            Disk(f, cx + 8, cy - 8, 22, !ink);
+            Sparkle(f, cx + 27, cy - 19, 11, ink);
+            Sparkle(f, cx + 36, cy + 13, 7, ink);
             break;
         default:
             break;
@@ -916,7 +916,7 @@ void ActionRail(MonoFrame& f, uint8_t selection) {
             RoundRectRing(f, x, y, w, h, 20, 4);
         }
         const int cx = x + w / 2;
-        RailIcon(f, slot, cx, y + 32, !selected);
+        RailIcon(f, slot, cx, y + 34, !selected);
         DrawZhCentered(f, cx, 454, kHomeRailLabels[slot], !selected, false, 2);
     }
 }
