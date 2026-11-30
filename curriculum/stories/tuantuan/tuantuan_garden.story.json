@@ -10,7 +10,7 @@
     "count": 5,
     "next_content_id": 1022
   },
-  "note": "分支绘本：第 2 页选择种胡萝卜（第 3、4 页）还是种红苹果（第 5、6 页），第 7 页合流丰收分享。",
+  "note": "分支+KPB2 v4 机关绘本：第 2 页选择种胡萝卜或红苹果，第 8 页轻轻摇一摇洒水壶让花苞绽放大花朵与蝴蝶。",
   "pages": [
     {
       "text": "春天到了，阳光暖洋洋。团团来到小菜园，泥土松松软软真好闻！",
@@ -19,9 +19,10 @@
         "props": [
           ["sun", 680, 82, 42],
           ["cloud", 180, 88, 44],
-          ["garden_bed", 540, 392, 115]
+          ["garden_bed", 545, 392, 115],
+          ["butterfly", 510, 175, 28]
         ],
-        "cat": [250, 235, 92, "happy", 1]
+        "cat": [245, 225, 90, "curious", 1, "wave"]
       }
     },
     {
@@ -34,7 +35,7 @@
           ["apple", 595, 195, 48],
           ["garden_bed", 400, 295, 85]
         ],
-        "cat": [400, 155, 62, "surprised"]
+        "cat": [400, 148, 60, "surprised", 0, "hold"]
       },
       "question": {
         "prompt": "你想帮团团种什么呢？",
@@ -53,7 +54,7 @@
           ["garden_bed", 560, 400, 110],
           ["sprout", 560, 360, 42]
         ],
-        "cat": [225, 225, 88, "happy", 1],
+        "cat": [225, 222, 86, "curious", 1, "point"],
         "foreground": [
           ["watering_can", 385, 315, 58]
         ]
@@ -68,7 +69,7 @@
           ["garden_bed", 420, 412, 115],
           ["bunny", 635, 285, 58]
         ],
-        "cat": [205, 230, 88, "happy", 1],
+        "cat": [205, 226, 86, "happy", 1, "cheer"],
         "foreground": [
           ["carrot", 420, 325, 66]
         ]
@@ -82,7 +83,7 @@
           ["sun", 685, 80, 40],
           ["sprout", 575, 350, 58]
         ],
-        "cat": [225, 225, 88, "happy", 1],
+        "cat": [225, 222, 86, "curious", 1, "point"],
         "foreground": [
           ["watering_can", 390, 315, 58]
         ]
@@ -98,7 +99,7 @@
           ["apple_tree", 565, 245, 118],
           ["bird", 385, 130, 46]
         ],
-        "cat": [235, 235, 88, "happy", 1]
+        "cat": [235, 228, 86, "happy", 1, "wave"]
       }
     },
     {
@@ -109,25 +110,45 @@
           ["sun", 685, 80, 40],
           ["bunny", 615, 275, 56]
         ],
-        "cat": [215, 225, 88, "happy", 1],
+        "cat": [215, 222, 86, "happy", 1, "hold"],
         "foreground": [
           ["harvest_basket", 415, 355, 72]
         ]
       }
     },
     {
-      "text": "自己动手播种、浇水和收获真快乐！小菜园在阳光下笑眯眯。",
+      "text": "花坛里冒出圆鼓鼓的小花苞。轻轻摇一摇洒水壶，看大花朵盛开吧！",
       "next": "end",
+      "action": "shake",
+      "interaction": {
+        "action": "shake",
+        "button_label_zh": "模拟摇一摇",
+        "instruction_zh": "轻轻摇一摇洒水壶（点击按钮模拟摇一摇），圆鼓鼓的花苞绽放出盛开的大花朵与蝴蝶！"
+      },
       "art": {
         "bg": "garden",
         "props": [
-          ["sun", 675, 82, 44],
-          ["butterfly", 520, 155, 30],
-          ["flower", 135, 330, 32],
-          ["garden_bed", 575, 395, 105],
-          ["sprout", 575, 355, 38]
+          ["sun", 685, 80, 42],
+          ["garden_bed", 565, 405, 112],
+          ["flower_bud", 505, 318, 44],
+          ["flower_bud", 625, 326, 40]
         ],
-        "cat": [310, 230, 92, "happy"]
+        "cat": [215, 224, 88, "curious", 1, "point"],
+        "foreground": [
+          ["watering_can", 375, 285, 58]
+        ]
+      },
+      "reveal_art": {
+        "bg": "garden",
+        "props": [
+          ["sun", 685, 80, 44],
+          ["garden_bed", 565, 405, 112],
+          ["blooming_flower", 500, 292, 54],
+          ["blooming_flower", 632, 304, 48],
+          ["butterfly", 435, 155, 34],
+          ["butterfly", 585, 138, 30]
+        ],
+        "cat": [215, 224, 88, "happy", 1, "cheer"]
       }
     }
   ]

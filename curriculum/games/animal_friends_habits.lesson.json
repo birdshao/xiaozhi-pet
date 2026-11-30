@@ -14,23 +14,23 @@
     "origin": "original-preschool-exercises",
     "reference_url": null,
     "copied_assets": false,
-    "notes": "酷团团原创小动物认知与生活习性问答课，纯语言特征描述与内置动物图卡互动，不使用任何模拟动物叫声。"
+    "notes": "酷团团原创小动物线索推理与生活习性问答课：题干展示脚印、食物与家园线索图（绝不剧透答案图），引导幼儿听语音看线索自然推理。"
   },
   "guidance": {
-    "opening": "你好呀，欢迎来到小动物朋友乐园！听一听小动物住在哪里、爱做什么，帮团团把它们找出来吧。",
-    "right": "答对啦！你真是小动物们的好朋友呢。",
-    "try_again": "没关系，再想一想它住在哪里、长什么样，换一张试试吧。",
-    "reveal": "原来是这位小动物朋友呀，记住它的本领，我们看下一题吧。",
-    "completed": "太棒啦，你认识了这么多小动物的生活习性！想再玩一局还是回首页呢？",
-    "bye": "小动物朋友们向你挥挥手说再见，下次再一起来玩吧！"
+    "opening": "你好呀，欢迎来到小动物侦探乐园！看看上面的脚印、食物或小窝线索，帮团团猜猜是哪位动物朋友吧。",
+    "right": "猜对啦！你观察小线索真仔细，真是动物们的好朋友。",
+    "try_again": "没关系，再瞧一瞧上面的线索图，想一想是谁留下的，换一张试试吧。",
+    "reveal": "看，原来这条小线索属于这位动物朋友呀，我们接着看下一题吧。",
+    "completed": "太棒啦，十道小动物线索谜题全都解开啦！想再玩一局还是回首页呢？",
+    "bye": "小动物朋友们向你挥挥手说再见，下次再一起来找线索吧！"
   },
   "rounds": [
     {
       "kind": "match_shape",
       "skill": "science.animal_habits",
       "target": "cat",
-      "question_art": "cat",
-      "prompt": "动物小课堂开始啦！看上面的图卡，长着长胡须、走路静悄悄的是谁呀？",
+      "question_art": "clue_cat_paw",
+      "prompt": "动物侦探出发啦！地上有梅花肉垫脚印和小毛线球，走路静悄悄的是谁呀？",
       "answer": "cat",
       "options": [
         {"art": "cat", "label": "小猫"},
@@ -40,75 +40,24 @@
     {
       "kind": "match_shape",
       "skill": "science.animal_habits",
-      "target": "fish",
-      "question_art": "fish",
-      "prompt": "看看上面的图卡，住在清清河水里、摇着尾巴游来游去的是谁？",
-      "answer": "fish",
-      "options": [
-        {"art": "bird", "label": "小鸟"},
-        {"art": "fish", "label": "小鱼"}
-      ]
-    },
-    {
-      "kind": "match_shape",
-      "skill": "science.animal_habits",
-      "target": "bird",
-      "question_art": "bird",
-      "prompt": "长着一对轻巧翅膀、会在高高树枝上搭窝的是谁呢？",
-      "answer": "bird",
-      "options": [
-        {"art": "bird", "label": "小鸟"},
-        {"art": "dog", "label": "小狗"}
-      ]
-    },
-    {
-      "kind": "match_shape",
-      "skill": "science.animal_habits",
-      "target": "dog",
-      "question_art": "dog",
-      "prompt": "摇着尾巴帮家里看门、喜欢到草地上散步的好朋友是谁？",
-      "answer": "dog",
-      "options": [
-        {"art": "cat", "label": "小猫"},
-        {"art": "dog", "label": "小狗"}
-      ]
-    },
-    {
-      "kind": "match_shape",
-      "skill": "science.animal_habits",
-      "target": "fish",
-      "question_art": "listen",
-      "prompt": "仔细听习性谜语：没有小脚丫，在水里吐泡泡睡觉的是谁？",
-      "answer": "fish",
-      "options": [
-        {"art": "fish", "label": "小鱼"},
-        {"art": "cat", "label": "小猫"},
-        {"art": "dog", "label": "小狗"}
-      ]
-    },
-    {
-      "kind": "match_shape",
-      "skill": "science.animal_habits",
-      "target": "bird",
-      "question_art": "listen",
-      "prompt": "听一听：清晨飞上蓝天找小虫吃、披着羽毛衣裳的是谁呀？",
-      "answer": "bird",
+      "target": "rabbit",
+      "question_art": "clue_rabbit_carrot",
+      "prompt": "草丛边放着脆生生的大胡萝卜，还露出一对长耳朵剪影，是谁藏在里面？",
+      "answer": "rabbit",
       "options": [
         {"art": "dog", "label": "小狗"},
-        {"art": "bird", "label": "小鸟"},
-        {"art": "fish", "label": "小鱼"}
+        {"art": "rabbit", "label": "小兔"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "science.animal_habits",
-      "target": "cat",
-      "question_art": "listen",
-      "prompt": "脚底有软软的小肉垫，喜欢晒太阳理毛毛的是哪位朋友？",
-      "answer": "cat",
+      "target": "bird",
+      "question_art": "clue_bird_nest",
+      "prompt": "高高的树枝上搭着温暖的圆草窝，里面躺着小蛋宝宝，这是谁的家呢？",
+      "answer": "bird",
       "options": [
         {"art": "bird", "label": "小鸟"},
-        {"art": "fish", "label": "小鱼"},
         {"art": "cat", "label": "小猫"}
       ]
     },
@@ -116,11 +65,23 @@
       "kind": "match_shape",
       "skill": "science.animal_habits",
       "target": "dog",
-      "question_art": "listen",
-      "prompt": "小鼻子特别灵，爱啃硬骨头、最喜欢陪主人跑步的是谁？",
+      "question_art": "clue_dog_bone",
+      "prompt": "尖顶小木屋门口放着香喷喷的大肉骨头，帮家里看门的好朋友是谁？",
       "answer": "dog",
       "options": [
-        {"art": "dog", "label": "小狗"},
+        {"art": "rabbit", "label": "小兔"},
+        {"art": "dog", "label": "小狗"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "fish",
+      "question_art": "clue_fish_bubbles",
+      "prompt": "摇晃的水草旁边冒出一串圆圆的小水泡，住在清清河水里游呀游的是谁？",
+      "answer": "fish",
+      "options": [
+        {"art": "fish", "label": "小鱼"},
         {"art": "cat", "label": "小猫"},
         {"art": "bird", "label": "小鸟"}
       ]
@@ -128,25 +89,64 @@
     {
       "kind": "match_shape",
       "skill": "science.animal_habits",
-      "target": "fish",
-      "question_art": "listen",
-      "prompt": "小池塘和荷叶底下是它的家，用鳃呼吸离不开水的是谁？",
-      "answer": "fish",
+      "target": "bee",
+      "question_art": "clue_bee_flower",
+      "prompt": "香香的花朵旁边挂着六角形小蜂巢，飞来飞去勤劳采花蜜的是谁呀？",
+      "answer": "bee",
       "options": [
-        {"art": "cat", "label": "小猫"},
+        {"art": "dog", "label": "小狗"},
+        {"art": "bee", "label": "小蜜蜂"},
+        {"art": "fish", "label": "小鱼"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "frog",
+      "question_art": "clue_frog_lily",
+      "prompt": "池塘里飘着圆圆的大荷叶，水波一圈圈荡开，爱蹲在荷叶上呱呱唱歌的是谁？",
+      "answer": "frog",
+      "options": [
+        {"art": "bird", "label": "小鸟"},
+        {"art": "frog", "label": "小青蛙"},
+        {"art": "rabbit", "label": "小兔"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "cat",
+      "question_art": "clue_cat_paw",
+      "prompt": "再看线索图：谁最喜欢拨着小毛线球滚来滚去，脚底长着软软的梅花肉垫？",
+      "answer": "cat",
+      "options": [
+        {"art": "frog", "label": "小青蛙"},
+        {"art": "bee", "label": "小蜜蜂"},
+        {"art": "cat", "label": "小猫"}
+      ]
+    },
+    {
+      "kind": "match_shape",
+      "skill": "science.animal_habits",
+      "target": "rabbit",
+      "question_art": "clue_rabbit_carrot",
+      "prompt": "谁长着短短的小绒球尾巴，一蹦一跳来拔大胡萝卜吃呢？",
+      "answer": "rabbit",
+      "options": [
+        {"art": "rabbit", "label": "小兔"},
         {"art": "fish", "label": "小鱼"},
-        {"art": "dog", "label": "小狗"}
+        {"art": "bird", "label": "小鸟"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "science.animal_habits",
       "target": "bird",
-      "question_art": "listen",
-      "prompt": "最后一题：叼来小树枝和干草做温暖鸟窝的是哪位小动物？",
+      "question_art": "clue_bird_nest",
+      "prompt": "最后一题：清晨扇动羽毛翅膀飞回树枝小草窝的是哪位小动物？",
       "answer": "bird",
       "options": [
-        {"art": "fish", "label": "小鱼"},
+        {"art": "frog", "label": "小青蛙"},
         {"art": "dog", "label": "小狗"},
         {"art": "bird", "label": "小鸟"}
       ]

@@ -10,7 +10,7 @@
     "count": 5,
     "next_content_id": 1025
   },
-  "note": "情绪安抚绘本：温和体检故事，消除幼儿看医生与体检焦虑，含一道页内理解题。",
+  "note": "情绪安抚+KPB2 v4 机关绘本：温和体检故事，第 4 页转拨轮移动听诊器点亮小熊胸口温暖爱心节拍。",
   "pages": [
     {
       "text": "今天是健康体检日。妈妈牵着团团，走进明亮又温暖的保健诊室。",
@@ -18,10 +18,10 @@
         "bg": "clinic",
         "props": [
           ["window", 630, 125, 72],
-          ["mama_cat", 230, 195, 86],
-          ["height_chart", 510, 210, 88]
+          ["mama_cat", 230, 195, 84],
+          ["height_chart", 505, 210, 88]
         ],
-        "cat": [395, 250, 66, "surprised", 1]
+        "cat": [395, 245, 66, "curious", 1, "hold"]
       }
     },
     {
@@ -32,7 +32,7 @@
           ["doctor_bear", 575, 205, 92],
           ["speech_bubble", 405, 118, 48]
         ],
-        "cat": [245, 235, 78, "happy", 1]
+        "cat": [245, 230, 78, "happy", 1, "wave"]
       }
     },
     {
@@ -43,18 +43,33 @@
           ["height_chart", 220, 215, 95],
           ["doctor_bear", 585, 210, 88]
         ],
-        "cat": [335, 240, 76, "happy", 1]
+        "cat": [335, 235, 76, "happy", 1, "cheer"]
       }
     },
     {
-      "text": "小熊医生把捂暖的爱心听诊器贴在胸口：扑通、扑通，心跳真有力！",
+      "text": "轮到团团当小医生啦！转一转拨轮移动听诊器，听听小熊的心跳吧。",
+      "action": "dial_turn",
+      "interaction": {
+        "action": "dial_turn",
+        "button_label_zh": "模拟转拨轮",
+        "instruction_zh": "轻轻转一转拨轮移动听诊器（点击按钮模拟转拨轮），小熊胸口亮起温暖的小爱心节拍！"
+      },
       "art": {
         "bg": "clinic",
         "props": [
-          ["doctor_bear", 575, 175, 82],
-          ["stethoscope", 405, 190, 56]
+          ["bear_cub", 580, 175, 80],
+          ["stethoscope", 395, 195, 54]
         ],
-        "cat": [235, 190, 72, "happy", 1]
+        "cat": [225, 182, 70, "curious", 1, "point"]
+      },
+      "reveal_art": {
+        "bg": "clinic",
+        "props": [
+          ["bear_cub", 580, 175, 80],
+          ["stethoscope", 510, 188, 52],
+          ["heart_pulse", 580, 268, 44]
+        ],
+        "cat": [225, 182, 70, "happy", 1, "cheer"]
       },
       "question": {
         "prompt": "小熊医生用什么听心跳呀？",
@@ -73,7 +88,7 @@
           ["doctor_bear", 585, 205, 88],
           ["check_light", 425, 245, 48]
         ],
-        "cat": [245, 230, 82, "yawn", 1]
+        "cat": [245, 228, 80, "yawn", 1, "hold"]
       }
     },
     {
@@ -81,10 +96,10 @@
       "art": {
         "bg": "clinic",
         "props": [
-          ["mama_cat", 245, 195, 88],
+          ["mama_cat", 245, 195, 86],
           ["doctor_bear", 600, 210, 84]
         ],
-        "cat": [405, 245, 70, "happy", -1]
+        "cat": [405, 240, 70, "happy", -1, "wave"]
       }
     },
     {
@@ -95,7 +110,7 @@
           ["sun", 680, 82, 40],
           ["doctor_bear", 595, 205, 86]
         ],
-        "cat": [250, 230, 82, "happy", 1],
+        "cat": [250, 226, 82, "happy", 1, "cheer"],
         "foreground": [
           ["brave_badge", 415, 295, 56]
         ]

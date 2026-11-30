@@ -14,12 +14,12 @@
     "origin": "original-preschool-exercises",
     "reference_url": null,
     "copied_assets": false,
-    "notes": "酷团团原创大小比较与视觉观察课。图形尺寸题使用中性图卡语音标签，不提前透露答案。"
+    "notes": "酷团团原创大小比较与视觉观察课：题干使用直观放大框/缩小框视觉线索提示找大或找小，选项使用中性语音标签不提前剧透。"
   },
   "guidance": {
-    "opening": "你好呀，欢迎来到团团观察站！用亮晶晶的眼睛比一比图卡的尺寸，慢慢选就好。",
+    "opening": "你好呀，欢迎来到团团观察站！看看上面箭头指向大框还是小框，用亮晶晶的眼睛比一比尺寸吧。",
     "right": "观察得真仔细，一下就比对出来啦！",
-    "try_again": "别着急，再左右看一看两张卡的轮廓，换一张试试吧。",
+    "try_again": "别着急，再看看上面的大小箭头提示和卡片轮廓，换一张试试吧。",
     "reveal": "看，这一张才是我们要找的尺寸哦，我们继续下一题。",
     "completed": "好厉害的观察力，这一课全部完成啦！想再玩一局还是回首页呢？",
     "bye": "今天小眼睛观察得真认真，下次再和团团一起比一比吧！"
@@ -29,8 +29,8 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "big",
-      "question_art": "listen",
-      "prompt": "欢迎一起比一比！看看下面这两个皮球，哪个球更大？",
+      "question_art": "clue_size_big",
+      "prompt": "欢迎一起比一比！看上面箭头指向大大的框，下面两个皮球哪个更大？",
       "answer": "ball_big",
       "options": [
         {"art": "ball_big", "label": "大球"},
@@ -41,8 +41,8 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "small",
-      "question_art": "listen",
-      "prompt": "再仔细瞧一瞧这两个皮球，哪个球更小？",
+      "question_art": "clue_size_small",
+      "prompt": "看上面箭头指向小小的框，这两个皮球哪个球更小？",
       "answer": "ball_small",
       "options": [
         {"art": "ball_big", "label": "大球"},
@@ -53,7 +53,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "big",
-      "question_art": "circle",
+      "question_art": "clue_size_big",
       "prompt": "看看下面的两张圆形卡，哪一张更大？",
       "answer": "circle_large",
       "options": [
@@ -65,7 +65,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "small",
-      "question_art": "square",
+      "question_art": "clue_size_small",
       "prompt": "两张正方形卡摆在一起，哪一张更小？",
       "answer": "square_small",
       "options": [
@@ -77,7 +77,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "big",
-      "question_art": "heart",
+      "question_art": "clue_size_big",
       "prompt": "两张爱心卡比一比，哪一张看起来更大？",
       "answer": "heart_large",
       "options": [
@@ -89,7 +89,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "small",
-      "question_art": "triangle",
+      "question_art": "clue_size_small",
       "prompt": "看看两张三角形卡，哪一张更小呢？",
       "answer": "triangle_small",
       "options": [
@@ -101,7 +101,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "big",
-      "question_art": "star",
+      "question_art": "clue_size_big",
       "prompt": "进阶到三张卡喽！三张星星卡里，哪一张最大？",
       "answer": "star_large",
       "options": [
@@ -114,7 +114,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "small",
-      "question_art": "circle",
+      "question_art": "clue_size_small",
       "prompt": "三张圆形卡排成排，请找出最小的一张。",
       "answer": "circle_small",
       "options": [
@@ -127,7 +127,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "big",
-      "question_art": "triangle",
+      "question_art": "clue_size_big",
       "prompt": "仔细看三张三角形卡，找出最大的一张吧。",
       "answer": "triangle_large",
       "options": [
@@ -140,7 +140,7 @@
       "kind": "big_small",
       "skill": "math.size_compare",
       "target": "small",
-      "question_art": "heart",
+      "question_art": "clue_size_small",
       "prompt": "最后一题！三张爱心卡里，哪一张最小？",
       "answer": "heart_small",
       "options": [

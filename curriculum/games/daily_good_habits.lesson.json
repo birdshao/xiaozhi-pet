@@ -14,13 +14,13 @@
     "origin": "original-preschool-exercises",
     "reference_url": null,
     "copied_assets": false,
-    "notes": "酷团团原创日常好习惯与礼貌素养课：转拨轮播报行为选项，引导规律作息、清洁卫生与友爱礼貌。"
+    "notes": "酷团团原创日常好习惯因果推理课：题干展示生活情景线索图（脏小手、甜点月亮、散落玩具等），选项使用直观行为图标。"
   },
   "guidance": {
-    "opening": "你好呀，我是懂礼貌、讲卫生的团团！转转拨轮听听每个做法，帮团团选出棒棒的好习惯吧。",
-    "right": "选得太好啦！团团也要向你学习这个好习惯。",
-    "try_again": "想一想怎样做更健康、更有礼貌呢？再转拨轮听听另一张吧。",
-    "reveal": "原来这样做才是最棒的好习惯呀，我们一起记住它吧。",
+    "opening": "你好呀，我是讲卫生、懂礼貌的团团！看看上面发生了什么小状况，转转拨轮选出最棒的好习惯做法吧。",
+    "right": "选得太好啦！团团也要向你学习这个健康好习惯。",
+    "try_again": "再看一看上面的情景图，想一想怎样做更干净、更舒服呢？换一张试试吧。",
+    "reveal": "看，遇到这个情况这样做才是最棒的好习惯哦，我们一起记住它吧。",
     "completed": "太棒啦，你是闪闪发光的好习惯小达人！想再玩一局还是回首页呢？",
     "bye": "每天坚持好习惯，身体棒棒心情好，我们下次再见啦！"
   },
@@ -28,127 +28,127 @@
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "star",
-      "question_art": "listen",
-      "prompt": "好习惯课堂开课啦！早上起床太阳升起来了，团团先做什么精神好？",
-      "answer": "star",
+      "target": "habit_wash_soap",
+      "question_art": "clue_dirty_hands",
+      "prompt": "好习惯课堂开课啦！刚在泥地里玩好，小手沾满泥巴脏兮兮，开饭前应该先做什么？",
+      "answer": "habit_wash_soap",
       "options": [
-        {"art": "star", "label": "刷牙洗脸精神好"},
-        {"art": "circle", "label": "蒙着被子不洗脸"}
+        {"art": "habit_wash_soap", "label": "用香皂流动水洗净手"},
+        {"art": "habit_mud_apple", "label": "脏着小手直接抓东西"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "heart",
-      "question_art": "listen",
-      "prompt": "刚从外面玩球回来，开饭前小手脏脏的，应该先做什么呢？",
-      "answer": "heart",
+      "target": "habit_toothbrush",
+      "question_art": "clue_sweet_bedtime",
+      "prompt": "吃完甜甜的小蛋糕，窗外弯月亮升起来准备睡觉前，怎样保护白白的小牙齿？",
+      "answer": "habit_toothbrush",
       "options": [
-        {"art": "square", "label": "直接伸手抓饭吃"},
-        {"art": "heart", "label": "用流动水洗净小手"}
+        {"art": "habit_candy_jar", "label": "抱着糖果罐去睡觉"},
+        {"art": "habit_toothbrush", "label": "拿起小牙刷认真刷牙"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "blocks3",
-      "question_art": "blocks3",
-      "prompt": "地板上散落着搭完的积木，玩好玩具以后应该怎么做呀？",
-      "answer": "blocks3",
+      "target": "habit_toy_box",
+      "question_art": "clue_messy_toys",
+      "prompt": "看呀，地板上散落着搭完的积木和小球，玩好玩具以后应该怎么做呢？",
+      "answer": "habit_toy_box",
       "options": [
-        {"art": "blocks3", "label": "把积木收进玩具盒"},
-        {"art": "ball_big", "label": "把玩具丢得满地都是"}
+        {"art": "habit_toy_box", "label": "把玩具收进收纳箱"},
+        {"art": "habit_kick_ball", "label": "在屋里乱踢乱丢玩具"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "cat",
-      "question_art": "cat",
-      "prompt": "好朋友递给团团一块小饼干，团团最有礼貌的做法是什么？",
-      "answer": "cat",
+      "target": "habit_tissue",
+      "question_art": "clue_sneeze_nose",
+      "prompt": "阿嚏！鼻子痒痒打喷嚏流鼻涕的时候，用什么轻轻捂住擦干净最有礼貌？",
+      "answer": "habit_tissue",
       "options": [
-        {"art": "triangle", "label": "抢过来转身就跑"},
-        {"art": "cat", "label": "双手接住说谢谢"}
+        {"art": "habit_mud_apple", "label": "往衣服袖子上乱蹭"},
+        {"art": "habit_tissue", "label": "抽出干净纸巾捂嘴擦鼻"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "circle",
-      "question_art": "listen",
-      "prompt": "吃完甜甜的晚饭准备休息前，怎样保护白白的小牙齿不生虫？",
-      "answer": "circle",
+      "target": "habit_sun_hat",
+      "question_art": "clue_hot_sun",
+      "prompt": "夏天大太阳晒得热乎乎，出门去公园散步时戴上什么不怕晒伤呢？",
+      "answer": "habit_sun_hat",
       "options": [
-        {"art": "circle", "label": "上上下下认真刷牙"},
-        {"art": "dots2", "label": "含着糖果去睡觉"},
-        {"art": "square", "label": "不刷牙直接钻被窝"}
+        {"art": "habit_sun_hat", "label": "戴好宽檐遮阳帽"},
+        {"art": "habit_ice_cone", "label": "空着肚子猛吃大冰块"},
+        {"art": "habit_loud_drum", "label": "大中午在烈日下疯跑"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "dog",
-      "question_art": "dog",
-      "prompt": "在院子里遇到邻居伯伯和好朋友时，怎样打招呼最友善？",
-      "answer": "dog",
+      "target": "habit_toothbrush",
+      "question_art": "clue_morning_sun",
+      "prompt": "清晨太阳升起来，小闹钟叮铃铃响啦，起床以后先做什么整个人精神好？",
+      "answer": "habit_toothbrush",
       "options": [
-        {"art": "blocks1", "label": "低着头大喊大叫"},
-        {"art": "dog", "label": "微笑招手说你好"},
-        {"art": "triangle", "label": "躲在后面推别人"}
+        {"art": "habit_candy_jar", "label": "赖床先吃一大把糖果"},
+        {"art": "habit_toothbrush", "label": "早起刷牙洗脸精神好"},
+        {"art": "habit_loud_drum", "label": "闭着眼乱敲鼓发脾气"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "ball_small",
-      "question_art": "ball_small",
-      "prompt": "在公园里两个人都想玩同一个小皮球，怎样做大家最开心？",
-      "answer": "ball_small",
+      "target": "habit_warm_water",
+      "question_art": "clue_sweaty_cup",
+      "prompt": "跑完步满头大汗、水杯空空口渴啦，喝什么对小朋友的肚子最健康？",
+      "answer": "habit_warm_water",
       "options": [
-        {"art": "ball_big", "label": "抱紧皮球谁也不给"},
-        {"art": "dots3", "label": "坐在地上哭闹发火"},
-        {"art": "ball_small", "label": "商量好一起轮流玩"}
+        {"art": "habit_ice_cone", "label": "一口气吞下好多冰块"},
+        {"art": "habit_candy_jar", "label": "只吃甜甜硬糖不喝水"},
+        {"art": "habit_warm_water", "label": "慢慢喝杯温白开水"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "heart",
-      "question_art": "heart",
-      "prompt": "走路不小心轻轻碰到了小伙伴，团团应该马上怎么说？",
-      "answer": "heart",
+      "target": "habit_share_hands",
+      "question_art": "clue_messy_toys",
+      "prompt": "好朋友来到家里想一起玩心爱的小皮球，怎样做大家最开心？",
+      "answer": "habit_share_hands",
       "options": [
-        {"art": "heart", "label": "温和地说声对不起"},
-        {"art": "square", "label": "假装没看见跑开"},
-        {"art": "blocks2", "label": "怪别人挡了自己的路"}
+        {"art": "habit_share_hands", "label": "双手递过去友爱轮流玩"},
+        {"art": "habit_kick_ball", "label": "把球踢远谁也不给碰"},
+        {"art": "habit_loud_drum", "label": "大声吵闹把朋友推开"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "bird",
-      "question_art": "listen",
-      "prompt": "跑完步满头大汗口渴了，喝什么对小朋友的身体最健康？",
-      "answer": "bird",
+      "target": "habit_wash_soap",
+      "question_art": "clue_dirty_hands",
+      "prompt": "摸过小动物或者刚从院子回来，吃水果点心前别忘了哪一步？",
+      "answer": "habit_wash_soap",
       "options": [
-        {"art": "dots5", "label": "一口气吃好多冰块"},
-        {"art": "bird", "label": "慢慢喝杯温白开水"},
-        {"art": "triangle", "label": "只喝甜甜的汽水"}
+        {"art": "habit_mud_apple", "label": "不洗手直接拿苹果啃"},
+        {"art": "habit_wash_soap", "label": "搓出泡泡把小手洗干净"},
+        {"art": "habit_kick_ball", "label": "拿着食物到处跑着吃"}
       ]
     },
     {
       "kind": "match_shape",
       "skill": "social.daily_habits",
-      "target": "star",
-      "question_art": "star",
-      "prompt": "最后一题：夜里小星星亮起来，到了睡觉时间应该怎么做？",
-      "answer": "star",
+      "target": "habit_sleep_bed",
+      "question_art": "clue_sleepy_moon",
+      "prompt": "最后一题：夜深了，弯月亮和小星星都亮起来，到了睡觉时间应该怎么做？",
+      "answer": "habit_sleep_bed",
       "options": [
-        {"art": "ball_big", "label": "在床上大声蹦蹦跳"},
-        {"art": "blocks4", "label": "吵着还要熬夜玩玩具"},
-        {"art": "star", "label": "盖好小被子安静入睡"}
+        {"art": "habit_loud_drum", "label": "半夜敲小鼓大喊大叫"},
+        {"art": "habit_kick_ball", "label": "在床上蹦蹦跳不肯睡"},
+        {"art": "habit_sleep_bed", "label": "盖好星星被子安静入睡"}
       ]
     }
   ]

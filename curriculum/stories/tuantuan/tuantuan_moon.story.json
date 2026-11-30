@@ -4,7 +4,7 @@
   "content_id": 1026,
   "revision": 1,
   "title": "晚安小月亮",
-  "note": "无题目轻柔睡前独立绘本（6 页，零问题，带舒缓停顿与呼噜声），专供 B4 睡前仪式书架优先挑选。",
+  "note": "无题目轻柔睡前独立绘本（6 页，零问题，第 2 页含 KPB2 v4 翻转躲猫猫找月亮机关，睡前自动温和揭晓），专供 B4 睡前仪式书架优先挑选。",
   "pages": [
     {
       "text": "夜色轻轻落下来，弯弯的小月亮升上天空，靠在软绵绵的云朵旁。",
@@ -16,31 +16,49 @@
       "art": {
         "bg": "night",
         "props": [
-          ["crescent_cradle", 560, 135, 68],
+          ["smiling_moon", 560, 135, 68],
           ["sleepy_cloud", 440, 185, 54],
           ["star", 180, 95, 18],
           ["star", 320, 75, 16],
           ["star", 690, 95, 16]
         ],
-        "cat": [235, 275, 88, "happy", 1]
+        "cat": [235, 252, 84, "curious", 1, "wave"]
       }
     },
     {
-      "text": "小鸟收起翅膀睡在树梢，小鱼沉进水底，连晚风也放轻了脚步。",
+      "text": "厚云朵把月亮藏起来啦。把团团轻轻扣下再翻回来，躲猫猫找月亮吧！",
+      "action": "face_down",
+      "interaction": {
+        "action": "face_down",
+        "button_label_zh": "模拟翻转扣下",
+        "instruction_zh": "把团团轻轻扣过去再翻回来躲猫猫（点击按钮模拟翻转），厚云朵飘开露出笑眯眯的弯月亮与满天星！"
+      },
       "narration": [
-        {"text": "小鸟收起翅膀睡在树梢，"},
+        {"text": "厚云朵把月亮藏起来啦。"},
         {"pause_ms": 450},
-        {"text": "小鱼沉进水底，连晚风也放轻了脚步。"}
+        {"text": "把团团轻轻扣下再翻回来，躲猫猫找月亮吧！"}
       ],
       "art": {
         "bg": "night",
         "props": [
-          ["tree", 590, 245, 96],
-          ["crescent_cradle", 195, 105, 48],
-          ["star", 385, 88, 16],
-          ["star", 685, 105, 15]
+          ["thick_cloud_curtain", 535, 165, 84],
+          ["star", 165, 95, 16]
         ],
-        "cat": [275, 280, 86, "happy", 1]
+        "cat": [245, 252, 84, "peekaboo", 1, "cover_eyes"]
+      },
+      "reveal_art": {
+        "bg": "night",
+        "props": [
+          ["sleepy_cloud", 395, 205, 46],
+          ["sleepy_cloud", 685, 195, 46],
+          ["smiling_moon", 545, 132, 78],
+          ["star", 155, 88, 20],
+          ["star", 295, 72, 18],
+          ["star", 435, 78, 20],
+          ["star", 675, 82, 22],
+          ["star", 715, 265, 16]
+        ],
+        "cat": [245, 252, 84, "happy", 1, "cheer"]
       }
     },
     {
@@ -57,7 +75,7 @@
           ["lantern_glow", 165, 315, 46],
           ["bed", 435, 308, 118]
         ],
-        "cat": [325, 235, 86, "yawn"]
+        "cat": [325, 232, 84, "yawn", 0, "hold"]
       }
     },
     {
@@ -73,7 +91,7 @@
           ["curtain_window", 605, 145, 86],
           ["bed", 390, 306, 122]
         ],
-        "cat": [345, 225, 90, "sleepy"],
+        "cat": [345, 222, 88, "sleepy", 0, "rest"],
         "foreground": [
           ["bed_cover", 390, 344, 118]
         ]
@@ -89,7 +107,7 @@
       "art": {
         "bg": "night",
         "props": [
-          ["crescent_cradle", 420, 175, 86],
+          ["smiling_moon", 420, 175, 86],
           ["sleepy_cloud", 565, 235, 58],
           ["sleepy_cloud", 245, 215, 52],
           ["star", 165, 95, 18],
@@ -115,7 +133,7 @@
           ["lantern_glow", 145, 325, 42],
           ["bed", 415, 302, 138]
         ],
-        "cat": [365, 220, 98, "sleepy"],
+        "cat": [365, 218, 94, "sleepy", 0, "rest"],
         "foreground": [
           ["bed_cover", 415, 340, 134]
         ]

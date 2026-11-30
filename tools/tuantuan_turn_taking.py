@@ -15,7 +15,7 @@ from content_pipeline.schema import ContentError, write_json
 from tools import tuantuan_series
 from tools.story_pack import make_pack
 from tools.tuantuan_post_office import (
-    BOOK_ATTESTATIONS, _book_candidate, _book_page, _copy_files, _read, _reviewed_book_manifest)
+    BOOK_ATTESTATIONS, TUANTUAN_MASCOT_SVG, _book_candidate, _book_page, _copy_files, _read, _reviewed_book_manifest)
 
 
 BOOK = "turn_taking_wagon"
@@ -62,7 +62,7 @@ def write_activity(stage: Path, activity: dict, *, test_only: bool) -> None:
         'padding:.45rem .8rem;border:1px solid #244a3f;border-radius:.35rem;background:#fff;color:inherit}'
         'audio{width:100%;max-width:22rem}article h3{margin-bottom:.25rem}article p{margin:.25rem 0}'
         '@media(min-width:45rem){.phrases{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}}</style>'
-        '</head><body><main><h1>轮到谁推小车？</h1>'
+        f'</head><body><main><div style="display:flex;align-items:center">{TUANTUAN_MASCOT_SVG}<h1>轮到谁推小车？</h1></div>'
         '<p>3–5 岁亲子内容审阅稿。' + notice + '</p>'
         '<p><a href="book/index.html">逐页看图、试听并查看两条路线</a> · '
         '<a href="book/review.template.json">绘本审核模板</a></p>'
