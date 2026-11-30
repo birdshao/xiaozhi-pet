@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import wave
 from typing import Callable
@@ -49,18 +50,96 @@ def _ffmpeg_binary() -> str:
         "speech: install ffmpeg or the optional imageio-ffmpeg Python package")
 
 
-def _edge_backend(text: str, output: Path, voice: str) -> None:
+def _decode_mp3_miniaudio(mp3_bytes: bytes, output: Path) -> None:
+    """Decode MP3 bytes in memory to exact 24 kHz mono PCM16 WAV via miniaudio."""
+    try:
+        import miniaudio
+    except ImportError as exc:
+        raise ContentError(
+            "speech: install ffmpeg, imageio-ffmpeg, or miniaudio to decode MP3"
+        ) from exc
+    if not mp3_bytes:
+        raise ContentError("speech: empty MP3 payload from edge-tts")
+    try:
+        decoded = miniaudio.decode(
+            mp3_bytes,
+            output_format=miniaudio.SampleFormat.SIGNED16,
+            nchannels=1,
+            sample_rate=24000,
+        )
+        samples = decoded.samples
+        if sys.byteorder != "little":
+            import array
+
+            arr = array.array("h", samples)
+            arr.byteswap()
+            pcm = arr.tobytes()
+        else:
+            pcm = samples.tobytes()
+    except Exception as exc:
+        raise ContentError(f"speech: miniaudio decode failed: {type(exc).__name__}") from exc
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(output), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(pcm)
+
+
+def _edge_backend(
+    text: str,
+    output: Path,
+    voice: str,
+    *,
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
+) -> None:
     """Generate MP3 using edge-tts then transcode to exact 24 kHz PCM16 WAV."""
     try:
         import edge_tts
     except ImportError as exc:
         raise ContentError("speech: install optional edge-tts package") from exc
-    ffmpeg_bin = _ffmpeg_binary()
+
+    ffmpeg_bin: str | None = None
+    ffmpeg_err: ContentError | None = None
+    try:
+        ffmpeg_bin = _ffmpeg_binary()
+    except ContentError as exc:
+        ffmpeg_err = exc
+
+    comm_kwargs: dict[str, str] = {}
+    if rate != "+0%":
+        comm_kwargs["rate"] = rate
+    if pitch != "+0Hz":
+        comm_kwargs["pitch"] = pitch
+
+    if ffmpeg_bin is None:
+        try:
+            import miniaudio  # noqa: F401
+        except ImportError:
+            assert ffmpeg_err is not None
+            raise ffmpeg_err from None
+
+        async def _stream_mp3() -> bytes:
+            comm = edge_tts.Communicate(text, voice, **comm_kwargs)
+            chunks: list[bytes] = []
+            async for msg in comm.stream():
+                if msg.get("type") == "audio" and msg.get("data"):
+                    chunks.append(msg["data"])
+            return b"".join(chunks)
+
+        try:
+            mp3_bytes = asyncio.run(_stream_mp3())
+        except Exception as exc:
+            raise ContentError(f"speech: edge-tts stream failed: {type(exc).__name__}") from exc
+        _decode_mp3_miniaudio(mp3_bytes, output)
+        return
+
     with tempfile.TemporaryDirectory(prefix="lcp-tts-") as t:
         work = Path(t)
         mp3, wav = work / "voice.mp3", work / "voice.wav"
         try:
-            asyncio.run(edge_tts.Communicate(text, voice).save(str(mp3)))
+            asyncio.run(edge_tts.Communicate(text, voice, **comm_kwargs).save(str(mp3)))
             subprocess.run(
                 [ffmpeg_bin, "-nostdin", "-hide_banner", "-loglevel", "error",
                  "-y", "-i", str(mp3), "-ar", "24000", "-ac", "1",

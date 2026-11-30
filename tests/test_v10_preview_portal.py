@@ -352,6 +352,7 @@ class TestV10PreviewPortal(unittest.TestCase):
             # Verify KPB2 v4 interaction, branching, and quiz extraction
             book = embedded["books"][0]
             self.assertIn("kpb4", book["filter_keys"])
+            self.assertIn("✨ 机关互动", book["tags"])
             self.assertIn("branch", book["filter_keys"])
             self.assertIn("quiz", book["filter_keys"])
             self.assertEqual(book["pages"][0]["interaction"]["action"], "shake")
@@ -361,6 +362,11 @@ class TestV10PreviewPortal(unittest.TestCase):
             self.assertEqual(book["pages"][1]["branches"][0]["target_page"], 3)
             self.assertEqual(book["pages"][2]["next_page"], "end")
             self.assertEqual(book["pages"][2]["questions"][0]["answer_index"], 0)
+
+            # Verify Tab 3 subtitle toggle bar & Tab 4 magic badge hooks in template
+            self.assertIn("course-subtitle-bar", html_text)
+            self.assertIn("语音题干字幕条", html_text)
+            self.assertIn("badge-magic", html_text)
 
             # Verify all voice entries remain unapproved drafts
             self.assertTrue(all(v["approved"] is False for v in embedded["voices"]))
@@ -376,7 +382,13 @@ class TestV10PreviewPortal(unittest.TestCase):
             if shutil.which("node"):
                 self.assertTrue(check_js_syntax_with_node(html_text))
 
-            # Exercise CLI `--verify-only`
+            # Exercise CLI `--firmware-dir` + `--media-dir` + `--output-dir` and `--verify-only`
+            rc_build = portal_cli_main([
+                "--firmware-dir", str(root / "firmware_assets"),
+                "--media-dir", str(root / "media_assets"),
+                "--output-dir", str(root),
+            ])
+            self.assertEqual(rc_build, 0)
             rc = portal_cli_main(["--preview-root", str(root), "--verify-only"])
             self.assertEqual(rc, 0)
 

@@ -812,6 +812,8 @@ body[data-frame="clean"] .epd-screen-well {
 .badge-parent { background: var(--plum-soft); color: var(--plum); }
 .badge-game   { background: var(--gold-soft); color: #9a6806; }
 .badge-new    { background: var(--accent); color: #fff; }
+.badge-magic  { background: linear-gradient(135deg, #ffe9d6 0%, #ffd8b5 100%); color: #a63a16; border: 1.5px solid #e07a52; box-shadow: 0 2px 6px rgba(212, 88, 52, 0.16); }
+.badge-voice  { font-family: var(--font-mono); background: var(--plum-soft); color: var(--plum); border: 1px solid rgba(115, 71, 104, 0.25); }
 .badge-draft  { background: #fff3cd; color: #855a00; border: 1px solid #eed27c; }
 .badge-mono   { font-family: var(--font-mono); background: var(--bg-desk-deep); color: var(--ink-700); font-weight: 600; }
 
@@ -1190,6 +1192,34 @@ body[data-frame="clean"] .epd-screen-well {
   background: var(--sage-soft);
   border-color: var(--sage);
   color: var(--sage);
+}
+
+.course-subtitle-bar {
+  margin-top: 10px;
+  background: linear-gradient(135deg, #fffcf5 0%, #f8efe0 100%);
+  border: 1.5px solid var(--line-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.course-subtitle-bar.collapsed {
+  background: var(--sage-soft);
+  border-color: var(--sage);
+  border-left: 4px solid var(--sage);
+}
+
+.course-subtitle-text {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-900);
+  margin-top: 2px;
 }
 
 .course-prompt-banner {
@@ -1677,6 +1707,7 @@ JS_APP = r"""
     courseIdx: 0,
     roundIdx: 0,
     optionFocus: 0,
+    courseSubtitles: true,
     roundSolved: {},
     roundTries: 0,
     bookFilter: "all",
@@ -2377,6 +2408,7 @@ JS_APP = r"""
 
     var stageBody = "";
     if (round) {
+      var showSub = Boolean(STATE.courseSubtitles);
       var optHtml = (round.options || []).map(function (opt, oIdx) {
         var focusCls = oIdx === STATE.optionFocus ? " dial-focused" : "";
         var statusCls = "";
@@ -2384,22 +2416,58 @@ JS_APP = r"""
         if (STATE.roundSolved[rKey] && oIdx === round.answer_index) {
           statusCls = " answered-correct";
         }
+        var optDisplayLabel = showSub
+          ? (opt.label || ("选项 " + (oIdx + 1)))
+          : ("纯图选项 " + ["A", "B", "C", "D"][oIdx] + "（盲测隐藏文字）");
         return (
           '<div class="course-option-card' + focusCls + statusCls + '" role="button" tabindex="0" data-pick-option="' + oIdx + '">' +
             '<span class="option-key-pill">' + ["A", "B", "C", "D"][oIdx] + '</span>' +
-            (opt.image ? '<img class="option-thumb" src="' + encodePath(opt.image) + '" alt="' + esc(opt.label) + '">' : '') +
+            (opt.image ? '<img class="option-thumb" src="' + encodePath(opt.image) + '" alt="' + esc(optDisplayLabel) + '">' : '') +
             '<div style="flex:1;min-width:0;">' +
-              '<div style="font-weight:800;font-size:15.5px;">' + esc(opt.label || ("选项 " + (oIdx + 1))) + '</div>' +
+              '<div style="font-weight:800;font-size:15.5px;">' + esc(optDisplayLabel) + '</div>' +
               '<div style="font-size:12px;color:var(--ink-500);">点击直接作答 · 键盘 ↑↓ 切换 / Enter 确认</div>' +
             '</div>' +
             (opt.audio
               ? '<button type="button" class="audio-btn" data-stop-prop="1" data-audio-src="' + esc(opt.audio) +
-                '" data-audio-title="' + esc("选项语音：" + opt.label) +
+                '" data-audio-title="' + esc("选项语音：" + (showSub ? opt.label : ["A", "B", "C", "D"][oIdx])) +
                 '" data-audio-sub="' + esc(course.title_zh) + '">🔊 听选项</button>'
               : '') +
           '</div>'
         );
       }).join("");
+
+      var subtitleBarHtml = showSub
+        ? (
+            '<div id="course-subtitle-bar" class="course-subtitle-bar">' +
+              '<div style="flex:1;min-width:200px;">' +
+                '<div style="font-size:11.5px;color:var(--accent);font-weight:800;">🎙️ 语音题干字幕条（上方 800×480 墨水屏已升级为真机无字纯图标构图）</div>' +
+                '<div class="course-subtitle-text">“' + esc(round.prompt_text || "请看题图，选出正确的卡片吧！") + '”</div>' +
+              '</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+                (round.prompt_audio
+                  ? '<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(round.prompt_audio) +
+                    '" data-audio-title="' + esc(course.title_zh + " · 第" + (STATE.roundIdx + 1) + "题") +
+                    '" data-audio-sub="' + esc(round.prompt_text || "") + '">🔊 听题干</button>'
+                  : '') +
+                '<button type="button" class="audio-btn" id="btn-toggle-course-subtitle" data-toggle-course-subtitle="1" aria-pressed="true">🙈 折叠字幕（真机无字盲测）</button>' +
+              '</div>' +
+            '</div>'
+          )
+        : (
+            '<div id="course-subtitle-bar" class="course-subtitle-bar collapsed">' +
+              '<div style="flex:1;min-width:200px;">' +
+                '<div style="font-size:12.5px;color:var(--sage);font-weight:800;">👁️ 真机纯图标盲测模式：已隐藏全部台词汉字，请单看墨水屏线索图标 + 听语音检验低幼可懂度！</div>' +
+              '</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+                (round.prompt_audio
+                  ? '<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(round.prompt_audio) +
+                    '" data-audio-title="' + esc(course.title_zh + " · 第" + (STATE.roundIdx + 1) + "题") +
+                    '" data-audio-sub="真机纯图标盲测中">🔊 听题干语音</button>'
+                  : '') +
+                '<button type="button" class="audio-btn" id="btn-toggle-course-subtitle" data-toggle-course-subtitle="1" aria-pressed="false">🎙️ 展开语音题干字幕条</button>' +
+              '</div>' +
+            '</div>'
+          );
 
       stageBody =
         '<div class="course-sim-layout">' +
@@ -2407,24 +2475,27 @@ JS_APP = r"""
             renderEpdFrame({
               id: "course-epd-frame",
               image: round.prompt_image,
-              alt: round.prompt_text || course.title_zh,
+              alt: showSub ? (round.prompt_text || course.title_zh) : (course.title_zh + " 纯图标真机画面"),
               onUp: "course-up",
               onOk: "course-ok",
               onDown: "course-down",
               onBack: "course-prev-round"
             }) +
+            subtitleBarHtml +
             '<div class="round-dots">' + roundDotsHtml + '</div>' +
           '</div>' +
           '<div>' +
             '<div class="course-prompt-banner">' +
               '<div>' +
-                '<div style="font-size:12px;color:var(--ink-500);font-weight:700;">第 ' + (STATE.roundIdx + 1) + ' / ' + rounds.length + ' 题 · 题干语音</div>' +
-                '<div style="font-size:16px;font-weight:800;margin-top:2px;">' + esc(round.prompt_text || "请看左边题图，选出正确的卡片吧！") + '</div>' +
+                '<div style="font-size:12px;color:var(--ink-500);font-weight:700;">第 ' + (STATE.roundIdx + 1) + ' / ' + rounds.length + ' 题 · ' + (showSub ? "配音台词对照" : "真机无字盲测中") + '</div>' +
+                '<div style="font-size:16px;font-weight:800;margin-top:2px;">' +
+                  esc(showSub ? (round.prompt_text || "请看左边题图，选出正确的卡片吧！") : "（台词字幕已折叠 — 请听语音并观察左侧墨水屏纯图标作答）") +
+                '</div>' +
               '</div>' +
               (round.prompt_audio
                 ? '<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(round.prompt_audio) +
                   '" data-audio-title="' + esc(course.title_zh + " · 第" + (STATE.roundIdx + 1) + "题") +
-                  '" data-audio-sub="' + esc(round.prompt_text || "") + '">🔊 读题干</button>'
+                  '" data-audio-sub="' + esc(showSub ? (round.prompt_text || "") : "真机纯图标盲测") + '">🔊 读题干</button>'
                 : '') +
             '</div>' +
             '<div class="course-options-list">' + optHtml + '</div>' +
@@ -2452,7 +2523,11 @@ JS_APP = r"""
               '</h3>' +
               '<p>' + esc(course.intro_text || course.subtitle_zh || "鼠标点击选项卡，或用键盘 ↑↓ / Enter（及右侧仿真拨轮按钮）答题体验！") + '</p>' +
             '</div>' +
-            '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+            '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
+              '<div class="segmented-toggle" role="group" aria-label="真机纯图标与辅助字幕双模切换">' +
+                '<button type="button" class="' + (!STATE.courseSubtitles ? "active" : "") + '" data-set-course-sub="0">👁️ 真机纯图标盲测</button>' +
+                '<button type="button" class="' + (STATE.courseSubtitles ? "active" : "") + '" data-set-course-sub="1">🎙️ 字幕辅助对照</button>' +
+              '</div>' +
               (course.intro_audio
                 ? '<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(course.intro_audio) +
                   '" data-audio-title="' + esc(course.title_zh + " · 开场引导") +
@@ -2538,7 +2613,7 @@ JS_APP = r"""
   /* ---------------- TAB 4: 11+ Picture Books & KPB2 v4 Reader ---------------- */
   var BOOK_FILTERS = [
     { key: "all", label: "全部绘本" },
-    { key: "kpb4", label: "✨ KPB2 v4 互动书" },
+    { key: "kpb4", label: "✨ 机关互动书" },
     { key: "branch", label: "🌿 分支书" },
     { key: "quiz", label: "❓ 理解题书" },
     { key: "bedtime", label: "🌙 睡前书" },
@@ -2583,12 +2658,11 @@ JS_APP = r"""
     var shelfHtml = books.map(function (b, idx) {
       var act = idx === STATE.bookIdx ? " active" : "";
       var tagBadges = (b.tags || []).map(function (t) {
-        var cls = "badge-sky";
-        if (t.indexOf("互动") !== -1) cls = "badge-guide";
+        var cls = "badge-care";
+        if (t.indexOf("机关") !== -1 || t.indexOf("互动") !== -1) cls = "badge-magic";
         else if (t.indexOf("分支") !== -1) cls = "badge-home";
         else if (t.indexOf("睡前") !== -1) cls = "badge-parent";
         else if (t.indexOf("理解") !== -1) cls = "badge-game";
-        else cls = "badge-care";
         return '<span class="badge ' + cls + '">' + esc(t) + '</span>';
       }).join(" ");
 
@@ -2625,14 +2699,19 @@ JS_APP = r"""
     var interactionHtml = "";
     if (page.interaction) {
       var actKind = page.interaction.action;
-      var btnText = "✨ 模拟页内互动揭晓画面";
-      if (actKind === "shake") btnText = "👋 模拟摇一摇（触发掉落/变化画面与音效）";
-      else if (actKind === "face_down") btnText = "🔄 模拟翻转扣下再翻起（触发夜空/变化画面与音效）";
-      else if (actKind === "dial_turn") btnText = "🎛️ 模拟转拨轮找一找（触发探头/变化画面与音效）";
+      var actIcon = actKind === "shake" ? "👋 " : (actKind === "face_down" ? "🔄 " : "🎛️ ");
+      var customLbl = page.interaction.label_zh || "";
+      var btnText = customLbl
+        ? (actIcon + customLbl)
+        : (actKind === "shake"
+            ? "👋 模拟摇一摇（触发掉落/变化画面与音效）"
+            : actKind === "face_down"
+              ? "🔄 模拟翻转扣下再翻起（触发夜空/变化画面与音效）"
+              : "🎛️ 模拟转拨轮找一找（触发探头/变化画面与音效）");
 
       interactionHtml =
         '<div class="kpb4-action-panel">' +
-          '<h4>✨ KPB2 v4 页内物理互动页（动作：<code>' + esc(actKind) + '</code>）</h4>' +
+          '<h4>✨ KPB2 v4 页内魔法机关页（动作：<code>' + esc(actKind) + '</code>）</h4>' +
           '<div style="font-size:13px;color:var(--ink-700);">' +
             esc(page.interaction.hint_zh || "在真机上做对应动作（或在睡前/关体感时转动拨轮）即可揭示隐藏变化画面！") +
           '</div>' +
@@ -2901,6 +2980,7 @@ JS_APP = r"""
     var rowsHtml = filtered.map(function (v, idx) {
       var domKey = String(v.uid || (v.category + "_" + v.id + "_" + idx));
       var isChecked = Boolean(STATE.checkedVoices[domKey]);
+      var shortVoice = v.voice_name ? String(v.voice_name).replace(/^zh-CN-/, "") : "";
       return (
         '<tr data-voice-src="' + esc(v.audio) + '" data-voice-key="' + esc(domKey) + '">' +
           '<td style="width:98px;">' +
@@ -2909,10 +2989,13 @@ JS_APP = r"""
             '" data-audio-sub="' + esc(v.text) + '">▶ 试听</button>' +
           '</td>' +
           '<td style="width:110px;"><span class="badge badge-mono">#' + esc(v.id) + '</span></td>' +
-          '<td style="width:170px;">' +
+          '<td style="width:200px;">' +
             '<span class="badge ' + voiceCatBadge(v.category) + '">' + esc(v.category_zh) + '</span>' +
             (v.temperament_zh && v.temperament_zh !== "全部"
               ? ' <span class="badge badge-mono">' + esc(v.temperament_zh) + '</span>'
+              : '') +
+            (shortVoice
+              ? '<div style="margin-top:4px;"><span class="badge badge-voice" title="' + esc((v.tts_engine || "tts") + " · " + v.voice_name) + '">🎙️ ' + esc(shortVoice) + '</span></div>'
               : '') +
           '</td>' +
           '<td style="color:var(--ink-700);font-size:13px;">' + esc(v.when_zh || v.slug || "—") + '</td>' +
@@ -3198,6 +3281,21 @@ JS_APP = r"""
           playSingle(nextR.prompt_audio, cObj.title_zh + " · 第" + (STATE.roundIdx + 1) + "题", nextR.prompt_text || "");
         }
       }
+      return;
+    }
+
+    if (target.closest("[data-toggle-course-subtitle]")) {
+      STATE.courseSubtitles = !STATE.courseSubtitles;
+      renderTab3();
+      updatePlayingHighlights();
+      return;
+    }
+
+    var setCourseSub = target.closest("[data-set-course-sub]");
+    if (setCourseSub) {
+      STATE.courseSubtitles = setCourseSub.getAttribute("data-set-course-sub") === "1";
+      renderTab3();
+      updatePlayingHighlights();
       return;
     }
 
