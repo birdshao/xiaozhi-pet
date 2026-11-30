@@ -276,6 +276,8 @@ void RoundRectRing(MonoFrame& f, int x, int y, int w, int h, int r, int t, bool 
     }
 }
 
+#include "parent_zh_font.inc"  // V10: lightweight 14x14 1-bit Chinese parent companion hints
+
 // Four-point twinkle star.
 void Sparkle(MonoFrame& f, int cx, int cy, int r, bool ink = true) {
     const int k = std::max(1, r / 4);
@@ -861,10 +863,10 @@ void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
 void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
     switch (slot) {
         case 0:  // Chat: speech bubble with three dots
-            RoundRectRing(f, cx - 38, cy - 30, 76, 50, 18, 6, ink);
-            FillTriangle(f, cx - 22, cy + 14, cx - 4, cy + 14, cx - 28, cy + 34, ink);
-            FillTriangle(f, cx - 18, cy + 13, cx - 8, cy + 13, cx - 22, cy + 24, !ink);
-            for (int i = -1; i <= 1; ++i) Disk(f, cx + i * 17, cy - 5, 6, ink);
+            RoundRectRing(f, cx - 36, cy - 26, 72, 46, 16, 6, ink);
+            FillTriangle(f, cx - 22, cy + 14, cx - 4, cy + 14, cx - 26, cy + 29, ink);
+            FillTriangle(f, cx - 18, cy + 13, cx - 8, cy + 13, cx - 21, cy + 21, !ink);
+            for (int i = -1; i <= 1; ++i) Disk(f, cx + i * 16, cy - 3, 5, ink);
             break;
         case 1:  // Story: open book
             for (int side : {-1, 1}) {
@@ -879,10 +881,10 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
             Stroke(f, cx, cy - 18, cx, cy + 26, 6, ink);
             break;
         case 2:  // Game: die showing five
-            RoundRectRing(f, cx - 32, cy - 32, 64, 64, 14, 6, ink);
-            for (int dx : {-14, 14})
-                for (int dy : {-14, 14}) Disk(f, cx + dx, cy + dy, 6, ink);
-            Disk(f, cx, cy, 6, ink);
+            RoundRectRing(f, cx - 28, cy - 28, 56, 56, 13, 5, ink);
+            for (int dx : {-12, 12})
+                for (int dy : {-12, 12}) Disk(f, cx + dx, cy + dy, 5, ink);
+            Disk(f, cx, cy, 5, ink);
             break;
         case 3:  // Feed: a fish
             Ring(f, cx - 8, cy, 30, 20, 6, ink);
@@ -891,10 +893,10 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
             Arc(f, cx - 2, cy, 10, 14, -60, 60, 4, ink);
             break;
         case 4:  // Sleep: crescent moon and a star
-            Disk(f, cx - 6, cy + 2, 30, ink);
-            Disk(f, cx + 8, cy - 8, 26, !ink);
-            Sparkle(f, cx + 26, cy - 22, 13, ink);
-            Sparkle(f, cx + 34, cy + 16, 7, ink);
+            Disk(f, cx - 6, cy + 2, 26, ink);
+            Disk(f, cx + 7, cy - 7, 22, !ink);
+            Sparkle(f, cx + 24, cy - 20, 11, ink);
+            Sparkle(f, cx + 32, cy + 14, 6, ink);
             break;
         default:
             break;
@@ -902,6 +904,7 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
 }
 
 void ActionRail(MonoFrame& f, uint8_t selection) {
+    static constexpr const char* kHomeRailLabels[5] = {"对话", "绘本", "游戏", "照顾", "晚安"};
     const int top = SceneComposer::kRailTop, slot_w = SceneComposer::kRailSlotWidth;
     for (int slot = 0; slot < 5; ++slot) {
         const int x = slot * slot_w + 8, y = top + 6, w = slot_w - 16, h = 88;
@@ -912,7 +915,9 @@ void ActionRail(MonoFrame& f, uint8_t selection) {
         } else {
             RoundRectRing(f, x, y, w, h, 20, 3);
         }
-        RailIcon(f, slot, x + w / 2, y + h / 2, !selected);
+        const int cx = x + w / 2;
+        RailIcon(f, slot, cx, y + 34, !selected);
+        DrawZhCentered(f, cx, 454, kHomeRailLabels[slot], !selected, false, 2);
     }
 }
 
@@ -1254,6 +1259,9 @@ void ParentRow(MonoFrame& f, const ParentView& view, uint8_t row) {
         case ParentItem::MicActivity:
             ParentValueV9(f, view, item, cy, ink);
             break;
+    }
+    if (const char* row_title = ParentRowTitleZh(item)) {
+        DrawZhText(f, 616, cy - kZhFontHeight / 2, row_title, ink, 2);
     }
     if (editing) {  // the dial changes this value
         FillTriangle(f, 740, cy - 4, 760, cy - 4, 750, cy - 18, false);
@@ -1610,6 +1618,98 @@ void PeekabooCard(MonoFrame& f, const GameView& g) {
 
 #include "stars_draw_v9.inc"  // V9 2B: game card stars and 3-star double border
 
+// Upper-band parent companion hint (strictly depends only on question/top fields,
+// NEVER on highlight or options, keeping dial partial refreshes untouched).
+const char* GameParentHintZh(const GameView& g) {
+    const uint16_t q = g.question_art;
+    if (g.rounds == 0) {
+        if (q == static_cast<uint16_t>(MenuArt::Courses)) return "再玩一次 · 或回主页";
+        if (q == static_cast<uint16_t>(GameArt::Heart)) return "拨轮选卡片 · 短按进入";
+        return nullptr;
+    }
+    if (g.motion != 0 || g.play != 0) {
+        if (g.feedback == GameFeedback::Right) return "太棒啦 · 挑战成功";
+        if (g.motion == 1) return "倾斜让小球进圈";
+        if (g.motion == 2) return g.hidden ? "翻回正面找到团团" : "把团团翻面躲猫猫";
+        if (g.play == 3) return "翻牌找相同配对";
+        if (g.play == 4) return "左右倾斜走出迷宫";
+        if (g.play == 5) {
+            if (q == static_cast<uint16_t>(PlayArt::ShakeMe) ||
+                q == static_cast<uint16_t>(PlayArt::Tree)) {
+                return "轻轻摇晃再数一数";
+            }
+            return PlayDiceArtValid(q) ? "数一数骰子有几点" : "数一数掉下几个果子";
+        }
+        if (g.play == 6) {
+            return q == static_cast<uint16_t>(PlayArt::Statue) ? "木头人定格 · 保持不动"
+                                                               : "音乐响摇晃 · 停下不动";
+        }
+        if (g.play == 7) return g.night ? "翻回正面迎接白天" : "翻面切换白天黑夜";
+    }
+    if (g.feedback == GameFeedback::Right) return "答对啦 · 真棒";
+    if (g.feedback == GameFeedback::TryAgain) return "别急 · 换一张试试";
+    if (g.feedback == GameFeedback::Reveal) return "看看正确是这一张";
+    if (q == static_cast<uint16_t>(MicArt::Blow)) return "对着麦克风吹一口气";
+    if (q == static_cast<uint16_t>(MicArt::Hand)) return "跟着拍拍小手";
+    if (q == 0 || q == static_cast<uint16_t>(GameArt::Listen) ||
+        q == static_cast<uint16_t>(SoundArt::AnimalEar) ||
+        q == static_cast<uint16_t>(SoundArt::CarHorn)) {
+        return "仔细听是哪种声音";
+    }
+    if (PlayAddSubArtValid(q)) {
+        return (q & 0x20u) != 0 ? "算一算还剩几个" : "算一算合起来是几";
+    }
+    if (q == static_cast<uint16_t>(PlayArt::CompareMore)) return "数一数哪边更多";
+    if (q == static_cast<uint16_t>(PlayArt::CompareLess)) return "数一数哪边更少";
+    if (PlayOddRowArtValid(q)) return "找出不同类的一个";
+    if (PlayHalfArtValid(q)) return "找出配对的另一半";
+    if (PlaySeqStripArtValid(q) || PlayPatternArtValid(q)) return "看看接着排什么";
+    if (PlayWhereArtValid(q)) return "看看小家伙在哪里";
+    if (q == static_cast<uint16_t>(PlayArt::FaceHappy) ||
+        q == static_cast<uint16_t>(PlayArt::FaceSad) ||
+        q == static_cast<uint16_t>(PlayArt::FaceScared) ||
+        q == static_cast<uint16_t>(PlayArt::FaceSleepy) ||
+        q == static_cast<uint16_t>(PlayArt::SitGift) ||
+        q == static_cast<uint16_t>(PlayArt::SitIceCream) ||
+        q == static_cast<uint16_t>(PlayArt::Cake) ||
+        q == static_cast<uint16_t>(PlayArt::SitSpilledCup) ||
+        q == static_cast<uint16_t>(PlayArt::SitThunder) ||
+        q == static_cast<uint16_t>(PlayArt::SitLoudBoom) ||
+        q == static_cast<uint16_t>(PlayArt::Moon) ||
+        q == static_cast<uint16_t>(PlayArt::Sleep)) {
+        return "猜猜现在什么心情";
+    }
+    if (q == static_cast<uint16_t>(PlayArt::TrafficStop) ||
+        q == static_cast<uint16_t>(PlayArt::TrafficGo) ||
+        q == static_cast<uint16_t>(PlayArt::HotKettle) ||
+        q == static_cast<uint16_t>(PlayArt::DirtyHands)) {
+        return "选一选怎样更安全";
+    }
+    if (q == static_cast<uint16_t>(PlayArt::Sun) ||
+        q == static_cast<uint16_t>(PlayArt::Snow) ||
+        q == static_cast<uint16_t>(PlayArt::Rain) ||
+        q == static_cast<uint16_t>(PlayArt::ThermoHot) ||
+        q == static_cast<uint16_t>(PlayArt::ThermoCold)) {
+        return "看天气选合适物品";
+    }
+    if (q == static_cast<uint16_t>(PlayArt::SitTowerFall) ||
+        q == static_cast<uint16_t>(PlayArt::SitBedMoon)) {
+        return "想一想哪张最合适";
+    }
+    if (PlaySpotArtValid(q)) return "找一找哪一格不同";
+    if (PlayRankArtValid(q)) return "按大小排队补空缺";
+    if (PlayClockArtValid(q)) return "看看这个时间做什么";
+    if (PlayArrowArtValid(q)) return "按箭头方向选位置";
+    if (q == static_cast<uint16_t>(PlayArt::EatYes)) return "找一找哪个可以吃";
+    if (q == static_cast<uint16_t>(PlayArt::EatNo)) return "找一找哪个不能吃";
+    if ((q >= static_cast<uint16_t>(GameArt::Dots1) && q <= static_cast<uint16_t>(GameArt::Dots5)) ||
+        (q >= static_cast<uint16_t>(GameArt::Blocks1) && q <= static_cast<uint16_t>(GameArt::Blocks5)) ||
+        q == static_cast<uint16_t>(PlayArt::Dots6)) {
+        return "数一数一共有几个";
+    }
+    return "观察大图选配对卡";
+}
+
 void GameScene(MonoFrame& f, const GameView& g) {
     if (g.sound) {  // V8: parrot, songs, brushing, washing
         SoundScene(f, g);
@@ -1653,6 +1753,9 @@ void GameScene(MonoFrame& f, const GameView& g) {
     RoundRectRing(f, 336, 26, 292, 252, 28, 6);
     GameArtIcon(f, g.question_art ? g.question_art : static_cast<uint16_t>(GameArt::Listen),
                 482, 152, 96);
+    if (const char* hint_zh = GameParentHintZh(g)) {
+        DrawZhCentered(f, 482, 280, hint_zh, true, false, 1);
+    }
     // Progress grouped beside the question card at x = 668 (40 px gap), leaving
     // clean paper before the (754, 86) operation hint badge.
     for (int i = 0; i < g.rounds && i < 5; ++i) {
@@ -1682,10 +1785,12 @@ void GameScene(MonoFrame& f, const GameView& g) {
         return;
     }
     // Answer rail.
+    const bool menu_cards = g.rounds == 0 && g.question_art != 0;
     const uint8_t n = std::min<uint8_t>(g.option_count, 3);
     for (uint8_t i = 0; i < n; ++i) {
         const int x = GameCardX(i, n);
-        DrawGameAnswerCard(f, x, g.options[i], g.option_stars[i]);
+        const char* card_title = menu_cards ? MenuEntryCardTitle(g.options[i]) : nullptr;
+        DrawGameAnswerCard(f, x, g.options[i], g.option_stars[i], card_title);
         if (i == g.highlight)
             RoundRectRing(f, x - kGameFrame, kGameCardY - kGameFrame, kGameCardW + 2 * kGameFrame,
                           kGameCardH + 2 * kGameFrame, 24 + kGameFrame, 10);
@@ -2253,6 +2358,7 @@ void DrawDashedRoundSlot(MonoFrame& f, int cx, int cy, int w, int h, int r) {
 }
 
 void AlbumScene(MonoFrame& f, const CareView& c) {
+    DrawZhCentered(f, 400, 43, "贴纸收藏册 · 拨轮翻页", true, false, 1);
     // Album binder rings along the left margin (strictly y >= 80 > 40).
     for (int ry : {96, 174, 258, 336}) {
         Arc(f, 32, ry, 13, 11, 105, 255, 4);
@@ -2300,6 +2406,7 @@ void DiaryScene(MonoFrame& f, const CareView& c) {
         WeekDiaryScene(f, c);
         return;
     }
+    DrawZhCentered(f, 168, 56, "今日陪伴日记", true, false, 1);
     HalfBodyBehind(f, 150, 182, 60, HalfBodyPose::PointRight);
     CatHead(f, 150, 182, 60, Emotion::Happy, Eyes::Laugh);
     Accessories(f, c.worn, 0, 150, 182, 60);
@@ -2360,6 +2467,7 @@ void CareScene(MonoFrame& f, const CareView& c) {
     if (happy && !dress && c.kind != CareKind::Feed) Hearts(f, c.hearts, 580, 64);
     if (dress) {
         if (happy) Heart(f, 560, 70, 20);
+        DrawZhCentered(f, 156, 268, happy ? "新装扮真好看" : "小衣柜 · 拨轮试穿", true, false, 1);
     } else {
         const int px = 580;
         switch (c.kind) {
@@ -2368,25 +2476,31 @@ void CareScene(MonoFrame& f, const CareView& c) {
                 FillEllipse(f, px, 196, 96, 18, false);
                 Ring(f, px, 196, 96, 18, 5);
                 if (c.hearts) Hearts(f, c.hearts, px, 100);
+                DrawZhCentered(f, px, 268, happy ? "团团吃得好开心" : "拨轮挑选今日美食", true, false, 1);
                 break;
             case CareKind::Brush:
                 FurKnots(f, c, hx, hy);  // V9 (dated only)
                 CareArtIcon(f, static_cast<uint16_t>(CareArt::Comb), px, 130, 70);
                 ProgressDots(f, c.progress, c.goal, px, 250);
+                DrawZhCentered(f, px, 272, happy ? "毛发梳得真蓬松" : "按一下帮团团梳顺", true, false, 1);
                 break;
             case CareKind::Tickle:
                 if (c.variant) {  // V9: the feather goes to today's itch
                     TickleBody(f, c, hx, hy);
+                    DrawZhCentered(f, happy ? px : 460, 274,
+                                   happy ? "逗得团团哈哈笑" : "轻轻摇晃或按一下", true, false, 1);
                     break;
                 }
                 CareArtIcon(f, static_cast<uint16_t>(CareArt::Feather), px, 130, 70);
                 ProgressDots(f, c.progress, c.goal, px, 250);
+                DrawZhCentered(f, px, 272, happy ? "逗得团团哈哈笑" : "轻轻摇晃或按一下", true, false, 1);
                 break;
             case CareKind::Lull:
                 Moon(f, px - 20, 110, 50, true);
                 LetterZ(f, px + 60, 80, 26, 6);
                 ProgressDots(f, static_cast<uint8_t>(c.progress / 2), static_cast<uint8_t>(c.goal / 2), px,
                              250);
+                DrawZhCentered(f, px, 272, resting ? "团团快要睡着啦" : "轻轻放平哄团团睡", true, false, 1);
                 break;
             case CareKind::Habit:
                 if (c.option_count) {
@@ -2397,8 +2511,12 @@ void CareScene(MonoFrame& f, const CareView& c) {
                         CheckMark(f, px + 90, 230, 26, 9, true);
                     }
                 }
+                DrawZhCentered(f, 520, 274, c.phase ? "今日好习惯已打卡" : "按一下完成打卡", true, false, 1);
                 break;
-            case CareKind::Bedsong: BedsongPicture(f, px); break;  // V9 S4
+            case CareKind::Bedsong:
+                BedsongPicture(f, px);
+                DrawZhCentered(f, 560, 266, "睡前仪式 · 挑一项准备晚安", true, false, 1);
+                break;  // V9 S4
             case CareKind::Tidy: {  // toys go into the box one by one
                 // V9 G5: the third toy is today's game prop (any game picture).
                 const uint16_t toys[3] = {static_cast<uint16_t>(CareArt::ToyBlock),
@@ -2412,6 +2530,7 @@ void CareScene(MonoFrame& f, const CareView& c) {
                 for (uint8_t i = 0; i < 3; ++i) {  // still on the floor
                     if (i >= c.progress) GameArtIcon(f, toys[i], 380 + (i % 2) * 40, 80 + i * 90, 38);
                 }
+                DrawZhCentered(f, 590, 98, happy ? "玩具全都收好啦" : "按一下收好玩具", true, false, 1);
                 break;
             }
             default:
@@ -2423,8 +2542,18 @@ void CareScene(MonoFrame& f, const CareView& c) {
     for (uint8_t i = 0; i < n; ++i) {
         const int x = GameCardX(i, n);
         RoundRectRing(f, x, kGameCardY, kGameCardW, kGameCardH, 24, 5);
-        if (!SeasonalCardIcon(f, c, i, x + kGameCardW / 2, kGameCardY + kGameCardH / 2))  // V9 C4
-            GameArtIcon(f, c.options[i], x + kGameCardW / 2, kGameCardY + kGameCardH / 2, 58);
+        const int cx = x + kGameCardW / 2;
+        const char* card_title = CareOptionCardTitle(c, c.options[i]);
+        if (card_title && *card_title != '\0') {
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 59, 48))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + 59, 48);
+            const int w = MeasureZhTextWidth(card_title, 1);
+            FillRoundRect(f, cx - w / 2 - 3, kGameCardY + 111, w + 6, kZhFontHeight + 2, 4, false);
+            DrawZhText(f, cx - w / 2, kGameCardY + 112, card_title, true, 1);
+        } else {
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + kGameCardH / 2))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + kGameCardH / 2, 58);
+        }
         if (i == c.highlight)
             RoundRectRing(f, x - kGameFrame, kGameCardY - kGameFrame, kGameCardW + 2 * kGameFrame,
                           kGameCardH + 2 * kGameFrame, 24 + kGameFrame, 10);
@@ -2775,6 +2904,13 @@ void SoundScene(MonoFrame& f, const GameView& g) {
         const bool lullaby = (g.sb & 0x0F) == static_cast<uint8_t>(SongKind::Lullaby);
         SoundArtIcon(f, static_cast<uint16_t>(lullaby ? SoundArt::Lullaby : SoundArt::Song), kCx,
                      kCy, 96);
+        const auto sp = static_cast<SongPhase>(g.sa);
+        const char* song_tip =
+            sp == SongPhase::Playing ? (lullaby ? "摇篮曲轻柔伴睡中" : "儿歌播放中 · 短按选歌")
+            : sp == SongPhase::Timer ? "拨轮选时长 · 短按开始"
+            : sp == SongPhase::Loading ? "正在打开儿歌"
+                                       : "上下选儿歌 · 短按播放";
+        DrawZhCentered(f, kCx, 280, song_tip, true, false, 1);
         if (g.sa == static_cast<uint8_t>(SongPhase::Playing)) {
             Sparkle(f, 268, 96, 14);
             Sparkle(f, 40, 120, 10);
@@ -2801,6 +2937,12 @@ void SoundScene(MonoFrame& f, const GameView& g) {
 
     // Brushing / washing: the hourglass in the card, the activity badge above it.
     const auto phase = static_cast<RoutinePhase>(g.sa);
+    const bool is_brush = g.sound == kSoundBrush;
+    const char* routine_tip =
+        phase == RoutinePhase::Praise ? (is_brush ? "小牙齿刷得真干净" : "小手洗得真干净")
+        : phase == RoutinePhase::Running ? (is_brush ? "跟着沙漏刷满两分钟" : "搓搓小手洗满二十秒")
+                                         : (is_brush ? "按一下开始两分钟计时" : "按一下开始洗手计时");
+    DrawZhCentered(f, kCx, 280, routine_tip, true, false, 1);
     Hourglass(f, kCx, kCy + 6, 82, phase == RoutinePhase::Praise ? g.sc : g.sb, g.sc);
     SoundArtIcon(f, static_cast<uint16_t>(g.sound == kSoundBrush ? SoundArt::ToothBrush
                                                                 : SoundArt::HandWash),

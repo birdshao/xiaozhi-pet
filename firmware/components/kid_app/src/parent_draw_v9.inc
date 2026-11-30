@@ -82,14 +82,38 @@ void OverviewCount(MonoFrame& f, int cx, int y, uint16_t raw) {
     }
 }
 
+const char* ParentRowTitleZh(ParentItem item) {
+    switch (item) {
+        case ParentItem::Wake: return "早起时间";
+        case ParentItem::Evening: return "晚睡时间";
+        case ParentItem::QuietStart: return "安静开始";
+        case ParentItem::QuietEnd: return "安静结束";
+        case ParentItem::Nap: return "午休开关";
+        case ParentItem::Volume: return "音量上限";
+        case ParentItem::QuietVolume: return "夜间音量";
+        case ParentItem::Motion: return "体感开关";
+        case ParentItem::Server: return "服务配对";
+        case ParentItem::Habit: return "习惯提醒";
+        case ParentItem::BirthMonth: return "生日月份";
+        case ParentItem::BirthDay: return "生日日期";
+        case ParentItem::AgeBand: return "孩子年龄";
+        case ParentItem::MicActivity: return "麦克风";
+    }
+    return nullptr;
+}
+
 void ParentOverviewBody(MonoFrame& f, const ParentOverview& ov) {
-    // Upper band (y 82..258): 4 row icons on the left + 7 daily columns.
-    Disk(f, 64, 108, 10);
-    FillRect(f, 63, 94, 3, 6);
-    Ring(f, 59, 146, 8, 8, 3);
-    Ring(f, 71, 153, 5, 5, 2);
-    Sparkle(f, 64, 190, 12);
-    CheckMark(f, 64, 232, 9, 4, true);
+    // Upper band (y 82..258): 4 row icons + 2-char Chinese row legends on the left + 7 daily columns.
+    Disk(f, 30, 108, 10);
+    FillRect(f, 29, 94, 3, 6);
+    Ring(f, 25, 146, 8, 8, 3);
+    Ring(f, 37, 153, 5, 5, 2);
+    Sparkle(f, 30, 190, 12);
+    CheckMark(f, 30, 232, 9, 4, true);
+    DrawZhText(f, 54, 106 - kZhFontHeight / 2, "喂食", true, 1);
+    DrawZhText(f, 54, 148 - kZhFontHeight / 2, "洗护", true, 1);
+    DrawZhText(f, 54, 190 - kZhFontHeight / 2, "游戏", true, 1);
+    DrawZhText(f, 54, 232 - kZhFontHeight / 2, "习惯", true, 1);
 
     for (int d = 0; d < 7; ++d) {
         const int x0 = 112 + d * 96;
@@ -106,9 +130,12 @@ void ParentOverviewBody(MonoFrame& f, const ParentOverview& ov) {
         }
     }
 
+    DrawZhCentered(f, 400, 264, "近七天陪伴打卡 · 累计成长统计", true, false, 1);
+
     // Lower band (y 284..452): 5 summary tiles (books, games, cares, stars, stage).
+    static constexpr const char* kTileLabels[5] = {"绘本", "游戏", "照顾", "星星", "成长"};
     for (int i = 0; i < 5; ++i) {
-        const int x0 = 24 + i * 153, cx = x0 + 70, cy = 334;
+        const int x0 = 24 + i * 153, cx = x0 + 70, cy = 324;
         RoundRectRing(f, x0, 284, 140, 168, 14, 3);
         switch (i) {
             case 0:  // books
@@ -118,33 +145,34 @@ void ParentOverviewBody(MonoFrame& f, const ParentOverview& ov) {
                 FillRect(f, cx - 19, cy, 11, 3);
                 FillRect(f, cx + 8, cy - 8, 11, 3);
                 FillRect(f, cx + 8, cy, 11, 3);
-                OverviewCount(f, cx, 396, ov.books);
+                OverviewCount(f, cx, 382, ov.books);
                 break;
             case 1:  // games
                 RoundRectRing(f, cx - 20, cy - 20, 40, 40, 8, 3);
                 Disk(f, cx - 9, cy - 9, 4);
                 Disk(f, cx, cy, 4);
                 Disk(f, cx + 9, cy + 9, 4);
-                OverviewCount(f, cx, 396, ov.games);
+                OverviewCount(f, cx, 382, ov.games);
                 break;
             case 2:  // cares
                 Heart(f, cx, cy - 4, 20);
-                OverviewCount(f, cx, 396, ov.cares);
+                OverviewCount(f, cx, 382, ov.cares);
                 break;
             case 3:  // total stars
                 OverviewStar(f, cx, cy, 22, true);
-                OverviewCount(f, cx, 396, ov.total_stars);
+                OverviewCount(f, cx, 382, ov.total_stars);
                 break;
             case 4: {  // growth stage (0..3)
                 const int st = Clamp(static_cast<int>(ov.growth_stage), 0, 3);
                 CatHead(f, cx, cy + 4, 20 + st * 3, Emotion::Happy);
                 for (int s = 0; s < 4; ++s) {
                     const int px = cx - 36 + s * 24;
-                    if (s <= st) Disk(f, px, 411, 7);
-                    else Ring(f, px, 411, 7, 7, 3);
+                    if (s <= st) Disk(f, px, 398, 7);
+                    else Ring(f, px, 398, 7, 7, 3);
                 }
                 break;
             }
         }
+        DrawZhCentered(f, cx, 428, kTileLabels[i], true, false, 2);
     }
 }

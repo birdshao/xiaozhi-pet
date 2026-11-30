@@ -158,6 +158,13 @@ void ParrotScene(MonoFrame& f, const GameView& g) {
     ParrotHat(f, choice, kHeadX);
     RoundRectRing(f, kCardX, kCardY, kCardW, kCardH, 28, 6);
     ParrotVoiceIcon(f, choice, kCx, kCy, phase == ParrotPhase::Ready ? 100 : 88);
+    const char* parrot_tip =
+        phase == ParrotPhase::Recording ? "正在听说话 · 松手学舌"
+        : phase == ParrotPhase::Playing ? "团团正在变声学舌"
+        : hint == ParrotHint::TooShort  ? "再按久一点点说话哦"
+        : choice == 5                   ? "短按小房子返回主页"
+                                        : "按住拨轮说话学舌";
+    DrawZhCentered(f, kCx, 280, parrot_tip, true, false, 1);
 
     if (phase == ParrotPhase::Playing) {
         Heart(f, 52, 64, 20);

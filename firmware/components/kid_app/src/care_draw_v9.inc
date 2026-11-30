@@ -112,6 +112,11 @@ void DrawBathTubScene(MonoFrame& f, const CareView& c) {
     for (int side : {-1, 1}) Blob(f, kTubCx + side * 120, 354, 22, 11, 5);
 
     // 6. TuanTuan's paws: gripping the tub rim or cheering up (y <= 272 < 296).
+    DrawZhText(f, 32, 56,
+               happy          ? "洗得干净香喷喷"
+               : c.phase == 1 ? "翻面朝下冲干净"
+                              : "轻轻摇晃搓泡泡",
+               true, 1);
     if (happy) {
         for (int side : {-1, 1}) {
             DrawCutePaw(f, kHx + side * 114, 162, 19, 21, 5, /*pads_top=*/true);
@@ -253,11 +258,11 @@ void SeasonalFoodIcon(MonoFrame& f, uint8_t picture, int cx, int cy, int r);
 
 // The feed rail: food 8 is one card id whose picture follows the season
 // (CareView::variant). True when this card was drawn here.
-bool SeasonalCardIcon(MonoFrame& f, const CareView& c, uint8_t i, int cx, int cy) {
+bool SeasonalCardIcon(MonoFrame& f, const CareView& c, uint8_t i, int cx, int cy, int r = 58) {
     if (c.kind != CareKind::Feed || c.variant != kFeedVariantMooncake ||
         c.options[i] != static_cast<uint16_t>(CareArt::FestiveTreat))
         return false;
-    SeasonalFoodIcon(f, 9, cx, cy, 58);
+    SeasonalFoodIcon(f, 9, cx, cy, r);
     return true;
 }
 
@@ -295,4 +300,48 @@ void SeasonalFoodIcon(MonoFrame& f, uint8_t picture, int cx, int cy, int r) {
         default:
             break;
     }
+}
+
+const char* CareOptionCardTitle(const CareView& c, uint16_t art) {
+    if (art == 0) return nullptr;
+    if (c.kind == CareKind::Bedsong) {
+        if (art == static_cast<uint16_t>(SoundArt::Lullaby)) return "摇篮曲";
+        if (art == static_cast<uint16_t>(PlayArt::Sleep)) return "直接睡";
+        return "睡前书";
+    }
+    if (art == static_cast<uint16_t>(CareArt::FestiveTreat)) {
+        return c.variant == kFeedVariantMooncake ? "圆月饼" : "甜粽子";
+    }
+    switch (art) {
+        case static_cast<uint16_t>(CareArt::Fish): return "小鱼";
+        case static_cast<uint16_t>(CareArt::Milk): return "牛奶";
+        case static_cast<uint16_t>(CareArt::Apple): return "苹果";
+        case static_cast<uint16_t>(CareArt::Carrot): return "胡萝卜";
+        case static_cast<uint16_t>(CareArt::Cookie): return "小饼干";
+        case static_cast<uint16_t>(CareArt::RiceBall): return "饭团";
+        case static_cast<uint16_t>(CareArt::Dumpling): return "热饺子";
+        case 631: return "小帽子";
+        case 632: return "蝴蝶结";
+        case 633: return "小皇冠";
+        case 634: return "小花朵";
+        case 635: return "暖围巾";
+        case 636: return "小领结";
+        case 637: return "星奖章";
+        case 638: return "圆眼镜";
+        case 639: return "太阳镜";
+        case 640: return "小窝床";
+        case 641: return "小台灯";
+        case 642: return "星星灯";
+        case 651: return "刷牙";
+        case 652: return "洗手";
+        case 653: return "收玩具";
+        case 654: return "喝温水";
+        case 655: return "自己穿";
+        case 656: return "吃蔬菜";
+        case 657: return "早睡觉";
+        case 658: return "读绘本";
+        case static_cast<uint16_t>(CareArt::Lock): return "待解锁";
+        default: break;
+    }
+    return nullptr;
 }
