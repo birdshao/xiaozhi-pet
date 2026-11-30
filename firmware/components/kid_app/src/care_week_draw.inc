@@ -11,6 +11,7 @@ void DiaryPageDots(MonoFrame& f, uint8_t page) {
 }
 
 void WeekDiaryScene(MonoFrame& f, const CareView& c) {
+    DrawZhCentered(f, 168, 56, "本周陪伴回顾", true, false, 1);
     CatHead(f, 150, 190, 60, Emotion::Happy, Eyes::Laugh);
     Accessories(f, c.worn, 0, 150, 190, 60);
     // Notebook frame (stays strictly at y >= 44, clear of y < 40 status boxes).
@@ -48,5 +49,6 @@ void WeekDiaryScene(MonoFrame& f, const CareView& c) {
             }
         }
     }
+    DrawZhCentered(f, 564, 374, "喂食 · 洗护 · 游戏 · 习惯", true, false, 1);
     DiaryPageDots(f, 1);
 }

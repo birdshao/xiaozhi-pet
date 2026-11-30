@@ -68,3 +68,72 @@ void MenuArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             break;
     }
 }
+
+// Short parent-legible title (2..4 Chinese chars) for level-1 category cards,
+// level-2 game entry cards, course result cards, and care menu cards.
+const char* MenuEntryCardTitle(uint16_t art) {
+    if (art == 0) return nullptr;
+    switch (art) {
+        // Level-1 play menu categories & course result cards
+        case static_cast<uint16_t>(MenuArt::Today): return "今日推荐";
+        case static_cast<uint16_t>(MenuArt::Brain): return "动脑筋";
+        case static_cast<uint16_t>(MenuArt::Move): return "动一动";
+        case static_cast<uint16_t>(MenuArt::Sound): return "听声音";
+        case static_cast<uint16_t>(MenuArt::Courses): return "小课堂";
+        case static_cast<uint16_t>(CareArt::Sticker): return "贴纸册";
+        case static_cast<uint16_t>(MenuArt::Replay): return "再玩一次";
+        case static_cast<uint16_t>(MenuArt::Home): return "回主页";
+        // Level-2 play menu games & pilot courses
+        case static_cast<uint16_t>(GameArt::Star): return "小问答";
+        case static_cast<uint16_t>(GameArt::BallBig): return "滚小球";
+        case static_cast<uint16_t>(GameArt::Cat): return "躲猫猫";
+        case static_cast<uint16_t>(MicArt::CandleLit): return "吹蜡烛";
+        case static_cast<uint16_t>(MicArt::Hand): return "拍拍手";
+        case static_cast<uint16_t>(GameArt::Triangle): return "找形状";
+        case static_cast<uint16_t>(GameArt::Dots3): return "数一数";
+        case static_cast<uint16_t>(PlayArt::Moon): return "昼与夜";
+        case static_cast<uint16_t>(GameArt::Blocks4): return "翻翻乐";
+        case static_cast<uint16_t>(PlayArt::BabyCat): return "找宝宝";
+        case static_cast<uint16_t>(PlayArt::Apple): return "分一分";
+        case PlayTreeArt(3): return "摇果树";
+        case PlayShadowArt(static_cast<uint16_t>(GameArt::Star)): return "找影子";
+        case static_cast<uint16_t>(PlayArt::Statue): return "木头人";
+        case static_cast<uint16_t>(PlayArt::Sun): return "看天气";
+        case PlayArrowArt(0, 3): return "辨左右";
+        case static_cast<uint16_t>(PlayArt::Pos2): return "找不同";
+        case PlayDiceArt(5): return "摇骰子";
+        case static_cast<uint16_t>(PlayArt::Dots6): return "六牌记忆";
+        case PlaySizedArt(0, 2): return "排大小";
+        case PlayPatternArt(0, 0, 1, 0): return "找规律";
+        case static_cast<uint16_t>(PlayArt::Carrot): return "走迷宫";
+        case PlayClockArt(3, false): return "认时钟";
+        case static_cast<uint16_t>(SoundArt::Parrot): return "学说话";
+        case static_cast<uint16_t>(SoundArt::Song): return "儿歌台";
+        case static_cast<uint16_t>(MenuArt::Envelope): return "小邮局";
+        case static_cast<uint16_t>(GameArt::Dog): return "听动物";
+        case static_cast<uint16_t>(SoundArt::AnimalEar): return "猜动物";
+        case static_cast<uint16_t>(SoundArt::CarHorn): return "猜车声";
+        case static_cast<uint16_t>(SoundArt::Xylophone): return "猜乐器";
+        case static_cast<uint16_t>(SoundArt::Bell): return "猜声音";
+        case static_cast<uint16_t>(SoundArt::Drum): return "节奏队";
+        case static_cast<uint16_t>(PlayArt::FaceHappy): return "猜心情";
+        case PlayOddRowArt(0, 0, 0, 2): return "找不同类";
+        case PlayWhereSceneArt(2, 1): return "在哪里";
+        case static_cast<uint16_t>(PlayArt::TrafficGo): return "讲安全";
+        case static_cast<uint16_t>(PlayArt::CompareMore): return "比多少";
+        case PlayHalfArt(3, false): return "拼一半";
+        case PlaySeqStripArt(0, 2): return "排顺序";
+        case PlayAddSubArt(2, false, 1, 0): return "加减法";
+        // Care menu entries
+        case static_cast<uint16_t>(CareArt::Fish): return "喂食";
+        case static_cast<uint16_t>(CareArt::Bubbles): return "洗澡";
+        case static_cast<uint16_t>(CareArt::Comb): return "梳毛";
+        case static_cast<uint16_t>(CareArt::Feather): return "挠痒痒";
+        case static_cast<uint16_t>(CareArt::Hanger): return "换新衣";
+        case static_cast<uint16_t>(CareArt::Check): return "好习惯";
+        case static_cast<uint16_t>(SoundArt::ToothBrush): return "刷牙";
+        case static_cast<uint16_t>(SoundArt::HandWash): return "洗手";
+        default: break;
+    }
+    return nullptr;
+}

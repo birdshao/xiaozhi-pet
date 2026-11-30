@@ -63,7 +63,12 @@ void ShelfCover(MonoFrame& f, const ShelfCard& card, int x, bool selected) {
 }
 
 void ShelfPicture(MonoFrame& f, const ShelfView& view) {
-    if (view.bedtime) Moon(f, 400, 84, 32, true);
+    if (view.bedtime) {
+        Moon(f, 400, 80, 30, true);
+        DrawZhCentered(f, 400, 118, "睡前绘本架 · 安静伴读", true, false, 1);
+    } else {
+        DrawZhCentered(f, 400, 96, "绘本书架 · 拨轮挑书阅读", true, false, 1);
+    }
     for (size_t i = 0; i < ShelfView::kVisible; ++i) {
         if (!view.cards[i].present) continue;
         const int x = kShelfCardX0 + static_cast<int>(i) * (kShelfCardW + kShelfCardGap);

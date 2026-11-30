@@ -150,6 +150,11 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
 
     // Pattern card: draws the 2..4 drum / shaker beats in sequence.
     RoundRectRing(f, kCardX, kCardY, kCardW, kCardH, 28, 6);
+    DrawZhCentered(f, 482, 280,
+                   cheer    ? "节奏跟得真棒"
+                   : listen ? "按拨轮或轻摇跟拍"
+                            : "先听团团打节奏",
+                   true, false, 1);
     const int pitch = beats == 2 ? 116 : beats == 3 ? 84 : 64;
     const int icon_r = beats == 2 ? 42 : beats == 3 ? 34 : 27;
     const int x0 = 482 - (beats - 1) * pitch / 2;

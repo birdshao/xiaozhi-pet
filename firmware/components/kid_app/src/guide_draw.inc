@@ -234,6 +234,25 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
     }
 }
 
+const char* ActionHintMicroLabel(ActionHint hint, bool rhythm_listen) {
+    if (rhythm_listen) return "敲击跟拍";
+    switch (hint) {
+        case ActionHint::DialSelectPress: return "拨轮选卡";
+        case ActionHint::DialPressHoldBack: return "选卡·返回";
+        case ActionHint::BootTalk: return "按侧键说";
+        case ActionHint::HoldDialRecord: return "按住说话";
+        case ActionHint::PressToStart: return "轻按开始";
+        case ActionHint::TiltBoard: return "左右倾斜";
+        case ActionHint::ShakeGentle: return "轻轻摇晃";
+        case ActionHint::FlipFaceDown: return "翻面朝下";
+        case ActionHint::FlipFaceUp: return "翻回正面";
+        case ActionHint::MicBlow: return "吹一口气";
+        case ActionHint::MicClap: return "拍拍小手";
+        case ActionHint::None: break;
+    }
+    return nullptr;
+}
+
 void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
     const ActionHint hint = EffectiveSceneActionHint(model);
     if (hint == ActionHint::None) return;
@@ -259,5 +278,14 @@ void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
         DrawRhythmTapHintGlyph(f, cx, cy);
     } else {
         DrawActionHintGlyph(f, hint, cx, cy);
+    }
+    if (const char* micro = ActionHintMicroLabel(hint, rhythm_listen)) {
+        const int label_y = diary ? 120 : 124;
+        const int w = MeasureZhTextWidth(micro, 1);
+        int x0 = cx - w / 2;
+        if (x0 < 6) x0 = 6;
+        if (x0 + w > kW - 6) x0 = kW - 6 - w;
+        FillRoundRect(f, x0 - 2, label_y - 1, w + 4, kZhFontHeight + 1, 3, false);
+        DrawZhText(f, x0, label_y, micro, true, 1);
     }
 }
