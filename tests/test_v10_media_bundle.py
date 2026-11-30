@@ -199,8 +199,199 @@ class V10MediaBundleTests(unittest.TestCase):
             for item in group["items"]:
                 self.assertEqual(item["status"], "draft_for_parent_audition")
                 self.assertIs(item["approved"], False)
+                self.assertTrue(item["tts_engine"])
+                self.assertTrue(item["voice_name"])
                 self.assertTrue(item["text"].strip())
                 self._assert_valid_wav(item["audio"])
+
+        # Role assignment sanity check
+        guide_roles = {it["voice_role"] for it in groups["action_guide"]["items"]}
+        rule_roles = {it["voice_role"] for it in groups["game_rules"]["items"]}
+        self.assertEqual(guide_roles, {"child_partner"})
+        self.assertEqual(rule_roles, {"child_partner"})
+        comp_roles = {it["voice_role"] for it in groups["daily_companion"]["items"]}
+        self.assertEqual(comp_roles, {"child_partner", "story_sister", "bedtime_warm"})
+
+    def test_pure_visual_course_screen_and_all_38_clue_habit_icons(self):
+        all_38_icons = (
+            "rabbit", "frog", "bee",
+            "clue_cat_paw", "clue_rabbit_carrot", "clue_bird_nest", "clue_bee_flower",
+            "clue_frog_lily", "clue_dog_bone", "clue_fish_bubbles",
+            "clue_dirty_hands", "clue_sweet_bedtime", "clue_messy_toys", "clue_sneeze_nose",
+            "clue_hot_sun", "clue_morning_sun", "clue_sweaty_cup", "clue_sleepy_moon",
+            "clue_shape_wheel", "clue_shape_window", "clue_shape_tent", "clue_shape_night_star", "clue_shape_gift_heart",
+            "clue_size_big", "clue_size_small",
+            "habit_wash_soap", "habit_toothbrush", "habit_toy_box", "habit_tissue",
+            "habit_sun_hat", "habit_warm_water", "habit_sleep_bed", "habit_share_hands",
+            "habit_mud_apple", "habit_candy_jar", "habit_kick_ball", "habit_ice_cone", "habit_loud_drum",
+        )
+        with tempfile.TemporaryDirectory(prefix="clue_icons_") as tmp:
+            p_dir = Path(tmp)
+            for icon_name in all_38_icons:
+                q_path = p_dir / f"q_{icon_name}.png"
+                q_path.write_bytes(build_v10_media_bundle._render_course_card(icon_name, 320, 180, is_question=True))
+                with Image.open(q_path) as im:
+                    self.assertEqual(im.size, (320, 180))
+                    # Must contain both dark ink and paper white pixels
+                    extrema = im.convert("L").getextrema()
+                    self.assertLess(extrema[0], 40, f"{icon_name} missing dark ink")
+                    self.assertGreater(extrema[1], 240)
+
+            screen_path = p_dir / "screen_clue.png"
+            screen_path.write_bytes(
+                build_v10_media_bundle._render_course_screen(
+                    1, 10, "clue_cat_paw", [{"art": "cat"}, {"art": "rabbit"}, {"art": "frog"}]
+                )
+            )
+            with Image.open(screen_path) as sim:
+                self.assertEqual(sim.size, (800, 480))
+                # Left region (x=40..270, y=40..255) contains half-body TuanTuan ink & blush
+                mascot_crop = sim.convert("L").crop((40, 40, 270, 255))
+                self.assertLess(mascot_crop.getextrema()[0], 30)
+
+    def test_generic_kpb2_v4_extraction_on_tuantuan_stories(self):
+        sample_story = {
+            "book_id": "tuantuan_magic_fixture",
+            "content_id": 1099,
+            "revision": 1,
+            "title": "团团小花园机关书",
+            "pages": [
+                {
+                    "text": "摇一摇小水壶，给花苞浇浇水吧。",
+                    "art": {"bg": "garden", "props": [["watering_can", 520, 260, 44]], "cat": [240, 220, 56, "happy", 1], "foreground": []},
+                    "action": "shake",
+                    "reveal_art": {"bg": "garden", "props": [["flower", 520, 250, 48], ["butterfly", 580, 160, 28]], "cat": [240, 220, 56, "surprised", 1], "foreground": []},
+                    "interaction": {
+                        "action": "shake",
+                        "button_label_zh": "模拟摇一摇洒水壶",
+                        "instruction_zh": "轻轻摇一摇洒水壶，花苞绽放出大花朵与蝴蝶！",
+                    },
+                },
+                {"text": "小蝴蝶飞来和团团打招呼。", "art": {"bg": "garden", "props": [["butterfly", 460, 180, 32]], "cat": [260, 220, 56, "happy", 1], "foreground": []}},
+                {"text": "团团蹲下来闻了闻香香的花。", "art": {"bg": "garden", "props": [["flower", 480, 260, 46]], "cat": [280, 225, 56, "happy", 1], "foreground": []}},
+                {"text": "微风吹过，花园里真热闹呀。", "art": {"bg": "garden", "props": [["sun", 640, 100, 42]], "cat": [300, 220, 56, "happy", 0], "foreground": []}},
+                {"text": "傍晚到了，团团挥挥手回家啦。", "art": {"bg": "day", "props": [["cloud", 220, 100, 44]], "cat": [400, 220, 58, "happy", 0], "foreground": []}},
+            ],
+        }
+        with tempfile.TemporaryDirectory(prefix="v4_story_ext_") as tmp:
+            out_dir = Path(tmp) / "media"
+            eng = build_v10_media_bundle.BatchSpeechEngine("tone", Path(tmp) / "cache", quick=True)
+            manifest = build_v10_media_bundle.export_books(out_dir, eng, extra_stories=[sample_story])
+            by_id = {b["id"]: b for b in manifest["books"]}
+            self.assertIn("tuantuan_magic_fixture", by_id)
+            bk = by_id["tuantuan_magic_fixture"]
+            self.assertTrue(bk["interactive"])
+            self.assertEqual(bk["kpb_version"], 4)
+            self.assertIn("✨ 机关互动", bk["badges"])
+            self.assertIs(bk["approved"], False)
+            p1 = bk["pages"][0]
+            self.assertIsNotNone(p1["interaction"])
+            self.assertEqual(p1["interaction"]["action"], "shake")
+            self.assertEqual(p1["interaction"]["button_label_zh"], "模拟摇一摇洒水壶")
+            before_p = out_dir / p1["interaction"]["before_image"]
+            after_p = out_dir / p1["interaction"]["after_reveal_image"]
+            reveal_w = out_dir / p1["interaction"]["reveal_audio"]
+            self.assertTrue(before_p.is_file() and after_p.is_file() and reveal_w.is_file())
+            self.assertNotEqual(before_p.read_bytes(), after_p.read_bytes())
+
+    def test_neural_multi_role_batch_engine_miniaudio_cache_and_fallback(self):
+        import array
+        from types import SimpleNamespace
+        from content_pipeline import speech as cp_speech
+
+        calls: list[tuple[str, str, str, str]] = []
+        fail_texts = {"断网测试单句回退"}
+
+        class FakeCommunicate:
+            def __init__(self, text: str, voice: str, rate: str = "+0%", pitch: str = "+0Hz"):
+                self.text = text
+                self.voice = voice
+                self.rate = rate
+                self.pitch = pitch
+
+            async def stream(self):
+                calls.append((self.text, self.voice, self.rate, self.pitch))
+                if self.text in fail_texts:
+                    raise RuntimeError("simulated transient network outage")
+                yield {"type": "audio", "data": f"FAKE_MP3:{self.voice}:{self.rate}:{self.text}".encode("utf-8")}
+
+        async def fake_list_voices():
+            return [
+                {"ShortName": "zh-CN-XiaoshuangNeural"},
+                {"ShortName": "zh-CN-XiaoyiNeural"},
+                {"ShortName": "zh-CN-XiaoxiaoNeural"},
+            ]
+
+        def fake_decode(mp3_bytes: bytes, output_format=None, nchannels=1, sample_rate=24000):
+            assert nchannels == 1 and sample_rate == 24000
+            samples = array.array("h", [1200 if (i % 24 < 12) else -1200 for i in range(4800)])
+            return SimpleNamespace(samples=samples, num_frames=4800, sample_rate=24000, nchannels=1)
+
+        fake_edge_mod = SimpleNamespace(Communicate=FakeCommunicate, list_voices=fake_list_voices)
+        fake_mini_mod = SimpleNamespace(
+            SampleFormat=SimpleNamespace(SIGNED16="SIGNED16"),
+            decode=fake_decode,
+        )
+
+        with tempfile.TemporaryDirectory(prefix="neural_tts_test_") as tmp:
+            ws = Path(tmp)
+            cache_dir = ws / "persistent_cache"
+            out_dir = ws / "out"
+
+            with patch.dict(sys.modules, {"edge_tts": fake_edge_mod, "miniaudio": fake_mini_mod}):
+                # 1) Direct speech._edge_backend pure-Python miniaudio path without ffmpeg
+                with patch("content_pipeline.speech.shutil.which", return_value=None), patch.dict(
+                    sys.modules, {"imageio_ffmpeg": None}
+                ):
+                    direct_wav = out_dir / "direct_edge.wav"
+                    cp_speech._edge_backend("小团团你好呀", direct_wav, "zh-CN-XiaoyiNeural", rate="-6%")
+                    self.assertTrue(build_v10_media_bundle._valid_wav_file(direct_wav))
+
+                # 2) Multi-role concurrent BatchSpeechEngine + per-clip SAPI fallback
+                eng = build_v10_media_bundle.BatchSpeechEngine("edge", cache_dir)
+                w_child = out_dir / "child.wav"
+                w_sister = out_dir / "sister.wav"
+                w_bed = out_dir / "bedtime.wav"
+                w_fb = out_dir / "fallback.wav"
+                eng.enqueue("上下拨一拨选卡片。", w_child, role="child_partner")
+                eng.enqueue("欢迎来到图形配对课堂！", w_sister, role="story_sister")
+                eng.enqueue("月亮升起来啦，晚安好梦。", w_bed, role="bedtime_warm")
+                eng.enqueue("断网测试单句回退", w_fb, role="story_sister")
+
+                def fake_sapi_fallback(failed_items):
+                    for it in failed_items:
+                        pcm = build_v10_media_bundle._synth_tone_pcm(it["text"], quick=True)
+                        build_v10_media_bundle._write_pcm16_wav(it["out_path"], pcm)
+                        meta = {
+                            "tts_engine": "windows-sapi-fallback",
+                            "voice_name": "Microsoft Huihui Desktop",
+                            "requested_voice": it["requested_voice"],
+                            "voice_role": it["role"],
+                            "rate": "0",
+                        }
+                        eng._resolved_meta[it["key"]] = meta
+                        eng._sidecar_path(it["key"]).write_text(json.dumps(meta), encoding="utf-8")
+
+                with patch.object(eng, "_run_sapi_fallback_for_failed_edge_items", side_effect=fake_sapi_fallback):
+                    synthesized_n = eng.flush()
+                self.assertEqual(synthesized_n, 4)
+
+                self.assertEqual(eng.meta_for(w_child)["voice_name"], "zh-CN-XiaoshuangNeural")
+                self.assertEqual(eng.meta_for(w_child)["rate"], "-5%")
+                self.assertEqual(eng.meta_for(w_sister)["voice_name"], "zh-CN-XiaoyiNeural")
+                self.assertEqual(eng.meta_for(w_sister)["rate"], "-6%")
+                self.assertEqual(eng.meta_for(w_bed)["voice_name"], "zh-CN-XiaoxiaoNeural")
+                self.assertEqual(eng.meta_for(w_bed)["rate"], "-12%")
+                self.assertEqual(eng.meta_for(w_fb)["tts_engine"], "windows-sapi-fallback")
+
+                # 3) Second engine sharing persistent disk cache hits 100% SHA256 cache (0 network calls)
+                calls.clear()
+                eng2 = build_v10_media_bundle.BatchSpeechEngine("edge", cache_dir)
+                w_child_2 = out_dir / "child_copy.wav"
+                eng2.enqueue("上下拨一拨选卡片。", w_child_2, role="child_partner")
+                self.assertEqual(eng2.flush(), 0)
+                self.assertEqual(len(calls), 0)
+                self.assertEqual(eng2.meta_for(w_child_2)["voice_name"], "zh-CN-XiaoshuangNeural")
 
     def test_cli_entrypoint_runs_cleanly(self):
         with tempfile.TemporaryDirectory(prefix="cli_v10_bundle_") as tmp:

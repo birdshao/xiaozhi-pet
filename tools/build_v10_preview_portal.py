@@ -313,6 +313,10 @@ def normalize_voices(voices_raw: Any, *, preview_root: Path, manifest_dir: Path)
                 "when_zh": when_str,
                 "text": text,
                 "audio": audio_rel,
+                "tts_engine": _first_str(item, ("tts_engine", "provider"), ""),
+                "voice_name": _first_str(item, ("voice_name", "voice"), ""),
+                "voice_role": _first_str(item, ("voice_role",), ""),
+                "rate": _first_str(item, ("rate",), ""),
                 "approved": False,
                 "status": _first_str(item, ("status",), "draft_for_parent_audition"),
                 "hint": _first_str(item, ("hint", "action_hint", "scene"), ""),
@@ -1029,10 +1033,13 @@ def normalize_books(books_raw: Any, *, preview_root: Path, manifest_dir: Path) -
             or has_kpb4
         )
 
+        if b.get("interactive") is True:
+            has_kpb4 = True
+
         tags: list[str] = []
         filter_keys: list[str] = []
         if has_kpb4:
-            tags.append("KPB2 v4 页内互动书")
+            tags.append("✨ 机关互动")
             filter_keys.append("kpb4")
         if has_branch:
             tags.append("分支选择绘本")
@@ -1060,6 +1067,9 @@ def normalize_books(books_raw: Any, *, preview_root: Path, manifest_dir: Path) -
                 "cover_image": cover_rel or (pages[0]["image"] if pages else ""),
                 "note": _first_str(b, ("note", "positioning", "category_zh", "summary", "description", "subtitle_zh"), " · ".join(tags)),
                 "is_new": is_new,
+                "interactive": has_kpb4,
+                "tts_engine": _first_str(b, ("tts_engine",), ""),
+                "voice_name": _first_str(b, ("voice_name", "voice"), ""),
                 "tags": tags,
                 "filter_keys": filter_keys,
                 "pages": pages,
@@ -1357,6 +1367,8 @@ def check_js_syntax_with_node(html_text: str) -> bool:
 def build_portal(
     preview_root: Path,
     *,
+    firmware_dir: Path | None = None,
+    media_dir: Path | None = None,
     firmware_manifest: Path | None = None,
     courses_manifest: Path | None = None,
     books_manifest: Path | None = None,
@@ -1369,10 +1381,13 @@ def build_portal(
     preview_root = Path(preview_root).resolve()
     preview_root.mkdir(parents=True, exist_ok=True)
 
-    fw_path = firmware_manifest or (preview_root / "firmware_assets" / "manifest.json")
-    courses_path = courses_manifest or (preview_root / "media_assets" / "courses_manifest.json")
-    books_path = books_manifest or (preview_root / "media_assets" / "books_manifest.json")
-    voices_path = voices_manifest or (preview_root / "media_assets" / "voices_manifest.json")
+    fw_base = Path(firmware_dir).resolve() if firmware_dir else (preview_root / "firmware_assets")
+    media_base = Path(media_dir).resolve() if media_dir else (preview_root / "media_assets")
+
+    fw_path = firmware_manifest or (fw_base / "manifest.json")
+    courses_path = courses_manifest or (media_base / "courses_manifest.json")
+    books_path = books_manifest or (media_base / "books_manifest.json")
+    voices_path = voices_manifest or (media_base / "voices_manifest.json")
 
     if strict:
         missing_manifests = [p for p in (fw_path, courses_path, books_path, voices_path) if not p.is_file()]
@@ -1405,11 +1420,16 @@ def build_portal(
     game_screens_count = sum(1 for s in screens if s["tab1_group"] == "game")
     distinct_games = rule_game_count if rule_game_count > 0 else game_screens_count
 
+    tts_engine_meta = _first_str(voices_raw, ("tts_engine", "tts_backend"), "") if isinstance(voices_raw, dict) else ""
+    voice_name_meta = _first_str(voices_raw, ("voice_name", "voice"), "") if isinstance(voices_raw, dict) else ""
+
     portal_data: dict[str, Any] = {
         "meta": {
             "schema": "tuantuan_v10_preview_portal_v1",
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "title": "团团智能宠物 V9–V10 全景画面与课程绘本试听检阅台",
+            "tts_engine": tts_engine_meta,
+            "voice_name": voice_name_meta,
         },
         "stats": {},
         "screens": screens,
@@ -1431,6 +1451,7 @@ def build_portal(
         "total_courses": len(courses),
         "total_course_rounds": sum(len(c["rounds"]) for c in courses),
         "total_books": len(books),
+        "total_interactive_books": sum(1 for b in books if "kpb4" in b.get("filter_keys", [])),
         "total_book_pages": sum(len(b["pages"]) for b in books),
         "total_voices": len(voices),
         "total_png_files": len(png_refs),
@@ -1526,6 +1547,8 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_PREVIEW_ROOT,
         help="Preview bundle root containing firmware_assets/ and media_assets/",
     )
+    parser.add_argument("--firmware-dir", type=Path, default=None, help="Directory containing firmware manifest.json")
+    parser.add_argument("--media-dir", type=Path, default=None, help="Directory containing courses/books/voices manifests")
     parser.add_argument("--firmware-manifest", type=Path, default=None)
     parser.add_argument("--courses-manifest", type=Path, default=None)
     parser.add_argument("--books-manifest", type=Path, default=None)
@@ -1554,6 +1577,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         report = build_portal(
             args.preview_root,
+            firmware_dir=args.firmware_dir,
+            media_dir=args.media_dir,
             firmware_manifest=args.firmware_manifest,
             courses_manifest=args.courses_manifest,
             books_manifest=args.books_manifest,
