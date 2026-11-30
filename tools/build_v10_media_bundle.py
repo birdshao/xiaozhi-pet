@@ -236,6 +236,9 @@ def _pil():
     return Image, ImageDraw, ImageFont
 
 
+_load_cjk_font = tuantuan_series._load_cjk_font
+
+
 def _normalize_tts_mode(tts: str) -> str:
     mapping = {
         "sapi": "sapi",
@@ -1689,31 +1692,192 @@ def _draw_dial_select_guide_icon(draw, cx: int, cy: int, ink: int = 18) -> None:
     draw.polygon([(cx, cy + 26), (cx - 9, cy + 15), (cx + 9, cy + 15)], fill=ink)
 
 
+COURSE_OPTION_PAIR_TAGS_ZH: dict[tuple[str, str], str] = {
+    ("habit_wash_soap", "用香皂流动水洗净手"): "洗手",
+    ("habit_wash_soap", "搓出泡泡把小手洗干净"): "勤洗手",
+    ("habit_mud_apple", "脏着小手直接抓东西"): "抓苹果",
+    ("habit_mud_apple", "不洗手直接拿苹果啃"): "直接啃",
+    ("habit_mud_apple", "往衣服袖子上乱蹭"): "蹭袖子",
+    ("habit_toothbrush", "拿起小牙刷认真刷牙"): "刷牙",
+    ("habit_toothbrush", "早起刷牙洗脸精神好"): "刷牙洗脸",
+    ("habit_candy_jar", "抱着糖果罐去睡觉"): "抱糖罐",
+    ("habit_candy_jar", "赖床先吃一大把糖果"): "吃糖果",
+    ("habit_candy_jar", "只吃甜甜硬糖不喝水"): "吃硬糖",
+    ("habit_toy_box", "把玩具收进收纳箱"): "收玩具",
+    ("habit_kick_ball", "在屋里乱踢乱丢玩具"): "乱踢球",
+    ("habit_kick_ball", "在床上蹦蹦跳不肯睡"): "蹦蹦跳",
+    ("habit_kick_ball", "把球踢远谁也不给碰"): "踢走球",
+    ("habit_kick_ball", "拿着食物到处跑着吃"): "跑着吃",
+    ("habit_tissue", "抽出干净纸巾捂嘴擦鼻"): "用纸巾",
+    ("habit_sun_hat", "戴好宽檐遮阳帽"): "遮阳帽",
+    ("habit_ice_cone", "空着肚子猛吃大冰块"): "吃冰块",
+    ("habit_ice_cone", "一口气吞下好多冰块"): "吞冰块",
+    ("habit_loud_drum", "大中午在烈日下疯跑"): "烈日疯跑",
+    ("habit_loud_drum", "闭着眼乱敲鼓发脾气"): "发脾气",
+    ("habit_loud_drum", "大声吵闹把朋友推开"): "吵闹推人",
+    ("habit_loud_drum", "半夜敲小鼓大喊大叫"): "敲小鼓",
+    ("habit_warm_water", "慢慢喝杯温白开水"): "喝温水",
+    ("habit_share_hands", "双手递过去友爱轮流玩"): "轮流玩",
+    ("habit_sleep_bed", "盖好星星被子安静入睡"): "盖被睡",
+}
+
+COURSE_ART_TAGS_ZH: dict[str, str] = {
+    "cat": "小猫",
+    "dog": "小狗",
+    "bird": "小鸟",
+    "fish": "小鱼",
+    "rabbit": "小兔",
+    "bunny": "小兔",
+    "frog": "小青蛙",
+    "bee": "小蜜蜂",
+    "circle": "圆形",
+    "square": "正方形",
+    "triangle": "三角形",
+    "star": "星星",
+    "heart": "爱心",
+    "ball_big": "大球",
+    "ball_small": "小球",
+    "circle_small": "小圆",
+    "circle_medium": "中圆",
+    "circle_large": "大圆",
+    "square_small": "小方",
+    "square_medium": "中方",
+    "square_large": "大方",
+    "triangle_small": "小三角",
+    "triangle_medium": "中三角",
+    "triangle_large": "大三角",
+    "star_small": "小星",
+    "star_medium": "中星",
+    "star_large": "大星",
+    "heart_small": "小爱心",
+    "heart_medium": "中爱心",
+    "heart_large": "大爱心",
+    "blocks1": "一块积木",
+    "blocks2": "两块积木",
+    "blocks3": "三块积木",
+    "blocks4": "四块积木",
+    "blocks5": "五块积木",
+    "dots1": "一个圆点",
+    "dots2": "两个圆点",
+    "dots3": "三个圆点",
+    "dots4": "四个圆点",
+    "dots5": "五个圆点",
+    "habit_wash_soap": "洗手",
+    "habit_mud_apple": "抓苹果",
+    "habit_toothbrush": "刷牙",
+    "habit_candy_jar": "抱糖罐",
+    "habit_toy_box": "收玩具",
+    "habit_kick_ball": "乱踢球",
+    "habit_tissue": "用纸巾",
+    "habit_sun_hat": "遮阳帽",
+    "habit_ice_cone": "吃冰块",
+    "habit_loud_drum": "敲小鼓",
+    "habit_warm_water": "喝温水",
+    "habit_share_hands": "轮流玩",
+    "habit_sleep_bed": "盖被睡",
+}
+
+COURSE_CLUE_FALLBACK_HINTS_ZH: dict[str, str] = {
+    "clue_cat_paw": "梅花肉垫脚印和小毛线球，走路静悄悄的是谁？",
+    "clue_rabbit_carrot": "草丛边放着大胡萝卜和长耳朵剪影，是谁藏在里面？",
+    "clue_bird_nest": "高高树枝上搭着圆草窝和小蛋宝宝，这是谁的家？",
+    "clue_dog_bone": "小木屋门口放着香喷喷的肉骨头，帮家里看门的是谁？",
+    "clue_fish_bubbles": "摇晃水草旁冒出圆圆小水泡，住在水里游呀游的是谁？",
+    "clue_bee_flower": "花朵旁挂着六角形蜂巢，勤劳采花蜜的是谁？",
+    "clue_frog_lily": "池塘里飘着大荷叶，爱蹲在上面呱呱唱歌的是谁？",
+    "clue_dirty_hands": "小手沾满泥巴脏兮兮，开饭前应该先做什么？",
+}
+
+_COURSE_OPENING_PREFIX_RE = re.compile(
+    r"^(?:动物侦探出发啦！|好习惯课堂开课啦！|图形小课堂热身开始！|欢迎一起比一比！|"
+    r"搭高塔开始啦！|数感课堂开始啦！|进阶找线索喽！|进阶到三张卡喽！|"
+    r"圆点小挑战：|最后一题大挑战：|最后一题[！：]|再看线索图：)"
+)
+
+
+def _short_course_option_tag_zh(art_name: str, raw_label: str = "") -> str:
+    lbl = raw_label.strip()
+    if (art_name, lbl) in COURSE_OPTION_PAIR_TAGS_ZH:
+        return COURSE_OPTION_PAIR_TAGS_ZH[(art_name, lbl)]
+    if art_name in COURSE_ART_TAGS_ZH:
+        return COURSE_ART_TAGS_ZH[art_name]
+    if lbl and len(lbl) <= 4:
+        return lbl
+    return lbl[:3] if lbl else art_name[:4]
+
+
+def _concise_course_prompt_zh(prompt_text: str, question_art: str = "") -> str:
+    clean = prompt_text.strip()
+    if not clean:
+        return COURSE_CLUE_FALLBACK_HINTS_ZH.get(question_art, "看一看上方线索图，选出对应的卡片吧")
+    if "【小猫叫声" in clean:
+        return "听小猫“喵喵”叫声，找一找是谁在叫？"
+    if "【小狗叫声" in clean:
+        return "听小狗“汪汪”叫声，找一找是谁在叫？"
+    if "【小鸟叫声" in clean:
+        return "听小鸟“啾啾”叫声，找一找是谁在叫？"
+    clean = re.sub(r"^【[^】]+】", "", clean).strip()
+    clean = _COURSE_OPENING_PREFIX_RE.sub("", clean).strip()
+    # Join two short sentences cleanly on one line
+    if "。" in clean[:-1]:
+        clean = clean[:-1].replace("。", "，") + clean[-1]
+    # Gently condense multi-clause prompts > 27 chars while keeping clue + question intact
+    if len(clean) > 27 and "，" in clean:
+        clauses = [c.strip() for c in clean.split("，") if c.strip()]
+        if len(clauses) >= 3:
+            tail2 = "，".join(clauses[-2:])
+            if len(tail2) >= 12:
+                clean = tail2
+    return clean
+
+
+def _draw_centered_text(draw, cx: float, y_mid: float, text: str, *, font, fill: int) -> None:
+    bbox = draw.textbbox((0, 0), text, font=font)
+    tw = bbox[2] - bbox[0]
+    tx = round(cx - tw / 2.0 - bbox[0])
+    ty = round(y_mid - (bbox[1] + bbox[3]) / 2.0)
+    draw.text((tx, ty), text, fill=fill, font=font)
+
+
 def _render_course_screen(
     round_idx: int,
     round_total: int,
     question_art: str,
     options: list[dict],
+    *,
+    course_title: str = "",
+    prompt_text: str = "",
 ) -> bytes:
-    """Render an authentic, text-free 800x480 ePaper course round screen matching device GameView."""
+    """Render an 800x480 ePaper course round screen with subtle parent co-learning cues."""
     image_mod, draw_mod, _ = _pil()
     # Warm off-white e-ink paper background ( luminance 245 )
     img = image_mod.new("L", (SCREEN_W, SCREEN_H), 245)
     d = draw_mod.Draw(img)
     ink = 18
 
+    font_header = _load_cjk_font(14)
+    font_hint = _load_cjk_font(16)
+    font_opt = _load_cjk_font(14)
+
+    # 0. Top-Center micro-header in y=[6..26]: light-grey course title & round counter
+    if font_header is not None:
+        title_str = course_title.strip() or "团团启蒙互动课"
+        header_line = f"{title_str} · 第 {round_idx}/{max(round_total, 1)} 题"
+        header_line = tuantuan_series._fit_single_line_zh(d, header_line, font_header, 520.0)
+        _draw_centered_text(d, SCREEN_W / 2.0, 16.0, header_line, font=font_header, fill=92)
+
     # 1. Left: half-body tabby TuanTuan (three stripes, dual-sparkle eyes, blush, collar bell, paws)
     _draw_halfbody_tuantuan(img, d, cx=156, head_cy=124, hr=60.0)
 
-    # 2. Top-Center/Right: large pure-visual question stem card (no text crammed on ePaper!)
-    qx0, qy0, qx1, qy1 = 334, 24, 634, 268
-    d.rounded_rectangle((qx0, qy0, qx1, qy1), radius=28, fill=252, outline=ink, width=5)
+    # 2. Top-Center/Right: large visual question stem card (clear breathing gap below y=26 & above y=258)
+    qx0, qy0, qx1, qy1 = 334, 30, 634, 252
+    d.rounded_rectangle((qx0, qy0, qx1, qy1), radius=26, fill=252, outline=ink, width=5)
     _draw_course_symbol(
         d,
         question_art,
         (qx0 + qx1) // 2,
         (qy0 + qy1) // 2,
-        radius=78.0,
+        radius=74.0,
         img=img,
     )
 
@@ -1725,7 +1889,7 @@ def _render_course_screen(
         col = k // rows_per_col
         row = k % rows_per_col
         px = 682 + col * 28
-        py = 44 + row * 34
+        py = 46 + row * 34
         r_num = k + 1
         if r_num < round_idx:
             d.ellipse((px - 7, py - 7, px + 7, py + 7), fill=ink, outline=ink)
@@ -1735,15 +1899,29 @@ def _render_course_screen(
         else:
             d.ellipse((px - 7, py - 7, px + 7, py + 7), fill=255, outline=ink, width=2)
 
-    _draw_dial_select_guide_icon(d, cx=766, cy=88, ink=ink)
+    _draw_dial_select_guide_icon(d, cx=766, cy=90, ink=ink)
 
-    # 4. Bottom: 2 or 3 pure-visual option cards with authentic double-border dial focus on card 0
+    # 3b. Parent co-learning one-line prompt strip in y=[258..288] (between stem card & option cards)
+    if font_hint is not None:
+        concise_q = _concise_course_prompt_zh(prompt_text, question_art)
+        full_hint = f"陪学提示：{concise_q}"
+        fitted_hint = tuantuan_series._fit_single_line_zh(d, full_hint, font_hint, 692.0)
+        hint_w = d.textlength(fitted_hint, font=font_hint)
+        strip_half = min(370.0, math.ceil(hint_w / 2.0 + 18.0))
+        hx0 = round(SCREEN_W / 2.0 - strip_half)
+        hx1 = round(SCREEN_W / 2.0 + strip_half)
+        d.rounded_rectangle((hx0, 259, hx1, 287), radius=12, fill=253, outline=140, width=2)
+        _draw_centered_text(d, SCREEN_W / 2.0, 273.0, fitted_hint, font=font_hint, fill=30)
+
+    # 4. Bottom: 2 or 3 option cards with double-border dial focus on card 0 + subtle 2-4 char label
     count = len(options)
     gap = 30
     card_w = 216
     total_w = count * card_w + (count - 1) * gap
     start_x = (SCREEN_W - total_w) // 2
-    oy0, oy1 = 296, 456
+    oy0, oy1 = 300, 460
+    sym_cy = 369 if font_opt is not None else (oy0 + oy1) // 2
+    sym_radius = 47.0 if font_opt is not None else 52.0
     for idx, opt in enumerate(options):
         x0 = start_x + idx * (card_w + gap)
         x1 = x0 + card_w
@@ -1757,10 +1935,15 @@ def _render_course_screen(
             d,
             opt["art"],
             (x0 + x1) // 2,
-            (oy0 + oy1) // 2,
-            radius=52.0,
+            sym_cy,
+            radius=sym_radius,
             img=img,
         )
+        if font_opt is not None:
+            short_tag = _short_course_option_tag_zh(str(opt.get("art", "")), str(opt.get("label", "")))
+            short_tag = tuantuan_series._fit_single_line_zh(d, short_tag, font_opt, float(card_w - 28))
+            if short_tag:
+                _draw_centered_text(d, (x0 + x1) / 2.0, 441.0, short_tag, font=font_opt, fill=68)
 
     buf = tempfile.SpooledTemporaryFile()
     img.save(buf, format="PNG")
@@ -1873,6 +2056,8 @@ def export_courses(output_dir: Path, engine: BatchSpeechEngine) -> dict:
                     total_rounds,
                     q_art,
                     rnd["options"],
+                    course_title=lesson["title"],
+                    prompt_text=prompt_text,
                 )
             )
 
@@ -2088,7 +2273,16 @@ def _extract_story_page_interaction(
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
                 tmp_after = Path(tf.name)
             try:
-                tuantuan_series.render_page(reveal_art_spec, tmp_after)
+                tuantuan_series.render_page(
+                    reveal_art_spec,
+                    tmp_after,
+                    caption_text=str(story_page.get("text", "")),
+                    book_id=book_id,
+                    page_number=p_num,
+                    action=action,
+                    revealed=True,
+                    question=story_page.get("question"),
+                )
                 _quantize_4grey_and_mono(tmp_after, after_out)
                 rendered_after = True
             finally:
@@ -2199,7 +2393,16 @@ def export_books(
                     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
                         raw_tmp = Path(tf.name)
                     try:
-                        tuantuan_series.render_page(page["art"], raw_tmp)
+                        tuantuan_series.render_page(
+                            page["art"],
+                            raw_tmp,
+                            caption_text=str(page.get("text", "")),
+                            book_id=book_id,
+                            page_number=p_num,
+                            action=page.get("action"),
+                            revealed=False,
+                            question=page.get("question"),
+                        )
                         _quantize_4grey_and_mono(raw_tmp, grey_file, mono_file)
                     finally:
                         raw_tmp.unlink(missing_ok=True)

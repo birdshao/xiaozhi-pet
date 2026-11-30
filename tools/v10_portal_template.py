@@ -2440,7 +2440,7 @@ JS_APP = r"""
         ? (
             '<div id="course-subtitle-bar" class="course-subtitle-bar">' +
               '<div style="flex:1;min-width:200px;">' +
-                '<div style="font-size:11.5px;color:var(--accent);font-weight:800;">🎙️ 语音题干字幕条（上方 800×480 墨水屏已升级为真机无字纯图标构图）</div>' +
+                '<div style="font-size:11.5px;color:var(--accent);font-weight:800;">🎙️ 语音题干字幕条（上方 800×480 墨水屏采用“主体大图标 + 边缘轻量家长陪学提示”构图）</div>' +
                 '<div class="course-subtitle-text">“' + esc(round.prompt_text || "请看题图，选出正确的卡片吧！") + '”</div>' +
               '</div>' +
               '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +

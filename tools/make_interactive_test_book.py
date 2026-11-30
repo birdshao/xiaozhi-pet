@@ -85,6 +85,13 @@ def _write_pages(root: Path) -> None:
     for ax, ay in ((482, 168), (548, 128), (612, 172), (542, 204)):
         p1_before.apple(ax, ay, 28)
     p1_before.tuantuan(218, 232, 84, "curious", 1, "point")
+    p1_before.draw_parent_caption(
+        "树上有红苹果，轻轻摇一摇。",
+        book_id=BOOK_ID,
+        page_number=1,
+        action="shake",
+        revealed=False,
+    )
     _save_art_pgm(p1_before, root / "page1.pgm")
 
     p1_after = tuantuan_series.Art()
@@ -99,10 +106,17 @@ def _write_pages(root: Path) -> None:
     # Rustling leaf arcs & fallen red apples resting on grass + basket!
     for lx, ly in ((462, 248), (636, 256)):
         p1_after.leaf(lx, ly, 22)
-    for ax, ay in ((428, 368), (502, 404), (602, 398), (668, 366)):
+    for ax, ay in ((428, 368), (502, 400), (602, 396), (668, 366)):
         d1a.arc((ax - 18, ay - 76, ax + 18, ay - 22), 250, 110, fill=0, width=3)
         p1_after.apple(ax, ay, 30)
     p1_after.tuantuan(218, 232, 84, "happy", 1, "cheer")
+    p1_after.draw_parent_caption(
+        "树上有红苹果，轻轻摇一摇。",
+        book_id=BOOK_ID,
+        page_number=1,
+        action="shake",
+        revealed=True,
+    )
     _save_art_pgm(p1_after, root / "page1_reveal.pgm")
 
     # Page 2 (face_down, grey): TuanTuan covers both eyes playing peekaboo -> opens paws under starry moon!
@@ -111,6 +125,13 @@ def _write_pages(root: Path) -> None:
     p2_before.window(628, 132, 78)
     p2_before.tuantuan(365, 224, 102, "peekaboo", 0, "cover_eyes")
     p2_before.speech_bubble(186, 128, 48)
+    p2_before.draw_parent_caption(
+        "团团捂住眼睛躲猫猫，扣下来再翻开看星星。",
+        book_id=BOOK_ID,
+        page_number=2,
+        action="face_down",
+        revealed=False,
+    )
     _save_art_pgm(p2_before, root / "page2.pgm")
 
     p2_after = tuantuan_series.Art()
@@ -119,15 +140,35 @@ def _write_pages(root: Path) -> None:
     for sx, sy, sr in ((132, 92, 24), (242, 68, 18), (488, 78, 22), (718, 196, 20), (146, 212, 18)):
         p2_after.star(sx, sy, sr, outline=0, width=3)
     p2_after.tuantuan(365, 224, 102, "curious", 1, "cheer")
+    p2_after.draw_parent_caption(
+        "团团捂住眼睛躲猫猫，扣下来再翻开看星星。",
+        book_id=BOOK_ID,
+        page_number=2,
+        action="face_down",
+        revealed=True,
+    )
     _save_art_pgm(p2_after, root / "page2_reveal.pgm")
 
     # Page 3 (dial_turn, mono + post-reveal preference question at y=336):
     # Star music box closed -> opens with spinning star & floating music notes!
+    p3_q = {
+        "prompt": "你最喜欢哪个小动物？",
+        "like_topic": "favorite_animal",
+        "options": [{"key": "cat", "label": "小猫"}, {"key": "rabbit", "label": "小兔子"}],
+    }
     p3_before = tuantuan_series.Art()
     p3_before.d.rectangle((0, 0, 800, 480), fill=255)
     p3_before.d.line((40, 306, 760, 306), fill=0, width=4)
     p3_before.tuantuan(204, 166, 62, "curious", 1, "point")
     _draw_music_box(p3_before, 520, 198, 78, opened=False)
+    p3_before.draw_parent_caption(
+        "星星八音盒静悄悄，转转拨轮听音符跳出来。",
+        book_id=BOOK_ID,
+        page_number=3,
+        action="dial_turn",
+        revealed=False,
+        question=p3_q,
+    )
     _save_art_pgm(p3_before, root / "page3.pgm")
 
     p3_after = tuantuan_series.Art()
@@ -135,18 +176,31 @@ def _write_pages(root: Path) -> None:
     p3_after.d.line((40, 306, 760, 306), fill=0, width=4)
     p3_after.tuantuan(204, 166, 62, "laugh", 1, "cheer")
     _draw_music_box(p3_after, 520, 198, 78, opened=True)
+    p3_after.draw_parent_caption(
+        "星星八音盒静悄悄，转转拨轮听音符跳出来。",
+        book_id=BOOK_ID,
+        page_number=3,
+        action="dial_turn",
+        revealed=True,
+        question=p3_q,
+    )
     _save_art_pgm(p3_after, root / "page3_reveal.pgm")
 
     # Page 4 (plain ending page, mono): warm framed finale with TuanTuan & bunny waving
     p4 = tuantuan_series.Art()
     p4.d.rectangle((0, 0, 800, 480), fill=255)
-    p4.d.rounded_rectangle((44, 36, 756, 444), radius=24, fill=255, outline=0, width=6)
-    p4.d.line((84, 386, 716, 386), fill=0, width=4)
-    p4.sun(664, 112, 36)
-    p4.star(142, 108, 22, outline=0, width=3)
-    p4.tuantuan(292, 218, 82, "curious", 1, "wave")
-    p4.bunny(548, 266, 62)
-    p4.flower(428, 336, 26)
+    p4.d.rounded_rectangle((44, 30, 756, 424), radius=24, fill=255, outline=0, width=6)
+    p4.d.line((84, 376, 716, 376), fill=0, width=4)
+    p4.sun(664, 106, 36)
+    p4.star(142, 102, 22, outline=0, width=3)
+    p4.tuantuan(292, 210, 82, "curious", 1, "wave")
+    p4.bunny(548, 258, 62)
+    p4.flower(428, 326, 26)
+    p4.draw_parent_caption(
+        "大家都出来啦，故事讲完喽，和好朋友挥手再见吧！",
+        book_id=BOOK_ID,
+        page_number=4,
+    )
     _save_art_pgm(p4, root / "page4.pgm")
 
 
