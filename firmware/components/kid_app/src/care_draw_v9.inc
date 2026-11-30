@@ -1,6 +1,6 @@
 // V9 care pictures (docs/V9_MENU_DEEPENING_PROPOSAL.md slice 1C), included
 // by scene_model.cc next to the V8 care scenes. Everything is drawn from the
-// primitives there (no bitmaps); the care picture keeps to the area above
+// primitives there (no bitmaps); dynamic care cues stay strictly above
 // SceneComposer::kGameRailTop and away from the status corner boxes.
 
 // ---- C1: what changes from day to day ----
@@ -28,13 +28,137 @@ void EachSpot(uint16_t mask, uint8_t skip, Draw draw) {
 
 // Bath: a splash of mud per spot still on the face.
 void MudSpots(MonoFrame& f, const CareView& c, int hx, int hy) {
-    if (!c.variant) return;
+    if (!c.variant) {
+        // Classic undated flow: show up to 3 cute mud spots disappearing as progress grows.
+        static const int kClassicSpots[3][2] = {{-58, -32}, {62, 6}, {42, 46}};
+        for (uint8_t i = c.progress; i < 3; ++i) {
+            const int x = hx + kClassicSpots[i][0], y = hy + kClassicSpots[i][1];
+            Disk(f, x, y, 10);
+            Disk(f, x + 10, y - 6, 4);
+        }
+        return;
+    }
     EachSpot(c.variant, c.progress, [&](uint8_t i) {
         const int x = hx + kMudSpots[i][0], y = hy + kMudSpots[i][1];
         Disk(f, x, y, 11);
         Disk(f, x + 11, y - 7, 5);
         Disk(f, x - 9, y + 9, 4);
     });
+}
+
+void DrawSoapBubble(MonoFrame& f, int cx, int cy, int r, int w = 4) {
+    Disk(f, cx, cy, r, false);
+    Ring(f, cx, cy, r, r, w);
+    Arc(f, cx, cy, std::max(3, r * 58 / 100), std::max(3, r * 58 / 100), 200, 265,
+        std::max(2, w - 1));
+}
+
+// Unified V10 bath composition: TuanTuan sits happily inside a foam-filled
+// clawfoot bathtub (centre-left), with mud spots & shake splash cues in phase 0,
+// a spraying shower head & sparkles in phase 1, and raised cheer paws when clean.
+// All dynamic pixels (mud, bubbles, paws, shower, hearts) stay strictly at y <= 276 < 296.
+void DrawBathTubScene(MonoFrame& f, const CareView& c) {
+    const bool happy = c.hearts > 0;
+    const Emotion emotion = happy ? Emotion::Happy : Emotion::Neutral;
+    const Eyes eyes = happy ? Eyes::Laugh : Eyes::ByEmotion;
+    constexpr int kTubCx = 356;
+    constexpr int kHx = 330, kHy = 158, kScale = 82;
+
+    // 1. Static bath mat under the clawfoot tub.
+    Shade(f, kTubCx, 368, 210, 13, 4);
+    Ring(f, kTubCx, 368, 210, 13, 2);
+
+    // 2. Raised cheer arms behind the head once clean (strictly above kGameRailTop).
+    if (happy) {
+        for (int side : {-1, 1}) {
+            Stroke(f, kHx + side * 48, 232, kHx + side * 112, 166, 22);
+            Stroke(f, kHx + side * 48, 232, kHx + side * 112, 166, 12, false);
+        }
+    }
+
+    // 3. TuanTuan's shoulders & head nestled inside the tub.
+    Blob(f, kHx, 236, 74, 34, 6);
+    Shade(f, kHx, 242, 36, 18, 3);
+    CatHead(f, kHx, kHy, kScale, emotion, eyes);
+    Accessories(f, c.worn, 0, kHx, kHy, kScale, /*neck=*/false);
+
+    if (!happy && c.phase == 0) {
+        MudSpots(f, c, kHx, kHy);
+    }
+
+    // 4. Rich foam cloud brimming along the tub rim + floating rubber ducky.
+    static const int kFoam[][3] = {
+        {198, 246, 22}, {232, 238, 26}, {270, 242, 24}, {312, 246, 22},
+        {356, 244, 25}, {398, 240, 27}, {438, 238, 24}, {482, 242, 24}, {514, 248, 20},
+    };
+    for (const auto& fm : kFoam) Disk(f, fm[0], fm[1], fm[2] + 4);
+    for (const auto& fm : kFoam) Disk(f, fm[0], fm[1], fm[2], false);
+
+    // Mini rubber ducky companion on the right side of the foam.
+    constexpr int kDx = 472, kDy = 218;
+    Blob(f, kDx - 4, kDy + 14, 22, 14, 4);
+    Blob(f, kDx + 10, kDy - 4, 13, 13, 4);
+    FillTriangle(f, kDx + 20, kDy - 7, kDx + 32, kDy - 3, kDx + 20, kDy + 1);
+    Disk(f, kDx + 13, kDy - 7, 3);
+
+    // 5. Rounded clawfoot bathtub body & rolled rim (static across bath steps).
+    FillRoundRect(f, kTubCx - 172, 258, 344, 92, 38, false);
+    RoundRectRing(f, kTubCx - 172, 258, 344, 92, 38, 7);
+    Shade(f, kTubCx, 318, 138, 20, 3);
+    Arc(f, kTubCx - 64, 298, 42, 10, 15, 165, 3);
+    Arc(f, kTubCx + 58, 304, 42, 10, 15, 165, 3);
+    FillRoundRect(f, kTubCx - 190, 246, 380, 24, 12, false);
+    RoundRectRing(f, kTubCx - 190, 246, 380, 24, 12, 6);
+    for (int side : {-1, 1}) Blob(f, kTubCx + side * 120, 354, 22, 11, 5);
+
+    // 6. TuanTuan's paws: gripping the tub rim or cheering up (y <= 272 < 296).
+    if (happy) {
+        for (int side : {-1, 1}) {
+            DrawCutePaw(f, kHx + side * 114, 162, 19, 21, 5, /*pads_top=*/true);
+        }
+        Hearts(f, c.hearts, 580, 74);
+        Sparkle(f, 204, 92, 16);
+        Sparkle(f, 474, 88, 14);
+        Sparkle(f, 574, 156, 12);
+        return;
+    }
+
+    for (int side : {-1, 1}) {
+        DrawCutePaw(f, kHx + side * 62, 256, 20, 13, 5, /*pads_top=*/false);
+    }
+
+    // 7. Phase-specific interactive bath cues (strictly 46 <= y <= 248 < 296).
+    if (c.phase == 0) {
+        static const int kBubbles[][3] = {
+            {216, 174, 20}, {456, 162, 22}, {242, 106, 16}, {434, 98, 18}, {330, 62, 14},
+        };
+        const uint8_t n_bub = std::min<uint8_t>(c.progress, 5);
+        for (uint8_t i = 0; i < n_bub; ++i) {
+            DrawSoapBubble(f, kBubbles[i][0], kBubbles[i][1], kBubbles[i][2], 4);
+        }
+        // Gentle water-shake motion arcs beside the tub.
+        for (int side : {-1, 1}) {
+            const int a0 = side < 0 ? 135 : -45;
+            const int a1 = side < 0 ? 225 : 45;
+            Arc(f, kTubCx + side * 194, 196, 18, 30, a0, a1, 4);
+            Arc(f, kTubCx + side * 208, 196, 18, 22, a0, a1, 3);
+        }
+    } else {
+        // Phase 1 (rinse): overhead shower head spraying sparkling water streams!
+        Arc(f, 606, 88, 36, 28, 180, 360, 7);
+        Stroke(f, 642, 88, 642, 148, 7);
+        FillTriangle(f, 570, 88, 542, 114, 592, 118);
+        Stroke(f, 538, 114, 596, 120, 6);
+        for (int row = 0; row < 3; ++row) {
+            for (int col = -2; col <= 2; ++col) {
+                const int wx = 556 + col * 16 - row * 18;
+                const int wy = 136 + row * 32 + (col & 1) * 8;
+                FillEllipse(f, wx, wy, 4, 8);
+            }
+        }
+        Sparkle(f, 476, 126, 14);
+        Sparkle(f, 212, 120, 12);
+    }
 }
 
 // Brush: a tangle per knot not combed out yet (one back-and-forth each).
