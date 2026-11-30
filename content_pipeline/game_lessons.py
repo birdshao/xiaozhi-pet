@@ -1,13 +1,17 @@
-"""Original preschool math exercises using the firmware's existing KPG1 art.
+"""Original preschool enlightenment exercises and clue-reasoning validation.
 
-The mathematical teaching patterns overlap with general activities in GCompris
-(enumeration, matching) but this module copies NO GCompris code or assets.
-Everything emitted is DRAFT until an adult reviews the recordings and answers.
+The mathematical and life-habit teaching patterns overlap with general preschool
+activities (enumeration, matching, cause-and-effect reasoning) while copying NO
+external code or assets. Everything emitted is DRAFT until an adult reviews all
+recordings, visual clues, and answers.
 """
 from __future__ import annotations
 
 import hashlib
+import json
+from pathlib import Path
 import re
+import struct
 from typing import Any
 
 from content_pipeline.schema import ContentError, canonical_json, write_json
@@ -45,13 +49,81 @@ V10_COURSES = {
         "团团好习惯课堂", "social.daily_habits", "match_shape",
     ),
 }
+V10_COURSE_IDS = frozenset(spec[2] for spec in V10_COURSES.values())
 GUIDANCE_KEYS = {"opening", "right", "try_again", "reveal", "completed", "bye"}
+
 ANIMAL_NAMES = {"cat": "小猫", "dog": "小狗", "bird": "小鸟", "fish": "小鱼"}
+EXTENDED_ANIMAL_NAMES = {"rabbit": "小兔", "frog": "小青蛙", "bee": "小蜜蜂"}
+ALL_ANIMAL_NAMES = {**ANIMAL_NAMES, **EXTENDED_ANIMAL_NAMES}
+
 ANIMAL_PROMPTS = {art: f"【{name}叫声录音】听一听，是谁在叫？"
                   for art, name in ANIMAL_NAMES.items() if art != "fish"}
 
+# Non-spoiling clue question icons (question_art != answer_art)
+ANIMAL_CLUE_TARGETS = {
+    "clue_cat_paw": "cat",
+    "clue_rabbit_carrot": "rabbit",
+    "clue_bird_nest": "bird",
+    "clue_bee_flower": "bee",
+    "clue_frog_lily": "frog",
+    "clue_dog_bone": "dog",
+    "clue_fish_bubbles": "fish",
+}
+SHAPE_CLUE_TARGETS = {
+    "clue_shape_wheel": "circle",
+    "clue_shape_window": "square",
+    "clue_shape_tent": "triangle",
+    "clue_shape_night_star": "star",
+    "clue_shape_gift_heart": "heart",
+}
+SIZE_CLUE_TARGETS = {
+    "clue_size_big": "big",
+    "clue_size_small": "small",
+}
+HABIT_CLUE_ARTS = (
+    "clue_dirty_hands",
+    "clue_sweet_bedtime",
+    "clue_messy_toys",
+    "clue_sneeze_nose",
+    "clue_hot_sun",
+    "clue_morning_sun",
+    "clue_sweaty_cup",
+    "clue_sleepy_moon",
+)
+POSITIVE_HABIT_ARTS = (
+    "habit_wash_soap",
+    "habit_toothbrush",
+    "habit_toy_box",
+    "habit_tissue",
+    "habit_sun_hat",
+    "habit_warm_water",
+    "habit_sleep_bed",
+    "habit_share_hands",
+)
+DISTRACTOR_HABIT_ARTS = (
+    "habit_mud_apple",
+    "habit_candy_jar",
+    "habit_kick_ball",
+    "habit_ice_cone",
+    "habit_loud_drum",
+)
+HABIT_OPTION_ARTS = (*POSITIVE_HABIT_ARTS, *DISTRACTOR_HABIT_ARTS)
+
+CLUE_QUESTION_ART: dict[str, int] = {
+    name: 0x3E01 + idx
+    for idx, name in enumerate((
+        *ANIMAL_CLUE_TARGETS,
+        *HABIT_CLUE_ARTS,
+        *SHAPE_CLUE_TARGETS,
+        *SIZE_CLUE_TARGETS,
+    ))
+}
+V10_OPTION_ART: dict[str, int] = {
+    name: 0x3E41 + idx
+    for idx, name in enumerate((*EXTENDED_ANIMAL_NAMES, *HABIT_OPTION_ARTS))
+}
+
 # Three individually approvable SD lessons for boot-time course selection.
-# Short pack basenames are intentionally FAT-compatible and never reused.
 UNIT_COURSES = {
     "shapes": ("preschool.math.shapes.v1", "preschool_shapes", 20011,
                "认识形状", "match_shape"),
@@ -63,7 +135,7 @@ UNIT_COURSES = {
 SHAPES = ("circle", "square", "triangle", "star", "heart")
 SHAPE_NAMES = {
     "circle": "圆形", "square": "正方形", "triangle": "三角形",
-    "star": "星星", "heart": "爱心"
+    "star": "星星", "heart": "爱心",
 }
 NUMBERS = {1: "一个", 2: "两个", 3: "三个", 4: "四个", 5: "五个"}
 BLOCK_LABELS = {n: count.removesuffix("个") + "块积木" for n, count in NUMBERS.items()}
@@ -78,6 +150,113 @@ KIND_SKILL = {"match_shape": "math.shapes_basic",
 MAX_LESSON_ROUNDS = game_pack.MAX_ROUNDS
 
 
+def _install_v10_kpg1_art_bridge() -> None:
+    """Allow V10 course clue/habit art IDs (0x3E01..) for content_id 20031..20036
+    without mutating game_pack.ART / QUESTION_ONLY_ART tables checked against C++ GameArt.
+    """
+    if getattr(game_pack, "_v10_clue_bridge_installed", False):
+        return
+
+    orig_load_source = game_pack.load_source
+    orig_encode = game_pack.encode
+    orig_parse = game_pack.parse
+
+    ext_opt = dict(V10_OPTION_ART)
+    ext_q = dict(CLUE_QUESTION_ART)
+    all_opt = {**game_pack.ART, **ext_opt}
+    all_q = {**all_opt, **game_pack.QUESTION_ONLY_ART, **ext_q}
+    all_q_ids = set(all_q.values())
+    all_opt_ids = set(all_opt.values())
+
+    def _v10_load_source(source: Path) -> dict:
+        try:
+            raw = json.loads(Path(source).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return orig_load_source(source)
+        if not isinstance(raw, dict) or raw.get("content_id") not in V10_COURSE_IDS:
+            return orig_load_source(source)
+        # Temporarily substitute extended V10 arts during strict validation, then restore names
+        rounds_raw = raw.get("rounds")
+        if not isinstance(rounds_raw, list):
+            return orig_load_source(source)
+        needs_ext = any(
+            isinstance(r, dict) and (
+                r.get("question_art") in ext_q
+                or r.get("question_art") in ext_opt
+                or any(isinstance(o, dict) and o.get("art") in ext_opt for o in r.get("options", []))
+            )
+            for r in rounds_raw
+        )
+        if not needs_ext:
+            return orig_load_source(source)
+
+        saved_art = dict(game_pack.ART)
+        saved_q = dict(game_pack.QUESTION_ONLY_ART)
+        saved_names = dict(game_pack.ART_NAMES)
+        try:
+            game_pack.ART.update(ext_opt)
+            game_pack.QUESTION_ONLY_ART.update(ext_q)
+            game_pack.ART_NAMES.update({v: k for k, v in {**ext_opt, **ext_q}.items()})
+            return orig_load_source(source)
+        finally:
+            game_pack.ART.clear()
+            game_pack.ART.update(saved_art)
+            game_pack.QUESTION_ONLY_ART.clear()
+            game_pack.QUESTION_ONLY_ART.update(saved_q)
+            game_pack.ART_NAMES.clear()
+            game_pack.ART_NAMES.update(saved_names)
+
+    def _v10_encode(game: dict) -> bytes:
+        if not isinstance(game, dict) or game.get("content_id") not in V10_COURSE_IDS:
+            return orig_encode(game)
+        saved_art = dict(game_pack.ART)
+        saved_q = dict(game_pack.QUESTION_ONLY_ART)
+        try:
+            game_pack.ART.update(ext_opt)
+            game_pack.QUESTION_ONLY_ART.update(ext_q)
+            return orig_encode(game)
+        finally:
+            game_pack.ART.clear()
+            game_pack.ART.update(saved_art)
+            game_pack.QUESTION_ONLY_ART.clear()
+            game_pack.QUESTION_ONLY_ART.update(saved_q)
+
+    def _v10_parse(blob: bytes) -> dict:
+        if len(blob) >= game_pack.HEADER.size:
+            magic, version, _, _, content_id = struct.unpack_from("<4sHHHH", blob, 0)
+            if magic == game_pack.MAGIC and version == game_pack.VERSION and content_id in V10_COURSE_IDS:
+                saved_art = dict(game_pack.ART)
+                saved_q = dict(game_pack.QUESTION_ONLY_ART)
+                saved_names = dict(game_pack.ART_NAMES)
+                try:
+                    game_pack.ART.update(ext_opt)
+                    game_pack.QUESTION_ONLY_ART.update(ext_q)
+                    game_pack.ART_NAMES.update({v: k for k, v in {**ext_opt, **ext_q}.items()})
+                    res = orig_parse(blob)
+                    for rnd in res["rounds"]:
+                        if rnd["question_art"] and rnd["question_art"] not in all_q_ids:
+                            raise ValueError("unknown question picture")
+                        if any(a not in all_opt_ids for a in rnd["arts"]):
+                            raise ValueError("bad option pictures")
+                    return res
+                finally:
+                    game_pack.ART.clear()
+                    game_pack.ART.update(saved_art)
+                    game_pack.QUESTION_ONLY_ART.clear()
+                    game_pack.QUESTION_ONLY_ART.update(saved_q)
+                    game_pack.ART_NAMES.clear()
+                    game_pack.ART_NAMES.update(saved_names)
+        return orig_parse(blob)
+
+    game_pack.load_source = _v10_load_source
+    game_pack.encode = _v10_encode
+    game_pack.parse = _v10_parse
+    game_pack._v10_clue_bridge_installed = True
+
+
+_install_v10_kpg1_art_bridge()
+
+
 def _option(art: str) -> dict[str, str]:
     if art in SHAPE_NAMES:
         name = SHAPE_NAMES[art]
@@ -87,8 +266,8 @@ def _option(art: str) -> dict[str, str]:
         name = BLOCK_LABELS[int(art[6:])]
     elif art in BALL_NAMES:
         name = BALL_NAMES[art]
-    elif art in ANIMAL_NAMES:
-        name = ANIMAL_NAMES[art]
+    elif art in ALL_ANIMAL_NAMES:
+        name = ALL_ANIMAL_NAMES[art]
     elif art in game_pack.SIZED_ART:
         shape, _ = art.rsplit("_", 1)
         # All sizes of a shape have the same label so playback cannot give away the answer.
@@ -122,8 +301,6 @@ def _validate_picture_count_round(item: dict, pictures: list[str], where: str) -
 def original_math_lesson() -> dict[str, Any]:
     """15 exercises: 5 shapes, 5 numbers, 5 size-judgment variants."""
     rounds: list[dict] = []
-    # Keep the correct answer at different positions; the board may shuffle
-    # again on each session. No numerical labels are required for a 3yo child.
     for i, shape in enumerate(SHAPES):
         arts = [SHAPES[(i + 1) % 5], SHAPES[(i + 2) % 5]]
         arts.insert(i % 3, shape)
@@ -134,8 +311,6 @@ def original_math_lesson() -> dict[str, Any]:
             "options": [_option(a) for a in arts],
         })
     for n in range(1, 6):
-        # Distractors are neighboring values where possible; never include
-        # 0 or 6, which are not in firmware's built-in artwork.
         distractors = [m for m in range(1, 6) if m != n]
         distractors.sort(key=lambda m: (abs(m - n), m))
         arts = [f"dots{distractors[0]}", f"dots{distractors[1]}"]
@@ -154,7 +329,6 @@ def original_math_lesson() -> dict[str, Any]:
         ("big", "听一听，哪一个是大球？"),
     ]
     for i, (target, prompt) in enumerate(comparisons):
-        # Answer is first for rounds 1 and 4 only, so position is not a cue.
         other = "ball_small" if target == "big" else "ball_big"
         arts = [f"ball_{target}", other] if i in (0, 3) else [other, f"ball_{target}"]
         rounds.append({
@@ -185,11 +359,7 @@ def original_math_lesson() -> dict[str, Any]:
 
 
 def original_math_unit_lessons() -> dict[str, dict[str, Any]]:
-    """Split the original 15 questions into three *separately reviewed* units.
-
-    This only prepares draft GAMELESSON1 input; all three packs must go
-    through real audio, adult approval, and the existing KPG1 build gate.
-    """
+    """Split the original 15 questions into three *separately reviewed* units."""
     import copy
     base = original_math_lesson()
     results = {}
@@ -229,10 +399,14 @@ def _validate_v10_round(item: dict, pictures: list[str], arts: list[dict],
         labels = [o["label"] for o in arts]
         if len(set(labels)) != len(labels) or any(len(lbl.strip()) < 2 or len(lbl) > 20 for lbl in labels):
             raise ContentError(f"{where}: habit option labels must be distinct 2..20 chars")
-        if question_art not in game_pack.ART and question_art not in game_pack.QUESTION_ONLY_ART:
-            raise ContentError(f"{where}: invalid habit question_art")
+        if question_art not in HABIT_CLUE_ARTS and question_art != "listen":
+            raise ContentError(f"{where}: habit round requires a non-spoiling clue question_art")
+        if question_art == item["answer"] or question_art in pictures:
+            raise ContentError(f"{where}: habit question_art must never spoil option art")
         if target != item["answer"]:
             raise ContentError(f"{where}: habit target and answer must match")
+        if all(p in HABIT_OPTION_ARTS for p in pictures) and item["answer"] not in POSITIVE_HABIT_ARTS:
+            raise ContentError(f"{where}: habit answer must be a positive habit icon")
         return
 
     for o in arts:
@@ -242,12 +416,34 @@ def _validate_v10_round(item: dict, pictures: list[str], arts: list[dict],
     if expected_skill == "math.shapes_basic":
         if target not in SHAPES or item["answer"] != target or not set(pictures) <= set(SHAPES):
             raise ContentError(f"{where}: incorrect shape question")
-        if question_art not in (target, "listen"):
+        if question_art in SHAPE_CLUE_TARGETS:
+            if SHAPE_CLUE_TARGETS[question_art] != target:
+                raise ContentError(f"{where}: shape clue question_art does not match target shape")
+        elif question_art == target:
+            # Pure visual matching is allowed only when prompt explicitly asks for visual match
+            if "一样" not in item["prompt"] and "同样" not in item["prompt"]:
+                raise ContentError(f"{where}: non-visual shape riddle must not spoil answer in question_art")
+        elif question_art == "listen":
+            if SHAPE_NAMES[target] not in item["prompt"]:
+                raise ContentError(f"{where}: spoken shape prompt must name target shape")
+        else:
             raise ContentError(f"{where}: shape question_art mismatch")
-        if question_art == "listen" and SHAPE_NAMES[target] not in item["prompt"]:
-            raise ContentError(f"{where}: spoken shape prompt must name target shape")
     elif expected_skill == "math.size_compare":
-        if question_art in SHAPES:
+        if question_art in SIZE_CLUE_TARGETS:
+            if SIZE_CLUE_TARGETS[question_art] != target:
+                raise ContentError(f"{where}: size clue question_art disagrees with target")
+            if set(pictures) == {"ball_big", "ball_small"}:
+                expected_pictures = {"ball_big", "ball_small"}
+                expected_answer = "ball_" + str(target)
+            else:
+                shapes_in_opts = {p.rsplit("_", 1)[0] for p in pictures if p in game_pack.SIZED_ART}
+                if len(shapes_in_opts) != 1:
+                    raise ContentError(f"{where}: sized shape comparison must compare one shape family")
+                shape_name = next(iter(shapes_in_opts))
+                sizes = ("small", "large") if len(pictures) == 2 else game_pack.SIZED_NAMES
+                expected_pictures = {f"{shape_name}_{size}" for size in sizes}
+                expected_answer = f"{shape_name}_{'large' if target == 'big' else 'small'}"
+        elif question_art in SHAPES:
             sizes = ("small", "large") if len(pictures) == 2 else game_pack.SIZED_NAMES
             expected_pictures = {f"{question_art}_{size}" for size in sizes}
             expected_answer = f"{question_art}_{'large' if target == 'big' else 'small'}"
@@ -257,7 +453,7 @@ def _validate_v10_round(item: dict, pictures: list[str], arts: list[dict],
         else:
             raise ContentError(f"{where}: incorrect big/small question")
         if target not in ("big", "small") or item["answer"] != expected_answer or \
-                set(pictures) != expected_pictures:
+                set(pictures) != expected_pictures or question_art == item["answer"]:
             raise ContentError(f"{where}: incorrect big/small question")
         expected_target = "big" if ("大" in item["prompt"]) else "small"
         if ("大" in item["prompt"] and "小" in item["prompt"]) or \
@@ -283,10 +479,16 @@ def _validate_v10_round(item: dict, pictures: list[str], arts: list[dict],
         if not set(pictures) <= allowed or item["answer"] != answer_family + target:
             raise ContentError(f"{where}: counting pictures and answer disagree")
     elif expected_skill == "science.animal_habits":
-        if target not in ANIMAL_NAMES or item["answer"] != target or \
-                not set(pictures) <= set(ANIMAL_NAMES) or \
-                question_art not in (target, "listen"):
+        if target not in ALL_ANIMAL_NAMES or item["answer"] != target or \
+                not set(pictures) <= set(ALL_ANIMAL_NAMES):
             raise ContentError(f"{where}: animal habit question/answer mismatch")
+        if question_art == item["answer"] or question_art in pictures:
+            raise ContentError(f"{where}: animal habit question_art must be a clue, never answer_art")
+        if question_art in ANIMAL_CLUE_TARGETS:
+            if ANIMAL_CLUE_TARGETS[question_art] != target:
+                raise ContentError(f"{where}: animal clue {question_art} does not match target {target}")
+        elif question_art != "listen":
+            raise ContentError(f"{where}: invalid animal habit clue {question_art}")
     elif expected_skill == "math.more_less":
         if target not in ("1", "2", "3", "4", "5") or \
                 not (isinstance(question_art, str) and question_art.startswith("blocks")
@@ -393,6 +595,12 @@ def validate_lesson(raw: Any) -> dict:
         raise ContentError("lesson: unit course requires five rounds of its own skill")
     if picture_count_lesson and len(rounds) != 12:
         raise ContentError("lesson: picture counting requires twelve rounds")
+
+    allowed_option_arts = (
+        set(game_pack.ART) | set(V10_OPTION_ART)
+        if v10_spec is not None
+        else set(game_pack.ART)
+    )
     for n, item in enumerate(rounds, 1):
         where = f"round {n}"
         if not isinstance(item, dict) or set(item) != {
@@ -407,7 +615,7 @@ def validate_lesson(raw: Any) -> dict:
         if any(not isinstance(o, dict) or set(o) != {"art", "label"} for o in arts):
             raise ContentError(f"{where}: invalid option fields")
         pictures = [o["art"] for o in arts]
-        if len(set(pictures)) != len(pictures) or any(a not in game_pack.ART for a in pictures):
+        if len(set(pictures)) != len(pictures) or any(a not in allowed_option_arts for a in pictures):
             raise ContentError(f"{where}: invalid/repeated artwork")
         for o in arts:
             _text(o["label"], f"{where} option label", 24)

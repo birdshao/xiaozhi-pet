@@ -10,7 +10,7 @@
     "count": 5,
     "next_content_id": 1023
   },
-  "note": "自然观察与阅读理解绘本：听雨滴节奏、荷叶伞、雨后彩虹，含两道页内理解选择题。",
+  "note": "自然观察+KPB2 v4 机关绘本：听雨滴节奏、荷叶伞，第 5 页摇一摇小雨伞弹开水珠露出弯弯彩虹。",
   "pages": [
     {
       "text": "朵朵云儿聚在一起。滴答、滴答，天空下起了温柔的小雨点。",
@@ -22,10 +22,9 @@
           ["raindrop", 210, 185, 22],
           ["raindrop", 320, 215, 20],
           ["raindrop", 520, 190, 22],
-          ["raindrop", 620, 225, 18],
-          ["window", 590, 220, 88]
+          ["window", 600, 205, 82]
         ],
-        "cat": [245, 225, 88, "surprised", 1]
+        "cat": [245, 222, 86, "surprised", 1, "point"]
       }
     },
     {
@@ -40,7 +39,7 @@
           ["music_note", 455, 160, 38],
           ["music_note", 665, 145, 34]
         ],
-        "cat": [235, 220, 88, "happy", 1]
+        "cat": [235, 220, 86, "curious", 1, "wave"]
       }
     },
     {
@@ -54,7 +53,7 @@
           ["lotus_umbrella", 560, 135, 68],
           ["music_note", 420, 125, 32]
         ],
-        "cat": [240, 165, 76, "happy", 1]
+        "cat": [240, 158, 72, "happy", 1, "wave"]
       },
       "question": {
         "prompt": "小青蛙拿什么当雨伞呀？",
@@ -76,23 +75,46 @@
           ["frog", 575, 330, 56],
           ["music_note", 445, 195, 34]
         ],
-        "cat": [265, 235, 86, "happy", 1],
+        "cat": [265, 232, 84, "happy", 1, "hold"],
         "foreground": [
-          ["lotus_umbrella", 285, 125, 82]
+          ["lotus_umbrella", 285, 122, 82]
         ]
       }
     },
     {
-      "text": "渐渐地，小雨停啦！太阳公公露出了笑脸，空气里满是青草香。",
+      "text": "小雨快停啦！轻轻摇一摇小雨伞，晶莹的水珠弹开，看看天空吧！",
+      "action": "shake",
+      "interaction": {
+        "action": "shake",
+        "button_label_zh": "模拟摇一摇",
+        "instruction_zh": "轻轻摇一摇小雨伞（点击按钮模拟摇一摇），晶莹水珠哗啦弹开，天空露出弯弯彩虹！"
+      },
       "art": {
+        "bg": "rain",
+        "props": [
+          ["cloud", 540, 92, 54],
+          ["raindrop", 335, 118, 20],
+          ["raindrop", 415, 108, 22],
+          ["raindrop", 485, 122, 20],
+          ["puddle", 575, 412, 72]
+        ],
+        "cat": [255, 232, 86, "curious", 1, "hold"],
+        "foreground": [
+          ["rain_umbrella", 395, 185, 86]
+        ]
+      },
+      "reveal_art": {
         "bg": "day",
         "props": [
-          ["sun", 145, 86, 42],
-          ["cloud", 590, 95, 46],
-          ["tree", 650, 245, 88],
-          ["puddle", 450, 415, 68]
+          ["sun", 125, 82, 40],
+          ["rainbow", 565, 275, 175],
+          ["puddle", 575, 412, 72]
         ],
-        "cat": [255, 235, 90, "happy", 1]
+        "cat": [245, 232, 86, "happy", 1, "cheer"],
+        "foreground": [
+          ["rain_umbrella", 385, 190, 82],
+          ["splash_droplets", 385, 165, 76]
+        ]
       }
     },
     {
@@ -104,7 +126,7 @@
           ["sun", 120, 82, 36],
           ["bird", 665, 145, 50]
         ],
-        "cat": [210, 195, 72, "surprised", 1]
+        "cat": [210, 185, 70, "surprised", 1, "point"]
       },
       "question": {
         "prompt": "雨停以后，天上出现了什么？",
@@ -124,7 +146,7 @@
           ["frog", 585, 355, 54],
           ["flower", 130, 350, 32]
         ],
-        "cat": [255, 235, 90, "happy", 1]
+        "cat": [255, 230, 88, "happy", 1, "wave"]
       }
     }
   ]

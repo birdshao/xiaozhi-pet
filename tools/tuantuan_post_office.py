@@ -19,6 +19,42 @@ BOOK = "rainy_post_office"
 GAME = "post_office_cards"
 BOOK_ATTESTATIONS = (*BOOK_CHECKS, "voice_terms_cleared")
 
+TUANTUAN_MASCOT_SVG = (
+    '<svg viewBox="0 0 120 120" width="72" height="72" role="img" aria-label="团团标准形象" '
+    'style="vertical-align:middle;margin-right:.6rem;flex:none" xmlns="http://www.w3.org/2000/svg">'
+    '<ellipse cx="60" cy="110" rx="34" ry="6" fill="#aaa"/>'
+    '<path d="M84 96 Q104 90 102 72 Q96 70 90 84" fill="#fff" stroke="#111" stroke-width="4" stroke-linecap="round"/>'
+    '<line x1="95" y1="79" x2="101" y2="82" stroke="#111" stroke-width="3"/>'
+    '<path d="M36 74 L84 74 L92 106 L28 106 Z" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/>'
+    '<ellipse cx="60" cy="92" rx="18" ry="12" fill="#bbb"/>'
+    '<rect x="38" y="72" width="44" height="7" rx="3" fill="#555" stroke="#111" stroke-width="3"/>'
+    '<circle cx="60" cy="80" r="6" fill="#fff" stroke="#111" stroke-width="2.5"/>'
+    '<circle cx="60" cy="81" r="1.8" fill="#111"/>'
+    '<polygon points="24,42 28,10 49,26" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/>'
+    '<polygon points="29,38 31,18 44,28" fill="#aaa" stroke="#111" stroke-width="2"/>'
+    '<polygon points="96,42 92,10 71,26" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/>'
+    '<polygon points="91,38 89,18 76,28" fill="#aaa" stroke="#111" stroke-width="2"/>'
+    '<ellipse cx="60" cy="50" rx="38" ry="31" fill="#fff" stroke="#111" stroke-width="4"/>'
+    '<line x1="51" y1="22" x2="53" y2="33" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>'
+    '<line x1="60" y1="20" x2="60" y2="34" stroke="#111" stroke-width="3.8" stroke-linecap="round"/>'
+    '<line x1="69" y1="22" x2="67" y2="33" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>'
+    '<ellipse cx="36" cy="59" rx="7.5" ry="4.2" fill="#aaa"/>'
+    '<ellipse cx="84" cy="59" rx="7.5" ry="4.2" fill="#aaa"/>'
+    '<ellipse cx="45" cy="49" rx="6.5" ry="7.8" fill="#111"/>'
+    '<circle cx="43" cy="46.5" r="2.4" fill="#fff"/>'
+    '<circle cx="47.2" cy="51.8" r="1.2" fill="#fff"/>'
+    '<ellipse cx="75" cy="49" rx="6.5" ry="7.8" fill="#111"/>'
+    '<circle cx="73" cy="46.5" r="2.4" fill="#fff"/>'
+    '<circle cx="77.2" cy="51.8" r="1.2" fill="#fff"/>'
+    '<polygon points="56,56 64,56 60,61" fill="#555" stroke="#111" stroke-width="2"/>'
+    '<path d="M52 62 Q56 67 60 62 Q64 67 68 62" fill="none" stroke="#111" stroke-width="2.8" stroke-linecap="round"/>'
+    '<line x1="28" y1="54" x2="12" y2="51" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>'
+    '<line x1="28" y1="60" x2="12" y2="63" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>'
+    '<line x1="92" y1="54" x2="108" y2="51" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>'
+    '<line x1="92" y1="60" x2="108" y2="63" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>'
+    '</svg>'
+)
+
 
 def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -39,6 +75,10 @@ def _book_candidate(stage: Path, *, book_id: str = BOOK, content_id: int = 1011,
             raise ContentError("book page already marked approved")
         paths[page["image"]] = MAX_IMAGE_INPUT
         paths[page["audio"]] = MAX_WAV_INPUT
+        if page.get("reveal_image") is not None:
+            paths[page["reveal_image"]] = MAX_IMAGE_INPUT
+        if page.get("reveal_audio") is not None:
+            paths[page["reveal_audio"]] = MAX_WAV_INPUT
         for question in page.get("questions", []):
             if question.get("approved") is not False:
                 raise ContentError("book question already marked approved")
@@ -88,7 +128,11 @@ def _book_page(stage: Path, book: dict, *, show_icons: bool = False) -> None:
         _write_epaper_previews(stage, page["image"], number)
         figures = "".join(f'<figure><img alt="{label}" src="preview/page_{number:02d}_{mode}.png"><figcaption>{label}</figcaption></figure>'
                           for mode, label in (("mono", "黑白"), ("grey", "四灰")))
+        if page.get("reveal_image"):
+            figures += f'<figure><img alt="机关揭晓后" src="{escape(page["reveal_image"], quote=True)}"><figcaption>机关揭晓后（{escape(str(page.get("action", "")))}）</figcaption></figure>'
         content = audio(page["audio"], page["text"])
+        if page.get("reveal_audio"):
+            content += audio(page["reveal_audio"], "机关揭晓音效")
         for question in page.get("questions", []):
             content += audio(question["prompt_audio"], question["prompt"])
             for option in question["options"]:
@@ -134,8 +178,8 @@ def _html(path: Path, title: str, content: str) -> None:
     path.write_text(
         f'<!doctype html><html lang="zh-Hans"><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe_title}</title>'
-        '<style>body{margin:2rem auto;padding:0 1rem;max-width:52rem;color:#26231f;font:17px/1.6 system-ui;background:#faf7ef}section{padding:1rem 0;border-top:1px solid #cec5b7}section div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}figure{margin:0}img{width:100%;display:block}a{color:#205c51}audio{max-width:100%}</style>'
-        f'<h1>{safe_title}</h1>{content}</html>', encoding="utf-8")
+        '<style>body{margin:2rem auto;padding:0 1rem;max-width:52rem;color:#26231f;font:17px/1.6 system-ui;background:#faf7ef}header.brand{display:flex;align-items:center;margin-bottom:.75rem}section{padding:1rem 0;border-top:1px solid #cec5b7}section div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}figure{margin:0}img{width:100%;display:block}a{color:#205c51}audio{max-width:100%}</style>'
+        f'<header class="brand">{TUANTUAN_MASCOT_SVG}<h1>{safe_title}</h1></header>{content}</html>', encoding="utf-8")
 
 
 def prepare(book_dir: Path, game_dir: Path, output: Path) -> None:

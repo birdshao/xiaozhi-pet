@@ -10,18 +10,17 @@
     "count": 5,
     "next_content_id": 1024
   },
-  "note": "分支+数数+礼貌绘本：第 2 页选果果摊（第 3、4 页）或蔬菜摊（第 5、6 页），帮妈妈数果蔬并礼貌道谢。",
+  "note": "分支+数数+KPB2 v4 机关绘本：第 2 页选果蔬摊数数，第 7 页转拨轮挑果子装满红苹果与黄香蕉。",
   "pages": [
     {
       "text": "周末早上，团团挎上环保小布袋，牵着妈妈去热闹的小市集买菜。",
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
-          ["sun", 685, 80, 40],
-          ["cloud", 220, 88, 46],
-          ["mama_cat", 240, 195, 86]
+          ["sun", 695, 88, 38],
+          ["mama_cat", 240, 195, 84]
         ],
-        "cat": [445, 245, 68, "happy", -1],
+        "cat": [445, 240, 68, "curious", -1, "wave"],
         "foreground": [
           ["shopping_bag", 565, 365, 52]
         ]
@@ -30,14 +29,14 @@
     {
       "text": "小市集真热闹！左边是果果摊，右边是蔬菜摊。先去哪边帮忙呢？",
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
           ["market_stall", 205, 195, 98],
           ["apple", 205, 218, 30],
           ["market_stall", 595, 195, 98],
           ["carrot", 595, 218, 32]
         ],
-        "cat": [400, 195, 64, "surprised"]
+        "cat": [400, 185, 62, "surprised", 0, "hold"]
       },
       "question": {
         "prompt": "团团先去哪个摊位呢？",
@@ -50,14 +49,14 @@
     {
       "text": "果果摊摆着红彤彤的苹果。妈妈请团团帮忙数出三个红苹果。",
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
           ["market_stall", 525, 185, 115],
           ["apple", 445, 208, 28],
           ["apple", 525, 208, 28],
           ["apple", 605, 208, 28]
         ],
-        "cat": [215, 180, 72, "happy", 1]
+        "cat": [215, 175, 70, "curious", 1, "point"]
       },
       "question": {
         "prompt": "一、二、三，哪张卡是三个？",
@@ -72,12 +71,12 @@
       "text": "小熊阿姨把三个红苹果装进袋子。团团双手接过，笑着说：“谢谢阿姨！”",
       "next": 7,
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
           ["bear_vendor", 590, 215, 82],
           ["speech_bubble", 385, 120, 48]
         ],
-        "cat": [235, 235, 76, "happy", 1],
+        "cat": [235, 232, 76, "happy", 1, "hold"],
         "foreground": [
           ["shopping_bag", 415, 355, 56]
         ]
@@ -86,13 +85,13 @@
     {
       "text": "蔬菜摊摆着脆生生的胡萝卜。妈妈请团团帮忙数出两根胡萝卜。",
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
           ["market_stall", 525, 185, 115],
           ["carrot", 480, 205, 34],
           ["carrot", 570, 205, 34]
         ],
-        "cat": [215, 180, 72, "happy", 1]
+        "cat": [215, 175, 70, "curious", 1, "point"]
       },
       "question": {
         "prompt": "一、二，哪张卡是两个？",
@@ -107,29 +106,46 @@
       "text": "小兔伯伯递来两根胡萝卜。团团双手接住，礼貌地说：“谢谢伯伯！”",
       "next": 7,
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
           ["bunny", 595, 275, 72],
           ["speech_bubble", 385, 120, 48]
         ],
-        "cat": [235, 235, 76, "happy", 1],
+        "cat": [235, 232, 76, "happy", 1, "hold"],
         "foreground": [
           ["shopping_bag", 415, 355, 56]
         ]
       }
     },
     {
-      "text": "妈妈摸摸团团的头，夸他既会数数又懂礼貌。母子俩开心地往家走。",
+      "text": "妈妈带团团挑香甜水果。转一转拨轮，把红苹果和黄香蕉装满竹篮吧！",
+      "action": "dial_turn",
+      "interaction": {
+        "action": "dial_turn",
+        "button_label_zh": "模拟转拨轮",
+        "instruction_zh": "轻轻转一转拨轮挑果子（点击按钮模拟转拨轮），空竹篮立刻装满红苹果与黄香蕉！"
+      },
       "art": {
-        "bg": "day",
+        "bg": "market",
         "props": [
-          ["sun", 130, 82, 40],
-          ["tree", 670, 240, 86],
-          ["mama_cat", 260, 195, 86]
+          ["market_stall", 585, 205, 112],
+          ["apple", 520, 222, 30],
+          ["banana_bunch", 635, 226, 46]
         ],
-        "cat": [470, 245, 68, "happy", -1],
+        "cat": [215, 226, 82, "curious", 1, "point"],
         "foreground": [
-          ["shopping_bag", 375, 365, 52]
+          ["empty_basket", 405, 368, 76]
+        ]
+      },
+      "reveal_art": {
+        "bg": "market",
+        "props": [
+          ["market_stall", 585, 205, 112],
+          ["bear_vendor", 655, 225, 72]
+        ],
+        "cat": [215, 226, 82, "happy", 1, "cheer"],
+        "foreground": [
+          ["fruit_basket_full", 412, 362, 80]
         ]
       }
     },
@@ -140,11 +156,11 @@
         "bg": "room",
         "props": [
           ["window", 615, 130, 76],
-          ["mama_cat", 565, 205, 84]
+          ["mama_cat", 565, 205, 82]
         ],
-        "cat": [235, 240, 74, "happy", 1],
+        "cat": [235, 235, 74, "happy", 1, "wave"],
         "foreground": [
-          ["harvest_basket", 405, 375, 68]
+          ["fruit_basket_full", 405, 375, 68]
         ]
       }
     }

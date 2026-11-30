@@ -31,10 +31,13 @@ if str(ROOT) not in sys.path:
 
 from content_pipeline.catalog import build_index, load_course, load_skills  # noqa: E402
 from content_pipeline.game_lessons import (  # noqa: E402
-    V10_COURSES, audio_map, audio_script, validate_lesson,
+    CLUE_QUESTION_ART, EXTENDED_ANIMAL_NAMES, HABIT_OPTION_ARTS, V10_COURSES,
+    audio_map, audio_script, validate_lesson,
 )
 from content_pipeline.game_packaging import build_reviewed_game, stage_game  # noqa: E402
-from content_pipeline.game_review import make_game_review_packet  # noqa: E402
+from content_pipeline.game_review import (  # noqa: E402
+    draw_course_art, draw_course_tuantuan, make_game_review_packet,
+)
 from content_pipeline.review_templates import GAME_CHECKS, make_review_template  # noqa: E402
 from content_pipeline.schema import ContentError, write_json  # noqa: E402
 from content_pipeline.speech import narrate_game  # noqa: E402
@@ -208,6 +211,57 @@ class V10LessonsTests(unittest.TestCase):
         with self.assertRaisesRegex(ContentError, "auto-approval forbidden"):
             validate_lesson(auto_approved)
 
+    def test_all_nine_courses_eliminate_direct_answer_spoilers_and_render_clues(self):
+        from PIL import Image, ImageDraw
+
+        all_lesson_files = [
+            "post_office_cards.lesson.json",
+            "animal_sounds.lesson.json",
+            "picture_count.lesson.json",
+            *(fname for fname, _ in V10_LESSON_FILES.values()),
+        ]
+        pure_visual_match_limits = {
+            "post_office_cards.lesson.json": 3,
+            "shapes_and_stars.lesson.json": 5,
+        }
+        for fname in all_lesson_files:
+            raw = json.loads((GAMES_DIR / fname).read_text(encoding="utf-8"))
+            lesson = validate_lesson(raw)
+            visual_limit = pure_visual_match_limits.get(fname, 0)
+            for idx, rnd in enumerate(lesson["rounds"], 1):
+                if idx <= visual_limit and rnd["skill"] == "math.shapes_basic":
+                    continue
+                self.assertNotEqual(
+                    rnd["question_art"], rnd["answer"],
+                    f"{fname} round {idx} ({rnd['skill']}) draws the answer directly",
+                )
+
+        # Validator must reject direct-answer spoilers on riddle / habit courses.
+        for spoiler_file, bad_q in (
+            ("animal_friends_habits.lesson.json", "cat"),
+            ("daily_good_habits.lesson.json", "habit_wash_soap"),
+        ):
+            spoiled = json.loads((GAMES_DIR / spoiler_file).read_text(encoding="utf-8"))
+            spoiled["rounds"][0]["question_art"] = bad_q
+            spoiled["rounds"][0]["answer"] = bad_q
+            with self.assertRaisesRegex(ContentError, r"clue|spoiler"):
+                validate_lesson(spoiled)
+
+        # Pillow ePaper renderers draw unified TuanTuan + all clues/habits/animals cleanly.
+        tuan_img = Image.new("L", (200, 220), 255)
+        draw_course_tuantuan(ImageDraw.Draw(tuan_img), 100, 96, radius=48.0)
+        self.assertEqual(set(tuan_img.getdata()), {0, 85, 170, 255})
+
+        for art_name in sorted(
+            set(CLUE_QUESTION_ART) | set(HABIT_OPTION_ARTS) | set(EXTENDED_ANIMAL_NAMES) | {"cat"}
+        ):
+            canvas = Image.new("L", (160, 160), 255)
+            draw_course_art(ImageDraw.Draw(canvas), art_name, 80, 80, 52.0)
+            palette = set(canvas.getdata())
+            self.assertTrue(palette.issubset({0, 85, 170, 255}), f"{art_name} non-4grey {palette}")
+            self.assertIn(0, palette, f"{art_name} missing black ink")
+            self.assertGreaterEqual(len(palette), 2, f"{art_name} blank")
+
 
 class V10StoriesTests(unittest.TestCase):
     @classmethod
@@ -300,13 +354,36 @@ class V10StoriesTests(unittest.TestCase):
         self.assertEqual(share["pages"][2]["questions"][0]["correct"], 1)
 
         # B4 bedtime shelf picker contract for tuantuan_moon:
-        # standalone (series_id == 0), 6 pages (<= 8), 0 questions, non-branching, KPB2 v2.
+        # standalone (series_id == 0), 6 pages (<= 8), 0 questions, non-branching, KPB2 v4 interactive.
         moon = kpb2.parse((self.out / "tuantuan_moon.kpb").read_bytes())
-        self.assertEqual(moon["version"], 2)
+        self.assertEqual(moon["version"], 4)
+        self.assertTrue(moon["interactive"])
         self.assertFalse(moon["branching"])
         self.assertEqual(moon["question_count"], 0)
         self.assertEqual(len(moon["pages"]), 6)
         self.assertEqual(moon["series"]["id"], 0)
+
+    def test_six_v10_stories_have_kpb2_v4_magic_interactions_and_reveals(self):
+        expected_actions = {
+            "tuantuan_garden": kpb2.PAGE_ACTIONS["shake"],
+            "tuantuan_rain": kpb2.PAGE_ACTIONS["shake"],
+            "tuantuan_market": kpb2.PAGE_ACTIONS["dial_turn"],
+            "tuantuan_doctor": kpb2.PAGE_ACTIONS["dial_turn"],
+            "tuantuan_share": kpb2.PAGE_ACTIONS["dial_turn"],
+            "tuantuan_moon": kpb2.PAGE_ACTIONS["face_down"],
+        }
+        for book_id, expected_action in expected_actions.items():
+            parsed = kpb2.parse((self.out / f"{book_id}.kpb").read_bytes())
+            self.assertEqual(parsed["version"], 4, book_id)
+            self.assertTrue(parsed["interactive"], book_id)
+            interactive_pages = [p for p in parsed["pages"] if p["action"] != 0]
+            self.assertGreaterEqual(len(interactive_pages), 1, book_id)
+            for p in interactive_pages:
+                self.assertEqual(p["action"], expected_action, f"{book_id} p{p['number']}")
+                self.assertIsNotNone(p["reveal_mono"], f"{book_id} p{p['number']} missing reveal_mono")
+                self.assertNotEqual(p["reveal_mono"], p["mono"], f"{book_id} p{p['number']} unchanged mono")
+                self.assertIsNotNone(p["reveal_pcm"], f"{book_id} p{p['number']} missing reveal_pcm")
+                self.assertGreater(len(p["reveal_pcm"]), 0, f"{book_id} p{p['number']} empty reveal_pcm")
 
 
 class FullCatalogAndPilotCardTests(unittest.TestCase):

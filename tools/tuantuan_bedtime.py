@@ -64,6 +64,11 @@ def render_review(stage: Path, book: dict, voice_source: str) -> dict:
             f'<figcaption>{label}</figcaption></figure>'
             for mode, label in (("bedtime", "睡前低对比"), ("grey", "普通四灰"), ("mono", "黑白回退"))
         )
+        if page.get("reveal_image"):
+            figures += (
+                f'<figure><img src="{escape(page["reveal_image"], quote=True)}" alt="机关揭晓后">'
+                f'<figcaption>机关揭晓后（{escape(str(page.get("action", "")))}）</figcaption></figure>'
+            )
         cue_items = []
         for cue in cues:
             label = cue.get("text") or SOUND_LABEL.get(cue.get("sound")) or f"停 {cue['pause_ms']} 毫秒"
