@@ -276,7 +276,7 @@ void RoundRectRing(MonoFrame& f, int x, int y, int w, int h, int r, int t, bool 
     }
 }
 
-#include "parent_zh_font.inc"  // V10: lightweight 14x14 1-bit Chinese parent companion hints
+#include "parent_zh_font.inc"  // V10: dual-size 18x18 & 22x22 1-bit Bold Chinese typography
 
 // Four-point twinkle star.
 void Sparkle(MonoFrame& f, int cx, int cy, int r, bool ink = true) {
@@ -905,9 +905,13 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
 
 void ActionRail(MonoFrame& f, uint8_t selection) {
     static constexpr const char* kHomeRailLabels[5] = {"对话", "绘本", "游戏", "照顾", "晚安"};
+    static constexpr int kIconOffsetX[5] = {60, 63, 53, 63, 60};
+    static constexpr int kIconCenterY[5] = {430, 433, 430, 430, 430};
+    static constexpr int kTextOffsetX[5] = {125, 128, 118, 128, 125};
     const int top = SceneComposer::kRailTop, slot_w = SceneComposer::kRailSlotWidth;
     for (int slot = 0; slot < 5; ++slot) {
-        const int x = slot * slot_w + 8, y = top + 6, w = slot_w - 16, h = 88;
+        const int base = slot * slot_w;
+        const int x = base + 8, y = top + 6, w = slot_w - 16, h = 88;
         const bool selected = slot == selection;
         if (selected) {
             // Inverted card: the one thing on screen that is mostly black.
@@ -915,9 +919,10 @@ void ActionRail(MonoFrame& f, uint8_t selection) {
         } else {
             RoundRectRing(f, x, y, w, h, 20, 4);
         }
-        const int cx = x + w / 2;
-        RailIcon(f, slot, cx, y + 34, !selected);
-        DrawZhCentered(f, cx, 454, kHomeRailLabels[slot], !selected, false, 2);
+        // Left: full-size unshrunk icon; Right: bold 22x22 vertical label utilizing side whitespace.
+        RailIcon(f, slot, base + kIconOffsetX[slot], kIconCenterY[slot], !selected);
+        DrawZhVertical(f, base + kTextOffsetX[slot], 430, kHomeRailLabels[slot], !selected, 4,
+                       ZhSize::Large);
     }
 }
 
@@ -1268,7 +1273,7 @@ void ParentRow(MonoFrame& f, const ParentView& view, uint8_t row) {
             break;
     }
     if (const char* row_title = ParentRowTitleZh(item)) {
-        DrawZhText(f, 616, cy - kZhFontHeight / 2, row_title, ink, 2);
+        DrawZhText(f, 588, cy - kZhLargeHeight / 2, row_title, ink, 2, ZhSize::Large);
     }
     if (editing) {  // the dial changes this value
         FillTriangle(f, 740, cy - 4, 760, cy - 4, 750, cy - 18, false);
@@ -1397,18 +1402,18 @@ void ParentScene(MonoFrame& f, const ParentView& view) {
 
 constexpr int kGameCardW = 238, kGameCardH = 160, kGameCardY = 308, kGameFrame = 10;
 
-// Top-centre safe Chinese companion hint: strictly clamped inside x in [256..626],
-// y in [6..22] so ZERO pixels ever enter SceneComposer::InStatusBox (x < 248 or
-// x >= 632 on y < 40).
+// Top-centre safe 22x22 Bold Chinese companion hint: strictly clamped inside
+// x in [250..630], y in [3..17] (bottom <= 38, or <= 24 when y == 3) so ZERO pixels
+// ever enter SceneComposer::InStatusBox (x < 248 or x >= 632 on y < 40).
 void DrawTopSafeHintZh(MonoFrame& f, int cx, int y, const char* utf8, int tracking = 1) {
     if (!utf8 || *utf8 == '\0') return;
-    const int w = MeasureZhTextWidth(utf8, tracking);
+    const int w = MeasureZhTextWidth(utf8, tracking, ZhSize::Large);
     if (w <= 0) return;
     int x0 = cx - w / 2;
-    if (x0 < 256) x0 = 256;
-    if (x0 + w > 626) x0 = 626 - w;
-    if (x0 < 256) return;
-    DrawZhText(f, x0, Clamp(y, 6, 22), utf8, true, tracking);
+    if (x0 < 250) x0 = 250;
+    if (x0 + w > 630) x0 = 630 - w;
+    if (x0 < 250) return;
+    DrawZhText(f, x0, Clamp(y, 3, 17), utf8, true, tracking, ZhSize::Large);
 }
 
 // Eye-friendly oversized dice-style dot positions in units of r / 100.
@@ -1775,10 +1780,10 @@ void GameScene(MonoFrame& f, const GameView& g) {
         Sparkle(f, 262, 74, 16);
         Sparkle(f, 44, 104, 10);
     }
-    // Companion hint placed in the top-centre safe pocket (y = 8..21, x in [256..626]),
-    // leaving a generous white breathing band between the question card and answer rail!
+    // Companion hint placed in the top-centre safe pocket (y = 3..24, x in [250..630]),
+    // leaving a generous white breathing band above the question card and answer rail!
     if (const char* hint_zh = GameParentHintZh(g)) {
-        DrawTopSafeHintZh(f, 482, 8, hint_zh, 1);
+        DrawTopSafeHintZh(f, 482, 3, hint_zh, 1);
     }
     // Enlarged vision-friendly question card (r_corner = 34 keeps x <= 630 on y < 40,
     // strictly clear of SceneComposer::InStatusBox) with r = 116 oversized cue art!
@@ -2389,7 +2394,7 @@ void DrawDashedRoundSlot(MonoFrame& f, int cx, int cy, int w, int h, int r) {
 }
 
 void AlbumScene(MonoFrame& f, const CareView& c) {
-    DrawZhCentered(f, 400, 43, "贴纸收藏册 · 拨轮翻页", true, false, 1);
+    DrawZhCentered(f, 400, 26, "贴纸收藏册 · 拨轮翻页", true, false, 1, ZhSize::Large);
     // Album binder rings along the left margin (strictly y >= 80 > 40).
     for (int ry : {96, 174, 258, 336}) {
         Arc(f, 32, ry, 13, 11, 105, 255, 4);
@@ -2437,7 +2442,7 @@ void DiaryScene(MonoFrame& f, const CareView& c) {
         WeekDiaryScene(f, c);
         return;
     }
-    DrawZhCentered(f, 168, 56, "今日陪伴日记", true, false, 1);
+    DrawZhCentered(f, 192, 54, "今日陪伴日记", true, false, 1, ZhSize::Large);
     HalfBodyBehind(f, 150, 182, 60, HalfBodyPose::PointRight);
     CatHead(f, 150, 182, 60, Emotion::Happy, Eyes::Laugh);
     Accessories(f, c.worn, 0, 150, 182, 60);
@@ -2498,7 +2503,7 @@ void CareScene(MonoFrame& f, const CareView& c) {
     if (happy && !dress && c.kind != CareKind::Feed) Hearts(f, c.hearts, 580, 64);
     if (dress) {
         if (happy) Heart(f, 560, 70, 20);
-        DrawZhCentered(f, 156, 268, happy ? "新装扮真好看" : "小衣柜 · 拨轮试穿", true, false, 1);
+        DrawTopSafeHintZh(f, 440, 8, happy ? "新装扮真好看" : "小衣柜 · 拨轮试穿", 1);
     } else {
         const int px = 580;
         switch (c.kind) {
@@ -2507,31 +2512,31 @@ void CareScene(MonoFrame& f, const CareView& c) {
                 FillEllipse(f, px, 196, 96, 18, false);
                 Ring(f, px, 196, 96, 18, 5);
                 if (c.hearts) Hearts(f, c.hearts, px, 100);
-                DrawZhCentered(f, px, 268, happy ? "团团吃得好开心" : "拨轮挑选今日美食", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, happy ? "团团吃得好开心" : "拨轮挑选今日美食", 1);
                 break;
             case CareKind::Brush:
                 FurKnots(f, c, hx, hy);  // V9 (dated only)
                 CareArtIcon(f, static_cast<uint16_t>(CareArt::Comb), px, 130, 70);
                 ProgressDots(f, c.progress, c.goal, px, 250);
-                DrawZhCentered(f, px, 272, happy ? "毛发梳得真蓬松" : "按一下帮团团梳顺", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, happy ? "毛发梳得真蓬松" : "按一下帮团团梳顺", 1);
                 break;
             case CareKind::Tickle:
                 if (c.variant) {  // V9: the feather goes to today's itch
                     TickleBody(f, c, hx, hy);
-                    DrawZhCentered(f, happy ? px : 460, 274,
-                                   happy ? "逗得团团哈哈笑" : "轻轻摇晃或按一下", true, false, 1);
+                    DrawTopSafeHintZh(f, 440, 8,
+                                      happy ? "逗得团团哈哈笑" : "轻轻摇晃或按一下", 1);
                     break;
                 }
                 CareArtIcon(f, static_cast<uint16_t>(CareArt::Feather), px, 130, 70);
                 ProgressDots(f, c.progress, c.goal, px, 250);
-                DrawZhCentered(f, px, 272, happy ? "逗得团团哈哈笑" : "轻轻摇晃或按一下", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, happy ? "逗得团团哈哈笑" : "轻轻摇晃或按一下", 1);
                 break;
             case CareKind::Lull:
                 Moon(f, px - 20, 110, 50, true);
                 LetterZ(f, px + 60, 80, 26, 6);
                 ProgressDots(f, static_cast<uint8_t>(c.progress / 2), static_cast<uint8_t>(c.goal / 2), px,
                              250);
-                DrawZhCentered(f, px, 272, resting ? "团团快要睡着啦" : "轻轻放平哄团团睡", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, resting ? "团团快要睡着啦" : "轻轻放平哄团团睡", 1);
                 break;
             case CareKind::Habit:
                 if (c.option_count) {
@@ -2542,11 +2547,11 @@ void CareScene(MonoFrame& f, const CareView& c) {
                         CheckMark(f, px + 90, 230, 26, 9, true);
                     }
                 }
-                DrawZhCentered(f, 520, 274, c.phase ? "今日好习惯已打卡" : "按一下完成打卡", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, c.phase ? "今日好习惯已打卡" : "按一下完成打卡", 1);
                 break;
             case CareKind::Bedsong:
                 BedsongPicture(f, px);
-                DrawZhCentered(f, 560, 266, "睡前仪式 · 挑一项准备晚安", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, "睡前仪式 · 挑一项准备晚安", 1);
                 break;  // V9 S4
             case CareKind::Tidy: {  // toys go into the box one by one
                 // V9 G5: the third toy is today's game prop (any game picture).
@@ -2561,7 +2566,7 @@ void CareScene(MonoFrame& f, const CareView& c) {
                 for (uint8_t i = 0; i < 3; ++i) {  // still on the floor
                     if (i >= c.progress) GameArtIcon(f, toys[i], 380 + (i % 2) * 40, 80 + i * 90, 38);
                 }
-                DrawZhCentered(f, 590, 98, happy ? "玩具全都收好啦" : "按一下收好玩具", true, false, 1);
+                DrawTopSafeHintZh(f, 440, 8, happy ? "玩具全都收好啦" : "按一下收好玩具", 1);
                 break;
             }
             default:
@@ -2576,11 +2581,11 @@ void CareScene(MonoFrame& f, const CareView& c) {
         const int cx = x + kGameCardW / 2;
         const char* card_title = CareOptionCardTitle(c, c.options[i]);
         if (card_title && *card_title != '\0') {
-            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 71, 62))  // V9 C4
-                GameArtIcon(f, c.options[i], cx, kGameCardY + 71, 62);
-            const int w = MeasureZhTextWidth(card_title, 1);
-            FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 130, w + 8, kZhFontHeight + 2, 4, false);
-            DrawZhText(f, cx - w / 2, kGameCardY + 131, card_title, true, 1);
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 67, 62))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + 67, 62);
+            const int w = MeasureZhTextWidth(card_title, 2, ZhSize::Medium);
+            FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 128, w + 8, kZhMediumHeight + 1, 4, false);
+            DrawZhText(f, cx - w / 2, kGameCardY + 129, card_title, true, 2, ZhSize::Medium);
         } else {
             if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + kGameCardH / 2, 72))  // V9 C4
                 GameArtIcon(f, c.options[i], cx, kGameCardY + kGameCardH / 2, 72);
@@ -2941,7 +2946,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
             : sp == SongPhase::Timer ? "拨轮选时长 · 短按开始"
             : sp == SongPhase::Loading ? "正在打开儿歌"
                                        : "上下选儿歌 · 短按播放";
-        DrawTopSafeHintZh(f, kCx, 8, song_tip, 1);
+        DrawTopSafeHintZh(f, kCx, 3, song_tip, 1);
         if (g.sa == static_cast<uint8_t>(SongPhase::Playing)) {
             Sparkle(f, 268, 96, 14);
             Sparkle(f, 40, 120, 10);
@@ -2973,7 +2978,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
         phase == RoutinePhase::Praise ? (is_brush ? "小牙齿刷得真干净" : "小手洗得真干净")
         : phase == RoutinePhase::Running ? (is_brush ? "跟着沙漏刷满两分钟" : "搓搓小手洗满二十秒")
                                          : (is_brush ? "按一下开始两分钟计时" : "按一下开始洗手计时");
-    DrawTopSafeHintZh(f, kCx, 8, routine_tip, 1);
+    DrawTopSafeHintZh(f, kCx, 3, routine_tip, 1);
     Hourglass(f, kCx, kCy + 6, 92, phase == RoutinePhase::Praise ? g.sc : g.sb, g.sc);
     SoundArtIcon(f, static_cast<uint16_t>(g.sound == kSoundBrush ? SoundArt::ToothBrush
                                                                 : SoundArt::HandWash),
@@ -3080,7 +3085,7 @@ void RenderParentArchivePage2Preview(const SceneModel& base_model, uint8_t save_
             DrawParentSdActionValue(output, /*restore=*/true, save_status, cy, ink);
         }
         if (const char* title = ParentArchiveRowTitleZh(row)) {
-            DrawZhText(output, 616, cy - kZhFontHeight / 2, title, ink, 2);
+            DrawZhText(output, 588, cy - kZhLargeHeight / 2, title, ink, 2, ZhSize::Large);
         }
         if (ed) {
             FillTriangle(output, 740, cy - 4, 760, cy - 4, 750, cy - 18, false);

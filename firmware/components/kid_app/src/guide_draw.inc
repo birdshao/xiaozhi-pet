@@ -234,33 +234,76 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
     }
 }
 
-const char* ActionHintMicroLabel(ActionHint hint, bool rhythm_listen) {
-    if (rhythm_listen) return "敲击跟拍";
-    switch (hint) {
-        case ActionHint::DialSelectPress: return "拨轮选卡";
-        case ActionHint::DialPressHoldBack: return "选卡·返回";
-        case ActionHint::BootTalk: return "按侧键说";
-        case ActionHint::HoldDialRecord: return "按住说话";
-        case ActionHint::PressToStart: return "轻按开始";
-        case ActionHint::TiltBoard: return "左右倾斜";
-        case ActionHint::ShakeGentle: return "轻轻摇晃";
-        case ActionHint::FlipFaceDown: return "翻面朝下";
-        case ActionHint::FlipFaceUp: return "翻回正面";
-        case ActionHint::MicBlow: return "吹一口气";
-        case ActionHint::MicClap: return "拍拍小手";
-        case ActionHint::None: break;
+struct ActionHintLabelPair {
+    const char* line1;
+    const char* line2;
+};
+
+ActionHintLabelPair ActionHintBoldLabels(ActionHint hint, bool rhythm_listen,
+                                         bool single_line_only, bool compact_diary) {
+    if (compact_diary && hint == ActionHint::PressToStart) {
+        return {"轻按", "开始"};
     }
-    return nullptr;
+    if (rhythm_listen) {
+        return single_line_only ? ActionHintLabelPair{"敲击跟拍", nullptr}
+                                : ActionHintLabelPair{"轻按拨轮", "敲击跟拍"};
+    }
+    switch (hint) {
+        case ActionHint::DialSelectPress:
+            return single_line_only ? ActionHintLabelPair{"拨轮选卡", nullptr}
+                                    : ActionHintLabelPair{"拨轮选卡", "短按确认"};
+        case ActionHint::DialPressHoldBack:
+            return single_line_only ? ActionHintLabelPair{"选卡·返回", nullptr}
+                                    : ActionHintLabelPair{"拨轮选卡", "长按返回"};
+        case ActionHint::BootTalk:
+            return single_line_only ? ActionHintLabelPair{"按侧键说", nullptr}
+                                    : ActionHintLabelPair{"按住侧键", "开口对话"};
+        case ActionHint::HoldDialRecord:
+            return single_line_only ? ActionHintLabelPair{"按住说话", nullptr}
+                                    : ActionHintLabelPair{"按住拨轮", "说话学舌"};
+        case ActionHint::PressToStart:
+            return single_line_only ? ActionHintLabelPair{"轻按开始", nullptr}
+                                    : ActionHintLabelPair{"轻按拨轮", "立即开始"};
+        case ActionHint::TiltBoard:
+            return single_line_only ? ActionHintLabelPair{"左右倾斜", nullptr}
+                                    : ActionHintLabelPair{"左右倾斜", "操控移动"};
+        case ActionHint::ShakeGentle:
+            return {"轻轻摇晃", nullptr};
+        case ActionHint::FlipFaceDown:
+            return {"翻面朝下", nullptr};
+        case ActionHint::FlipFaceUp:
+            return {"翻回正面", nullptr};
+        case ActionHint::MicBlow:
+            return {"吹一口气", nullptr};
+        case ActionHint::MicClap:
+            return {"拍拍小手", nullptr};
+        case ActionHint::None:
+            break;
+    }
+    return {nullptr, nullptr};
+}
+
+void DrawActionHintLine18(MonoFrame& f, int cx, int y, const char* text) {
+    if (!text || *text == '\0') return;
+    const int w = MeasureZhTextWidth(text, 1, ZhSize::Medium);
+    if (w <= 0) return;
+    int x0 = cx - w / 2;
+    if (x0 < 6) x0 = 6;
+    if (x0 + w > kW - 5) x0 = kW - 5 - w;
+    FillRoundRect(f, x0 - 2, y - 1, w + 4, kZhMediumHeight + 1, 3, false);
+    DrawZhText(f, x0, y, text, true, 1, ZhSize::Medium);
 }
 
 void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
     const ActionHint hint = EffectiveSceneActionHint(model);
     if (hint == ActionHint::None) return;
     // DiaryScene's page border reaches x = 760, so place its badge in the clear
-    // top-left safe pocket (54, 82); every other scene uses (754, 86).
+    // top-left safe pocket (54, 82); ShelfScene uses (754, 80) to stay crisp
+    // above the third book cover; every other scene uses (754, 86).
     const bool diary = model.kind == SceneKind::Care && model.care.kind == CareKind::Diary;
+    const bool shelf = model.kind == SceneKind::Shelf;
     const int cx = diary ? 54 : 754;
-    const int cy = diary ? 82 : 86;
+    const int cy = diary ? 82 : (shelf ? 80 : 86);
     FillRoundRect(f, cx - 29, cy - 30, 59, 61, 14, false);
     if (model.guide_emphasis) {
         FillRoundRect(f, cx - 34, cy - 34, 68, 70, 18, false);
@@ -279,13 +322,14 @@ void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
     } else {
         DrawActionHintGlyph(f, hint, cx, cy);
     }
-    if (const char* micro = ActionHintMicroLabel(hint, rhythm_listen)) {
-        const int label_y = diary ? 120 : 124;
-        const int w = MeasureZhTextWidth(micro, 1);
-        int x0 = cx - w / 2;
-        if (x0 < 6) x0 = 6;
-        if (x0 + w > kW - 6) x0 = kW - 6 - w;
-        FillRoundRect(f, x0 - 2, label_y - 1, w + 4, kZhFontHeight + 1, 3, false);
-        DrawZhText(f, x0, label_y, micro, true, 1);
+    const ActionHintLabelPair labels =
+        ActionHintBoldLabels(hint, rhythm_listen, diary || shelf, diary);
+    const int label_cx = diary ? 44 : cx;
+    const int label_y = diary ? 119 : (shelf ? 117 : 125);
+    if (labels.line1) {
+        DrawActionHintLine18(f, label_cx, label_y, labels.line1);
+    }
+    if (labels.line2) {
+        DrawActionHintLine18(f, label_cx, label_y + (diary ? 21 : 22), labels.line2);
     }
 }

@@ -16,11 +16,11 @@ void DrawGameAnswerCard(MonoFrame& f, int x, uint16_t art, uint8_t raw_stars,
     }
     const int cx = x + kGameCardW / 2;
     if (title_zh && *title_zh != '\0') {
-        GameArtIcon(f, art, cx, kGameCardY + 71, 62);
-        // Stay strictly inside y in [438..453], clear of the 3-star inner ring at y=456..458.
-        const int w = MeasureZhTextWidth(title_zh, 1);
-        FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 130, w + 8, kZhFontHeight + 2, 4, false);
-        DrawZhText(f, cx - w / 2, kGameCardY + 131, title_zh, true, 1);
+        GameArtIcon(f, art, cx, kGameCardY + 67, 62);
+        // Stay strictly inside y in [436..454], clear of the 3-star inner ring at y=456..458.
+        const int w = MeasureZhTextWidth(title_zh, 2, ZhSize::Medium);
+        FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 128, w + 8, kZhMediumHeight + 1, 4, false);
+        DrawZhText(f, cx - w / 2, kGameCardY + 129, title_zh, true, 2, ZhSize::Medium);
     } else {
         GameArtIcon(f, art, cx, kGameCardY + kGameCardH / 2, 72);
     }

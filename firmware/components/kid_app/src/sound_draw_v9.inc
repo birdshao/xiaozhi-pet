@@ -146,7 +146,7 @@ void ParrotHat(MonoFrame& f, uint8_t choice, int cx) {
 }
 
 void ParrotScene(MonoFrame& f, const GameView& g) {
-    constexpr int kCardX = 336, kCardY = 26, kCardW = 292, kCardH = 252, kCx = 482, kCy = 152;
+    constexpr int kCardX = 336, kCardY = 28, kCardW = 292, kCardH = 250, kCx = 482, kCy = 152;
     const auto phase = static_cast<ParrotPhase>(g.sa);
     const auto hint = static_cast<ParrotHint>(g.sb);
     const uint8_t choice = g.sc > 5 ? 0 : g.sc;
@@ -164,7 +164,7 @@ void ParrotScene(MonoFrame& f, const GameView& g) {
         : hint == ParrotHint::TooShort  ? "再按久一点点说话哦"
         : choice == 5                   ? "短按小房子返回主页"
                                         : "按住拨轮说话学舌";
-    DrawZhCentered(f, kCx, 280, parrot_tip, true, false, 1);
+    DrawTopSafeHintZh(f, kCx, 3, parrot_tip, 1);
 
     if (phase == ParrotPhase::Playing) {
         Heart(f, 52, 64, 20);

@@ -21,19 +21,20 @@ void ShelfPlainCover(MonoFrame& f, int cx, int cy) {
 // V10 swallowtail bookmark ribbon at top-left of a book cover when reading is in progress.
 void DrawBookResumeRibbon(MonoFrame& f, int card_x, int card_y, uint8_t resume_page) {
     if (resume_page == 0) return;
-    const int rx = card_x + 26, ry = card_y + 2, rw = 40;
+    const int rx = card_x + 24, ry = card_y + 2, rw = 48;
     // Crisp white halo so the swallowtail ribbon stands out over dark 1-bit cover art.
-    FillRoundRect(f, rx - 3, ry + 1, rw + 6, 44, 4, false);
-    FillTriangle(f, rx - 3, ry + 39, rx + 20, ry + 39, rx - 3, ry + 57, false);
-    FillTriangle(f, rx + 20, ry + 39, rx + rw + 2, ry + 39, rx + rw + 2, ry + 57, false);
+    FillRoundRect(f, rx - 3, ry + 1, rw + 6, 48, 4, false);
+    FillTriangle(f, rx - 3, ry + 43, rx + rw / 2, ry + 43, rx - 3, ry + 62, false);
+    FillTriangle(f, rx + rw / 2, ry + 43, rx + rw + 2, ry + 43, rx + rw + 2, ry + 62, false);
     // Solid black ribbon body + swallowtail V-notch.
-    FillRect(f, rx, ry + 1, rw, 39, true);
-    FillTriangle(f, rx, ry + 39, rx + 19, ry + 39, rx, ry + 53, true);
-    FillTriangle(f, rx + 20, ry + 39, rx + rw - 1, ry + 39, rx + rw - 1, ry + 53, true);
-    // White top fold stitch, "续读" micro-label, and tiny bookmark star.
-    FillRect(f, rx + 5, ry + 4, rw - 10, 2, false);
-    DrawZhText(f, rx + 6, ry + 9, "续读", false, 1);
-    Sparkle(f, rx + rw / 2, ry + 31, 5, false);
+    FillRect(f, rx, ry + 1, rw, 43, true);
+    FillTriangle(f, rx, ry + 43, rx + rw / 2 - 1, ry + 43, rx, ry + 58, true);
+    FillTriangle(f, rx + rw / 2, ry + 43, rx + rw - 1, ry + 43, rx + rw - 1, ry + 58, true);
+    // White top fold stitch, 18x18 Bold "续读" micro-label, and tiny bookmark star.
+    FillRect(f, rx + 6, ry + 4, rw - 12, 2, false);
+    const int tw = MeasureZhTextWidth("续读", 1, ZhSize::Medium);
+    DrawZhText(f, rx + (rw - tw) / 2, ry + 9, "续读", false, 1, ZhSize::Medium);
+    Sparkle(f, rx + rw / 2, ry + 36, 5, false);
 }
 
 void ShelfCover(MonoFrame& f, const ShelfCard& card, int x, bool selected) {
@@ -87,10 +88,10 @@ void ShelfCover(MonoFrame& f, const ShelfCard& card, int x, bool selected) {
 
 void ShelfPicture(MonoFrame& f, const ShelfView& view) {
     if (view.bedtime) {
-        Moon(f, 400, 80, 30, true);
-        DrawZhCentered(f, 400, 118, "睡前绘本架 · 安静伴读", true, false, 1);
+        Moon(f, 400, 68, 28, true);
+        DrawZhCentered(f, 400, 106, "睡前绘本架 · 安静伴读", true, false, 2, ZhSize::Large);
     } else {
-        DrawZhCentered(f, 400, 96, "绘本书架 · 拨轮挑书阅读", true, false, 1);
+        DrawZhCentered(f, 400, 84, "绘本书架 · 拨轮挑书阅读", true, false, 2, ZhSize::Large);
     }
     for (size_t i = 0; i < ShelfView::kVisible; ++i) {
         if (!view.cards[i].present) continue;
