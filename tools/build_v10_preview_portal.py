@@ -473,17 +473,17 @@ def normalize_firmware(
             preview_root=preview_root,
             manifest_dir=manifest_dir,
         )
-        rule_text = _first_str(scr, ("rule_text",), "")
+        rule_text = _first_str(scr, ("rule_text", "spoken_rule_zh"), "")
         if tab1_group == "game" and not rule_audio:
             matched_rule = _match_game_rule(scr, sid, title_zh, subtitle_zh, rule_lookup)
             if matched_rule:
                 rule_audio = matched_rule["audio"]
-                rule_text = matched_rule["text"]
+                rule_text = matched_rule["text"] or rule_text
 
         guide_voice_audio = ""
         guide_voice_text = ""
         if tab1_group == "guide":
-            matched_guide = _match_guide_voice(action_hint, sid, title_zh, guide_voice_lookup)
+            matched_guide = _match_guide_voice(scr, action_hint, sid, audio_rel, guide_voice_lookup)
             if matched_guide:
                 guide_voice_audio = matched_guide["audio"]
                 guide_voice_text = matched_guide["text"]
@@ -513,8 +513,18 @@ def normalize_firmware(
 
 
 def _classify_synth_bucket(cat_raw: str, tid: str, title_zh: str, audio_rel: str) -> str:
-    blob = f"{cat_raw} {tid} {title_zh} {audio_rel}".lower()
-    if any(k in blob for k in ("rhythm", "percussion", "drum", "beat", "节奏", "鼓", "沙锤")):
+    c = cat_raw.lower()
+    if any(k in c for k in ("melody", "song", "儿歌")):
+        return "melodies"
+    if any(k in c for k in ("instrument", "timbre", "乐器")):
+        return "instruments"
+    if any(k in c for k in ("rhythm", "percussion", "节奏")):
+        return "rhythms"
+    if any(k in c for k in ("guide", "ui_tone", "tone", "fallback", "cue", "引导")):
+        return "guide_tones"
+
+    blob = f"{c} {tid} {title_zh} {audio_rel}".lower()
+    if any(k in blob for k in ("rhythm", "percussion", "drum", "beat", "节奏", "沙锤")):
         return "rhythms"
     if any(k in blob for k in ("instrument", "timbre", "sound_music", "乐器", "钢琴", "小提琴", "木琴", "长笛", "小号", "吉他", "口琴", "手鼓", "大提琴")):
         return "instruments"
@@ -550,6 +560,16 @@ def _classify_tab1_screen(raw_cat: str, sid: str, title: str, sub: str) -> tuple
 
 
 def _classify_tab2_game(raw_cat: str, sid: str, title: str, sub: str, stars: int) -> str:
+    c = raw_cat.lower()
+    if c in ("games_menu", "game_menu", "menu_stars"):
+        return "stars"
+    if c in ("games_v10_brain", "game_v10_brain", "v10_brain"):
+        return "v10_brain"
+    if c in ("rhythm_and_sound", "rhythm_sound"):
+        return "rhythm_sound"
+    if c in ("games_classic", "classic_expanded"):
+        return "classic_expanded"
+
     blob = f"{raw_cat} {sid} {title} {sub}".lower()
     if stars > 0 or any(k in blob for k in ("star", "金边", "星角标", "二级菜单", "一级分类", "game_menu", "menu_")):
         return "stars"
@@ -618,10 +638,10 @@ def _match_game_rule(
     if not lookup:
         return None
     gid = _first_int(scr, ("game_id", "play_game_id", "rule_game_id"))
-    if gid is not None and f"gid:{gid}" in lookup:
+    if gid and gid > 0 and f"gid:{gid}" in lookup:
         return lookup[f"gid:{gid}"]
     kps = _first_int(scr, ("rule_kps_id", "kps_id"))
-    if kps is not None and f"kps:{kps}" in lookup:
+    if kps and kps > 0 and f"kps:{kps}" in lookup:
         return lookup[f"kps:{kps}"]
 
     blob_norm = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", f"{sid} {title_zh} {subtitle_zh}".lower())
@@ -649,13 +669,21 @@ def _build_guide_voice_lookup(voices: list[dict[str, Any]]) -> dict[str, dict[st
 
 
 def _match_guide_voice(
+    scr: dict[str, Any],
     action_hint: str,
     sid: str,
-    title_zh: str,
+    audio_rel: str,
     lookup: dict[str, dict[str, Any]],
 ) -> dict[str, Any] | None:
     if not lookup:
         return None
+    for text_probe in (audio_rel, sid):
+        m = re.search(r"guide_(\d{3})", text_probe)
+        if m and f"id:{m.group(1)}" in lookup:
+            return lookup[f"id:{m.group(1)}"]
+    hint_id = _first_int(scr, ("action_hint_id",))
+    if hint_id and 1 <= hint_id <= 11 and f"id:{749 + hint_id}" in lookup:
+        return lookup[f"id:{749 + hint_id}"]
     for candidate in (action_hint, sid):
         c_low = candidate.lower()
         if c_low in lookup:
