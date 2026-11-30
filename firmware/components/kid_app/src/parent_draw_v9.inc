@@ -20,7 +20,17 @@ void OverviewStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true) {
 }
 
 void ParentIconV9(MonoFrame& f, ParentItem item, int cx, int cy, bool ink) {
-    if (item == ParentItem::AgeBand) {  // child silhouette + height ruler ticks
+    if (item == ParentItem::BirthMonth) {  // uppercase 'M' badge before two-digit month
+        FillRect(f, 112, cy - 12, 4, 25, ink);
+        FillRect(f, 132, cy - 12, 4, 25, ink);
+        Stroke(f, 114, cy - 10, 124, cy + 2, 4, ink);
+        Stroke(f, 133, cy - 10, 124, cy + 2, 4, ink);
+    } else if (item == ParentItem::BirthDay) {  // uppercase 'D' badge before two-digit day
+        FillRect(f, 114, cy - 12, 4, 25, ink);
+        FillRect(f, 114, cy - 12, 10, 4, ink);
+        FillRect(f, 114, cy + 9, 10, 4, ink);
+        Arc(f, 123, cy, 11, 11, -85, 85, 4, ink);
+    } else if (item == ParentItem::AgeBand) {  // child silhouette + height ruler ticks
         Disk(f, cx - 8, cy - 6, 6, ink);
         FillRoundRect(f, cx - 15, cy + 2, 14, 12, 4, ink);
         FillRect(f, cx + 6, cy - 15, 3, 30, ink);
@@ -37,12 +47,16 @@ void ParentIconV9(MonoFrame& f, ParentItem item, int cx, int cy, bool ink) {
 void ParentValueV9(MonoFrame& f, const ParentView& view, ParentItem item, int cy, bool ink) {
     if (item == ParentItem::AgeBand) {
         const uint8_t band = view.care.age_band;
+        const int y = cy - kDigitH / 2;
         if (band == 0) {
-            FillRect(f, kParentValueX, cy - 3, 40, 6, ink);
+            FillRect(f, kParentValueX, cy - 3, 44, 6, ink);
         } else if (band <= 3) {
-            Digit(f, kParentValueX, cy - kDigitH / 2, 2 + band, ink);
+            // Hyphenated age range: "3-4", "4-5", "5-6" (never a bare single digit).
+            Digit(f, kParentValueX, y, 2 + band, ink);
+            FillRect(f, kParentValueX + kDigitW + 7, cy - 2, 14, 5, ink);
+            Digit(f, kParentValueX + kDigitW + 28, y, 3 + band, ink);
         } else {
-            Digit(f, kParentValueX, cy - kDigitH / 2, 6, ink);
+            Digit(f, kParentValueX, y, 6, ink);
             FillRect(f, kParentValueX + kDigitW + 8, cy - 2, 16, 4, ink);
             FillRect(f, kParentValueX + kDigitW + 14, cy - 8, 4, 16, ink);
         }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kid_app/care_store.h"
 #include "kid_app/gesture_detector.h"
 #include "kid_app/input_hub.h"
 
@@ -185,13 +186,25 @@ enum class GuideIdleArea : uint8_t {
     Shelf = 2,             // bookshelf
 };
 
+// Age-band aliases onto CareStore::ChildAgeBand (3-4 / 4-5 / 5-6 yrs).
+inline constexpr ChildAgeBand kGuideAge3To4 = ChildAgeBand::Age3;
+inline constexpr ChildAgeBand kGuideAge4To5 = ChildAgeBand::Age4;
+inline constexpr ChildAgeBand kGuideAge5To6 = ChildAgeBand::Age5;
+
 struct GuideEnv {
     bool quiet_hours = false;
     bool motion_enabled = true;
     bool mic_enabled = true;
+    ChildAgeBand age_band = ChildAgeBand::Age4;  // default 4-5 yrs
 };
 
-enum class GuideReason : uint8_t { None = 0, FirstEntry = 1, WrongInput = 2, IdleRemind = 3 };
+enum class GuideReason : uint8_t {
+    None = 0,
+    FirstEntry = 1,
+    WrongInput = 2,
+    IdleRemind = 3,
+    ClearEmphasis = 4,
+};
 const char* GuideReasonName(GuideReason reason);
 
 struct GuideDecision {
@@ -210,7 +223,35 @@ class ActionGuideTracker {
 public:
     static constexpr uint8_t kWrongInputThreshold = 2;
     static constexpr uint32_t kCooldownMs = 10000;    // >= 10 s between coaching triggers
-    static constexpr uint32_t kIdleRemindMs = 10000;  // 10 s without input in menu/shelf/care
+    static constexpr uint32_t kIdleRemindMs = 10000;  // default 10 s without input in menu/shelf/care
+
+    static constexpr uint8_t WrongInputThreshold(ChildAgeBand band) {
+        switch (band) {
+            case ChildAgeBand::Age3:
+                return 1;  // 3-4 yrs: gentle coaching on 1st wrong dial
+            case ChildAgeBand::Age5:
+            case ChildAgeBand::Age6Plus:
+                return 3;  // 5-6+ yrs: less interruption
+            case ChildAgeBand::Unset:
+            case ChildAgeBand::Age4:
+                break;
+        }
+        return kWrongInputThreshold;  // 4-5 yrs default: 2
+    }
+
+    static constexpr uint32_t IdleRemindMs(ChildAgeBand band) {
+        switch (band) {
+            case ChildAgeBand::Age3:
+                return 8000;   // 3-4 yrs: 8 s
+            case ChildAgeBand::Age5:
+            case ChildAgeBand::Age6Plus:
+                return 14000;  // 5-6+ yrs: 14 s
+            case ChildAgeBand::Unset:
+            case ChildAgeBand::Age4:
+                break;
+        }
+        return kIdleRemindMs;  // 4-5 yrs default: 10 s
+    }
 
     void Reset();
 
@@ -225,10 +266,11 @@ public:
     // (DialLong is always a valid back/home escape and never counts as wrong).
     GuideDecision OnInput(InputKind input, uint32_t now_ms, const GuideEnv& env = {});
 
-    // Observe a detected IMU gesture (resets idle timer and wrong-input streak).
-    void OnGesture(Gesture gesture, uint32_t now_ms);
+    // Observe a detected IMU gesture (resets idle timer and wrong-input streak,
+    // and returns a ClearEmphasis redraw decision when emphasis clears).
+    GuideDecision OnGesture(Gesture gesture, uint32_t now_ms);
 
-    // Periodic check for the 10 s idle reminder on menu / shelf / care pickers.
+    // Periodic check for the age-tuned idle reminder on menu / shelf / care pickers.
     GuideDecision Tick(uint32_t now_ms, const GuideEnv& env = {});
 
     ActionHint CurrentHint() const { return active_hint_; }

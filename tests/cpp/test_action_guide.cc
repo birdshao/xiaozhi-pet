@@ -233,7 +233,7 @@ void TestTwoSyllableFallbackAndSoundBank() {
 void TestFirstEntryAndQuietHours() {
     ActionGuideTracker tracker;
     const GuideEnv normal{};
-    const GuideEnv quiet{true, true, true};
+    const GuideEnv quiet{true, true, true, ChildAgeBand::Age4};
 
     // First entry into each ActionHint (1..11) speaks once per boot.
     for (size_t i = 1; i < kActionHintCount; ++i) {
@@ -354,9 +354,18 @@ void TestWrongInputCorrectionAndCooldown() {
             assert(throttled.clip_id == 0 && !throttled.redraw);
         }
 
-        // A real gesture clears emphasis; after >= 10 s cooldown, 2 wrong dials coach again.
-        tracker.OnGesture(Gesture::GentleShake, 8000);
-        assert(!tracker.Emphasis());
+        // HardShake / None / Level never clear emphasis; a valid gesture immediately
+        // returns ClearEmphasis (redraw = true, emphasis = false, clip_id = 0).
+        const GuideDecision hard = tracker.OnGesture(Gesture::HardShake, 7500);
+        assert(hard.reason == GuideReason::None && !hard.redraw && tracker.Emphasis());
+        const GuideDecision cleared = tracker.OnGesture(Gesture::GentleShake, 8000);
+        assert(cleared.reason == GuideReason::ClearEmphasis);
+        assert(cleared.redraw && !cleared.emphasis && cleared.clip_id == 0);
+        assert(cleared.hint == tc.expected_hint && !tracker.Emphasis());
+        // A second gesture when emphasis is already false causes no extra redraw.
+        const GuideDecision already_clear = tracker.OnGesture(Gesture::TiltLeft, 8200);
+        assert(already_clear.reason == GuideReason::None && !already_clear.redraw);
+
         tracker.OnInput(InputKind::DialUp, 11700, env);
         const GuideDecision after_cooldown = tracker.OnInput(InputKind::DialDown, 11800, env);
         assert(after_cooldown.reason == GuideReason::WrongInput);
@@ -366,7 +375,7 @@ void TestWrongInputCorrectionAndCooldown() {
     // Accessibility red line: motion off / mic off never nags the child to tilt or blow.
     {
         ActionGuideTracker tracker;
-        const GuideEnv no_motion_mic{false, false, false};
+        const GuideEnv no_motion_mic{false, false, false, ChildAgeBand::Age4};
         tracker.OnScene(ball, 1000, no_motion_mic);
         assert(tracker.CurrentHint() == ActionHint::DialPressHoldBack);
         tracker.OnInput(InputKind::DialUp, 1100, no_motion_mic);
@@ -378,12 +387,23 @@ void TestWrongInputCorrectionAndCooldown() {
         tracker.OnInput(InputKind::DialUp, 2100, no_motion_mic);
         const GuideDecision d2 = tracker.OnInput(InputKind::DialPress, 2200, no_motion_mic);
         assert(d2.reason == GuideReason::None && d2.clip_id == 0 && !d2.redraw);
+
+        SceneModel wooden{};
+        wooden.kind = SceneKind::Game;
+        wooden.game.play = 6;
+        wooden.game.question_art = static_cast<uint16_t>(PlayArt::Dance);
+        assert(InferSceneActionHint(wooden, no_motion_mic) == ActionHint::DialPressHoldBack);
+
+        SceneModel home_talk{SceneKind::Home};
+        home_talk.home_selection = 0;
+        assert(InferSceneActionHint(home_talk, GuideEnv{}) == ActionHint::BootTalk);
+        assert(InferSceneActionHint(home_talk, no_motion_mic) == ActionHint::DialSelectPress);
     }
 
     // Quiet hours: WrongInput shows visual emphasis without sound, and handles uint32 wrap.
     {
         ActionGuideTracker tracker;
-        const GuideEnv quiet{true, true, true};
+        const GuideEnv quiet{true, true, true, ChildAgeBand::Age4};
         const uint32_t t0 = 0xFFFFF000u;
         tracker.OnScene(ball, t0, quiet);
         tracker.OnInput(InputKind::DialUp, t0 + 200u, quiet);
@@ -395,7 +415,7 @@ void TestWrongInputCorrectionAndCooldown() {
 void TestIdleReminderAndQuietHours() {
     ActionGuideTracker tracker;
     const GuideEnv normal{};
-    const GuideEnv quiet{true, true, true};
+    const GuideEnv quiet{true, true, true, ChildAgeBand::Age4};
 
     // 1. Play menu: 10 s idle -> kGuideClipIdleSelect once.
     GameMenu menu;
@@ -445,6 +465,97 @@ void TestIdleReminderAndQuietHours() {
     assert(tracker.Tick(130000, normal).reason == GuideReason::None);
 }
 
+void TestAgeBandThresholdsAndRhythmBand() {
+    SelfTestClock::SetForSelfTest(SelfTestClock::kRealPct);
+
+    SceneModel tilt_scene{};
+    tilt_scene.kind = SceneKind::Game;
+    tilt_scene.game.motion = 1;
+    tilt_scene.game.rounds = 3;
+
+    SceneModel shelf_scene{};
+    shelf_scene.kind = SceneKind::Shelf;
+    shelf_scene.shelf.count = 3;
+    shelf_scene.shelf.cards[0].present = true;
+
+    // 1. Age 3-4 (ChildAgeBand::Age3): 1st wrong dial coaches gently; 8000 ms idle reminder.
+    {
+        ActionGuideTracker tracker;
+        GuideEnv env3{};
+        env3.age_band = kGuideAge3To4;
+        assert(ActionGuideTracker::WrongInputThreshold(env3.age_band) == 1);
+        assert(ActionGuideTracker::IdleRemindMs(env3.age_band) == 8000);
+
+        tracker.OnScene(tilt_scene, 1000, env3);
+        const GuideDecision d1 = tracker.OnInput(InputKind::DialPress, 1300, env3);
+        assert(d1.reason == GuideReason::WrongInput);
+        assert(d1.clip_id == kGuideClipCorrectTilt && d1.emphasis && d1.redraw);
+
+        const GuideDecision clr = tracker.OnGesture(Gesture::TiltRight, 1600);
+        assert(clr.reason == GuideReason::ClearEmphasis && clr.redraw && !clr.emphasis);
+
+        ActionGuideTracker idle3;
+        idle3.OnScene(shelf_scene, 2000, env3);
+        assert(idle3.Tick(9999, env3).reason == GuideReason::None);
+        const GuideDecision rem3 = idle3.Tick(10000, env3);
+        assert(rem3.reason == GuideReason::IdleRemind && rem3.clip_id == kGuideClipIdleShelf);
+    }
+
+    // 2. Age 5-6 / 6+ (ChildAgeBand::Age5 & Age6Plus): 3 wrong dials; 14000 ms idle reminder.
+    for (ChildAgeBand older : {kGuideAge5To6, ChildAgeBand::Age6Plus}) {
+        ActionGuideTracker tracker;
+        GuideEnv env5{};
+        env5.age_band = older;
+        assert(ActionGuideTracker::WrongInputThreshold(older) == 3);
+        assert(ActionGuideTracker::IdleRemindMs(older) == 14000);
+
+        tracker.OnScene(tilt_scene, 1000, env5);
+        assert(tracker.OnInput(InputKind::DialUp, 1200, env5).reason == GuideReason::None);
+        assert(tracker.WrongStreak() == 1);
+        assert(tracker.OnInput(InputKind::DialDown, 1400, env5).reason == GuideReason::None);
+        assert(tracker.WrongStreak() == 2);
+        const GuideDecision d3 = tracker.OnInput(InputKind::DialPress, 1600, env5);
+        assert(d3.reason == GuideReason::WrongInput && d3.clip_id == kGuideClipCorrectTilt);
+
+        ActionGuideTracker idle5;
+        idle5.OnScene(shelf_scene, 5000, env5);
+        assert(idle5.Tick(18999, env5).reason == GuideReason::None);
+        const GuideDecision rem5 = idle5.Tick(19000, env5);
+        assert(rem5.reason == GuideReason::IdleRemind && rem5.clip_id == kGuideClipIdleShelf);
+    }
+
+    // 3. RhythmBand (kSoundRhythm): Demo has None; Listen has PressToStart, accepts both
+    //    short dial presses and gentle shakes, and never misclassifies dial taps as wrong!
+    {
+        ActionGuideTracker tracker;
+        GuideEnv env3{};
+        env3.age_band = ChildAgeBand::Age3;  // even at threshold=1, dial taps are valid!
+
+        SceneModel demo{};
+        demo.kind = SceneKind::Game;
+        demo.game.sound = kSoundRhythm;
+        demo.game.sa = static_cast<uint8_t>(RhythmPhase::Demo);
+        const GuideDecision d_demo = tracker.OnScene(demo, 1000, env3);
+        assert(d_demo.hint == ActionHint::None && d_demo.clip_id == 0);
+
+        SceneModel listen = demo;
+        listen.game.sa = static_cast<uint8_t>(RhythmPhase::Listen);
+        const GuideDecision d_listen = tracker.OnScene(listen, 2500, env3);
+        assert(d_listen.hint == ActionHint::PressToStart);
+        assert(d_listen.reason == GuideReason::FirstEntry);
+        assert(d_listen.clip_id == kGuideClipPressToStart);
+
+        for (uint32_t i = 0; i < 6; ++i) {
+            const GuideDecision tap =
+                tracker.OnInput(InputKind::DialPress, 2700 + i * 350u, env3);
+            assert(tap.reason == GuideReason::None && tap.clip_id == 0 && !tap.emphasis);
+            assert(tracker.WrongStreak() == 0);
+        }
+        assert(tracker.OnInput(InputKind::DialUp, 5000, env3).reason == GuideReason::None);
+        assert(tracker.OnGesture(Gesture::GentleShake, 5200).reason == GuideReason::None);
+    }
+}
+
 void TestGuideDrawSafetyAndDistinctGlyphs() {
     // Every ActionHint (1..11) renders a distinct glyph in the safe zone and
     // never touches SceneComposer::InStatusBox or the rail band.
@@ -462,8 +573,9 @@ void TestGuideDrawSafetyAndDistinctGlyphs() {
         SceneComposer::Render(m, f);
         AssertStatusAndBottomCornersClear(f);
         assert(f.Data() != base_frame.Data());
-        // Badge ink sits inside [742..790] x [54..106], strictly above kGameRailTop.
-        assert(InkInRect(f, 742, 54, 790, 106) > 35);
+        // Badge ink sits inside the top-right safe pocket [716..795] x [44..130],
+        // strictly below kStatusBottom (40) and strictly above kGameRailTop (296).
+        assert(InkInRect(f, 716, 44, 795, 130) > 35);
         for (int y = SceneComposer::kGameRailTop; y < MonoFrame::kHeight; ++y) {
             for (int x = 0; x < MonoFrame::kWidth; ++x) {
                 assert(f.IsBlack(x, y) == base_frame.IsBlack(x, y));
@@ -484,7 +596,7 @@ void TestGuideDrawSafetyAndDistinctGlyphs() {
     SceneComposer::Render(normal_m, fn);
     SceneComposer::Render(emph_m, fe);
     AssertStatusAndBottomCornersClear(fe);
-    assert(InkInRect(fe, 740, 52, 792, 108) > InkInRect(fn, 740, 52, 792, 108) + 80);
+    assert(InkInRect(fe, 716, 44, 795, 130) > InkInRect(fn, 716, 44, 795, 130) + 80);
 
     RefreshPlanner planner;
     assert(planner.Plan(normal_m) == RefreshMode::Full);
@@ -516,7 +628,7 @@ void TestGuideDrawSafetyAndDistinctGlyphs() {
     MonoFrame fd;
     SceneComposer::Render(diary, fd);
     AssertStatusAndBottomCornersClear(fd);
-    assert(InkInRect(fd, 30, 52, 78, 104) > 80);
+    assert(InkInRect(fd, 16, 44, 92, 126) > 80);
 
     RoutineView rv{};
     rv.kind = RoutineKind::Brush;
@@ -528,10 +640,13 @@ void TestGuideDrawSafetyAndDistinctGlyphs() {
     MonoFrame fr;
     SceneComposer::Render(routine_scene, fr);
     AssertStatusAndBottomCornersClear(fr);
-    assert(InkInRect(fr, 742, 54, 790, 106) > 35);
+    assert(InkInRect(fr, 716, 44, 795, 130) > 35);
 }
 
 }  // namespace
+
+#define KID_APP_EMBED_PARENT_MENU_V9_TEST 1
+#include "test_parent_menu_v9.cc"
 
 int main() {
     TestIdsAndPhraseCatalog();
@@ -539,7 +654,9 @@ int main() {
     TestFirstEntryAndQuietHours();
     TestWrongInputCorrectionAndCooldown();
     TestIdleReminderAndQuietHours();
+    TestAgeBandThresholdsAndRhythmBand();
     TestGuideDrawSafetyAndDistinctGlyphs();
-    std::puts("PASS: V10 action guide tracker, fallback chimes, and safe hint badges");
+    kid_app_test_parent_v9::RunParentMenuV9DrawTests();
+    std::puts("PASS: V10 action guide tracker, age-band polish, fallback chimes, and parent page 2");
     return 0;
 }
