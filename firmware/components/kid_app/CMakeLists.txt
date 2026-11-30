@@ -38,6 +38,7 @@ idf_component_register(
          "src/care_store.cc" "src/care_calendar.cc" "src/care_phrases.cc" "src/care_session.cc"
          "src/growth_stage.cc"
          "src/action_guide.cc"
+         "src/save_archive.cc" "src/nvs_save_archive_store.cc"
     INCLUDE_DIRS "include"
     # Home-rail option prompts (24 kHz mono PCM16, HomeItem order; see
     # tools/make_prompt_audio.py). Symbols: _binary_prompt_<item>_wav_*.

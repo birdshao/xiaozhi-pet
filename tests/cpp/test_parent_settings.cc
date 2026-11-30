@@ -249,14 +249,14 @@ void TestMenuNavigation() {
         assert(menu.OnInput(InputKind::DialDown, 1100) == Action::Redraw);
         assert(menu.View().cursor == i && !menu.View().editing);
     }
-    assert(menu.Selected() == ParentItem::MicActivity);  // V9 page 2 last row
+    assert(menu.Selected() == ParentItem::SdRestore);  // V10 page 2 last row
     // One more step down reaches V9 page 3 (read-only weekly overview).
     assert(menu.OnInput(InputKind::DialDown, 1150) == Action::Redraw);
     assert(menu.OnOverview() && menu.Page() == 2 && menu.View().cursor == kParentOverviewCursor);
     assert(std::strcmp(ParentItemName(menu.Selected()), "overview") == 0);
     assert(menu.OnInput(InputKind::DialPress, 1160) == Action::None && !menu.Editing());
     assert(menu.OnInput(InputKind::DialDown, 1170) == Action::None);
-    for (int i = 0; i < 6; ++i) assert(menu.OnInput(InputKind::DialUp, 1210) == Action::Redraw);
+    for (int i = 0; i < 9; ++i) assert(menu.OnInput(InputKind::DialUp, 1210) == Action::Redraw);
     assert(!menu.OnOverview() && menu.Page() == 0 && menu.Selected() == ParentItem::Server);
     // The Server row opens the pairing page: no editing, settings unchanged.
     assert(menu.OnInput(InputKind::DialPress, 1250) == Action::OpenLink);
@@ -582,19 +582,47 @@ void TestV9AgeMicAndOverview() {
     assert(menu.OnInput(InputKind::DialPress, 200) == Action::SavedCare);
     assert(menu.Care().mic_enabled && menu.View().care.mic_enabled);
 
-    // Page 3 overview: read-only, dial up returns to MicActivity, idle timeout exits.
+    // V10 SaveSlot (row 14): edits 1..3 family archive slots, clamped at [1, 3].
+    assert(menu.OnInput(InputKind::DialDown, 202) == Action::Redraw);
+    assert(menu.Selected() == ParentItem::SaveSlot && menu.Page() == 1);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "save_slot") == 0);
+    assert(menu.OnInput(InputKind::DialPress, 203) == Action::Redraw && menu.Editing());
+    assert(menu.OnInput(InputKind::DialDown, 204) == Action::None);  // clamped at slot 1
+    assert(menu.OnInput(InputKind::DialUp, 205) == Action::Redraw && menu.View().care.save_slot == 2);
+    assert(menu.OnInput(InputKind::DialUp, 206) == Action::Redraw && menu.View().care.save_slot == 3);
+    assert(menu.OnInput(InputKind::DialUp, 207) == Action::None);    // clamped at slot 3
+    assert(menu.OnInput(InputKind::DialPress, 208) == Action::SavedCare && !menu.Editing());
+    assert(menu.Care().save_slot == 3);
+
+    // V10 SdBackup (row 15) & SdRestore (row 16): immediate action triggers + SetSaveStatus.
+    assert(menu.OnInput(InputKind::DialDown, 209) == Action::Redraw);
+    assert(menu.Selected() == ParentItem::SdBackup && menu.Page() == 1);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "sd_backup") == 0);
+    assert(menu.OnInput(InputKind::DialPress, 209) == Action::BackupSave && !menu.Editing());
+    menu.SetSaveStatus(static_cast<uint8_t>(kid_app::ParentSaveStatus::BackupOk));
+    assert(menu.View().care.save_status == static_cast<uint8_t>(kid_app::ParentSaveStatus::BackupOk));
+
+    assert(menu.OnInput(InputKind::DialDown, 209) == Action::Redraw);
+    assert(menu.Selected() == ParentItem::SdRestore && menu.Page() == 1);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "sd_restore") == 0);
+    assert(menu.OnInput(InputKind::DialPress, 209) == Action::RestoreSave && !menu.Editing());
+
+    // Page 3 overview: read-only, idle timeout exits.
     assert(menu.OnInput(InputKind::DialDown, 210) == Action::Redraw);
     assert(menu.OnOverview() && menu.Page() == 2);
     assert(menu.OnInput(InputKind::DialPress, 220) == Action::None && !menu.Editing());
     assert(menu.Tick(220 + ParentMenu::kIdleExitMs - 1) == Action::None);
     assert(menu.Tick(220 + ParentMenu::kIdleExitMs) == Action::Exit && !menu.IsOpen());
 
-    // Sanitize clamps out-of-range age_band and preserves mic_enabled = false.
+    // Sanitize clamps out-of-range age_band / save_slot / save_status and preserves mic_enabled = false.
     ParentCare out_of_range{};
     out_of_range.age_band = 99;
     out_of_range.mic_enabled = false;
+    out_of_range.save_slot = 0;
+    out_of_range.save_status = 77;
     menu.Open(ParentSettings{}, 0, out_of_range);
-    assert(menu.Care().age_band == 0 && !menu.Care().mic_enabled);
+    assert(menu.Care().age_band == 0 && !menu.Care().mic_enabled &&
+           menu.Care().save_slot == 1 && menu.Care().save_status == 0);
 
     // Ledger round-trip + ADR-012 source guards + MakeParentOverview extraction.
     FakeNvs disk;

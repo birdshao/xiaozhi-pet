@@ -17,6 +17,9 @@ ParentCare Sanitize(const ParentCare& c) {
     if (!DaysIn(out.birth_month) || out.birth_day < 1 || out.birth_day > DaysIn(out.birth_month))
         out.birth_month = out.birth_day = 0;
     if (out.age_band > kChildAgeBandCount) out.age_band = 0;
+    if (out.save_slot < 1 || out.save_slot > 3) out.save_slot = 1;
+    if (out.save_status > static_cast<uint8_t>(ParentSaveStatus::RestoreFailed))
+        out.save_status = 0;
     return out;
 }
 }  // namespace
@@ -42,6 +45,13 @@ ParentView ParentMenu::View() const {
     view.care = editing_ ? care_draft_ : care_;
     view.overview = overview_;
     return view;
+}
+
+void ParentMenu::SetSaveStatus(uint8_t status) {
+    const uint8_t clean =
+        status > static_cast<uint8_t>(ParentSaveStatus::RestoreFailed) ? 0 : status;
+    care_.save_status = clean;
+    care_draft_.save_status = clean;
 }
 
 void ParentMenu::RevertCare(const ParentCare& previous) {
@@ -73,7 +83,10 @@ bool ParentMenu::Step(int direction) {
         case ParentItem::Nap:
         case ParentItem::Motion:
         case ParentItem::MicActivity:
-        case ParentItem::Server: return false;  // switches flip on a press; Server opens a page
+        case ParentItem::Server:
+        case ParentItem::SdBackup:
+        case ParentItem::SdRestore:
+            return false;  // switches flip on a press; Server / SD actions trigger immediately
         case ParentItem::Habit: {  // none, then the presets; the ends stay put
             const int next = care_draft_.habit + direction;
             if (next < 0 || next > kHabits) return false;
@@ -101,6 +114,13 @@ bool ParentMenu::Step(int direction) {
             const int next = care_draft_.age_band + direction;
             if (next < 0 || next > kChildAgeBandCount) return false;
             care_draft_.age_band = static_cast<uint8_t>(next);
+            return true;
+        }
+        case ParentItem::SaveSlot: {  // 1..3 family archive slots
+            const int next = care_draft_.save_slot + direction;
+            if (next < 1 || next > 3) return false;
+            care_draft_.save_slot = static_cast<uint8_t>(next);
+            care_draft_.save_status = 0;
             return true;
         }
     }
@@ -151,6 +171,8 @@ ParentMenuAction ParentMenu::OnInput(InputKind kind, uint32_t now_ms) {
                 return ParentMenuAction::Saved;
             }
             if (Selected() == ParentItem::Server) return ParentMenuAction::OpenLink;
+            if (Selected() == ParentItem::SdBackup) return ParentMenuAction::BackupSave;
+            if (Selected() == ParentItem::SdRestore) return ParentMenuAction::RestoreSave;
             draft_ = settings_;
             care_draft_ = care_;
             if (Selected() == ParentItem::MicActivity) {
@@ -205,6 +227,9 @@ const char* ParentItemName(ParentItem item) {
         case ParentItem::BirthDay: return "birth_day";
         case ParentItem::AgeBand: return "age_band";
         case ParentItem::MicActivity: return "mic_activity";
+        case ParentItem::SaveSlot: return "save_slot";
+        case ParentItem::SdBackup: return "sd_backup";
+        case ParentItem::SdRestore: return "sd_restore";
     }
     return "unknown";
 }

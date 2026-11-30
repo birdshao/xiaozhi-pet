@@ -19,14 +19,25 @@ namespace kid_app {
 // microphone-activity switch. They are care settings (CareStore, ledger v4/v5),
 // not ParentSettings: saving them answers SavedCare.
 // V9 page 3 (cursor == kParentOverviewCursor): read-only weekly overview.
+#define KID_APP_HAS_PARENT_SAVE_ITEMS 1
+
 enum class ParentItem : uint8_t {
     Wake, Evening, QuietStart, QuietEnd, Nap, Volume, QuietVolume, Motion, Server,
-    Habit, BirthMonth, BirthDay, AgeBand, MicActivity
+    Habit, BirthMonth, BirthDay, AgeBand, MicActivity,
+    SaveSlot, SdBackup, SdRestore
 };
-constexpr uint8_t kParentItemCount = 14;
+constexpr uint8_t kParentItemCount = 17;
 constexpr uint8_t kParentRowsPerPage = 9;  // rows that fit the panel
 constexpr uint8_t kParentPageCount = 3;    // page 1..2 settings + page 3 overview
 constexpr uint8_t kParentOverviewCursor = kParentItemCount;
+
+enum class ParentSaveStatus : uint8_t {
+    None = 0,
+    BackupOk = 1,
+    BackupFailed = 2,
+    RestoreOk = 3,
+    RestoreFailed = 4,
+};
 
 constexpr uint8_t ParentMenuPage(uint8_t cursor) {
     return cursor >= kParentOverviewCursor ? 2
@@ -34,18 +45,22 @@ constexpr uint8_t ParentMenuPage(uint8_t cursor) {
                                            : 0;
 }
 
-// V8/V9 care settings shown in the parent menu (values as in CareStore:
+// V8/V9/V10 care & archive settings shown on page 2 of the parent menu:
 // habit = Habit 0..8, birth month 0..12 and day 0..31, age_band = ChildAgeBand
-// 0..4, mic_enabled = true by default).
+// 0..4, mic_enabled = true by default, save_slot = 1..3 (active family archive
+// slot), save_status = ParentSaveStatus 0..4 (last SD backup/restore status).
 struct ParentCare {
     uint8_t habit = 0;
     uint8_t birth_month = 0;
     uint8_t birth_day = 0;
     uint8_t age_band = 0;
     bool mic_enabled = true;
+    uint8_t save_slot = 1;
+    uint8_t save_status = 0;
     bool operator==(const ParentCare& o) const {
         return habit == o.habit && birth_month == o.birth_month && birth_day == o.birth_day &&
-               age_band == o.age_band && mic_enabled == o.mic_enabled;
+               age_band == o.age_band && mic_enabled == o.mic_enabled &&
+               save_slot == o.save_slot && save_status == o.save_status;
     }
     bool operator!=(const ParentCare& o) const { return !(*this == o); }
 };
@@ -68,7 +83,8 @@ struct ParentOverview {
 };
 
 inline ParentOverview MakeParentOverview(const CareStore& care, const MemoryStore& memory,
-                                         uint32_t current_day = 0, uint8_t growth_stage = 0) {
+                                         uint32_t current_day = 0, uint8_t growth_stage = 0,
+                                         uint16_t extra_stars = 0) {
     ParentOverview out{};
     const uint32_t anchor = current_day ? current_day : care.WeekAnchorDay();
     if (anchor > 0) {
@@ -82,7 +98,8 @@ inline ParentOverview MakeParentOverview(const CareStore& care, const MemoryStor
     const uint32_t all_cares =
         care.GetTotals().All() + care.ToothBrushes() + care.HandWashes();
     out.cares = all_cares > UINT16_MAX ? UINT16_MAX : static_cast<uint16_t>(all_cares);
-    out.total_stars = care.TotalStars();
+    const uint32_t stars = uint32_t(care.TotalStars()) + extra_stars;
+    out.total_stars = stars > UINT16_MAX ? UINT16_MAX : static_cast<uint16_t>(stars);
     out.growth_stage = growth_stage > 3 ? 3 : growth_stage;
     return out;
 }
@@ -135,7 +152,9 @@ enum class ParentMenuAction : uint8_t {
     Saved,   // Settings() changed: persist and apply them, then draw View()
     Exit,    // back to the pet (long press or 30 s without input)
     OpenLink,  // press on the Server row: show the server pairing page
-    SavedCare,  // V8: Care() changed (habit / birthday): record it, then draw View()
+    SavedCare,  // V8/V9/V10: Care() changed (habit / birthday / age / mic / save_slot)
+    BackupSave,  // V10: press on SdBackup row: export current slot to SD .ksav
+    RestoreSave, // V10: press on SdRestore row: import current slot from SD .ksav
 };
 
 // PRD v0.2 §4: entered with BOOT + dial press held 5 s (InputHub
@@ -175,6 +194,7 @@ public:
     const ParentCare& Care() const { return care_; }
     const ParentOverview& Overview() const { return overview_; }
     void SetOverview(const ParentOverview& overview) { overview_ = overview; }
+    void SetSaveStatus(uint8_t status);
     // Recording the care settings failed: show `previous` again.
     void RevertCare(const ParentCare& previous);
     ParentItem Selected() const { return static_cast<ParentItem>(cursor_); }

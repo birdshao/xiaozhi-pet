@@ -1326,6 +1326,202 @@ BOARD_WORKER = r'''
     kid_app::PetSnapshot pet_ledger_restored_{};   // under pet_ledger_mutex_
     std::atomic<uint32_t> local_day_{0};           // RTC civil day, 0 = unknown
 
+    // V10 power-fail-safe extended archive ("kid_save" A/B NVS + SD ".ksav").
+    // Leaf lock: never acquires pet_ledger_mutex_ or scene_state_mutex_ inside.
+    mutable std::mutex save_archive_mutex_;
+    kid_app::NvsSaveArchiveStore save_archive_store_;
+    std::unique_ptr<kid_app::PetSaveArchive> save_archive_;
+    std::atomic<uint8_t> save_sd_done_status_{0};  // ParentSaveStatus 1..4 from pet_save_sd
+    std::atomic<bool> save_sd_busy_{false};
+    std::atomic<bool> save_sd_restore_mode_{false};
+
+    bool StartSaveArchive() {
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_) {
+            save_archive_ = std::make_unique<kid_app::PetSaveArchive>(save_archive_store_);
+        }
+        const bool ok = save_archive_->LoadOrInitialize();
+        ESP_LOGI(TAG, "PET_SAVE_ARCHIVE_READY ok=%d slot=%u gen=%llu err=%s",
+                 ok ? 1 : 0,
+                 static_cast<unsigned>(save_archive_->ActiveSlotNumber()),
+                 static_cast<unsigned long long>(save_archive_->Generation()),
+                 kid_app::NvsErrorName(save_archive_store_.LastError()));
+        return ok;
+    }
+
+    uint8_t SaveArchiveSlotNumberNow() const {
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        return (save_archive_ && save_archive_->Initialized())
+                   ? save_archive_->ActiveSlotNumber()
+                   : 1u;
+    }
+
+    uint8_t SaveArchiveGameStarsNow(uint16_t game_id) const {
+        if (game_id == 0) return 0;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return 0;
+        const uint8_t g = save_archive_->GameStars(game_id);
+        const uint8_t c = save_archive_->CourseStars(game_id);
+        return c > g ? c : g;
+    }
+
+    uint16_t SaveArchiveExtraStarsNow(const kid_app::CareStore& care) const {
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return 0;
+        return kid_app::ArchiveExtraStars(care, *save_archive_);
+    }
+
+    uint8_t SaveArchiveBookResumeNow(uint16_t book_id) const {
+        if (book_id == 0) return 0;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return 0;
+        return save_archive_->BookResumePage(book_id);
+    }
+
+    void ApplyShelfBookmarksNow(kid_app::ShelfView* view) const {
+        if (!view) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        kid_app::ApplyShelfBookmarks(shelf_, *save_archive_, view);
+    }
+
+    bool SaveArchiveSelectSlot(uint8_t slot_number_1based) {
+        if (slot_number_1based < 1 || slot_number_1based > kid_app::PetSaveArchive::kSlotCount)
+            return false;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return false;
+        const auto res = save_archive_->SelectSlot(
+            static_cast<uint8_t>(slot_number_1based - 1u), kid_app::MemorySource::Parent);
+        return res == kid_app::SaveResult::Committed;
+    }
+
+    void SaveArchiveWipeCurrentSlot() {
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        (void)save_archive_->WipeCurrentSlot(kid_app::MemorySource::Parent);
+    }
+
+    void SaveArchiveRecordBookPage(uint16_t book_id, uint8_t page, uint8_t total_pages) {
+        if (book_id == 0 || page == 0) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        if (total_pages == 0 || page < total_pages) {
+            if (save_archive_->BookResumePage(book_id) == page) return;
+        }
+        (void)save_archive_->SaveBookProgress(book_id, page, total_pages,
+                                              kid_app::MemorySource::Device);
+    }
+
+    void SaveArchiveMarkBookFinished(uint16_t book_id) {
+        if (book_id == 0) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        (void)save_archive_->MarkBookFinished(book_id, kid_app::MemorySource::Device);
+    }
+
+    void SaveArchiveRecordBookReveal(uint16_t book_id, uint8_t page) {
+        if (book_id == 0 || page == 0) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        if (save_archive_->IsBookPageRevealed(book_id, page)) return;
+        (void)save_archive_->RecordBookReveal(book_id, page, kid_app::MemorySource::Device);
+    }
+
+    void SaveArchiveNoteGameCompleted(uint16_t game_id) {
+        if (game_id == 0) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        (void)save_archive_->NoteGameCompleted(game_id, kid_app::MemorySource::Device);
+    }
+
+    void SaveArchiveRecordCourseProgress(uint16_t content_id, uint8_t resume_round,
+                                         uint8_t answered_round, bool needed_retry) {
+        if (content_id == 0) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        (void)save_archive_->SaveCourseProgress(content_id, resume_round, answered_round,
+                                                needed_retry, kid_app::MemorySource::Device);
+    }
+
+    void SaveArchiveCompleteCourse(uint16_t content_id, uint8_t rounds, uint8_t correct,
+                                   uint8_t retried_rounds, uint32_t session_retry_mask) {
+        if (content_id == 0) return;
+        std::lock_guard<std::mutex> lock(save_archive_mutex_);
+        if (!save_archive_ || !save_archive_->Initialized()) return;
+        const uint8_t prev = save_archive_->CourseStars(content_id);
+        const uint8_t earned =
+            kid_app::StarsForCourseResult(rounds, correct, retried_rounds, prev);
+        (void)save_archive_->CompleteCourse(content_id, earned, session_retry_mask,
+                                            kid_app::MemorySource::Device);
+    }
+
+    void RunSdSaveTask() {
+        const bool restore = save_sd_restore_mode_.load();
+        const uint8_t slot_num = SaveArchiveSlotNumberNow();
+        char path[96] = {};
+        if (!story_sd_.Mounted() ||
+            !kid_app::FormatPortableSavePath("/sdcard/tuantuan/saves", slot_num,
+                                             path, sizeof(path))) {
+            save_sd_done_status_.store(static_cast<uint8_t>(
+                restore ? kid_app::ParentSaveStatus::RestoreFailed
+                        : kid_app::ParentSaveStatus::BackupFailed));
+            ESP_LOGW(TAG, "PET_SAVE_SD_%s_FAILED reason=no_card slot=%u",
+                     restore ? "RESTORE" : "BACKUP", static_cast<unsigned>(slot_num));
+            save_sd_busy_.store(false);
+            return;
+        }
+        size_t bytes = 0;
+        if (!restore) {
+            bool wrote = false;
+            {
+                std::lock_guard<std::mutex> lock(save_archive_mutex_);
+                if (save_archive_ && save_archive_->Initialized()) {
+                    wrote = kid_app::WritePortableSaveFile(
+                        "/sdcard/tuantuan/saves", slot_num, *save_archive_, nullptr, &bytes);
+                }
+            }
+            save_sd_done_status_.store(static_cast<uint8_t>(
+                wrote ? kid_app::ParentSaveStatus::BackupOk
+                      : kid_app::ParentSaveStatus::BackupFailed));
+            ESP_LOGI(TAG, "PET_SAVE_SD_BACKUP slot=%u ok=%d bytes=%u path=%s",
+                     static_cast<unsigned>(slot_num), wrote ? 1 : 0,
+                     static_cast<unsigned>(bytes), path);
+        } else {
+            kid_app::PortableSaveStatus st = kid_app::PortableSaveStatus::Corrupt;
+            {
+                std::lock_guard<std::mutex> lock(save_archive_mutex_);
+                if (save_archive_ && save_archive_->Initialized()) {
+                    st = kid_app::ReadPortableSaveFile(
+                        "/sdcard/tuantuan/saves", slot_num, save_archive_.get(),
+                        nullptr, nullptr, kid_app::MemorySource::Parent, &bytes);
+                }
+            }
+            const bool ok = st == kid_app::PortableSaveStatus::Ok;
+            save_sd_done_status_.store(static_cast<uint8_t>(
+                ok ? kid_app::ParentSaveStatus::RestoreOk
+                   : kid_app::ParentSaveStatus::RestoreFailed));
+            ESP_LOGI(TAG, "PET_SAVE_SD_RESTORE slot=%u ok=%d status=%u bytes=%u path=%s",
+                     static_cast<unsigned>(slot_num), ok ? 1 : 0,
+                     static_cast<unsigned>(st), static_cast<unsigned>(bytes), path);
+        }
+        save_sd_busy_.store(false);
+    }
+
+    void TriggerSdSaveTask(bool restore) {
+        if (save_sd_busy_.exchange(true)) return;
+        save_sd_restore_mode_.store(restore);
+        if (xTaskCreate([](void* context) {
+                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RunSdSaveTask();
+                vTaskDelete(nullptr);
+            }, "pet_save_sd", 8192, this, 2, nullptr) != pdPASS) {
+            save_sd_busy_.store(false);
+            save_sd_done_status_.store(static_cast<uint8_t>(
+                restore ? kid_app::ParentSaveStatus::RestoreFailed
+                        : kid_app::ParentSaveStatus::BackupFailed));
+            ESP_LOGW(TAG, "PET_SAVE_SD_TASK_FAILED restore=%d", restore ? 1 : 0);
+        }
+    }
+
     // Pet worker: the day for today's memory counters (V5-02).
     static uint32_t LocalDay(void* context) {
         return static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->local_day_.load();
@@ -1382,6 +1578,7 @@ BOARD_WORKER = r'''
                      static_cast<unsigned>(today.feeds),
                      static_cast<unsigned>(pet_service_.TemperamentNow()));
             if (pet_ledger_ready_) {
+                StartSaveArchive();
                 // V3-06 settings now live in the ledger (schema v3).
                 ApplyParentSettings(pet_service_.ParentNow(), "ledger");
                 parent_care_ = ParentCareNow();
@@ -2312,6 +2509,7 @@ BOARD_WORKER = r'''
         }
         SceneStateLock lock(scene_state_mutex_);
         shelf_view_ = shelf_.View(recent, recent_count, bedtime);
+        ApplyShelfBookmarksNow(&shelf_view_);
         auto scene = kid_app::ShelfScene(shelf_view_);
         if (!selftest_seen_.load())
             scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
@@ -2526,6 +2724,21 @@ BOARD_WORKER = r'''
                 (phase >= 0 && kid_app::BedtimeAvailable(static_cast<kid_app::DayPhase>(phase)));
             book_.Open(&book_outline_, now, book_missing_, bedtime);
             book_.SetMotionEnabled(motion_enabled_.load());
+            if (!selftest_seen_.load() && !book_.Bedtime() &&
+                book_.Missing() == kid_app::BookMissing::None &&
+                book_outline_.kpb2 && book_outline_.content_id != 0 &&
+                !book_outline_.branching) {
+                const uint8_t resume_page = SaveArchiveBookResumeNow(book_outline_.content_id);
+                if (resume_page >= 2 && resume_page <= book_outline_.pages) {
+                    while (book_.View().page < resume_page && !book_.AtEnd()) {
+                        (void)book_.OnInput(kid_app::InputKind::DialDown, now);
+                    }
+                    ESP_LOGI(TAG, "PET_BOOK_RESUME book=%u page=%u/%u",
+                             static_cast<unsigned>(book_outline_.content_id),
+                             static_cast<unsigned>(book_.View().page),
+                             static_cast<unsigned>(book_outline_.pages));
+                }
+            }
             book_gesture_.store(0);
             book_shown_.store(0);
             ESP_LOGI(TAG,
@@ -2588,6 +2801,21 @@ BOARD_WORKER = r'''
         if (step.branch_ending != kid_app::kNoBranchEnding ||
             step.memory.kind == kid_app::BookMemoryKind::Finished)
             RecordBookAchievements(step);
+        if (!book_.Bedtime() && book_.Missing() == kid_app::BookMissing::None &&
+            book_outline_.kpb2 && book_outline_.content_id != 0) {
+            if (step.revealed) {
+                SaveArchiveRecordBookReveal(book_outline_.content_id,
+                                            static_cast<uint8_t>(book_.View().page));
+            }
+            if (step.memory.kind == kid_app::BookMemoryKind::Finished) {
+                SaveArchiveMarkBookFinished(book_outline_.content_id);
+            } else if (step.publish && !book_.AtEnd() && book_.View().page >= 1 &&
+                       book_.View().question == 0) {
+                SaveArchiveRecordBookPage(book_outline_.content_id,
+                                          static_cast<uint8_t>(book_.View().page),
+                                          static_cast<uint8_t>(book_outline_.pages));
+            }
+        }
         if (step.revealed)
             ESP_LOGI(TAG, "PET_BOOK_REVEAL page=%u", static_cast<unsigned>(book_.View().page));
         if (step.bedtime_off) ESP_LOGI(TAG, "PET_BOOK_BEDTIME off=dial");
@@ -4418,6 +4646,9 @@ BOARD_WORKER = r'''
                 const bool confirm = action == kid_app::ConfirmAction::Confirm;
                 const bool ok = confirm ? server_sync_.ConfirmRequest(command.id)
                                         : server_sync_.RejectRequest(command.id);
+                if (confirm && ok && command.kind == kid_app::CommandKind::MemoryClear) {
+                    SaveArchiveWipeCurrentSlot();
+                }
                 ESP_LOGI(TAG, "PET_PARENT_REQUEST decision=%s kind=%u ok=%d",
                          confirm ? "confirm" : "reject", static_cast<unsigned>(command.kind),
                          ok ? 1 : 0);
@@ -4494,6 +4725,12 @@ BOARD_WORKER = r'''
             case kid_app::ParentMenuAction::OpenLink:
                 OpenLinkPage();
                 return;
+            case kid_app::ParentMenuAction::BackupSave:
+                TriggerSdSaveTask(/*restore=*/false);
+                break;
+            case kid_app::ParentMenuAction::RestoreSave:
+                TriggerSdSaveTask(/*restore=*/true);
+                break;
             case kid_app::ParentMenuAction::SavedCare:
                 SaveParentCare(parent_menu_.Care());
                 break;
@@ -4525,6 +4762,16 @@ BOARD_WORKER = r'''
     // auto-repeat while a value is being edited.
     void UpdateParentMenu() {
         if (!parent_menu_.IsOpen()) return;
+        const uint8_t sd_status = save_sd_done_status_.exchange(0);
+        if (sd_status != 0) {
+            parent_care_.save_status = sd_status;
+            parent_menu_.SetSaveStatus(sd_status);
+            parent_menu_.SetOverview(ParentOverviewNow());
+            if (parent_page_ == kid_app::ParentPage::Menu) {
+                SceneStateLock lock(scene_state_mutex_);
+                PublishParentSceneLocked();
+            }
+        }
         // V8 page 2: a habit / birthday the ledger refused shows what it holds.
         if (parent_care_failed_.exchange(false)) {
             parent_care_ = ParentCareNow();
@@ -4628,6 +4875,10 @@ BOARD_WORKER = r'''
     kid_app::PilotCourseBank pilot_courses_;
     std::atomic<uint8_t> pilot_courses_available_{0};
     kid_app::PilotCourse quiz_course_ = kid_app::PilotCourse::Builtin;  // pet_input
+    uint16_t active_quiz_id_ = 0;               // pet_input: active game/course content id
+    uint32_t quiz_retry_mask_ = 0;              // pet_input: gentle review mask this session
+    uint8_t quiz_retried_count_ = 0;            // pet_input: rounds needing retry this session
+    bool quiz_round_retried_ = false;           // pet_input: current round saw TryAgain
     static constexpr uint8_t kGamePackPending = 0, kGamePackNone = 1, kGamePackReady = 2;
     std::atomic<uint8_t> game_pack_state_{kGamePackPending};
 
@@ -4800,12 +5051,18 @@ BOARD_WORKER = r'''
     }
 
     uint8_t GameStarsNow(uint16_t game_id) const {
-        return pet_service_.CareNow().GameStars(game_id);
+        const uint8_t base = pet_service_.CareNow().GameStars(game_id);
+        const uint8_t ext = SaveArchiveGameStarsNow(game_id);
+        return ext > base ? ext : base;
     }
 
     void RefreshGameStars() {
         const auto care = pet_service_.CareNow();
-        game_menu_.SetGameStars([&care](uint16_t id) { return care.GameStars(id); });
+        game_menu_.SetGameStars([this, &care](uint16_t id) {
+            const uint8_t base = care.GameStars(id);
+            const uint8_t ext = SaveArchiveGameStarsNow(id);
+            return ext > base ? ext : base;
+        });
     }
 
     // Opens the play menu's first level (the pages); `start` is the top card.
@@ -5070,6 +5327,10 @@ BOARD_WORKER = r'''
             {
                 SceneStateLock lock(scene_state_mutex_);
                 quiz_course_ = kid_app::PilotCourse::Builtin;
+                active_quiz_id_ = info->id;
+                quiz_retry_mask_ = 0;
+                quiz_retried_count_ = 0;
+                quiz_round_retried_ = false;
                 game_mode_ = GameMode::Quiz;
                 PublishGameSceneLocked();
             }
@@ -5131,6 +5392,10 @@ BOARD_WORKER = r'''
             SceneStateLock lock(scene_state_mutex_);
             game_active_.store(true);
             quiz_course_ = course;
+            active_quiz_id_ = id;
+            quiz_retry_mask_ = 0;
+            quiz_retried_count_ = 0;
+            quiz_round_retried_ = false;
             game_mode_ = GameMode::Quiz;
             pet_mailbox_.game_only.store(true);
             {
@@ -5260,6 +5525,25 @@ BOARD_WORKER = r'''
                      static_cast<unsigned>(before.round), static_cast<unsigned>(before.highlight),
                      out.right ? 1 : 0, kFeedback[static_cast<uint8_t>(game_.View().feedback) & 3],
                      static_cast<unsigned>(game_.Result().correct));
+            if (active_quiz_id_ >= kid_app::GamePackReader::kMinContentId) {
+                if (!out.right && game_.View().feedback == kid_app::GameFeedback::TryAgain) {
+                    quiz_round_retried_ = true;
+                    quiz_retry_mask_ |=
+                        kid_app::PetSaveArchive::CourseBookmark::RoundBit(before.round);
+                    SaveArchiveRecordCourseProgress(active_quiz_id_, before.round,
+                                                    before.round, /*needed_retry=*/true);
+                } else if (out.right) {
+                    if (quiz_round_retried_ && quiz_retried_count_ < UINT8_MAX) {
+                        ++quiz_retried_count_;
+                    }
+                    quiz_round_retried_ = false;
+                    if (!out.finished) {
+                        SaveArchiveRecordCourseProgress(
+                            active_quiz_id_, static_cast<uint8_t>(before.round + 1u),
+                            before.round, /*needed_retry=*/false);
+                    }
+                }
+            }
         } else if (out.redraw) {
             ESP_LOGI(TAG, "PET_GAME_SELECT index=%u", static_cast<unsigned>(game_.View().highlight));
         }
@@ -5462,6 +5746,12 @@ BOARD_WORKER = r'''
             relief = BoredReliefLine();  // V9 G5: read before the game resets boredom
             memory.id = 0;
             posted = RecordMemory(memory);
+            if (result.game_id >= kid_app::GamePackReader::kMinContentId) {
+                SaveArchiveCompleteCourse(result.game_id, result.rounds, result.correct,
+                                          quiz_retried_count_, quiz_retry_mask_);
+            } else {
+                SaveArchiveNoteGameCompleted(result.game_id);
+            }
         }
         if (posted && relief) {  // after the game's own end line, never over it
             pending_relief_ = relief;
@@ -5693,6 +5983,8 @@ BOARD_WORKER = r'''
         out.birth_day = care.BirthDay();
         out.age_band = static_cast<uint8_t>(care.GetAgeBand());
         out.mic_enabled = care.MicEnabled();
+        out.save_slot = SaveArchiveSlotNumberNow();
+        out.save_status = 0;
         return out;
     }
 
@@ -5700,10 +5992,11 @@ BOARD_WORKER = r'''
         const auto care = pet_service_.CareNow();
         const auto memory = pet_service_.MemoryNow();
         return kid_app::MakeParentOverview(care, memory, local_day_.load(),
-                                           kid_app::GrowthStageNow(care, memory));
+                                           kid_app::GrowthStageNow(care, memory),
+                                           SaveArchiveExtraStarsNow(care));
     }
 
-    // pet_input: the parent changed habit, birthday, age band or mic switch (page 2).
+    // pet_input: the parent changed habit, birthday, age band, mic switch or save slot (page 2).
     void SaveParentCare(const kid_app::ParentCare& next) {
         bool posted = true;
         if (next.habit != parent_care_.habit) {
@@ -5735,17 +6028,21 @@ BOARD_WORKER = r'''
             e.option = next.mic_enabled ? 1 : 0;
             posted = pet_service_.PostCare(e) && posted;
         }
+        if (next.save_slot != parent_care_.save_slot) {
+            posted = SaveArchiveSelectSlot(next.save_slot) && posted;
+        }
         if (!posted) {
             parent_menu_.RevertCare(parent_care_);
             ESP_LOGW(TAG, "PET_PARENT_SAVE_FAILED item=care");
             return;
         }
         parent_care_ = next;
-        ESP_LOGI(TAG, "PET_PARENT_SAVED item=care habit=%u birthday=%u-%u age=%s mic=%d",
+        parent_menu_.SetOverview(ParentOverviewNow());
+        ESP_LOGI(TAG, "PET_PARENT_SAVED item=care habit=%u birthday=%u-%u age=%s mic=%d slot=%u",
                  static_cast<unsigned>(next.habit), static_cast<unsigned>(next.birth_month),
                  static_cast<unsigned>(next.birth_day),
                  kid_app::ChildAgeBandName(static_cast<kid_app::ChildAgeBand>(next.age_band)),
-                 next.mic_enabled ? 1 : 0);
+                 next.mic_enabled ? 1 : 0, static_cast<unsigned>(next.save_slot));
     }
 
     // pet_boot_diag (UpdateRhythm): needs from the RTC minute, today's
@@ -7758,6 +8055,8 @@ def patch_board(text: str) -> str:
         '#include "kid_app/freertos_song_worker.h"\n'
         '#include "kid_app/rhythm_game.h"\n'
         '#include "kid_app/sound_guess.h"\n'
+        '#include "kid_app/save_archive.h"\n'
+        '#include "kid_app/nvs_save_archive_store.h"\n'
         '#include "esp_heap_caps.h"\n'
         '#include <dirent.h>\n'
         '#include <cstring>',

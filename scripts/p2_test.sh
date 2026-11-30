@@ -749,3 +749,28 @@ PYTHONPATH="$ROOT" python3 -m tools.make_sound_guess_draft --output "$BUILD/soun
   "$ROOT/tests/cpp/test_rhythm_and_sound_guess.cc" \
   -o "$BUILD/test_rhythm_and_sound_guess"
 "$BUILD/test_rhythm_and_sound_guess" "$BUILD/sound-guess-draft/sounds"
+
+# V10 memory & save archive ("KSAV" A/B dual-slot CRC32, 3 family slots,
+# V10/SoundGuess/Rhythm stars, book resume & KPB2 v4 reveal masks, KPG1 course
+# bookmarks & gentle retry masks, Voice/Network ADR-012 rejection, ".ksav" SD
+# portable backup/restore & tamper detection).
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$SRC" \
+  "$ROOT/firmware/components/kid_app/src/save_archive.cc" \
+  "$ROOT/firmware/components/kid_app/src/book_shelf.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_persistence.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/pet_atomic_ledger.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/parent_settings.cc" \
+  "$ROOT/firmware/components/kid_app/src/parent_menu.cc" \
+  "$ROOT/firmware/components/kid_app/src/rhythm_scheduler.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_content.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_view.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/tests/cpp/test_save_archive.cc" \
+  -o "$BUILD/test_save_archive"
+"$BUILD/test_save_archive" "$BUILD/save-archive-test"

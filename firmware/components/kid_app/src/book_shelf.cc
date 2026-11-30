@@ -136,6 +136,7 @@ ShelfView BookShelf::View(const uint16_t* recent, size_t recent_count, bool bedt
         ShelfCard& card = view.cards[i];
         card.present = true;
         card.thumb = book.thumb;
+        card.resume_page = 0;
         card.series_index = book.entry.series_id ? static_cast<uint8_t>(book.entry.series_index) : 0;
         card.series_count = book.entry.series_id ? book.series_count : 0;
         if (book.entry.content_id != 0 && recent)

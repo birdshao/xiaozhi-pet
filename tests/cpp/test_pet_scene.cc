@@ -486,6 +486,9 @@ int main() {
                 case ParentItem::BirthDay: changed.care.birth_day = 25; break;
                 case ParentItem::AgeBand: changed.care.age_band = 3; break;
                 case ParentItem::MicActivity: changed.care.mic_enabled = false; break;
+                case ParentItem::SaveSlot: changed.care.save_slot = 2; break;
+                case ParentItem::SdBackup: changed.care.save_status = 1; break;
+                case ParentItem::SdRestore: changed.care.save_status = 3; break;
             }
             render(changed, f);
             const int slot = row % kid_app::kParentRowsPerPage;
