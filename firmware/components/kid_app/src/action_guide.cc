@@ -27,7 +27,7 @@ constexpr GuidePhrase kGuidePhraseTable[] = {
     {kGuideClipHoldDialRecord, H::HoldDialRecord, K::FirstEntry, "first_hold_record",
      "按住中间说话，松手听团团学你。"},
     {kGuideClipPressToStart, H::PressToStart, K::FirstEntry, "first_press_start",
-     "准备好了吗？轻轻按一下就开始啦。"},
+     "准备好了吗？按一下中间试试吧。"},
     {kGuideClipTiltBoard, H::TiltBoard, K::FirstEntry, "first_tilt_board",
      "慢慢左右歪一歪，帮团团走过去吧。"},
     {kGuideClipShakeGentle, H::ShakeGentle, K::FirstEntry, "first_shake_gentle",
@@ -108,6 +108,7 @@ const char* GuideReasonName(GuideReason reason) {
         case GuideReason::FirstEntry: return "first_entry";
         case GuideReason::WrongInput: return "wrong_input";
         case GuideReason::IdleRemind: return "idle_remind";
+        case GuideReason::ClearEmphasis: return "clear_emphasis";
     }
     return "none";
 }
@@ -215,6 +216,8 @@ ActionHint InferSceneActionHint(const SceneModel& scene, const GuideEnv& env) {
                            : ActionHint::None;
             }
             if (g.sound == kSoundRhythm) {
+                // RhythmBand Listen accepts both short dial presses and gentle shakes;
+                // PressToStart keeps dial taps valid (never judged as wrong dial input).
                 return static_cast<RhythmPhase>(g.sa) == RhythmPhase::Listen
                            ? ActionHint::PressToStart
                            : ActionHint::None;
@@ -240,7 +243,7 @@ ActionHint InferSceneActionHint(const SceneModel& scene, const GuideEnv& env) {
                 return ActionHint::DialSelectPress;
             }
             if (g.play == 6) {
-                if (!env.motion_enabled) return ActionHint::None;
+                if (!env.motion_enabled) return ActionHint::DialPressHoldBack;
                 return g.question_art == static_cast<uint16_t>(PlayArt::Dance)
                            ? ActionHint::ShakeGentle
                            : ActionHint::None;
@@ -397,7 +400,7 @@ GuideDecision ActionGuideTracker::OnInput(InputKind input, uint32_t now_ms, cons
 
     if (NeedsNonDialAction(active_hint_, env) && IsWrongDialForHint(active_hint_, input)) {
         if (wrong_streak_ < UINT8_MAX) ++wrong_streak_;
-        if (wrong_streak_ >= kWrongInputThreshold) {
+        if (wrong_streak_ >= WrongInputThreshold(env.age_band)) {
             wrong_streak_ = 0;
             if (CooledDown(now_ms)) {
                 has_prompted_ = true;
@@ -420,17 +423,34 @@ GuideDecision ActionGuideTracker::OnInput(InputKind input, uint32_t now_ms, cons
     }
 
     wrong_streak_ = 0;
-    emphasis_ = false;
-    out.emphasis = false;
+    if (emphasis_) {
+        emphasis_ = false;
+        out.emphasis = false;
+        out.redraw = true;
+        out.reason = GuideReason::ClearEmphasis;
+    } else {
+        out.emphasis = false;
+    }
     return out;
 }
 
-void ActionGuideTracker::OnGesture(Gesture gesture, uint32_t now_ms) {
-    if (gesture == Gesture::None || gesture == Gesture::Level) return;
+GuideDecision ActionGuideTracker::OnGesture(Gesture gesture, uint32_t now_ms) {
+    GuideDecision out{};
+    out.hint = active_hint_;
+    out.emphasis = emphasis_;
+    if (gesture == Gesture::None || gesture == Gesture::Level || gesture == Gesture::HardShake) {
+        return out;
+    }
     last_activity_ms_ = now_ms;
     idle_reminded_ = false;
     wrong_streak_ = 0;
-    emphasis_ = false;
+    if (emphasis_) {
+        emphasis_ = false;
+        out.emphasis = false;
+        out.redraw = true;
+        out.reason = GuideReason::ClearEmphasis;
+    }
+    return out;
 }
 
 GuideDecision ActionGuideTracker::Tick(uint32_t now_ms, const GuideEnv& env) {
@@ -440,7 +460,7 @@ GuideDecision ActionGuideTracker::Tick(uint32_t now_ms, const GuideEnv& env) {
     if (idle_area_ == GuideIdleArea::None || active_hint_ == ActionHint::None || idle_reminded_) {
         return out;
     }
-    const uint32_t wait_ms = SelfTestClock::Scaled(kIdleRemindMs);
+    const uint32_t wait_ms = SelfTestClock::Scaled(IdleRemindMs(env.age_band));
     if (!ElapsedAtLeast(now_ms, last_activity_ms_, wait_ms)) {
         return out;
     }

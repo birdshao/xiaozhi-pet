@@ -1127,6 +1127,13 @@ BOARD_WORKER = r'''
         scene.look = scene.kind == kid_app::SceneKind::Home
                          ? kid_app::UnpackLook(home_look_.load())
                          : kid_app::HomeLook{};
+        if (!selftest_seen_.load() && scene.hint == kid_app::ActionHint::None &&
+            (scene.kind == kid_app::SceneKind::Home ||
+             scene.kind == kid_app::SceneKind::Shelf ||
+             scene.kind == kid_app::SceneKind::Game ||
+             scene.kind == kid_app::SceneKind::Care)) {
+            scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+        }
         bool okay = false;
         const uint32_t epd_started_ms = NowMs();
         kid_app::RefreshMode mode = kid_app::RefreshMode::Full;
@@ -1274,6 +1281,8 @@ BOARD_WORKER = r'''
             // V4-05: the open book owns the reader picture (page, question).
             if (scene.kind == kid_app::SceneKind::Reader) scene = self->BookSceneLocked();
             self->last_pet_scene_.store(PackPetScene(scene));
+            if (!self->selftest_seen_.load() && scene.kind == kid_app::SceneKind::Home)
+                scene.hint = kid_app::InferSceneActionHint(scene, self->GuideEnvNow());
             if (effects.repaint && !self->sleep_active_.load())
                 self->pet_mailbox_.Publish(self->WithVoiceFace(scene));
             // Mode after scene: the input task never sees a home mode
@@ -1375,6 +1384,7 @@ BOARD_WORKER = r'''
             if (pet_ledger_ready_) {
                 // V3-06 settings now live in the ledger (schema v3).
                 ApplyParentSettings(pet_service_.ParentNow(), "ledger");
+                parent_care_ = ParentCareNow();
                 parent_ready_.store(true);
                 StartServerSync();
             }
@@ -1559,7 +1569,12 @@ BOARD_WORKER = r'''
             // picture straight away (pet_input then starts the 60 s window;
             // it may already have, it sees pet_mode_ before this lock).
             const bool morning = morning_request_.load() || morning_shown_.load();
-            const auto scene = morning ? MorningScene() : UnpackPetScene(last_pet_scene_.load());
+            auto scene = morning ? MorningScene() : UnpackPetScene(last_pet_scene_.load());
+            if (!selftest_seen_.load() &&
+                (scene.kind == kid_app::SceneKind::Home ||
+                 scene.kind == kid_app::SceneKind::Shelf)) {
+                scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+            }
             pet_mailbox_.Publish(scene);
             // TuanTuan waves hello when Pet mode opens on the home screen.
             {
@@ -1755,8 +1770,8 @@ BOARD_WORKER = r'''
             auto scene = UnpackPetScene(last_pet_scene_.load());
             scene.home_selection = index;
             last_pet_scene_.store(PackPetScene(scene));
-            if (!selftest_seen_.load() && index == 0 && MicEnabledNow() && !quiet_hours_.load())
-                scene.hint = kid_app::ActionHint::BootTalk;
+            if (!selftest_seen_.load())
+                scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
             pet_mailbox_.Publish(scene);
             ESP_LOGI(TAG, "PET_HOME_SELECT index=%u", index);
             prompt_scheduler_.OnSelect(index, NowMs());
@@ -1830,7 +1845,13 @@ BOARD_WORKER = r'''
                 sleep_battery_ = false;  // V3-05: a retry sets it again
                 StopPrompt();  // a cancelled sleep cuts the good night
                 SceneStateLock lock(scene_state_mutex_);
-                pet_mailbox_.Publish(UnpackPetScene(last_pet_scene_.load()));
+                auto restored = UnpackPetScene(last_pet_scene_.load());
+                if (!selftest_seen_.load() &&
+                    (restored.kind == kid_app::SceneKind::Home ||
+                     restored.kind == kid_app::SceneKind::Shelf)) {
+                    restored.hint = kid_app::InferSceneActionHint(restored, GuideEnvNow());
+                }
+                pet_mailbox_.Publish(restored);
                 ESP_LOGI(TAG, "PET_SLEEP_CANCELLED");
                 return;
             }
@@ -2135,8 +2156,13 @@ BOARD_WORKER = r'''
     std::atomic<uint32_t> selftest_heard_{0};
 
     kid_app::SceneModel WithVoiceFace(const kid_app::SceneModel& scene) const {
-        return kid_app::ApplyVoiceFace(scene,
-                                       static_cast<kid_app::VoiceFace>(voice_face_.load()));
+        auto out = kid_app::ApplyVoiceFace(scene,
+                                           static_cast<kid_app::VoiceFace>(voice_face_.load()));
+        if (!selftest_seen_.load() &&
+            (out.kind == kid_app::SceneKind::Home || out.kind == kid_app::SceneKind::Shelf)) {
+            out.hint = kid_app::InferSceneActionHint(out, GuideEnvNow());
+        }
+        return out;
     }
 
     void UpdateVoiceFace(DeviceState state) {
@@ -2286,7 +2312,9 @@ BOARD_WORKER = r'''
         }
         SceneStateLock lock(scene_state_mutex_);
         shelf_view_ = shelf_.View(recent, recent_count, bedtime);
-        const auto scene = kid_app::ShelfScene(shelf_view_);
+        auto scene = kid_app::ShelfScene(shelf_view_);
+        if (!selftest_seen_.load())
+            scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
         const uint32_t packed = PackPetScene(scene);
         book_scene_.store(packed);
         last_pet_scene_.store(packed);
@@ -2823,6 +2851,8 @@ BOARD_WORKER = r'''
     // it, for this boot only; PromptVolumePct() applies the parent cap. The
     // XiaoZhi codec volume/NVS stay untouched.
     std::atomic<uint8_t> prompt_volume_pct_{100};
+    std::atomic<bool> prompt_playing_{false};
+    std::atomic<uint32_t> last_prompt_done_ms_{0};
     static constexpr uint8_t kPromptStop = 0xFF;
 
     // ---- V2-08 sound pack and V5-04 pet lines ----
@@ -2913,10 +2943,12 @@ BOARD_WORKER = r'''
         kid_app::PromptRequest request{};
         int16_t chunk[480];
         for (;;) {
+            prompt_playing_.store(false);
             if (!sound_pack_tried_ && sound_sd_.load() != kSoundSdPending) LoadSoundPack();
             if (xQueueReceive(prompt_queue_, &request,
                               sound_pack_tried_ ? portMAX_DELAY : pdMS_TO_TICKS(500)) != pdTRUE)
                 continue;
+            if (request.index != kPromptStop) prompt_playing_.store(true);
             // V5-04: pick the pet's line first; one too soon after the last
             // is dropped without cutting what is playing.
             const bool phrase = request.phrase != 0;
@@ -3124,6 +3156,11 @@ BOARD_WORKER = r'''
                     next.care[next.care_count++] = request.care[i];
                 xQueueSend(prompt_queue_, &next, 0);  // full = a newer request won
             }
+            if (!state_lost && !interrupted) {
+                const uint32_t finished_ms = NowMs();
+                last_prompt_done_ms_.store(finished_ms ? finished_ms : 1u);
+            }
+            prompt_playing_.store(false);
         }
     }
 
@@ -3195,6 +3232,10 @@ BOARD_WORKER = r'''
             if (!kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) return;
             scene.emotion = kid_app::Emotion::Sleepy;
         }
+        if (!selftest_seen_.load() &&
+            (scene.kind == kid_app::SceneKind::Home || scene.kind == kid_app::SceneKind::Shelf)) {
+            scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+        }
         pet_mailbox_.Publish(drowsy ? scene : WithVoiceFace(scene));
     }
 
@@ -3244,7 +3285,9 @@ BOARD_WORKER = r'''
             // Same picture TogglePetRuntime published if it opened Pet mode
             // for this wake (the gate skips the repeat).
             SceneStateLock lock(scene_state_mutex_);
-            const auto scene = MorningScene();
+            auto scene = MorningScene();
+            if (!selftest_seen_.load())
+                scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
             pet_mailbox_.Publish(scene);
             RequestAnimation(kid_app::Animation::Morning, scene);
         }
@@ -4657,6 +4700,11 @@ BOARD_WORKER = r'''
         if (game_mode_ == GameMode::Care) {  // V8 care activity / diary / album
             scene.kind = kid_app::SceneKind::Care;
             scene.care = care_.View();
+            if (!selftest_seen_.load()) {
+                scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+                scene.guide_emphasis = action_guide_.Emphasis() &&
+                                       scene.hint == action_guide_.CurrentHint();
+            }
             pet_mailbox_.Publish(scene);
             return;
         }
@@ -4671,6 +4719,11 @@ BOARD_WORKER = r'''
                      : mic_session_                   ? mic_game_.View()  // V4-08
                                                       : game_.View();
         if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
+        if (!selftest_seen_.load()) {
+            scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+            scene.guide_emphasis = action_guide_.Emphasis() &&
+                                   scene.hint == action_guide_.CurrentHint();
+        }
         pet_mailbox_.Publish(scene);
     }
 
@@ -5244,12 +5297,13 @@ BOARD_WORKER = r'''
             case GameMode::Motion: {
                 const uint8_t pending = motion_gesture_.exchange(0);
                 if (pending) {
-                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
+                    const auto gd = action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     const auto before = motion_.View();
                     const auto out =
                         motion_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     LogMotionEvent(before, out);
                     ApplyMotionOutput(out);
+                    if (game_active_.load()) ApplyGuideDecision(gd, true);
                 }
                 if (game_active_.load()) ApplyMotionOutput(motion_.Tick(NowMs()));
                 break;
@@ -5257,8 +5311,9 @@ BOARD_WORKER = r'''
             case GameMode::Play: {  // V8
                 const uint8_t pending = motion_gesture_.exchange(0);
                 if (pending) {
-                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
+                    const auto gd = action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     ApplyPlayOutput(play_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                    if (game_active_.load()) ApplyGuideDecision(gd, true);
                 }
                 DrainPlayWindows();
                 if (game_active_.load()) ApplyPlayOutput(play_.Tick(NowMs()));
@@ -5267,8 +5322,9 @@ BOARD_WORKER = r'''
             case GameMode::Care: {  // V8: gestures and resting windows, then the clock
                 const uint8_t pending = care_gesture_.exchange(0);
                 if (pending) {
-                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
+                    const auto gd = action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     ApplyCareOutput(care_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                    if (game_active_.load()) ApplyGuideDecision(gd, true);
                 }
                 const uint8_t answer = habit_answer_.exchange(0);  // the habit tick's result
                 if (answer) ApplyCareOutput(care_.Confirm(answer == 1, NowMs()));
@@ -5285,9 +5341,10 @@ BOARD_WORKER = r'''
             case GameMode::Rhythm: {  // V9-3B
                 const uint8_t pending = motion_gesture_.exchange(0);
                 if (pending) {
-                    action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
+                    const auto gd = action_guide_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs());
                     ApplyRhythmOutput(
                         rhythm_band_.OnGesture(static_cast<kid_app::Gesture>(pending), NowMs()));
+                    if (game_active_.load()) ApplyGuideDecision(gd, true);
                 }
                 if (game_active_.load() && game_mode_ == GameMode::Rhythm)
                     ApplyRhythmOutput(rhythm_band_.Tick(NowMs()));
@@ -5366,6 +5423,7 @@ BOARD_WORKER = r'''
                 break;
         }
         mic_session_ = false;
+        pending_guide_clip_ = 0;
         {
             SceneStateLock lock(scene_state_mutex_);
             game_active_.store(false);
@@ -5417,17 +5475,32 @@ BOARD_WORKER = r'''
     }
 
     // ---- V10 child action guidance & anti-stuck coaching (pet_input only) ----
+    static constexpr uint32_t kGuidePromptGapMs = 550;
     kid_app::ActionGuideTracker action_guide_;
     std::atomic<uint32_t> guide_tokens_{0};
     uint16_t pending_guide_clip_ = 0;
     uint32_t pending_guide_ms_ = 0;
 
     kid_app::GuideEnv GuideEnvNow() const {
+        const auto care = pet_service_.CareNow();
         kid_app::GuideEnv env{};
         env.quiet_hours = quiet_hours_.load();
         env.motion_enabled = motion_enabled_.load();
-        env.mic_enabled = MicEnabledNow();
+        env.mic_enabled = care.MicEnabled();
+        const uint8_t raw_age = care.GetAgeBand() != kid_app::ChildAgeBand::Unset
+                                    ? static_cast<uint8_t>(care.GetAgeBand())
+                                    : parent_care_.age_band;
+        if (raw_age >= 1 && raw_age <= kid_app::kChildAgeBandCount) {
+            env.age_band = static_cast<kid_app::ChildAgeBand>(raw_age);
+        }
         return env;
+    }
+
+    bool PromptBusyForGuide(uint32_t now) const {
+        if (prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_)) return true;
+        if (prompt_playing_.load() || rsnd_playing_.load()) return true;
+        const uint32_t done_ms = last_prompt_done_ms_.load();
+        return done_ms != 0 && static_cast<uint32_t>(now - done_ms) < kGuidePromptGapMs;
     }
 
     kid_app::SceneModel ActiveGuideSceneNow() {
@@ -5464,9 +5537,10 @@ BOARD_WORKER = r'''
             ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
             return;
         }
-        if (defer_if_busy && prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_)) {
+        const uint32_t now = NowMs();
+        if (defer_if_busy && PromptBusyForGuide(now)) {
             pending_guide_clip_ = clip_id;
-            pending_guide_ms_ = NowMs();
+            pending_guide_ms_ = now;
             return;
         }
         kid_app::PromptRequest request{};
@@ -5477,12 +5551,13 @@ BOARD_WORKER = r'''
 
     void FlushPendingGuideClip() {
         if (!pending_guide_clip_) return;
-        if (selftest_seen_.load() || NowMs() - pending_guide_ms_ > 8000 || !pet_mode_.load() ||
+        const uint32_t now = NowMs();
+        if (selftest_seen_.load() || now - pending_guide_ms_ > 10000 || !pet_mode_.load() ||
             napping_.load() || ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
             pending_guide_clip_ = 0;
             return;
         }
-        if (!prompt_queue_ || uxQueueMessagesWaiting(prompt_queue_)) return;
+        if (!prompt_queue_ || PromptBusyForGuide(now)) return;
         kid_app::PromptRequest request{};
         request.guide = pending_guide_clip_;
         request.care_next = true;
@@ -5493,6 +5568,7 @@ BOARD_WORKER = r'''
 
     void PublishGuideEmphasis(kid_app::ActionHint hint, bool emphasis) {
         if (selftest_seen_.load() || sleep_active_.load() || ParentMenuOpen()) return;
+        const auto env = GuideEnvNow();
         SceneStateLock lock(scene_state_mutex_);
         if (game_active_.load()) {
             kid_app::SceneModel scene{};
@@ -5512,7 +5588,9 @@ BOARD_WORKER = r'''
                                                                 : game_.View();
                 if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
             }
-            scene.hint = hint;
+            scene.hint = (emphasis && hint != kid_app::ActionHint::None)
+                             ? hint
+                             : kid_app::InferSceneActionHint(scene, env);
             scene.guide_emphasis = emphasis;
             pet_mailbox_.Publish(scene);
             return;
@@ -5520,14 +5598,18 @@ BOARD_WORKER = r'''
         if (pet_event_mode_.load() == kid_app::PetMode::Story &&
             static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
             auto scene = kid_app::ShelfScene(shelf_view_);
-            scene.hint = hint;
+            scene.hint = (emphasis && hint != kid_app::ActionHint::None)
+                             ? hint
+                             : kid_app::InferSceneActionHint(scene, env);
             scene.guide_emphasis = emphasis;
             pet_mailbox_.Publish(scene);
             return;
         }
         if (kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) {
             auto scene = WithVoiceFace(UnpackPetScene(last_pet_scene_.load()));
-            scene.hint = hint;
+            scene.hint = (emphasis && hint != kid_app::ActionHint::None)
+                             ? hint
+                             : kid_app::InferSceneActionHint(scene, env);
             scene.guide_emphasis = emphasis;
             pet_mailbox_.Publish(scene);
         }
@@ -5544,9 +5626,10 @@ BOARD_WORKER = r'''
 
     void ObserveGuideInput(kid_app::InputKind kind) {
         if (selftest_seen_.load()) return;
+        const uint32_t now = NowMs();
         const auto env = GuideEnvNow();
-        action_guide_.OnScene(ActiveGuideSceneNow(), NowMs(), env);
-        ApplyGuideDecision(action_guide_.OnInput(kind, NowMs(), env), false);
+        ApplyGuideDecision(action_guide_.OnScene(ActiveGuideSceneNow(), now, env), true);
+        ApplyGuideDecision(action_guide_.OnInput(kind, now, env), true);
     }
 
     void UpdateActionGuide(DeviceState state) {
@@ -5559,7 +5642,7 @@ BOARD_WORKER = r'''
         const uint32_t now = NowMs();
         const auto env = GuideEnvNow();
         ApplyGuideDecision(action_guide_.OnScene(ActiveGuideSceneNow(), now, env), true);
-        ApplyGuideDecision(action_guide_.Tick(now, env), false);
+        ApplyGuideDecision(action_guide_.Tick(now, env), true);
     }
 
     // ---- V8 care and growth (docs/V8_CARE_AND_GROWTH.md) ----
@@ -6737,6 +6820,10 @@ BOARD_WORKER = r'''
                 if (mic_heard_blow_) ESP_LOGI(TAG, "PET_MIC_HEARD kind=blow");
             }
             if (decision.clap) ESP_LOGI(TAG, "PET_MIC_HEARD kind=clap");
+            if (decision.blowing || decision.clap) {
+                const auto gd = action_guide_.OnGesture(kid_app::Gesture::Pickup, now);
+                if (game_active_.load()) ApplyGuideDecision(gd, true);
+            }
         }
         ApplyMicOutput(mic_game_.Tick(now, decision));
     }
