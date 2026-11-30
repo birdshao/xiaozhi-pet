@@ -1,0 +1,110 @@
+name: V10 firmware preview gallery assets
+
+on:
+  pull_request:
+    paths:
+      - 'firmware/components/kid_app/**'
+      - 'tools/export_v10_preview_assets.cc'
+      - 'tools/convert_preview_pbm.py'
+      - 'tests/test_v10_preview_exporter.py'
+      - '.github/workflows/v10-preview-gallery.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-preview:
+    name: Build C++ exporter and render 800x480 PNGs + synth WAVs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for PBM-to-PNG conversion
+        run: python3 -m pip install --upgrade pip pillow pytest
+
+      - name: Build draft series books for real bookshelf thumbnails
+        run: |
+          mkdir -p build/v10-books-draft build/v10-preview-bin build/v10-firmware-preview
+          PYTHONPATH="$PWD" python3 -m tools.tuantuan_series pack-draft --output build/v10-books-draft >/dev/null
+
+      - name: Compile C++17 firmware preview exporter
+        shell: bash
+        run: |
+          set -euo pipefail
+          INC="firmware/components/kid_app/include"
+          SRC="firmware/components/kid_app/src"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+            tools/export_v10_preview_assets.cc \
+            "$SRC/scene_model.cc" \
+            "$SRC/melody_synth.cc" \
+            "$SRC/song_player.cc" \
+            "$SRC/rhythm_game.cc" \
+            "$SRC/sound_guess.cc" \
+            "$SRC/sound_pack_reader.cc" \
+            "$SRC/sound_bank.cc" \
+            "$SRC/sound_view.cc" \
+            "$SRC/action_guide.cc" \
+            "$SRC/activity_recommend.cc" \
+            "$SRC/play_content.cc" \
+            "$SRC/play_game.cc" \
+            "$SRC/motion_game.cc" \
+            "$SRC/mic_envelope.cc" \
+            "$SRC/mic_game.cc" \
+            "$SRC/mini_game.cc" \
+            "$SRC/icon_choice.cc" \
+            "$SRC/gesture_detector.cc" \
+            "$SRC/motion_stats.cc" \
+            "$SRC/care_session.cc" \
+            "$SRC/care_store.cc" \
+            "$SRC/care_calendar.cc" \
+            "$SRC/care_phrases.cc" \
+            "$SRC/growth_stage.cc" \
+            "$SRC/parent_menu.cc" \
+            "$SRC/parent_settings.cc" \
+            "$SRC/rhythm_scheduler.cc" \
+            "$SRC/rtc_clock.cc" \
+            "$SRC/routine_timer.cc" \
+            "$SRC/parrot_session.cc" \
+            "$SRC/book_shelf.cc" \
+            "$SRC/book_reader.cc" \
+            "$SRC/content_pack_reader.cc" \
+            "$SRC/story_pack_reader.cc" \
+            "$SRC/story_pack_file_port.cc" \
+            "$SRC/memory_store.cc" \
+            "$SRC/personality.cc" \
+            "$SRC/pet_phrases.cc" \
+            "$SRC/pet_controller.cc" \
+            "$SRC/selftest_script.cc" \
+            "$SRC/wav_clip.cc" \
+            "$SRC/refresh_planner.cc" \
+            -o build/v10-preview-bin/export_v10_preview_assets
+
+      - name: Export PBMs + synth WAVs and convert to 800x480 e-Paper PNGs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./build/v10-preview-bin/export_v10_preview_assets \
+            --output build/v10-firmware-preview \
+            --books-dir build/v10-books-draft
+          PYTHONPATH="$PWD" python3 tools/convert_preview_pbm.py \
+            --dir build/v10-firmware-preview \
+            --clean-pbm
+
+      - name: Verify all exported PNGs, WAVs and manifest.json via pytest
+        env:
+          V10_PREVIEW_ASSET_DIR: build/v10-firmware-preview
+        run: PYTHONPATH="$PWD" python3 -m pytest tests/test_v10_preview_exporter.py -v
+
+      - name: Upload firmware preview assets artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: v10-firmware-preview-assets
+          path: build/v10-firmware-preview/
+          if-no-files-found: error
+          retention-days: 14
