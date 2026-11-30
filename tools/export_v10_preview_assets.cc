@@ -1762,7 +1762,7 @@ private:
                     StoryPackReader reader;
                     MonoFrame page1;
                     if (port.OpenBook(books_dir_.string().c_str(), bid) &&
-                        reader.Open(port) && reader.LoadPageImage(1, page1)) {
+                        reader.Open(port) && reader.ReadFrame(1, page1)) {
                         DownsampleThumb(page1.Data().data(), thumbs[ti].data());
                         ++ti;
                     }
