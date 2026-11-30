@@ -131,6 +131,14 @@ def test_100_percent_firmware_strings_covered_zero_missing_glyphs() -> None:
         assert ink > 0, f"String {s!r} rendered 0 black pixels"
         assert measured <= 284, f"String {s!r} is too wide ({measured}px > 284px)"
 
+    # V10 save-archive & bookshelf-resume vocabulary pre-staged in parent_zh_font.inc
+    for archive_term in ("存档槽位", "备份到卡", "从卡恢复", "已备份", "已恢复", "续读", "书签"):
+        escaped = f'"{format_cpp_escape_utf8(archive_term)}"'
+        assert escaped in inc_text, f"Archive/bookmark string {archive_term!r} missing from VerifyAllParentZhStrings()"
+        measured = _measure_zh_width(archive_term, glyph_map, tracking=1)
+        _, ink = _simulate_draw_zh(archive_term, glyph_map, tracking=1)
+        assert ink > 0 and measured <= 80
+
 
 def test_micro_labels_and_card_titles_fit_safe_boxes() -> None:
     glyphs = _parse_committed_glyph_table(DEFAULT_OUTPUT)

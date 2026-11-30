@@ -16,22 +16,22 @@ void DrawGameAnswerCard(MonoFrame& f, int x, uint16_t art, uint8_t raw_stars,
     }
     const int cx = x + kGameCardW / 2;
     if (title_zh && *title_zh != '\0') {
-        GameArtIcon(f, art, cx, kGameCardY + 59, 48);
-        // Stay strictly inside y in [433..448], clear of the 3-star inner ring at y=450..452.
+        GameArtIcon(f, art, cx, kGameCardY + 71, 62);
+        // Stay strictly inside y in [438..453], clear of the 3-star inner ring at y=456..458.
         const int w = MeasureZhTextWidth(title_zh, 1);
-        FillRoundRect(f, cx - w / 2 - 3, kGameCardY + 111, w + 6, kZhFontHeight + 2, 4, false);
-        DrawZhText(f, cx - w / 2, kGameCardY + 112, title_zh, true, 1);
+        FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 130, w + 8, kZhFontHeight + 2, 4, false);
+        DrawZhText(f, cx - w / 2, kGameCardY + 131, title_zh, true, 1);
     } else {
-        GameArtIcon(f, art, cx, kGameCardY + kGameCardH / 2, 58);
+        GameArtIcon(f, art, cx, kGameCardY + kGameCardH / 2, 72);
     }
     if (stars == 0) return;
-    // 1..3 small stars in the card's top-right corner (right-aligned), each
-    // on a small white halo so it stays legible over wide card pictures
-    // without touching the inner 3-star ring (inset 9..12 px).
+    // 1..3 crisp stars in the card's top-right corner (right-aligned), each
+    // on a white halo so it stays legible over large card pictures without
+    // touching the inner 3-star ring.
     const int sy = kGameCardY + 26;
     for (uint8_t s = 0; s < stars; ++s) {
-        const int sx = x + kGameCardW - 26 - static_cast<int>(s) * 22;
-        Disk(f, sx, sy, 11, false);
-        FilledStar(f, sx, sy, 9, true);
+        const int sx = x + kGameCardW - 28 - static_cast<int>(s) * 24;
+        Disk(f, sx, sy, 12, false);
+        FilledStar(f, sx, sy, 10, true);
     }
 }

@@ -139,19 +139,19 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
             const int lx = cx - 11;
             FillTriangle(f, lx, cy - 24, lx - 8, cy - 14, lx + 8, cy - 14);
             FillTriangle(f, lx, cy + 24, lx - 8, cy + 14, lx + 8, cy + 14);
-            Ring(f, lx, cy, 8, 8, 3);
+            Ring(f, lx, cy, 9, 9, 3);
             Disk(f, lx, cy, 3);
-            Arc(f, cx + 8, cy + 2, 13, 15, -82, 115, 4);
+            Arc(f, cx + 8, cy + 2, 13, 15, -82, 115, 5);
             FillTriangle(f, cx + 1, cy - 13, cx + 11, cy - 20, cx + 11, cy - 6);
             break;
         }
         case ActionHint::BootTalk: {
             // Device right-edge contour + raised side BOOT button + three bold voice wave arcs.
-            Stroke(f, cx + 22, cy - 22, cx + 22, cy + 22, 3);
+            Stroke(f, cx + 22, cy - 22, cx + 22, cy + 22, 4);
             FillRoundRect(f, cx + 10, cy - 13, 12, 26, 6);
             Disk(f, cx + 15, cy, 2, false);
             for (int k = 0; k < 3; ++k) {
-                Arc(f, cx + 8, cy, 11 + k * 8, 12 + k * 8, 135, 225, 4 - (k == 2 ? 1 : 0));
+                Arc(f, cx + 8, cy, 11 + k * 8, 12 + k * 8, 135, 225, 4);
             }
             break;
         }
@@ -160,7 +160,7 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
             Ring(f, cx - 7, cy, 16, 16, 4);
             Disk(f, cx - 7, cy, 9);
             Arc(f, cx + 3, cy, 15, 18, -45, 45, 4);
-            Arc(f, cx + 3, cy, 22, 25, -40, 40, 3);
+            Arc(f, cx + 3, cy, 22, 25, -40, 40, 4);
             break;
         }
         case ActionHint::PressToStart: {
@@ -189,8 +189,8 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
             for (int side : {-1, 1}) {
                 const int a0 = side < 0 ? 135 : -45;
                 const int a1 = side < 0 ? 225 : 45;
-                Arc(f, cx + side * 5, cy, 14, 17, a0, a1, 3);
-                Arc(f, cx + side * 5, cy, 20, 23, a0, a1, 3);
+                Arc(f, cx + side * 5, cy, 14, 17, a0, a1, 4);
+                Arc(f, cx + side * 5, cy, 20, 23, a0, a1, 4);
             }
             break;
         }
@@ -213,11 +213,11 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
             // Puffing cheek face contour on left + three bold breeze streams to the right.
             Ring(f, cx - 15, cy, 9, 11, 4);
             Disk(f, cx - 8, cy, 3);
-            Stroke(f, cx - 4, cy - 8, cx + 18, cy - 13, 3);
+            Stroke(f, cx - 4, cy - 8, cx + 18, cy - 13, 4);
             Stroke(f, cx - 3, cy, cx + 22, cy, 4);
-            Stroke(f, cx - 4, cy + 8, cx + 18, cy + 13, 3);
-            Arc(f, cx + 17, cy - 8, 5, 5, -100, 90, 3);
-            Arc(f, cx + 17, cy + 8, 5, 5, -90, 100, 3);
+            Stroke(f, cx - 4, cy + 8, cx + 18, cy + 13, 4);
+            Arc(f, cx + 17, cy - 8, 5, 5, -100, 90, 4);
+            Arc(f, cx + 17, cy + 8, 5, 5, -90, 100, 4);
             break;
         }
         case ActionHint::MicClap: {
@@ -225,8 +225,8 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
             Blob(f, cx - 8, cy + 6, 9, 15, 4);
             Blob(f, cx + 8, cy + 6, 9, 15, 4);
             Sparkle(f, cx, cy - 17, 8);
-            Stroke(f, cx - 17, cy - 14, cx - 11, cy - 8, 3);
-            Stroke(f, cx + 17, cy - 14, cx + 11, cy - 8, 3);
+            Stroke(f, cx - 17, cy - 14, cx - 11, cy - 8, 4);
+            Stroke(f, cx + 17, cy - 14, cx + 11, cy - 8, 4);
             break;
         }
         case ActionHint::None:

@@ -394,13 +394,13 @@ int main() {
                 MonoFrame fc, fe;
                 SceneComposer::Render(card, fc);
                 SceneComposer::Render(empty, fe);
-                const int card_x = n == 3 ? 40 : 150;  // card 0 of n
+                const int card_x = n == 3 ? 23 : 131;  // card 0 of n (238x160 @ y=308)
                 int ink = 0;
                 for (int y = 0; y < MonoFrame::kHeight; ++y)
                     for (int x = 0; x < MonoFrame::kWidth; ++x)
                         if (fc.IsBlack(x, y) != fe.IsBlack(x, y)) {
                             ++ink;
-                            assert(x > card_x + 5 && x < card_x + 195 && y > 327 && y < 457);
+                            assert(x > card_x + 5 && x < card_x + 233 && y > 313 && y < 463);
                         }
                 assert(ink > 200);
             }

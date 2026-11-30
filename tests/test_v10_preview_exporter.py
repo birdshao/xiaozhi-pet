@@ -192,6 +192,8 @@ class TestV10PreviewConverter(unittest.TestCase):
             "CareKind::Album",
             "CareKind::Bedsong",
             "ParentMenu",
+            "bookshelf_bookmark_resume",
+            "parent_page2_save_archive",
         ):
             self.assertIn(token, cc)
 

@@ -11,18 +11,36 @@ constexpr int kShelfCardY = 150;
 
 // Hardcover fallback for a book without a thumbnail: bound spine + star emblem.
 void ShelfPlainCover(MonoFrame& f, int cx, int cy) {
-    RoundRectRing(f, cx - 84, cy - 58, 168, 116, 10, 4);
-    Stroke(f, cx - 66, cy - 55, cx - 66, cy + 55, 3);
-    Stroke(f, cx - 59, cy - 55, cx - 59, cy + 55, 2);
-    FilledStar(f, cx + 8, cy - 8, 24, true);
-    Stroke(f, cx - 32, cy + 28, cx + 48, cy + 28, 4);
+    RoundRectRing(f, cx - 88, cy - 60, 176, 120, 12, 5);
+    Stroke(f, cx - 68, cy - 56, cx - 68, cy + 56, 4);
+    Stroke(f, cx - 60, cy - 56, cx - 60, cy + 56, 3);
+    FilledStar(f, cx + 10, cy - 8, 32, true);
+    Stroke(f, cx - 34, cy + 34, cx + 54, cy + 34, 5);
+}
+
+// V10 swallowtail bookmark ribbon at top-left of a book cover when reading is in progress.
+void DrawBookResumeRibbon(MonoFrame& f, int card_x, int card_y, uint8_t resume_page) {
+    if (resume_page == 0) return;
+    const int rx = card_x + 26, ry = card_y + 2, rw = 40;
+    // Crisp white halo so the swallowtail ribbon stands out over dark 1-bit cover art.
+    FillRoundRect(f, rx - 3, ry + 1, rw + 6, 44, 4, false);
+    FillTriangle(f, rx - 3, ry + 39, rx + 20, ry + 39, rx - 3, ry + 57, false);
+    FillTriangle(f, rx + 20, ry + 39, rx + rw + 2, ry + 39, rx + rw + 2, ry + 57, false);
+    // Solid black ribbon body + swallowtail V-notch.
+    FillRect(f, rx, ry + 1, rw, 39, true);
+    FillTriangle(f, rx, ry + 39, rx + 19, ry + 39, rx, ry + 53, true);
+    FillTriangle(f, rx + 20, ry + 39, rx + rw - 1, ry + 39, rx + rw - 1, ry + 53, true);
+    // White top fold stitch, "续读" micro-label, and tiny bookmark star.
+    FillRect(f, rx + 5, ry + 4, rw - 10, 2, false);
+    DrawZhText(f, rx + 6, ry + 9, "续读", false, 1);
+    Sparkle(f, rx + rw / 2, ry + 31, 5, false);
 }
 
 void ShelfCover(MonoFrame& f, const ShelfCard& card, int x, bool selected) {
     const int y = kShelfCardY;
     // Outer book board with rounded corners + hardcover double spine crease on left.
-    RoundRectRing(f, x, y, kShelfCardW, kShelfCardH, 14, 3);
-    if (selected) RoundRectRing(f, x - 10, y - 10, kShelfCardW + 20, kShelfCardH + 20, 20, 6);
+    RoundRectRing(f, x, y, kShelfCardW, kShelfCardH, 14, 4);
+    if (selected) RoundRectRing(f, x - 10, y - 10, kShelfCardW + 20, kShelfCardH + 20, 20, 7);
 
     if (card.thumb) {
         // Hardcover binding spine double vertical lines on the left margin,
@@ -60,6 +78,11 @@ void ShelfCover(MonoFrame& f, const ShelfCard& card, int x, bool selected) {
         Disk(f, x + kShelfCardW - 26, y + 26, 22);
         CheckMark(f, x + kShelfCardW - 26, y + 26, 22, 5, false);
     }
+#ifdef KID_APP_HAS_SHELF_RESUME_PAGE
+    if (card.resume_page > 0) {
+        DrawBookResumeRibbon(f, x, y, card.resume_page);
+    }
+#endif
 }
 
 void ShelfPicture(MonoFrame& f, const ShelfView& view) {

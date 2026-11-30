@@ -50,6 +50,15 @@
 namespace fs = std::filesystem;
 using namespace kid_app;
 
+namespace kid_app {
+void RenderShelfBookmarkPreview(const SceneModel& model,
+                                const std::array<uint8_t, 3>& resume_pages,
+                                MonoFrame& output);
+void RenderParentArchivePage2Preview(const SceneModel& base_model, uint8_t save_slot,
+                                     uint8_t save_status, uint8_t active_row, bool editing,
+                                     MonoFrame& output);
+}  // namespace kid_app
+
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -288,9 +297,10 @@ private:
                   const std::string& subtitle_zh, const std::string& guide_tip_zh,
                   const SceneModel& model, std::string audio_rel = "",
                   uint16_t game_id = 0, const std::string& spoken_rule_zh = "",
-                  uint8_t stars = 0) {
-        MonoFrame frame;
-        SceneComposer::Render(model, frame);
+                  uint8_t stars = 0, const MonoFrame* pre_rendered = nullptr) {
+        MonoFrame local_frame;
+        if (!pre_rendered) SceneComposer::Render(model, local_frame);
+        const MonoFrame& frame = pre_rendered ? *pre_rendered : local_frame;
         const int ink = CountInk(frame);
         if (ink <= 0) {
             std::cerr << "Scene produced empty ink: " << id << "\n";
@@ -1909,6 +1919,21 @@ private:
                           "傍晚/睡前时段顶部自动亮起弯月图标，打开任意绘本自动跳过理解题与互动摇晃，读完轻声道晚安",
                           "挑一本温暖短绘本短按翻开，伴随轻柔音量听故事入眠",
                           night_shelf, "audio/songs/song_09_lullaby_shubote.wav")) return false;
+
+            SceneModel resume_shelf = day_shelf;
+#ifdef KID_APP_HAS_SHELF_RESUME_PAGE
+            resume_shelf.shelf.cards[1].resume_page = 8;
+            resume_shelf.shelf.cards[2].resume_page = 5;
+#endif
+            MonoFrame resume_frame;
+            RenderShelfBookmarkPreview(resume_shelf, {0, 8, 5}, resume_frame);
+            if (!AddScene("bookshelf_bookmark_resume", "care_and_ritual", "tab1_firmware",
+                          "绘本书架断点续读：左上角燕尾『续读』书签丝带",
+                          "当绘本读到中途退出时自动记录页码书签，书架封面左上角悬挂醒目燕尾『续读』丝带，短按一键接着上次页码继续听读",
+                          "选中带『续读』燕尾书签丝带的绘本 → 短按直接翻到上次未读完的一页继续阅读（读完末页自动归零并点亮右上已读勾）",
+                          resume_shelf, "audio/guide/guide_751.wav", 0, "", 0, &resume_frame)) {
+                return false;
+            }
         }
         return true;
     }
@@ -1987,6 +2012,27 @@ private:
                           "独立控制吹蜡烛、拍手跟节奏与小鹦鹉学舌开关；关闭后『今日推荐』自动过滤麦克风类游戏",
                           "选中麦克风互动行 → 短按一键切换开启/关闭并持久化保存",
                           m, "audio/tones/game_prompt.wav")) return false;
+        }
+        // Page 2c: Family Save Slot (1..3) + SD Card Backup / Restore (.ksav)
+        {
+            ParentMenu pm;
+            pm.Open(ps, 1000, pc, ov);
+            for (int i = 0; i < static_cast<int>(ParentItem::MicActivity); ++i) {
+                (void)pm.OnInput(InputKind::DialDown, 1100u + static_cast<uint32_t>(i * 50));
+            }
+            SceneModel m{};
+            m.kind = SceneKind::Parent;
+            m.parent = pm.View();
+            MonoFrame save_frame;
+            RenderParentArchivePage2Preview(m, /*save_slot=*/2, /*save_status=*/1,
+                                            /*active_row=*/14, /*editing=*/false, save_frame);
+            if (!AddScene("parent_page2_save_archive", "parent_menu", "tab1_firmware",
+                          "家长菜单第 2/3 页（记忆与存档管理）：3 档家庭槽位 + SD 卡备份恢复",
+                          "支持大宝/二宝/访客 3 个独立家庭存档槽（Slot 1/2/3）一键切换，以及将当前存档导出备份至 SD 卡 .ksav（CRC32 完整性校验）或从卡恢复",
+                          "选中『存档槽位』短按切换 1/2/3 号家庭存档 → 选中『备份到卡』或『从卡恢复』短按执行掉电安全备份与导入",
+                          m, "audio/tones/game_right.wav", 0, "", 0, &save_frame)) {
+                return false;
+            }
         }
         // Page 3: Read-only Weekly Overview P3
         {
