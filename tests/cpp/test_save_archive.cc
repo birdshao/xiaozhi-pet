@@ -414,7 +414,7 @@ void TestPortableSdSaveAndTamperDetection(const char* temp_dir) {
     assert(ledger.Load() == PetAtomicLedger::LoadResult::Empty);
     assert(ledger.InitializeFresh());
     PetEffects fx{};
-    assert(ledger.ApplyDurably({1, PetAction::Feed, 100}, &fx, 20500) == CommitResult::Committed);
+    assert(ledger.ApplyDurably({1, PetAction::Feed}, &fx, 20500) == CommitResult::Committed);
     const PetAtomicLedger::Store::Blob valid_ledger_blob = ledger_nvs.slots[1];
 
     FakeArchiveNvs disk_src;
