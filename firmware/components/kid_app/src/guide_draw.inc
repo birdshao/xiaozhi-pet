@@ -240,7 +240,10 @@ struct ActionHintLabelPair {
 };
 
 ActionHintLabelPair ActionHintBoldLabels(ActionHint hint, bool rhythm_listen,
-                                         bool single_line_only) {
+                                         bool single_line_only, bool compact_diary) {
+    if (compact_diary && hint == ActionHint::PressToStart) {
+        return {"轻按", "开始"};
+    }
     if (rhythm_listen) {
         return single_line_only ? ActionHintLabelPair{"敲击跟拍", nullptr}
                                 : ActionHintLabelPair{"轻按拨轮", "敲击跟拍"};
@@ -319,12 +322,14 @@ void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
     } else {
         DrawActionHintGlyph(f, hint, cx, cy);
     }
-    const ActionHintLabelPair labels = ActionHintBoldLabels(hint, rhythm_listen, diary || shelf);
-    const int label_y = diary ? 120 : (shelf ? 117 : 125);
+    const ActionHintLabelPair labels =
+        ActionHintBoldLabels(hint, rhythm_listen, diary || shelf, diary);
+    const int label_cx = diary ? 44 : cx;
+    const int label_y = diary ? 119 : (shelf ? 117 : 125);
     if (labels.line1) {
-        DrawActionHintLine18(f, cx, label_y, labels.line1);
+        DrawActionHintLine18(f, label_cx, label_y, labels.line1);
     }
     if (labels.line2) {
-        DrawActionHintLine18(f, cx, label_y + 22, labels.line2);
+        DrawActionHintLine18(f, label_cx, label_y + (diary ? 21 : 22), labels.line2);
     }
 }
