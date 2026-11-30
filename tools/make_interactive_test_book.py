@@ -88,7 +88,9 @@ def _write_pages(root: Path) -> None:
     p1_before.draw_parent_caption(
         "树上有红苹果，轻轻摇一摇。",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=1,
+        page_total=4,
         action="shake",
         revealed=False,
     )
@@ -113,7 +115,9 @@ def _write_pages(root: Path) -> None:
     p1_after.draw_parent_caption(
         "树上有红苹果，轻轻摇一摇。",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=1,
+        page_total=4,
         action="shake",
         revealed=True,
     )
@@ -128,7 +132,9 @@ def _write_pages(root: Path) -> None:
     p2_before.draw_parent_caption(
         "团团捂住眼睛躲猫猫，扣下来再翻开看星星。",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=2,
+        page_total=4,
         action="face_down",
         revealed=False,
     )
@@ -143,7 +149,9 @@ def _write_pages(root: Path) -> None:
     p2_after.draw_parent_caption(
         "团团捂住眼睛躲猫猫，扣下来再翻开看星星。",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=2,
+        page_total=4,
         action="face_down",
         revealed=True,
     )
@@ -164,7 +172,9 @@ def _write_pages(root: Path) -> None:
     p3_before.draw_parent_caption(
         "星星八音盒静悄悄，转转拨轮听音符跳出来。",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=3,
+        page_total=4,
         action="dial_turn",
         revealed=False,
         question=p3_q,
@@ -179,7 +189,9 @@ def _write_pages(root: Path) -> None:
     p3_after.draw_parent_caption(
         "星星八音盒静悄悄，转转拨轮听音符跳出来。",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=3,
+        page_total=4,
         action="dial_turn",
         revealed=True,
         question=p3_q,
@@ -199,7 +211,9 @@ def _write_pages(root: Path) -> None:
     p4.draw_parent_caption(
         "大家都出来啦，故事讲完喽，和好朋友挥手再见吧！",
         book_id=BOOK_ID,
+        book_title="互动绘本",
         page_number=4,
+        page_total=4,
     )
     _save_art_pgm(p4, root / "page4.pgm")
 

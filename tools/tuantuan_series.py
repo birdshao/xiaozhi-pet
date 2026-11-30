@@ -36,7 +36,7 @@ VOICE = "zh-CN-XiaoxiaoNeural"
 RATE = 24000
 W, H = 800, 480
 ICON_SIZE = 96
-CAPTION_BAR_BOX = (24, 436, W - 24, 478)  # y in [436..478], height 42px
+CAPTION_BAR_BOX = (12, 430, W - 12, 478)  # y in [430..478], height 48px x width 776px
 
 CJK_FONT_CANDIDATES: tuple[str, ...] = (
     "C:/Windows/Fonts/msyh.ttc",
@@ -52,6 +52,20 @@ CJK_FONT_CANDIDATES: tuple[str, ...] = (
     "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
     "/System/Library/Fonts/PingFang.ttc",
     "/System/Library/Fonts/STHeiti Light.ttc",
+)
+CJK_BOLD_FONT_CANDIDATES: tuple[str, ...] = (
+    "C:/Windows/Fonts/msyhbd.ttc",
+    "C:/Windows/Fonts/msyhbd.ttf",
+    "C:/Windows/Fonts/Dengb.ttf",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/msyh.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Bold.otf",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/STHeiti Medium.ttc",
+    *CJK_FONT_CANDIDATES,
 )
 _CJK_FONT_CACHE: dict[tuple[str, int], object] = {}
 
@@ -76,6 +90,33 @@ def _load_cjk_font(size: int):
     candidates = ([env_override] if env_override else []) + list(CJK_FONT_CANDIDATES)
     for raw_path in candidates:
         cache_key = (raw_path, size)
+        if cache_key in _CJK_FONT_CACHE:
+            return _CJK_FONT_CACHE[cache_key]
+        p = Path(raw_path)
+        if p.is_file():
+            try:
+                font = ImageFont.truetype(str(p), size)
+                _CJK_FONT_CACHE[cache_key] = font
+                return font
+            except OSError:
+                continue
+    return None
+
+
+def _load_cjk_bold_font(size: int):
+    """Load a bold CJK font (preferring Microsoft YaHei Bold / NotoSansCJK Bold).
+
+    Falls back cleanly through SimHei / YaHei Regular / Linux CJK fonts, or
+    returns ``None`` when ``LCP_CJK_FONT=__none__`` or no CJK font is installed.
+    """
+    from PIL import ImageFont
+
+    env_override = os.environ.get("LCP_CJK_FONT", "").strip()
+    if env_override == "__none__":
+        return None
+    candidates = ([env_override] if env_override else []) + list(CJK_BOLD_FONT_CANDIDATES)
+    for raw_path in candidates:
+        cache_key = (f"bold:{raw_path}", size)
         if cache_key in _CJK_FONT_CACHE:
             return _CJK_FONT_CACHE[cache_key]
         p = Path(raw_path)
@@ -168,6 +209,17 @@ BOOK_REVEAL_CAPTION_ZH: dict[tuple[str, int], tuple[str, str]] = {
     ("interactive_test", 3): ("八音盒转出动听音符啦 · 你最喜欢哪个小动物？", ""),
 }
 
+BOOK_ACTION_BEFORE_LEFT_OVERRIDES: dict[tuple[str, int], str] = {
+    ("tuantuan_garden", 8): "花坛冒出圆鼓鼓花苞，轻摇洒水壶看花朵盛开吧！",
+    ("tuantuan_rain", 5): "小雨快停啦！轻摇小雨伞弹开水珠看看天空吧！",
+    ("tuantuan_market", 7): "妈妈带团团挑水果，转转拨轮装满小竹篮吧！",
+    ("tuantuan_doctor", 4): "轮到团团当小医生，转拨轮移动听诊器听心跳吧！",
+    ("tuantuan_share", 6): "铺开野餐垫，转转拨轮把点心分给好朋友吧！",
+    ("tuantuan_moon", 2): "厚云朵藏住月亮啦，扣下再翻开躲猫猫找月亮吧！",
+    ("interactive_test", 2): "团团捂眼睛躲猫猫，扣下来再翻开看星星吧！",
+    ("interactive_test", 3): "星星八音盒静悄悄，转拨轮听音符跳出来吧！",
+}
+
 BOOK_QUESTION_LEFT_OVERRIDES: dict[tuple[str, int], str] = {
     ("rainy_post_office", 2): "圆卡送小鸟，方卡送小狗 · 你想先给谁送卡？",
     ("turn_taking_wagon", 2): "他们都想先推小木车 · 先邀请还是停下商量？",
@@ -187,6 +239,52 @@ BOOK_OPT_SHORT_MAP: dict[str, str] = {
     "挤在一起抢着上": "挤着抢",
     "爱心听诊器": "听诊器",
 }
+
+BOOK_SHORT_TITLES_ZH: dict[str, str] = {
+    "tuantuan_road": "走哪条路",
+    "tuantuan_star": "小星星",
+    "tuantuan_sleep": "睡觉啦",
+    "tuantuan_garden": "小菜园",
+    "tuantuan_rain": "下雨天",
+    "tuantuan_market": "去买菜",
+    "tuantuan_doctor": "勇敢团团",
+    "tuantuan_share": "轮流玩",
+    "tuantuan_moon": "小月亮",
+    "rainy_post_office": "雨天邮局",
+    "turn_taking_wagon": "推小木车",
+    "interactive_test": "互动绘本",
+}
+
+BOOK_DEFAULT_TOTAL_PAGES: dict[str, int] = {
+    "tuantuan_road": 8,
+    "tuantuan_star": 6,
+    "tuantuan_sleep": 6,
+    "tuantuan_garden": 8,
+    "tuantuan_rain": 7,
+    "tuantuan_market": 8,
+    "tuantuan_doctor": 7,
+    "tuantuan_share": 7,
+    "tuantuan_moon": 6,
+    "rainy_post_office": 9,
+    "turn_taking_wagon": 9,
+    "interactive_test": 4,
+}
+
+
+def _short_book_title_zh(book_id: str, raw_title: str = "") -> str:
+    if book_id in BOOK_SHORT_TITLES_ZH:
+        return BOOK_SHORT_TITLES_ZH[book_id]
+    clean = raw_title.strip().rstrip("？?！!")
+    for prefix in ("团团的", "团团和", "团团"):
+        if clean.startswith(prefix) and len(clean) > len(prefix) + 1:
+            clean = clean[len(prefix):]
+            break
+    for suffix in ("机关书", "绘本"):
+        if clean.endswith(suffix) and len(clean) > len(suffix) + 1:
+            clean = clean[:-len(suffix)]
+    if clean:
+        return clean[:4]
+    return "绘本"
 
 
 def _format_question_badge_zh(question: dict) -> str:
@@ -224,11 +322,12 @@ def _resolve_book_caption_parts(
 
     # 1) In-page KPB2 v4 action BEFORE reveal: guide parent on the gesture/dial cue
     if norm_action and not revealed:
+        left_before = BOOK_ACTION_BEFORE_LEFT_OVERRIDES.get((book_id, page_number), base_text)
         badge = (
             BOOK_ACTION_BADGE_ZH.get((book_id, norm_action))
             or ACTION_BADGE_FALLBACK_ZH.get(norm_action, "陪读：互动试一试")
         )
-        return base_text, badge, False
+        return left_before, badge, False
 
     # 2) In-page KPB2 v4 action AFTER reveal
     if norm_action and revealed:
@@ -275,6 +374,7 @@ class Art:
         self.w = width
         self.h = height
         self.bg_kind = "day"
+        self._bg_snapshot = None
         self.image = image.new("L", (width, height), bg_lum)
         self.d = draw.Draw(self.image)
 
@@ -437,6 +537,7 @@ class Art:
                 d.rounded_rectangle((cx - 26, 362, cx + 26, 378), radius=4, fill=255, outline=85, width=2)
         else:
             raise ValueError(f"unknown background {kind}")
+        self._bg_snapshot = self.image.copy()
 
     # props ---------------------------------------------------------
     def sun(self, x, y, s):
@@ -1502,29 +1603,115 @@ class Art:
 
     cat = tuantuan
 
+    def draw_sky_corner_badge(
+        self,
+        *,
+        book_id: str = "",
+        book_title: str = "",
+        page_number: int = 0,
+        page_total: int = 0,
+    ) -> bool:
+        """Place an 18px bold rounded book-title + page-number badge in the emptiest sky corner.
+
+        Automatically inspects top-left / top-right / top-sky candidate boxes after
+        all props and characters are drawn so it avoids suns, moons, clouds, windows,
+        and TuanTuan's ears completely.
+        """
+        if page_number <= 0:
+            return False
+        font_sky = _load_cjk_bold_font(18)
+        if font_sky is None:
+            return False
+        short_title = _short_book_title_zh(book_id, book_title)
+        resolved_total = page_total if page_total > 0 else BOOK_DEFAULT_TOTAL_PAGES.get(book_id, 0)
+        label = (
+            f"{short_title} · {page_number}/{resolved_total}"
+            if resolved_total > 0
+            else f"{short_title} · {page_number}"
+        )
+        d = self.d
+        pill_h = 28
+        pill_w = math.ceil(d.textlength(label, font=font_sky) + 22.0)
+
+        candidates = (
+            (18, 10),
+            (self.w - 18 - pill_w, 10),
+            (14, 5),
+            (self.w - 14 - pill_w, 5),
+            (520 - pill_w // 2, 5),
+            ((self.w - pill_w) // 2, 8),
+            (56, 38),
+            ((self.w - pill_w) // 2, 38),
+        )
+        best: tuple[int, int, int, int, int] | None = None
+        for prio, (cx0, cy0) in enumerate(candidates):
+            x0 = max(6, min(self.w - 6 - pill_w, int(cx0)))
+            y0 = max(4, int(cy0))
+            x1, y1 = x0 + pill_w, y0 + pill_h
+            pad_box = (max(0, x0 - 4), max(0, y0 - 3), min(self.w, x1 + 4), min(self.h, y1 + 4))
+            cur_px = list(self.image.crop(pad_box).getdata())
+            if self._bg_snapshot is not None:
+                bg_px = list(self._bg_snapshot.crop(pad_box).getdata())
+                prop_diff = sum(1 for a, b in zip(bg_px, cur_px) if a != b)
+            else:
+                prop_diff = 0
+            dark_ink = sum(1 for v in cur_px if v < 60)
+            score = (prop_diff, dark_ink, prio, x0, y0)
+            if best is None or score < best:
+                best = score
+                if prop_diff == 0 and dark_ink == 0 and prio == 0:
+                    break
+
+        if best is None or best[0] > 40 or best[1] > 40:
+            return False
+        _, _, _, bx0, by0 = best
+        bx1, by1 = bx0 + pill_w, by0 + pill_h
+        if self.bg_kind in ("night", "rain"):
+            d.rounded_rectangle(
+                (max(0, bx0 - 2), max(0, by0 - 2), min(self.w - 1, bx1 + 2), by1 + 2),
+                radius=12,
+                fill=255,
+            )
+        d.rounded_rectangle((bx0, by0, bx1, by1), radius=10, fill=255, outline=0, width=2)
+        _draw_vcentered_text(d, bx0 + 11.0, (by0 + by1) / 2.0, label, font=font_sky, fill=0)
+        return True
+
     def draw_parent_caption(
         self,
         caption_text: str,
         *,
         book_id: str = "",
+        book_title: str = "",
         page_number: int = 0,
+        page_total: int = 0,
         action: str | None = None,
         revealed: bool = False,
         question: dict | None = None,
     ) -> bool:
-        """Render a warm, crisp parent co-reading micro-caption bar in y=[436..478].
+        """Render a bold, eye-friendly parent co-reading bar in y=[430..478] + sky corner badge.
 
-        Uses pure white fill (255) + thin black outline (width=2) + dark ink (0)
-        so both 4-greyscale and 1-bit monochrome outputs remain 100% sharp and
-        legible even above dark soil (85) or night-sky black (0) grounds.
+        Uses 21px-23px (auto 20px) Microsoft YaHei Bold / Noto CJK Bold story text
+        and a 19px-20px bold high-contrast right interaction pill without touching
+        any illustration pixel at y<=422.
         """
         if not caption_text or not caption_text.strip():
             return False
-        font_17 = _load_cjk_font(17)
-        font_18 = _load_cjk_font(18)
-        font_pill = _load_cjk_font(15)
-        if font_17 is None or font_pill is None:
+        font_23 = _load_cjk_bold_font(23)
+        font_22 = _load_cjk_bold_font(22)
+        font_21 = _load_cjk_bold_font(21)
+        font_20 = _load_cjk_bold_font(20)
+        font_pill_20 = _load_cjk_bold_font(20)
+        font_pill_19 = _load_cjk_bold_font(19)
+        if font_20 is None or font_pill_19 is None:
             return False
+
+        if page_number > 0:
+            self.draw_sky_corner_badge(
+                book_id=book_id,
+                book_title=book_title,
+                page_number=page_number,
+                page_total=page_total,
+            )
 
         left_raw, badge_raw, badge_sparkle = _resolve_book_caption_parts(
             caption_text=caption_text,
@@ -1540,33 +1727,49 @@ class Art:
 
         # Subtle white outer halo on dark ground so the black border never merges into night/soil
         if self.bg_kind in ("night", "garden", "rain"):
-            d.rounded_rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), radius=15, fill=255)
-        d.rounded_rectangle((x0, y0, x1, y1), radius=13, fill=255, outline=0, width=2)
+            d.rounded_rectangle(
+                (x0 - 2, y0 - 2, x1 + 2, min(self.h - 1, y1 + 1)),
+                radius=16,
+                fill=255,
+            )
+        d.rounded_rectangle((x0, y0, x1, y1), radius=14, fill=255, outline=0, width=3)
 
-        right_limit = x1 - 16
+        right_limit = x1 - 14
+        norm_action = action.strip().lower() if isinstance(action, str) and action.strip() else None
         if badge_raw:
-            max_badge_text_px = 268.0
+            font_pill = (
+                font_pill_20
+                if (font_pill_20 is not None and len(badge_raw) <= 7)
+                else font_pill_19
+            )
+            max_badge_text_px = 296.0
             fitted_badge = _fit_single_line_zh(d, badge_raw, font_pill, max_badge_text_px)
-            sparkle_pad = 18.0 if badge_sparkle else 0.0
+            sparkle_pad = 20.0 if badge_sparkle else 0.0
             badge_text_w = d.textlength(fitted_badge, font=font_pill)
-            pill_w = math.ceil(badge_text_w + sparkle_pad + 24.0)
-            pill_x1 = x1 - 10
+            pill_w = math.ceil(badge_text_w + sparkle_pad + 26.0)
+            pill_x1 = x1 - 8
             pill_x0 = pill_x1 - pill_w
-            d.rounded_rectangle((pill_x0, y0 + 6, pill_x1, y1 - 6), radius=10, fill=255, outline=0, width=2)
-            tx = pill_x0 + 12.0
-            if badge_sparkle:
-                _draw_mini_sparkle(d, tx + 5.0, y_mid, r=5.2)
-                tx += sparkle_pad
-            _draw_vcentered_text(d, tx, y_mid, fitted_badge, font=font_pill, fill=0)
-            right_limit = pill_x0 - 14
+            is_dark_action_pill = bool(norm_action and not revealed)
+            if is_dark_action_pill:
+                # High-contrast black capsule + pure white bold text for pre-action prompt
+                d.rounded_rectangle((pill_x0, y0 + 6, pill_x1, y1 - 6), radius=11, fill=0, outline=0, width=2)
+                _draw_vcentered_text(d, pill_x0 + 13.0, y_mid, fitted_badge, font=font_pill, fill=255)
+            else:
+                # Crisp thick-bordered white capsule + bold black text for reveal / question cue
+                d.rounded_rectangle((pill_x0, y0 + 6, pill_x1, y1 - 6), radius=11, fill=255, outline=0, width=3)
+                tx = pill_x0 + 13.0
+                if badge_sparkle:
+                    _draw_mini_sparkle(d, tx + 6.0, y_mid, r=5.8)
+                    tx += sparkle_pad
+                _draw_vcentered_text(d, tx, y_mid, fitted_badge, font=font_pill, fill=0)
+            right_limit = pill_x0 - 12
 
-        max_left_px = max(120.0, float(right_limit - (x0 + 16)))
-        # Prefer 18px when short and roomy, otherwise crisp 17px
-        chosen_font = (
-            font_18
-            if (font_18 is not None and not badge_raw and d.textlength(left_raw, font=font_18) <= max_left_px)
-            else font_17
-        )
+        max_left_px = max(140.0, float(right_limit - (x0 + 16)))
+        chosen_font = font_20
+        for cand_font in (font_23, font_22, font_21, font_20):
+            if cand_font is not None and d.textlength(left_raw, font=cand_font) <= max_left_px:
+                chosen_font = cand_font
+                break
         fitted_left = _fit_single_line_zh(d, left_raw, chosen_font, max_left_px)
         if fitted_left:
             _draw_vcentered_text(d, x0 + 16, y_mid, fitted_left, font=chosen_font, fill=0)
@@ -1773,7 +1976,9 @@ def render_page(
     *,
     caption_text: str | None = None,
     book_id: str = "",
+    book_title: str = "",
     page_number: int = 0,
+    page_total: int = 0,
     action: str | None = None,
     revealed: bool = False,
     question: dict | None = None,
@@ -1811,7 +2016,9 @@ def render_page(
         art.draw_parent_caption(
             caption_text,
             book_id=book_id,
+            book_title=book_title,
             page_number=page_number,
+            page_total=page_total,
             action=action,
             revealed=revealed,
             question=question,
@@ -2013,6 +2220,8 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
     check_story(story)
     out.mkdir(parents=True, exist_ok=True)
     book_id = story["book_id"]
+    book_title = story.get("title", "")
+    total_pages = len(story["pages"])
     pages = []
     timing = {}
     icons: dict[str, str] = {}
@@ -2024,7 +2233,9 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
             out / f"page_{number:02d}.png",
             caption_text=page["text"],
             book_id=book_id,
+            book_title=book_title,
             page_number=number,
+            page_total=total_pages,
             action=page_action,
             revealed=False,
             question=page_question,
@@ -2051,7 +2262,9 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
                 out / reveal_img,
                 caption_text=page["text"],
                 book_id=book_id,
+                book_title=book_title,
                 page_number=number,
+                page_total=total_pages,
                 action=action,
                 revealed=True,
                 question=page_question,
