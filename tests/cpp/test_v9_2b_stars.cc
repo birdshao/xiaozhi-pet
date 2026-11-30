@@ -430,10 +430,10 @@ void TestMenuStarsAndDrawing() {
     assert((menu.View().option_stars == std::array<uint8_t, 3>{0, 0, 0}));
 
     // Drawing: 0, 1, 2, 3 stars on each card are pairwise distinct, stay strictly
-    // inside that card [x, x + 200) x [322, 462), never touch status corners or
+    // inside that card [x, x + 238) x [308, 468), never touch status corners or
     // above kGameRailTop, and work both with and without the highlight frame.
     for (uint8_t card = 0; card < 3; ++card) {
-        const int card_x = 400 + (static_cast<int>(card) - 1) * 260 - 100;
+        const int card_x = 400 + (static_cast<int>(card) - 1) * 258 - 119;
         for (uint8_t hi : {uint8_t{0}, uint8_t{1}}) {
             std::array<MonoFrame, 4> frames{};
             for (uint8_t s = 0; s <= 3; ++s) {
@@ -454,14 +454,14 @@ void TestMenuStarsAndDrawing() {
                 assert(diff > 40);
                 if (s < 3) {
                     // 1 and 2 stars only touch the card's top-right corner.
-                    assert(x0 >= card_x + 110 && x1 < card_x + 200);
-                    assert(y0 >= 322 && y1 < 370);
+                    assert(x0 >= card_x + 130 && x1 < card_x + 238);
+                    assert(y0 >= 308 && y1 < 362);
                 } else {
                     // 3rd star + double gold border stay strictly inside the card rect,
                     // adding substantial border ink (> 1000 px).
                     assert(diff > 1000);
-                    assert(x0 >= card_x && x1 < card_x + 200);
-                    assert(y0 >= 322 && y1 < 462);
+                    assert(x0 >= card_x && x1 < card_x + 238);
+                    assert(y0 >= 308 && y1 < 468);
                     assert(y0 >= SceneComposer::kGameRailTop);
                 }
             }

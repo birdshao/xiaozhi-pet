@@ -19,6 +19,88 @@ void OverviewStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true) {
     }
 }
 
+// V10 parent menu archive icons & values (SaveSlot, SdBackup, SdRestore on page 2).
+// Every pixel stays strictly inside [cy - 16, cy + 16] so per-row partial refreshes
+// never cross [72 + slot * 45, 72 + (slot + 1) * 45).
+void DrawParentSaveSlotIcon(MonoFrame& f, int cx, int cy, bool ink) {
+    FillRoundRect(f, cx - 18, cy - 15, 16, 6, 2, ink);
+    RoundRectRing(f, cx - 18, cy - 11, 36, 26, 5, 3, ink);
+    FillRect(f, cx - 11, cy + 1, 22, 4, ink);
+}
+
+void DrawParentSdCardIcon(MonoFrame& f, int cx, int cy, bool restore, bool ink) {
+    // SD card body on left with clipped top-right corner + 3 contact pins.
+    const int x0 = cx - 18, y0 = cy - 15, w = 24, h = 30;
+    RoundRectRing(f, x0, y0, w, h, 4, 3, ink);
+    FillTriangle(f, x0 + w - 7, y0, x0 + w - 1, y0, x0 + w - 1, y0 + 6, !ink);
+    Stroke(f, x0 + w - 7, y0 + 1, x0 + w - 2, y0 + 6, 3, ink);
+    for (int k = 0; k < 3; ++k) FillRect(f, x0 + 5 + k * 5, y0 + 5, 3, 7, ink);
+    // Directional transfer arrow on right: down = backup to card, up = restore from card.
+    const int ax = cx + 16;
+    if (!restore) {
+        FillRect(f, ax - 2, cy - 13, 5, 16, ink);
+        FillTriangle(f, ax - 8, cy + 2, ax + 8, cy + 2, ax, cy + 13, ink);
+    } else {
+        FillTriangle(f, ax - 8, cy - 2, ax + 8, cy - 2, ax, cy - 13, ink);
+        FillRect(f, ax - 2, cy - 3, 5, 16, ink);
+    }
+}
+
+void DrawParentSaveSlotValue(MonoFrame& f, uint8_t raw_slot, int cy, bool ink) {
+    const int active = Clamp(raw_slot == 0 ? 1 : static_cast<int>(raw_slot), 1, 3);
+    for (int s = 1; s <= 3; ++s) {
+        const int bx = kParentValueX + (s - 1) * 74;
+        const int by = cy - 16, bw = 58, bh = 32;
+        const bool chosen = (s == active);
+        if (chosen) {
+            FillRoundRect(f, bx, by, bw, bh, 9, ink);
+            SizedDigit(f, bx + (bw - 14) / 2, cy - 11, s, 14, 22, 4, !ink);
+        } else {
+            RoundRectRing(f, bx, by, bw, bh, 9, 3, ink);
+            SizedDigit(f, bx + (bw - 14) / 2, cy - 11, s, 14, 22, 4, ink);
+        }
+    }
+}
+
+void DrawParentSdActionValue(MonoFrame& f, bool restore, uint8_t save_status, int cy, bool ink) {
+    if (!restore) {
+        if (save_status == 1) {
+            CheckMark(f, kParentValueX + 16, cy, 11, 4, ink);
+            DrawZhText(f, kParentValueX + 38, cy - kZhFontHeight / 2, "已备份", ink, 2);
+            return;
+        }
+        if (save_status == 2) {
+            Cross(f, kParentValueX + 16, cy, 10, 4, ink);
+            DrawZhText(f, kParentValueX + 38, cy - kZhFontHeight / 2, "失败", ink, 2);
+            return;
+        }
+        RoundRectRing(f, kParentValueX, cy - 15, 96, 30, 9, 3, ink);
+        DrawZhCentered(f, kParentValueX + 48, cy - kZhFontHeight / 2, "短按备份", ink, false, 1);
+        return;
+    }
+    if (save_status == 3) {
+        CheckMark(f, kParentValueX + 16, cy, 11, 4, ink);
+        DrawZhText(f, kParentValueX + 38, cy - kZhFontHeight / 2, "已恢复", ink, 2);
+        return;
+    }
+    if (save_status == 4) {
+        Cross(f, kParentValueX + 16, cy, 10, 4, ink);
+        DrawZhText(f, kParentValueX + 38, cy - kZhFontHeight / 2, "失败", ink, 2);
+        return;
+    }
+    RoundRectRing(f, kParentValueX, cy - 15, 96, 30, 9, 3, ink);
+    DrawZhCentered(f, kParentValueX + 48, cy - kZhFontHeight / 2, "短按恢复", ink, false, 1);
+}
+
+const char* ParentArchiveRowTitleZh(uint8_t raw_row) {
+    switch (raw_row) {
+        case 14: return "存档槽位";
+        case 15: return "备份到卡";
+        case 16: return "从卡恢复";
+        default: return nullptr;
+    }
+}
+
 void ParentIconV9(MonoFrame& f, ParentItem item, int cx, int cy, bool ink) {
     if (item == ParentItem::BirthMonth) {  // uppercase 'M' badge before two-digit month
         FillRect(f, 112, cy - 12, 4, 25, ink);
@@ -42,6 +124,15 @@ void ParentIconV9(MonoFrame& f, ParentItem item, int cx, int cy, bool ink) {
         FillRect(f, cx - 2, cy + 7, 4, 7, ink);
         FillRect(f, cx - 9, cy + 13, 18, 3, ink);
     }
+#ifdef KID_APP_HAS_PARENT_SAVE_ITEMS
+    else if (item == ParentItem::SaveSlot) {
+        DrawParentSaveSlotIcon(f, cx, cy, ink);
+    } else if (item == ParentItem::SdBackup) {
+        DrawParentSdCardIcon(f, cx, cy, /*restore=*/false, ink);
+    } else if (item == ParentItem::SdRestore) {
+        DrawParentSdCardIcon(f, cx, cy, /*restore=*/true, ink);
+    }
+#endif
 }
 
 void ParentValueV9(MonoFrame& f, const ParentView& view, ParentItem item, int cy, bool ink) {
@@ -63,6 +154,15 @@ void ParentValueV9(MonoFrame& f, const ParentView& view, ParentItem item, int cy
     } else if (item == ParentItem::MicActivity) {
         Switch(f, kParentValueX, cy, view.care.mic_enabled, ink);
     }
+#ifdef KID_APP_HAS_PARENT_SAVE_ITEMS
+    else if (item == ParentItem::SaveSlot) {
+        DrawParentSaveSlotValue(f, view.care.save_slot, cy, ink);
+    } else if (item == ParentItem::SdBackup) {
+        DrawParentSdActionValue(f, /*restore=*/false, view.care.save_status, cy, ink);
+    } else if (item == ParentItem::SdRestore) {
+        DrawParentSdActionValue(f, /*restore=*/true, view.care.save_status, cy, ink);
+    }
+#endif
 }
 
 void OverviewCount(MonoFrame& f, int cx, int y, uint16_t raw) {
@@ -98,8 +198,13 @@ const char* ParentRowTitleZh(ParentItem item) {
         case ParentItem::BirthDay: return "生日日期";
         case ParentItem::AgeBand: return "孩子年龄";
         case ParentItem::MicActivity: return "麦克风";
+#ifdef KID_APP_HAS_PARENT_SAVE_ITEMS
+        case ParentItem::SaveSlot: return "存档槽位";
+        case ParentItem::SdBackup: return "备份到卡";
+        case ParentItem::SdRestore: return "从卡恢复";
+#endif
+        default: return ParentArchiveRowTitleZh(static_cast<uint8_t>(item));
     }
-    return nullptr;
 }
 
 void ParentOverviewBody(MonoFrame& f, const ParentOverview& ov) {

@@ -258,7 +258,7 @@ void SeasonalFoodIcon(MonoFrame& f, uint8_t picture, int cx, int cy, int r);
 
 // The feed rail: food 8 is one card id whose picture follows the season
 // (CareView::variant). True when this card was drawn here.
-bool SeasonalCardIcon(MonoFrame& f, const CareView& c, uint8_t i, int cx, int cy, int r = 58) {
+bool SeasonalCardIcon(MonoFrame& f, const CareView& c, uint8_t i, int cx, int cy, int r = 72) {
     if (c.kind != CareKind::Feed || c.variant != kFeedVariantMooncake ||
         c.options[i] != static_cast<uint16_t>(CareArt::FestiveTreat))
         return false;
@@ -268,33 +268,33 @@ bool SeasonalCardIcon(MonoFrame& f, const CareView& c, uint8_t i, int cx, int cy
 
 void SeasonalFoodIcon(MonoFrame& f, uint8_t picture, int cx, int cy, int r) {
     auto p = [r](int percent) { return r * percent / 100; };
-    const int w = std::max(3, r / 10);
+    const int w = std::max(4, r / 9);
     switch (picture) {
-        case 7: {  // dumpling: a half moon with pleats on top
-            FillEllipse(f, cx, cy + p(14), p(86), p(52));
-            FillEllipse(f, cx, cy + p(24), p(70), p(36), false);
-            FillRect(f, cx - p(90), cy + p(18), p(180), p(54), false);
-            Arc(f, cx, cy + p(18), p(86), p(52), 180, 360, w);
-            Stroke(f, cx - p(86), cy + p(18), cx + p(86), cy + p(18), w);
+        case 7: {  // dumpling: a plump half moon with bold pleats on top
+            FillEllipse(f, cx, cy + p(16), p(90), p(56));
+            FillEllipse(f, cx, cy + p(26), p(74), p(38), false);
+            FillRect(f, cx - p(92), cy + p(20), p(184), p(56), false);
+            Arc(f, cx, cy + p(20), p(90), p(56), 180, 360, w);
+            Stroke(f, cx - p(90), cy + p(20), cx + p(90), cy + p(20), w);
             for (int k = -2; k <= 2; ++k)
-                Stroke(f, cx + k * p(26), cy - p(28) + std::abs(k) * p(8), cx + k * p(22),
+                Stroke(f, cx + k * p(28), cy - p(32) + std::abs(k) * p(8), cx + k * p(24),
                        cy - p(8), w);
             break;
         }
-        case 8:  // zongzi: a leaf triangle tied with a string
-            FillTriangle(f, cx, cy - p(70), cx - p(78), cy + p(56), cx + p(78), cy + p(56));
-            FillTriangle(f, cx, cy - p(46), cx - p(52), cy + p(40), cx + p(52), cy + p(40), false);
-            FillTriangle(f, cx, cy - p(46), cx - p(52), cy + p(40), cx + p(52), cy + p(40), true, 6);
-            Stroke(f, cx - p(60), cy + p(14), cx + p(60), cy + p(14), w + 2);
+        case 8:  // zongzi: a big leaf triangle tied with a bold cord
+            FillTriangle(f, cx, cy - p(78), cx - p(86), cy + p(62), cx + p(86), cy + p(62));
+            FillTriangle(f, cx, cy - p(52), cx - p(58), cy + p(44), cx + p(58), cy + p(44), false);
+            FillTriangle(f, cx, cy - p(52), cx - p(58), cy + p(44), cx + p(58), cy + p(44), true, 6);
+            Stroke(f, cx - p(66), cy + p(16), cx + p(66), cy + p(16), w + 2);
             break;
-        case 9:  // mooncake: a round cake with a ring and a star
-            Disk(f, cx, cy, p(76));
-            Disk(f, cx, cy, p(62), false);
-            Ring(f, cx, cy, p(48), p(48), w);
-            FilledStar(f, cx, cy + p(2), p(26));
+        case 9:  // mooncake: a large scalloped round cake with a bold ring and star
+            Disk(f, cx, cy, p(84));
+            Disk(f, cx, cy, p(68), false);
+            Ring(f, cx, cy, p(54), p(54), w);
+            FilledStar(f, cx, cy + p(2), p(32));
             for (int deg = 0; deg < 360; deg += 45)
-                Disk(f, cx + static_cast<int>(std::lround(p(69) * std::cos(deg * kPi / 180))),
-                     cy + static_cast<int>(std::lround(p(69) * std::sin(deg * kPi / 180))), p(8),
+                Disk(f, cx + static_cast<int>(std::lround(p(76) * std::cos(deg * kPi / 180))),
+                     cy + static_cast<int>(std::lround(p(76) * std::sin(deg * kPi / 180))), p(9),
                      false);
             break;
         default:

@@ -231,7 +231,9 @@ BUILTIN_HINT_STRINGS: tuple[str, ...] = (
     "贴纸收藏册 · 拨轮翻页",
     "绘本书架 · 拨轮挑书阅读",
     "睡前绘本架 · 安静伴读",
-    # 6. Parent menu pages 1..3
+    "续读",
+    "书签",
+    # 6. Parent menu pages 1..3 (including V10 save archive slots & SD backup/restore)
     "早起时间",
     "晚睡时间",
     "安静时段",
@@ -247,6 +249,14 @@ BUILTIN_HINT_STRINGS: tuple[str, ...] = (
     "生日日期",
     "孩子年龄",
     "麦克风",
+    "存档槽位",
+    "备份到卡",
+    "从卡恢复",
+    "短按备份",
+    "短按恢复",
+    "已备份",
+    "已恢复",
+    "失败",
     "洗护",
     "星星",
     "成长",
@@ -585,9 +595,8 @@ def generate_header(
     baseline_oy = compute_baseline_offset(font, CELL_SIZE)
 
     cpp_strings = extract_cpp_non_ascii_strings(src_dir)
-    active_strings = cpp_strings if cpp_strings else list(BUILTIN_HINT_STRINGS)
-    all_strings = list(dict.fromkeys(active_strings))
-    chars = collect_codepoints(all_strings, include_builtin=not bool(cpp_strings))
+    all_strings = list(dict.fromkeys((*BUILTIN_HINT_STRINGS, *cpp_strings)))
+    chars = collect_codepoints(all_strings, include_builtin=True)
 
     glyphs: list[tuple[str, int, list[int]]] = []
     for ch in chars:
