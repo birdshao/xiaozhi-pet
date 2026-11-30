@@ -189,11 +189,26 @@ void TestBirthMonthAndDayBadges() {
     edit_d.editing = true;
     ParentView sel_d = v;
     sel_d.cursor = day_row;
-    MonoFrame fsel_d, fd;
+    ParentView sel_d_val = sel_d;
+    sel_d_val.care.birth_day = 25;
+    MonoFrame fsel_d, fsel_d_val, fd;
     RenderParent(sel_d, fsel_d);
+    RenderParent(sel_d_val, fsel_d_val);
     RenderParent(edit_d, fd);
-    assert(DiffersOnlyInRowBand(fsel_d, fd, kParentTop + d_slot * kParentRowH,
+    // Changing BirthDay value stays strictly in its 45 px row; editing also flips
+    // V8's candle-flame tip at (x=72, y = row_top - 1), while x >= 100 ('D' + digits)
+    // stays strictly inside [row_top, row_bottom).
+    assert(DiffersOnlyInRowBand(fsel_d, fsel_d_val, kParentTop + d_slot * kParentRowH,
                                 kParentTop + (d_slot + 1) * kParentRowH));
+    assert(DiffersOnlyInRowBand(fsel_d, fd, kParentTop + d_slot * kParentRowH - 1,
+                                kParentTop + (d_slot + 1) * kParentRowH));
+    for (int y = 0; y < MonoFrame::kHeight; ++y) {
+        if (y >= kParentTop + d_slot * kParentRowH && y < kParentTop + (d_slot + 1) * kParentRowH)
+            continue;
+        for (int x = 100; x < MonoFrame::kWidth; ++x) {
+            assert(fsel_d.IsBlack(x, y) == fd.IsBlack(x, y));
+        }
+    }
     assert(CountForeground(fd, 110, d_cy - 13, 138, d_cy + 13, false) >= 140);
 }
 
