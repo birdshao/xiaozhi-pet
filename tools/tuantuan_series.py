@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -35,12 +36,230 @@ VOICE = "zh-CN-XiaoxiaoNeural"
 RATE = 24000
 W, H = 800, 480
 ICON_SIZE = 96
+CAPTION_BAR_BOX = (24, 436, W - 24, 478)  # y in [436..478], height 42px
+
+CJK_FONT_CANDIDATES: tuple[str, ...] = (
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/Deng.ttf",
+    "C:/Windows/Fonts/simsun.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/STHeiti Light.ttc",
+)
+_CJK_FONT_CACHE: dict[tuple[str, int], object] = {}
 
 
 def _pil():
     from PIL import Image, ImageDraw
 
     return Image, ImageDraw
+
+
+def _load_cjk_font(size: int):
+    """Load a crisp CJK font (preferring Windows YaHei, then Ubuntu Noto CJK).
+
+    Returns ``None`` gracefully on minimal CI containers without CJK fonts so
+    callers skip caption text cleanly rather than crashing or drawing tofu boxes.
+    """
+    from PIL import ImageFont
+
+    env_override = os.environ.get("LCP_CJK_FONT", "").strip()
+    if env_override == "__none__":
+        return None
+    candidates = ([env_override] if env_override else []) + list(CJK_FONT_CANDIDATES)
+    for raw_path in candidates:
+        cache_key = (raw_path, size)
+        if cache_key in _CJK_FONT_CACHE:
+            return _CJK_FONT_CACHE[cache_key]
+        p = Path(raw_path)
+        if p.is_file():
+            try:
+                font = ImageFont.truetype(str(p), size)
+                _CJK_FONT_CACHE[cache_key] = font
+                return font
+            except OSError:
+                continue
+    return None
+
+
+def _draw_mini_sparkle(draw, cx: float, cy: float, r: float = 5.5) -> None:
+    """Draw a crisp 4-point vector sparkle (avoids missing emoji glyphs across OSes)."""
+    pts = []
+    for k in range(8):
+        rr = r if k % 2 == 0 else r * 0.34
+        ang = -math.pi / 2 + k * math.pi / 4
+        pts.append((cx + math.cos(ang) * rr, cy + math.sin(ang) * rr))
+    draw.polygon(pts, fill=255, outline=0, width=2)
+    draw.ellipse((cx - 1, cy - 1, cx + 1, cy + 1), fill=0)
+
+
+def _draw_vcentered_text(draw, x: float, y_mid: float, text: str, *, font, fill: int = 0) -> None:
+    bbox = draw.textbbox((0, 0), text, font=font)
+    ty = round(y_mid - (bbox[1] + bbox[3]) / 2.0)
+    draw.text((round(x), ty), text, fill=fill, font=font)
+
+
+def _fit_single_line_zh(draw, text: str, font, max_px: float) -> str:
+    clean = " ".join(text.replace("\n", " ").split()).strip()
+    if not clean:
+        return ""
+    if draw.textlength(clean, font=font) <= max_px:
+        return clean
+    # Gentle condensation before ellipsis truncation
+    compact = (
+        clean.replace("“", "")
+        .replace("”", "")
+        .replace("——", "·")
+        .replace("，", " ")
+        .replace("。", " ")
+    )
+    compact = " ".join(compact.split()).strip()
+    if compact and draw.textlength(compact, font=font) <= max_px:
+        return compact
+    src = clean
+    ell = "…"
+    lo, hi = 1, len(src)
+    best = ell
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        cand = src[:mid].rstrip(" ，。、！？：；“”") + ell
+        if draw.textlength(cand, font=font) <= max_px:
+            best = cand
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
+BOOK_ACTION_BADGE_ZH: dict[tuple[str, str], str] = {
+    ("tuantuan_garden", "shake"): "陪读：轻摇浇花",
+    ("tuantuan_rain", "shake"): "陪读：轻摇雨伞",
+    ("tuantuan_market", "dial_turn"): "陪读：转拨轮装果",
+    ("tuantuan_doctor", "dial_turn"): "陪读：转拨轮听心跳",
+    ("tuantuan_share", "dial_turn"): "陪读：转拨轮分点心",
+    ("tuantuan_moon", "face_down"): "扣下翻开找月亮",
+    ("interactive_test", "shake"): "陪读：轻摇落果",
+    ("interactive_test", "face_down"): "扣下翻开看星星",
+    ("interactive_test", "dial_turn"): "转拨轮开八音盒",
+}
+
+ACTION_BADGE_FALLBACK_ZH: dict[str, str] = {
+    "shake": "陪读：轻轻摇一摇",
+    "face_down": "陪读：扣下再翻开",
+    "dial_turn": "陪读：轻轻转拨轮",
+}
+
+BOOK_REVEAL_CAPTION_ZH: dict[tuple[str, int], tuple[str, str]] = {
+    ("tuantuan_garden", 8): ("水珠洒在花坛里，大花朵盛开啦，小蝴蝶也飞来跳舞！", "花儿开啦！"),
+    ("tuantuan_rain", 5): ("晶莹的水珠弹开，雨停后的天空露出了弯弯彩虹！", "彩虹出来啦！"),
+    ("tuantuan_market", 7): ("红苹果和黄香蕉整整齐齐装满了小竹篮！", "竹篮装满啦！"),
+    ("tuantuan_doctor", 4): ("听到温暖心跳节拍啦 · 小熊医生用什么听心跳？", ""),
+    ("tuantuan_share", 6): ("美味点心分进好朋友碗里，大家开心地唱起歌！", "点心分好啦！"),
+    ("tuantuan_moon", 2): ("厚云朵轻轻飘开，笑眯眯的弯月亮出来啦！", "找到弯月亮啦！"),
+    ("interactive_test", 1): ("红彤彤的大苹果咕噜噜落到草地上啦！", "苹果落下来啦！"),
+    ("interactive_test", 2): ("团团松开小爪子，夜空亮起满天星星与弯月亮！", "星星亮起来啦！"),
+    ("interactive_test", 3): ("八音盒转出动听音符啦 · 你最喜欢哪个小动物？", ""),
+}
+
+BOOK_QUESTION_LEFT_OVERRIDES: dict[tuple[str, int], str] = {
+    ("rainy_post_office", 2): "圆卡送小鸟，方卡送小狗 · 你想先给谁送卡？",
+    ("turn_taking_wagon", 2): "他们都想先推小木车 · 先邀请还是停下商量？",
+    ("tuantuan_road", 2): "左边是花园，右边是小河 · 团团走哪条路呢？",
+    ("tuantuan_garden", 2): "篮里有胡萝卜籽和苹果苗 · 今天先种哪一样？",
+    ("tuantuan_market", 2): "左边果果摊，右边蔬菜摊 · 先去哪边帮忙呢？",
+    ("tuantuan_market", 3): "妈妈请团团数出三个红苹果 · 哪张卡是三个？",
+    ("tuantuan_market", 5): "妈妈请团团数出两根胡萝卜 · 哪张卡是两个？",
+    ("tuantuan_rain", 3): "小青蛙举着荷叶伞唱歌 · 它拿什么当雨伞呀？",
+    ("tuantuan_rain", 6): "蓝天架起弯弯彩虹桥 · 雨停后天上出现了什么？",
+    ("tuantuan_share", 3): "滑梯口小小的 · 大家一起玩滑梯应该怎么做？",
+    ("tuantuan_sleep", 3): "团团把床边玩具安顿好 · 娃娃和小球更喜欢哪个？",
+}
+
+BOOK_OPT_SHORT_MAP: dict[str, str] = {
+    "排好队轮流玩": "排好队",
+    "挤在一起抢着上": "挤着抢",
+    "爱心听诊器": "听诊器",
+}
+
+
+def _format_question_badge_zh(question: dict) -> str:
+    options = question.get("options") or []
+    opt_labels = []
+    for opt in options:
+        raw_lbl = str(opt.get("label", "")).strip()
+        short_lbl = BOOK_OPT_SHORT_MAP.get(raw_lbl, raw_lbl)
+        if len(short_lbl) > 4:
+            short_lbl = short_lbl[:4]
+        if short_lbl:
+            opt_labels.append(short_lbl)
+    joined = " / ".join(opt_labels)
+    if any("goto" in o for o in options):
+        prefix = "选路："
+    elif "answer" in question:
+        prefix = "问答："
+    else:
+        prefix = "选一选："
+    return f"{prefix}{joined}" if joined else prefix.rstrip("：")
+
+
+def _resolve_book_caption_parts(
+    *,
+    caption_text: str,
+    book_id: str = "",
+    page_number: int = 0,
+    action: str | None = None,
+    revealed: bool = False,
+    question: dict | None = None,
+) -> tuple[str, str, bool]:
+    """Return ``(left_story_text, right_badge_text, badge_has_sparkle)``."""
+    base_text = caption_text.strip()
+    norm_action = action.strip().lower() if isinstance(action, str) and action.strip() else None
+
+    # 1) In-page KPB2 v4 action BEFORE reveal: guide parent on the gesture/dial cue
+    if norm_action and not revealed:
+        badge = (
+            BOOK_ACTION_BADGE_ZH.get((book_id, norm_action))
+            or ACTION_BADGE_FALLBACK_ZH.get(norm_action, "陪读：互动试一试")
+        )
+        return base_text, badge, False
+
+    # 2) In-page KPB2 v4 action AFTER reveal
+    if norm_action and revealed:
+        rev_pair = BOOK_REVEAL_CAPTION_ZH.get((book_id, page_number))
+        if question:
+            left_txt = rev_pair[0] if rev_pair and rev_pair[0] else f"{base_text} · {question.get('prompt', '')}"
+            return left_txt, _format_question_badge_zh(question), False
+        if rev_pair:
+            return rev_pair[0], rev_pair[1], True
+        fallback_reveal = {
+            "shake": "花儿与惊喜变出来啦！",
+            "face_down": "神秘画面揭晓啦！",
+            "dial_turn": "机关打开啦！",
+        }.get(norm_action, "惊喜揭晓啦！")
+        return base_text, fallback_reveal, True
+
+    # 3) Branching / comprehension / preference question page
+    if question:
+        override_left = BOOK_QUESTION_LEFT_OVERRIDES.get((book_id, page_number))
+        if override_left:
+            left_txt = override_left
+        else:
+            q_prompt = str(question.get("prompt", "")).strip()
+            if q_prompt and "？" not in base_text and "?" not in base_text:
+                left_txt = f"{base_text.rstrip('。！')} · {q_prompt}"
+            else:
+                left_txt = base_text
+        return left_txt, _format_question_badge_zh(question), False
+
+    # 4) Plain narration page
+    return base_text, "", False
 
 
 class Art:
@@ -1298,6 +1517,76 @@ class Art:
 
     cat = tuantuan
 
+    def draw_parent_caption(
+        self,
+        caption_text: str,
+        *,
+        book_id: str = "",
+        page_number: int = 0,
+        action: str | None = None,
+        revealed: bool = False,
+        question: dict | None = None,
+    ) -> bool:
+        """Render a warm, crisp parent co-reading micro-caption bar in y=[436..478].
+
+        Uses pure white fill (255) + thin black outline (width=2) + dark ink (0)
+        so both 4-greyscale and 1-bit monochrome outputs remain 100% sharp and
+        legible even above dark soil (85) or night-sky black (0) grounds.
+        """
+        if not caption_text or not caption_text.strip():
+            return False
+        font_17 = _load_cjk_font(17)
+        font_18 = _load_cjk_font(18)
+        font_pill = _load_cjk_font(15)
+        if font_17 is None or font_pill is None:
+            return False
+
+        left_raw, badge_raw, badge_sparkle = _resolve_book_caption_parts(
+            caption_text=caption_text,
+            book_id=book_id,
+            page_number=page_number,
+            action=action,
+            revealed=revealed,
+            question=question,
+        )
+        d = self.d
+        x0, y0, x1, y1 = CAPTION_BAR_BOX
+        y_mid = (y0 + y1) / 2.0
+
+        # Subtle white outer halo on dark ground so the black border never merges into night/soil
+        if self.bg_kind in ("night", "garden", "rain"):
+            d.rounded_rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), radius=15, fill=255)
+        d.rounded_rectangle((x0, y0, x1, y1), radius=13, fill=255, outline=0, width=2)
+
+        right_limit = x1 - 16
+        if badge_raw:
+            max_badge_text_px = 268.0
+            fitted_badge = _fit_single_line_zh(d, badge_raw, font_pill, max_badge_text_px)
+            sparkle_pad = 18.0 if badge_sparkle else 0.0
+            badge_text_w = d.textlength(fitted_badge, font=font_pill)
+            pill_w = math.ceil(badge_text_w + sparkle_pad + 24.0)
+            pill_x1 = x1 - 10
+            pill_x0 = pill_x1 - pill_w
+            d.rounded_rectangle((pill_x0, y0 + 6, pill_x1, y1 - 6), radius=10, fill=255, outline=0, width=2)
+            tx = pill_x0 + 12.0
+            if badge_sparkle:
+                _draw_mini_sparkle(d, tx + 5.0, y_mid, r=5.2)
+                tx += sparkle_pad
+            _draw_vcentered_text(d, tx, y_mid, fitted_badge, font=font_pill, fill=0)
+            right_limit = pill_x0 - 14
+
+        max_left_px = max(120.0, float(right_limit - (x0 + 16)))
+        # Prefer 18px when short and roomy, otherwise crisp 17px
+        chosen_font = (
+            font_18
+            if (font_18 is not None and not badge_raw and d.textlength(left_raw, font=font_18) <= max_left_px)
+            else font_17
+        )
+        fitted_left = _fit_single_line_zh(d, left_raw, chosen_font, max_left_px)
+        if fitted_left:
+            _draw_vcentered_text(d, x0 + 16, y_mid, fitted_left, font=chosen_font, fill=0)
+        return True
+
     def save(self, path: Path) -> None:
         self.image.save(path, format="PNG")
 
@@ -1320,7 +1609,17 @@ PROP_NAMES = (
 )
 
 
-def render_page(art_spec: dict, target: Path) -> None:
+def render_page(
+    art_spec: dict,
+    target: Path,
+    *,
+    caption_text: str | None = None,
+    book_id: str = "",
+    page_number: int = 0,
+    action: str | None = None,
+    revealed: bool = False,
+    question: dict | None = None,
+) -> None:
     art = Art()
     art.background(art_spec["bg"])
     for layer in ("props", "foreground"):
@@ -1330,6 +1629,15 @@ def render_page(art_spec: dict, target: Path) -> None:
             if name not in PROP_NAMES:
                 raise ValueError(f"unknown prop {name}")
             getattr(art, name)(x, y, s)
+    if caption_text:
+        art.draw_parent_caption(
+            caption_text,
+            book_id=book_id,
+            page_number=page_number,
+            action=action,
+            revealed=revealed,
+            question=question,
+        )
     art.save(target)
 
 
@@ -1526,11 +1834,23 @@ def check_story(story: dict) -> None:
 def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Path:
     check_story(story)
     out.mkdir(parents=True, exist_ok=True)
+    book_id = story["book_id"]
     pages = []
     timing = {}
     icons: dict[str, str] = {}
     for number, page in enumerate(story["pages"], 1):
-        render_page(page["art"], out / f"page_{number:02d}.png")
+        page_action = page.get("action")
+        page_question = page.get("question")
+        render_page(
+            page["art"],
+            out / f"page_{number:02d}.png",
+            caption_text=page["text"],
+            book_id=book_id,
+            page_number=number,
+            action=page_action,
+            revealed=False,
+            question=page_question,
+        )
         audio = out / f"page_{number:02d}.wav"
         if "narration" in page:
             from content_pipeline.bedtime_audio import render_cues
@@ -1548,7 +1868,16 @@ def build_source(story: dict, out: Path, tts: str, approve: bool = False) -> Pat
             action = page["action"]
             reveal_img = f"page_{number:02d}_reveal.png"
             reveal_wav = f"reveal_{number:02d}.wav"
-            render_page(page["reveal_art"], out / reveal_img)
+            render_page(
+                page["reveal_art"],
+                out / reveal_img,
+                caption_text=page["text"],
+                book_id=book_id,
+                page_number=number,
+                action=action,
+                revealed=True,
+                question=page_question,
+            )
             reveal_chime(action, out / reveal_wav)
             entry["action"] = action
             entry["reveal_image"] = reveal_img

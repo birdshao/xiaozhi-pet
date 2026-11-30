@@ -393,6 +393,94 @@ class V10MediaBundleTests(unittest.TestCase):
                 self.assertEqual(len(calls), 0)
                 self.assertEqual(eng2.meta_for(w_child_2)["voice_name"], "zh-CN-XiaoshuangNeural")
 
+    def test_parent_captions_and_colearning_cues_with_graceful_font_fallback(self):
+        from tools import tuantuan_series
+
+        # 1) Concise course prompt & option short tag helpers stay compact and clean
+        self.assertEqual(
+            build_v10_media_bundle._short_course_option_tag_zh("habit_wash_soap", "用香皂流动水洗净手"),
+            "洗手",
+        )
+        self.assertEqual(
+            build_v10_media_bundle._short_course_option_tag_zh("habit_mud_apple", "脏着小手直接抓东西"),
+            "抓苹果",
+        )
+        self.assertEqual(
+            build_v10_media_bundle._short_course_option_tag_zh("star_small", "这张星星卡"),
+            "小星",
+        )
+        concise = build_v10_media_bundle._concise_course_prompt_zh(
+            "好习惯课堂开课啦！刚在泥地里玩好，小手沾满泥巴脏兮兮，开饭前应该先做什么？",
+            "clue_dirty_hands",
+        )
+        self.assertNotIn("好习惯课堂开课啦", concise)
+        self.assertIn("开饭前应该先做什么", concise)
+
+        cjk_font = build_v10_media_bundle._load_cjk_font(16)
+        if cjk_font is not None:
+            # Verify course screen renders all 3 subtle parent co-learning zones cleanly
+            course_png = self.out / "courses/daily_good_habits/round_01_screen.png"
+            with Image.open(course_png) as cim:
+                lum = cim.convert("L")
+                # (a) Top micro-header y in [6..26]
+                top_ext = lum.crop((200, 6, 600, 26)).getextrema()
+                self.assertLess(top_ext[0], 180)
+                # (b) Co-learning prompt strip y in [258..288]
+                strip_ext = lum.crop((140, 258, 660, 288)).getextrema()
+                self.assertLess(strip_ext[0], 80)
+                self.assertGreater(strip_ext[1], 245)
+                # (c) Option card bottom-edge micro-label y in [430..452]
+                opt_lbl_ext = lum.crop((200, 430, 320, 452)).getextrema()
+                self.assertLess(opt_lbl_ext[0], 160)
+
+            # Verify book bottom parent caption bar y in [436..478] in grey, mono, and v4 reveal
+            for rel_book_png in (
+                "books/tuantuan_garden/page_08_before.png",
+                "books/tuantuan_garden/page_08_after_reveal.png",
+                "books/tuantuan_garden/page_01_mono.png",
+                "books/tuantuan_moon/page_02_after_reveal.png",
+            ):
+                with Image.open(self.out / rel_book_png) as bim:
+                    bar_crop = bim.convert("L").crop((28, 438, 772, 476))
+                    ext = bar_crop.getextrema()
+                    self.assertEqual(ext[0], 0, f"{rel_book_png} caption bar missing crisp black text")
+                    self.assertEqual(ext[1], 255, f"{rel_book_png} caption bar missing pure white backing")
+
+            # Before vs after_reveal right pill differs (action prompt -> warm reveal phrase)
+            with Image.open(self.out / "books/tuantuan_garden/page_08_before.png") as b_im, Image.open(
+                self.out / "books/tuantuan_garden/page_08_after_reveal.png"
+            ) as a_im:
+                self.assertNotEqual(
+                    b_im.convert("L").crop((540, 438, 772, 476)).tobytes(),
+                    a_im.convert("L").crop((540, 438, 772, 476)).tobytes(),
+                )
+
+        # 2) Minimal Linux container fallback (`LCP_CJK_FONT=__none__`) never crashes
+        with tempfile.TemporaryDirectory(prefix="no_cjk_fallback_") as tmp, patch.dict(
+            "os.environ", {"LCP_CJK_FONT": "__none__"}
+        ):
+            self.assertIsNone(tuantuan_series._load_cjk_font(17))
+            fallback_page = Path(tmp) / "p_nofont.png"
+            tuantuan_series.render_page(
+                {"bg": "night", "props": [], "cat": [240, 240, 72, "happy", 1], "foreground": []},
+                fallback_page,
+                caption_text="无字体容器优雅回退测试",
+                book_id="tuantuan_moon",
+                page_number=2,
+                action="face_down",
+            )
+            with Image.open(fallback_page) as fim:
+                self.assertEqual(fim.size, (800, 480))
+            raw_screen = build_v10_media_bundle._render_course_screen(
+                1,
+                10,
+                "clue_cat_paw",
+                [{"art": "cat", "label": "小猫"}, {"art": "fish", "label": "小鱼"}],
+                course_title="小动物朋友与生活习性",
+                prompt_text="走路静悄悄的是谁？",
+            )
+            self.assertGreater(len(raw_screen), 500)
+
     def test_cli_entrypoint_runs_cleanly(self):
         with tempfile.TemporaryDirectory(prefix="cli_v10_bundle_") as tmp:
             target = Path(tmp) / "out"
