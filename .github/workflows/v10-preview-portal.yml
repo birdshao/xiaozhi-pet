@@ -1,0 +1,42 @@
+name: V10 interactive preview portal tests
+
+on:
+  pull_request:
+    paths:
+      - 'tools/build_v10_preview_portal.py'
+      - 'tools/v10_portal_template.py'
+      - 'tests/test_v10_preview_portal.py'
+      - '.github/workflows/v10-preview-portal.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/build_v10_preview_portal.py'
+      - 'tools/v10_portal_template.py'
+      - 'tests/test_v10_preview_portal.py'
+      - '.github/workflows/v10-preview-portal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portal-unit-and-js-check:
+    name: Portal Python ${{ matrix.python-version }} + Node JS syntax check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Compile portal builder modules
+        run: python -m compileall -q tools/build_v10_preview_portal.py tools/v10_portal_template.py
+      - name: Run portal builder unit, HTML/JSON parity, asset & node --check tests
+        run: python -m unittest discover -s tests -p 'test_v10_preview_portal.py' -v
