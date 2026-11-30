@@ -110,7 +110,7 @@ void VehicleSoundCardIcon(MonoFrame& f, int cx, int cy, int r) {
 }
 
 void RhythmScene(MonoFrame& f, const GameView& g) {
-    constexpr int kCardX = 336, kCardY = 26, kCardW = 292, kCardH = 252;
+    constexpr int kCardX = 336, kCardY = 28, kCardW = 292, kCardH = 250;
     const uint8_t phase = g.sa;  // 1 Demo, 2 Listen, 3 Cheer
     const uint8_t beats = std::max<uint8_t>(2, std::min<uint8_t>(g.sb, 4));
     const uint8_t mask = g.sc;
@@ -148,13 +148,14 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
         Sparkle(f, 56, 92, 12);
     }
 
-    // Pattern card: draws the 2..4 drum / shaker beats in sequence.
+    // Pattern card: draws the 2..4 drum / shaker beats in sequence, with a bold
+    // 22x22 companion hint in the top-centre safe band above the card.
     RoundRectRing(f, kCardX, kCardY, kCardW, kCardH, 28, 6);
-    DrawZhCentered(f, 482, 280,
-                   cheer    ? "节奏跟得真棒"
-                   : listen ? "按拨轮或轻摇跟拍"
-                            : "先听团团打节奏",
-                   true, false, 1);
+    DrawTopSafeHintZh(f, 482, 3,
+                      cheer    ? "节奏跟得真棒"
+                      : listen ? "按拨轮或轻摇跟拍"
+                               : "先听团团打节奏",
+                      1);
     const int pitch = beats == 2 ? 116 : beats == 3 ? 84 : 64;
     const int icon_r = beats == 2 ? 42 : beats == 3 ? 34 : 27;
     const int x0 = 482 - (beats - 1) * pitch / 2;

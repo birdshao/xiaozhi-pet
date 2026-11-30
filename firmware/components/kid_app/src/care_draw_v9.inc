@@ -112,11 +112,11 @@ void DrawBathTubScene(MonoFrame& f, const CareView& c) {
     for (int side : {-1, 1}) Blob(f, kTubCx + side * 120, 354, 22, 11, 5);
 
     // 6. TuanTuan's paws: gripping the tub rim or cheering up (y <= 272 < 296).
-    DrawZhText(f, 32, 56,
+    DrawZhText(f, 26, 56,
                happy          ? "洗得干净香喷喷"
                : c.phase == 1 ? "翻面朝下冲干净"
                               : "轻轻摇晃搓泡泡",
-               true, 1);
+               true, 1, ZhSize::Large);
     if (happy) {
         for (int side : {-1, 1}) {
             DrawCutePaw(f, kHx + side * 114, 162, 19, 21, 5, /*pads_top=*/true);

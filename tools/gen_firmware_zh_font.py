@@ -1,11 +1,11 @@
-"""Deterministic generator for firmware 1-bit Chinese parent hint font.
+"""Deterministic generator for firmware dual-size 1-bit Bold Chinese font.
 
 Extracts all Chinese characters and punctuation used across the C++ firmware
 scene renderer (`firmware/components/kid_app/src/*.cc` and `*.inc`) plus the
-canonical parent-hint vocabulary, rasterizes crisp 14x14 1-bit glyphs from a
-system sans-serif CJK font (Microsoft YaHei on Windows), and writes a pure
-C++17 `constexpr` header `firmware/components/kid_app/src/parent_zh_font.inc`
-(~8 KB ROM, zero heap allocation).
+canonical parent-hint vocabulary, rasterizes crisp 18x18 (Medium) and 22x22
+(Large) 1-bit bold glyphs from Microsoft YaHei Bold (`msyhbd.ttc` on Windows),
+and writes a pure C++17 `constexpr` header
+`firmware/components/kid_app/src/parent_zh_font.inc` (zero heap allocation).
 """
 from __future__ import annotations
 
@@ -20,17 +20,32 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SRC_DIR = ROOT / "firmware" / "components" / "kid_app" / "src"
 DEFAULT_OUTPUT = DEFAULT_SRC_DIR / "parent_zh_font.inc"
 
-CELL_SIZE = 14
-FONT_PX = 13
-DEFAULT_THRESHOLD = 158
+CELL_MEDIUM = 18
+FONT_PX_MEDIUM = 17
+BASE_THRESH_MEDIUM = 122
+MAX_FILL_MEDIUM = 0.38
+
+CELL_LARGE = 22
+FONT_PX_LARGE = 21
+BASE_THRESH_LARGE = 136
+MAX_FILL_LARGE = 0.44
+
+# Kept as alias for callers inspecting primary display size.
+CELL_SIZE = CELL_LARGE
 
 FONT_CANDIDATES = [
+    Path("C:/Windows/Fonts/msyhbd.ttc"),
     Path("C:/Windows/Fonts/msyh.ttc"),
     Path("C:/Windows/Fonts/simhei.ttf"),
     Path("C:/Windows/Fonts/simsun.ttc"),
+    Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
     Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
     Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"),
 ]
+
+SPARSE_CHARS: frozenset[str] = frozenset(
+    {"一", "二", "十", "七", "八", "人", "入", "几", "儿", "了", "卜", "小"}
+)
 
 # Complete canonical firmware parent-hint corpus so first-pass generation
 # already covers every UI string before or after C++ edits.
@@ -41,14 +56,23 @@ BUILTIN_HINT_STRINGS: tuple[str, ...] = (
     "游戏",
     "照顾",
     "晚安",
-    # 2. Corner ActionHint micro-labels
+    # 2. Corner ActionHint 1-line & 2-line bold labels
     "拨轮选卡",
+    "短按确认",
+    "长按返回",
     "选卡·返回",
     "按侧键说",
+    "按住侧键",
+    "开口对话",
     "按住说话",
+    "按住拨轮",
+    "说话学舌",
     "轻按开始",
+    "轻按拨轮",
+    "立即开始",
     "敲击跟拍",
     "左右倾斜",
+    "操控移动",
     "轻轻摇晃",
     "翻面朝下",
     "翻回正面",
@@ -130,6 +154,7 @@ BUILTIN_HINT_STRINGS: tuple[str, ...] = (
     "滚小球",
     "躲猫猫",
     "吹蜡烛",
+    "拍拍手",
     "找形状",
     "数一数",
     "昼与夜",
@@ -218,11 +243,15 @@ BUILTIN_HINT_STRINGS: tuple[str, ...] = (
     "轻轻摇晃逗团团笑",
     "逗得团团哈哈笑",
     "小衣柜 · 拨轮试穿",
+    "新装扮真好看",
     "按一下完成今日打卡",
+    "按一下完成打卡",
     "今日好习惯已打卡",
     "按一下收好玩具",
     "玩具全都收好啦",
     "平放安静哄团团入睡",
+    "轻轻放平哄团团睡",
+    "团团快要睡着啦",
     "睡前仪式 · 挑一项准备晚安",
     "今日陪伴日记",
     "本周陪伴回顾",
@@ -292,7 +321,14 @@ def extract_cpp_non_ascii_strings(src_dir: Path) -> list[str]:
         cleaned = strip_cpp_comments(path.read_text(encoding="utf-8"))
         for match in _STRING_LITERAL_RE.finditer(cleaned):
             raw = match.group(1)
-            text = bytes(raw, "utf-8").decode("unicode_escape").encode("latin1").decode("utf-8", errors="ignore") if "\\x" in raw else raw
+            text = (
+                bytes(raw, "utf-8")
+                .decode("unicode_escape")
+                .encode("latin1")
+                .decode("utf-8", errors="ignore")
+                if "\\x" in raw
+                else raw
+            )
             if any(ord(ch) > 127 for ch in text):
                 found.append(text)
     return found
@@ -309,63 +345,96 @@ def resolve_font_path(explicit: Path | None = None) -> Path:
     raise FileNotFoundError("No CJK TrueType/OpenType font found on system")
 
 
-def compute_baseline_offset(font: ImageFont.FreeTypeFont, cell: int = CELL_SIZE) -> int:
-    probe = Image.new("L", (64, 64), 255)
+def compute_baseline_offset(font: ImageFont.FreeTypeFont, cell: int) -> int:
+    probe = Image.new("L", (96, 96), 255)
     draw = ImageDraw.Draw(probe)
     ref_chars = "国永量算起警绘照"
-    top = min(draw.textbbox((16, 16), ch, font=font)[1] for ch in ref_chars) - 16
-    bottom = max(draw.textbbox((16, 16), ch, font=font)[3] for ch in ref_chars) - 16
+    top = min(draw.textbbox((24, 24), ch, font=font)[1] for ch in ref_chars) - 24
+    bottom = max(draw.textbbox((24, 24), ch, font=font)[3] for ch in ref_chars) - 24
     span = bottom - top
     return (cell - span) // 2 - top
 
 
-def rasterize_glyph_14(
+def rasterize_bold_glyph(
     ch: str,
     font: ImageFont.FreeTypeFont,
+    cell: int,
     baseline_oy: int,
+    base_threshold: int,
+    max_fill_ratio: float,
 ) -> tuple[int, list[int]]:
-    """Return (advance_px, 14 uint16 row masks with MSB bit 15 = x=0)."""
+    """Return (advance_px, `cell` uint32 row masks with MSB bit 31 = x=0)."""
     if ch == "·":
-        rows = [0] * CELL_SIZE
-        # Crisp centered 2x2 middle dot in a 6px advance cell
-        rows[6] = (1 << 13) | (1 << 12)
-        rows[7] = (1 << 13) | (1 << 12)
-        return 6, rows
-    if ch in ("：", ":"):
-        rows = [0] * CELL_SIZE
-        rows[4] = (1 << 13) | (1 << 12)
-        rows[5] = (1 << 13) | (1 << 12)
-        rows[9] = (1 << 13) | (1 << 12)
-        rows[10] = (1 << 13) | (1 << 12)
-        return 6, rows
+        rows = [0] * cell
+        dot = 3 if cell >= 20 else 2
+        adv = 9 if cell >= 20 else 7
+        x0 = (adv - dot) // 2
+        y0 = (cell - dot) // 2
+        mask = 0
+        for dx in range(dot):
+            mask |= 1 << (31 - (x0 + dx))
+        for dy in range(dot):
+            rows[y0 + dy] = mask
+        return adv, rows
 
-    canvas = Image.new("L", (CELL_SIZE * 2, CELL_SIZE * 2), 255)
+    if ch in ("：", ":"):
+        rows = [0] * cell
+        dot = 3 if cell >= 20 else 2
+        adv = 9 if cell >= 20 else 7
+        x0 = (adv - dot) // 2
+        y1 = cell * 3 // 10
+        y2 = cell * 65 // 100
+        mask = 0
+        for dx in range(dot):
+            mask |= 1 << (31 - (x0 + dx))
+        for y0 in (y1, y2):
+            for dy in range(dot):
+                rows[y0 + dy] = mask
+        return adv, rows
+
+    canvas = Image.new("L", (cell * 2, cell * 2), 255)
     draw = ImageDraw.Draw(canvas)
     bbox = draw.textbbox((0, 0), ch, font=font)
     gw = bbox[2] - bbox[0]
-    ox = (CELL_SIZE - gw) // 2 - bbox[0]
+    ox = (cell - gw) // 2 - bbox[0]
     draw.text((ox, baseline_oy), ch, fill=0, font=font)
-    crop = canvas.crop((0, 0, CELL_SIZE, CELL_SIZE))
+    crop = canvas.crop((0, 0, cell, cell))
 
-    min_ink = 8 if ch in ("一", "二", "十", "七", "八", "人", "入", "几", "儿", "了", "卜") else 16
-    rows: list[int] = [0] * CELL_SIZE
-    for threshold in (DEFAULT_THRESHOLD, 175, 195, 215):
+    def build_rows(thr: int) -> tuple[list[int], int]:
+        out_rows: list[int] = []
         ink_count = 0
-        candidate_rows: list[int] = []
-        for y in range(CELL_SIZE):
-            mask = 0
-            for x in range(CELL_SIZE):
+        for y in range(cell):
+            row_mask = 0
+            for x in range(cell):
                 val = crop.getpixel((x, y))
                 assert isinstance(val, int)
-                if val < threshold:
-                    mask |= 1 << (15 - x)
+                if val < thr:
+                    row_mask |= 1 << (31 - x)
                     ink_count += 1
-            candidate_rows.append(mask)
-        rows = candidate_rows
-        if ink_count >= min_ink:
-            break
+            out_rows.append(row_mask)
+        return out_rows, ink_count
 
-    return CELL_SIZE, rows
+    min_ink = (cell * 2) if ch in SPARSE_CHARS else (cell * 3)
+    max_ink = int(cell * cell * max_fill_ratio)
+
+    rows, ink = build_rows(base_threshold)
+    if ink < min_ink:
+        for boost_thr in (base_threshold + 18, base_threshold + 36, 192, 212):
+            cand_rows, cand_ink = build_rows(boost_thr)
+            rows, ink = cand_rows, cand_ink
+            if ink >= min_ink:
+                break
+    elif ink > max_ink:
+        for sharper_thr in (base_threshold - 12, base_threshold - 24, base_threshold - 34):
+            if sharper_thr < 80:
+                break
+            cand_rows, cand_ink = build_rows(sharper_thr)
+            if cand_ink >= min_ink:
+                rows, ink = cand_rows, cand_ink
+            if ink <= max_ink:
+                break
+
+    return cell, rows
 
 
 def collect_codepoints(extra_strings: Iterable[str] = (), include_builtin: bool = False) -> list[str]:
@@ -387,43 +456,91 @@ def format_cpp_escape_utf8(text: str) -> str:
 
 
 def render_inc_header(
-    glyphs: list[tuple[str, int, list[int]]],
+    glyphs_18: list[tuple[str, int, list[int]]],
+    glyphs_22: list[tuple[str, int, list[int]]],
     verified_strings: list[str],
     font_name: str,
 ) -> str:
+    assert len(glyphs_18) == len(glyphs_22)
     lines: list[str] = [
         "// Auto-generated by tools/gen_firmware_zh_font.py -- DO NOT EDIT BY HAND.",
-        f"// Source font: {font_name} ({CELL_SIZE}x{CELL_SIZE} 1-bit monochrome subset, {len(glyphs)} glyphs).",
+        f"// Source font: {font_name} (dual-size {CELL_MEDIUM}x{CELL_MEDIUM} Medium + {CELL_LARGE}x{CELL_LARGE} Large 1-bit Bold, {len(glyphs_22)} glyphs).",
         "// Included inside scene_model.cc anonymous namespace. Pure C++17 constexpr, 0 heap.",
         "",
-        "constexpr int kZhFontHeight = 14;",
-        "",
-        "struct ZhGlyph14 {",
-        "    uint16_t codepoint;",
-        "    uint16_t advance;",
-        "    uint16_t rows[kZhFontHeight];",
+        "enum class ZhSize : uint8_t {",
+        "    Medium = 0,  // 18x18 Microsoft YaHei Bold",
+        "    Large = 1,   // 22x22 Microsoft YaHei Bold",
         "};",
         "",
-        f"constexpr ZhGlyph14 kParentZhGlyphs[{len(glyphs)}] = {{",
+        f"constexpr int kZhMediumHeight = {CELL_MEDIUM};",
+        f"constexpr int kZhLargeHeight = {CELL_LARGE};",
+        "",
+        "constexpr int ZhFontHeight(ZhSize size) {",
+        "    return size == ZhSize::Large ? kZhLargeHeight : kZhMediumHeight;",
+        "}",
+        "",
+        "constexpr int ZhSpaceWidth(ZhSize size) {",
+        "    return size == ZhSize::Large ? 6 : 5;",
+        "}",
+        "",
+        "struct ZhGlyph18 {",
+        "    uint16_t codepoint;",
+        "    uint16_t advance;",
+        "    uint32_t rows[kZhMediumHeight];",
+        "};",
+        "",
+        "struct ZhGlyph22 {",
+        "    uint16_t codepoint;",
+        "    uint16_t advance;",
+        "    uint32_t rows[kZhLargeHeight];",
+        "};",
+        "",
+        f"constexpr ZhGlyph18 kParentZhGlyphs18[{len(glyphs_18)}] = {{",
     ]
 
-    for ch, advance, rows in glyphs:
+    for ch, advance, rows in glyphs_18:
         cp = ord(ch)
-        row_hex = ", ".join(f"0x{r:04X}u" for r in rows)
+        row_hex = ", ".join(f"0x{r:08X}u" for r in rows)
         lines.append(f"    {{0x{cp:04X}u, {advance}u, {{{row_hex}}}}},  // U+{cp:04X}")
 
     lines.extend(
         [
             "};",
             "",
-            "constexpr const ZhGlyph14* FindZhGlyph14(uint32_t cp) {",
+            f"constexpr ZhGlyph22 kParentZhGlyphs22[{len(glyphs_22)}] = {{",
+        ]
+    )
+
+    for ch, advance, rows in glyphs_22:
+        cp = ord(ch)
+        row_hex = ", ".join(f"0x{r:08X}u" for r in rows)
+        lines.append(f"    {{0x{cp:04X}u, {advance}u, {{{row_hex}}}}},  // U+{cp:04X}")
+
+    lines.extend(
+        [
+            "};",
+            "",
+            "constexpr const ZhGlyph18* FindZhGlyph18(uint32_t cp) {",
             "    if (cp > 0xFFFFu) return nullptr;",
             "    size_t lo = 0;",
-            "    size_t hi = sizeof(kParentZhGlyphs) / sizeof(kParentZhGlyphs[0]);",
+            "    size_t hi = sizeof(kParentZhGlyphs18) / sizeof(kParentZhGlyphs18[0]);",
             "    while (lo < hi) {",
             "        const size_t mid = lo + (hi - lo) / 2;",
-            "        if (kParentZhGlyphs[mid].codepoint == cp) return &kParentZhGlyphs[mid];",
-            "        if (kParentZhGlyphs[mid].codepoint < cp) lo = mid + 1;",
+            "        if (kParentZhGlyphs18[mid].codepoint == cp) return &kParentZhGlyphs18[mid];",
+            "        if (kParentZhGlyphs18[mid].codepoint < cp) lo = mid + 1;",
+            "        else hi = mid;",
+            "    }",
+            "    return nullptr;",
+            "}",
+            "",
+            "constexpr const ZhGlyph22* FindZhGlyph22(uint32_t cp) {",
+            "    if (cp > 0xFFFFu) return nullptr;",
+            "    size_t lo = 0;",
+            "    size_t hi = sizeof(kParentZhGlyphs22) / sizeof(kParentZhGlyphs22[0]);",
+            "    while (lo < hi) {",
+            "        const size_t mid = lo + (hi - lo) / 2;",
+            "        if (kParentZhGlyphs22[mid].codepoint == cp) return &kParentZhGlyphs22[mid];",
+            "        if (kParentZhGlyphs22[mid].codepoint < cp) lo = mid + 1;",
             "        else hi = mid;",
             "    }",
             "    return nullptr;",
@@ -469,8 +586,15 @@ def render_inc_header(
             "    return false;",
             "}",
             "",
-            "constexpr bool ZhGlyphHasInk(const ZhGlyph14& g) {",
-            "    for (int r = 0; r < kZhFontHeight; ++r) {",
+            "constexpr bool ZhGlyph18HasInk(const ZhGlyph18& g) {",
+            "    for (int r = 0; r < kZhMediumHeight; ++r) {",
+            "        if (g.rows[r] != 0u) return true;",
+            "    }",
+            "    return false;",
+            "}",
+            "",
+            "constexpr bool ZhGlyph22HasInk(const ZhGlyph22& g) {",
+            "    for (int r = 0; r < kZhLargeHeight; ++r) {",
             "        if (g.rows[r] != 0u) return true;",
             "    }",
             "    return false;",
@@ -484,78 +608,148 @@ def render_inc_header(
             "    while (*p != '\\0') {",
             "        if (!NextUtf8Codepoint(p, &cp)) return false;",
             "        if (cp == ' ') continue;",
-            "        const ZhGlyph14* g = FindZhGlyph14(cp);",
-            "        if (!g || !ZhGlyphHasInk(*g)) return false;",
+            "        const ZhGlyph18* g18 = FindZhGlyph18(cp);",
+            "        const ZhGlyph22* g22 = FindZhGlyph22(cp);",
+            "        if (!g18 || !ZhGlyph18HasInk(*g18) || !g22 || !ZhGlyph22HasInk(*g22)) return false;",
             "        saw_any = true;",
             "    }",
             "    return saw_any;",
             "}",
             "",
-            "constexpr int MeasureZhTextWidth(const char* utf8, int tracking = 1) {",
+            "constexpr int MeasureZhTextWidth(const char* utf8, int tracking = 1,",
+            "                                 ZhSize size = ZhSize::Medium) {",
             "    if (!utf8 || *utf8 == '\\0') return 0;",
             "    const char* p = utf8;",
             "    uint32_t cp = 0;",
             "    int width = 0;",
             "    bool first = true;",
+            "    const int space_w = ZhSpaceWidth(size);",
             "    while (*p != '\\0') {",
             "        if (!NextUtf8Codepoint(p, &cp)) break;",
             "        if (cp == ' ') {",
-            "            width += 4;",
+            "            width += space_w;",
             "            first = true;",
             "            continue;",
             "        }",
-            "        const ZhGlyph14* g = FindZhGlyph14(cp);",
-            "        if (!g) continue;",
+            "        uint16_t adv = 0;",
+            "        if (size == ZhSize::Large) {",
+            "            const ZhGlyph22* g = FindZhGlyph22(cp);",
+            "            if (!g) continue;",
+            "            adv = g->advance;",
+            "        } else {",
+            "            const ZhGlyph18* g = FindZhGlyph18(cp);",
+            "            if (!g) continue;",
+            "            adv = g->advance;",
+            "        }",
             "        if (!first) width += tracking;",
             "        first = false;",
-            "        width += static_cast<int>(g->advance);",
+            "        width += static_cast<int>(adv);",
             "    }",
             "    return width;",
             "}",
             "",
             "inline void DrawZhText(MonoFrame& f, int x, int y, const char* utf8, bool ink = true,",
-            "                       int tracking = 1) {",
+            "                       int tracking = 1, ZhSize size = ZhSize::Medium) {",
             "    if (!utf8 || *utf8 == '\\0') return;",
             "    const char* p = utf8;",
             "    uint32_t cp = 0;",
             "    int cur_x = x;",
             "    bool first = true;",
+            "    const int space_w = ZhSpaceWidth(size);",
+            "    const int h = ZhFontHeight(size);",
             "    while (*p != '\\0') {",
             "        if (!NextUtf8Codepoint(p, &cp)) break;",
             "        if (cp == ' ') {",
-            "            cur_x += 4;",
+            "            cur_x += space_w;",
             "            first = true;",
             "            continue;",
             "        }",
-            "        const ZhGlyph14* g = FindZhGlyph14(cp);",
-            "        if (!g) continue;",
+            "        const uint32_t* rows = nullptr;",
+            "        int adv = 0;",
+            "        if (size == ZhSize::Large) {",
+            "            const ZhGlyph22* g = FindZhGlyph22(cp);",
+            "            if (!g) continue;",
+            "            rows = g->rows;",
+            "            adv = static_cast<int>(g->advance);",
+            "        } else {",
+            "            const ZhGlyph18* g = FindZhGlyph18(cp);",
+            "            if (!g) continue;",
+            "            rows = g->rows;",
+            "            adv = static_cast<int>(g->advance);",
+            "        }",
             "        if (!first) cur_x += tracking;",
             "        first = false;",
-            "        for (int dy = 0; dy < kZhFontHeight; ++dy) {",
-            "            const uint16_t row = g->rows[dy];",
+            "        for (int dy = 0; dy < h; ++dy) {",
+            "            const uint32_t row = rows[dy];",
             "            if (!row) continue;",
-            "            for (int dx = 0; dx < static_cast<int>(g->advance); ++dx) {",
-            "                if ((row & (0x8000u >> dx)) != 0u) {",
+            "            for (int dx = 0; dx < adv; ++dx) {",
+            "                if ((row & (0x80000000u >> dx)) != 0u) {",
             "                    f.SetPixel(cur_x + dx, y + dy, ink);",
             "                }",
             "            }",
             "        }",
-            "        cur_x += static_cast<int>(g->advance);",
+            "        cur_x += adv;",
             "    }",
             "}",
             "",
             "inline void DrawZhCentered(MonoFrame& f, int cx, int y, const char* utf8, bool ink = true,",
-            "                           bool clear_pad = false, int tracking = 1) {",
+            "                           bool clear_pad = false, int tracking = 1,",
+            "                           ZhSize size = ZhSize::Medium) {",
             "    if (!utf8 || *utf8 == '\\0') return;",
-            "    const int w = MeasureZhTextWidth(utf8, tracking);",
+            "    const int w = MeasureZhTextWidth(utf8, tracking, size);",
             "    if (w <= 0) return;",
+            "    const int h = ZhFontHeight(size);",
             "    int x0 = cx - w / 2;",
             "    if (x0 < 4) x0 = 4;",
             "    if (x0 + w > MonoFrame::kWidth - 4) x0 = MonoFrame::kWidth - 4 - w;",
             "    if (clear_pad) {",
-            "        FillRoundRect(f, x0 - 3, y - 1, w + 6, kZhFontHeight + 2, 4, !ink);",
+            "        FillRoundRect(f, x0 - 3, y - 1, w + 6, h + 2, 4, !ink);",
             "    }",
-            "    DrawZhText(f, x0, y, utf8, ink, tracking);",
+            "    DrawZhText(f, x0, y, utf8, ink, tracking, size);",
+            "}",
+            "",
+            "inline void DrawZhVertical(MonoFrame& f, int cx, int cy, const char* utf8, bool ink = true,",
+            "                           int row_gap = 4, ZhSize size = ZhSize::Large) {",
+            "    if (!utf8 || *utf8 == '\\0') return;",
+            "    uint32_t cps[8]{};",
+            "    int count = 0;",
+            "    const char* p = utf8;",
+            "    uint32_t cp = 0;",
+            "    while (*p != '\\0' && count < 8) {",
+            "        if (!NextUtf8Codepoint(p, &cp)) break;",
+            "        if (cp == ' ') continue;",
+            "        cps[count++] = cp;",
+            "    }",
+            "    if (count == 0) return;",
+            "    const int h = ZhFontHeight(size);",
+            "    const int total_h = count * h + (count - 1) * row_gap;",
+            "    int cur_y = cy - total_h / 2;",
+            "    for (int i = 0; i < count; ++i) {",
+            "        const uint32_t* rows = nullptr;",
+            "        int adv = 0;",
+            "        if (size == ZhSize::Large) {",
+            "            const ZhGlyph22* g = FindZhGlyph22(cps[i]);",
+            "            if (!g) continue;",
+            "            rows = g->rows;",
+            "            adv = static_cast<int>(g->advance);",
+            "        } else {",
+            "            const ZhGlyph18* g = FindZhGlyph18(cps[i]);",
+            "            if (!g) continue;",
+            "            rows = g->rows;",
+            "            adv = static_cast<int>(g->advance);",
+            "        }",
+            "        const int x0 = cx - adv / 2;",
+            "        for (int dy = 0; dy < h; ++dy) {",
+            "            const uint32_t row = rows[dy];",
+            "            if (!row) continue;",
+            "            for (int dx = 0; dx < adv; ++dx) {",
+            "                if ((row & (0x80000000u >> dx)) != 0u) {",
+            "                    f.SetPixel(x0 + dx, cur_y + dy, ink);",
+            "                }",
+            "            }",
+            "        }",
+            "        cur_y += h + row_gap;",
+            "    }",
             "}",
             "",
             "constexpr bool VerifyAllParentZhStrings() {",
@@ -569,8 +763,13 @@ def render_inc_header(
     lines.extend(
         [
             "    };",
-            "    for (size_t i = 1; i < sizeof(kParentZhGlyphs) / sizeof(kParentZhGlyphs[0]); ++i) {",
-            "        if (kParentZhGlyphs[i - 1].codepoint >= kParentZhGlyphs[i].codepoint) return false;",
+            "    constexpr size_t kN18 = sizeof(kParentZhGlyphs18) / sizeof(kParentZhGlyphs18[0]);",
+            "    constexpr size_t kN22 = sizeof(kParentZhGlyphs22) / sizeof(kParentZhGlyphs22[0]);",
+            "    if (kN18 == 0 || kN18 != kN22) return false;",
+            "    for (size_t i = 0; i < kN18; ++i) {",
+            "        if (kParentZhGlyphs18[i].codepoint != kParentZhGlyphs22[i].codepoint) return false;",
+            "        if (i > 0 && kParentZhGlyphs18[i - 1].codepoint >= kParentZhGlyphs18[i].codepoint)",
+            "            return false;",
             "    }",
             "    for (const char* s : kAllStrings) {",
             "        if (!HasAllZhGlyphs(s)) return false;",
@@ -578,7 +777,7 @@ def render_inc_header(
             "    return true;",
             "}",
             "static_assert(VerifyAllParentZhStrings(),",
-            '              "Every firmware Chinese hint string must have 100% non-empty glyphs in parent_zh_font.inc");',
+            '              "Every firmware Chinese hint string must have 100% non-empty 18x18 & 22x22 bold glyphs in parent_zh_font.inc");',
             "",
         ]
     )
@@ -591,27 +790,39 @@ def generate_header(
     font_path: Path | None = None,
 ) -> dict[str, int]:
     resolved_font = resolve_font_path(font_path)
-    font = ImageFont.truetype(str(resolved_font), FONT_PX)
-    baseline_oy = compute_baseline_offset(font, CELL_SIZE)
+    font_18 = ImageFont.truetype(str(resolved_font), FONT_PX_MEDIUM)
+    font_22 = ImageFont.truetype(str(resolved_font), FONT_PX_LARGE)
+    boy_18 = compute_baseline_offset(font_18, CELL_MEDIUM)
+    boy_22 = compute_baseline_offset(font_22, CELL_LARGE)
 
     cpp_strings = extract_cpp_non_ascii_strings(src_dir)
     all_strings = list(dict.fromkeys((*BUILTIN_HINT_STRINGS, *cpp_strings)))
     chars = collect_codepoints(all_strings, include_builtin=True)
 
-    glyphs: list[tuple[str, int, list[int]]] = []
+    glyphs_18: list[tuple[str, int, list[int]]] = []
+    glyphs_22: list[tuple[str, int, list[int]]] = []
     for ch in chars:
-        adv, rows = rasterize_glyph_14(ch, font, baseline_oy)
-        if not any(rows):
-            raise RuntimeError(f"Glyph U+{ord(ch):04X} ({ch!r}) produced an empty bitmap")
-        glyphs.append((ch, adv, rows))
+        adv18, rows18 = rasterize_bold_glyph(
+            ch, font_18, CELL_MEDIUM, boy_18, BASE_THRESH_MEDIUM, MAX_FILL_MEDIUM
+        )
+        adv22, rows22 = rasterize_bold_glyph(
+            ch, font_22, CELL_LARGE, boy_22, BASE_THRESH_LARGE, MAX_FILL_LARGE
+        )
+        if not any(rows18):
+            raise RuntimeError(f"18x18 Glyph U+{ord(ch):04X} ({ch!r}) produced an empty bitmap")
+        if not any(rows22):
+            raise RuntimeError(f"22x22 Glyph U+{ord(ch):04X} ({ch!r}) produced an empty bitmap")
+        glyphs_18.append((ch, adv18, rows18))
+        glyphs_22.append((ch, adv22, rows22))
 
-    header_text = render_inc_header(glyphs, all_strings, resolved_font.name)
+    header_text = render_inc_header(glyphs_18, glyphs_22, all_strings, resolved_font.name)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(header_text, encoding="utf-8", newline="\n")
+    rom_bytes = len(glyphs_18) * (4 + CELL_MEDIUM * 4) + len(glyphs_22) * (4 + CELL_LARGE * 4)
     return {
-        "glyph_count": len(glyphs),
+        "glyph_count": len(glyphs_22),
         "string_count": len(all_strings),
-        "rom_bytes": len(glyphs) * 32,
+        "rom_bytes": rom_bytes,
     }
 
 
@@ -623,7 +834,7 @@ def main() -> None:
     args = parser.parse_args()
     stats = generate_header(src_dir=args.src_dir, output_path=args.output, font_path=args.font)
     print(
-        f"Generated {args.output} ({stats['glyph_count']} glyphs, "
+        f"Generated {args.output} ({stats['glyph_count']} dual-size bold glyphs, "
         f"{stats['string_count']} strings, ~{stats['rom_bytes']} B ROM)"
     )
 
