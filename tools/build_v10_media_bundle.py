@@ -849,11 +849,11 @@ def _draw_tabby_cat_head(
         (cx - hr, cy - hr * 0.82, cx + hr, cy + hr * 0.86),
         fill=paper,
         outline=ink,
-        width=max(3, int(round(hr * 0.07))),
+        width=max(5, int(round(hr * 0.085))),
     )
 
     # 3 iconic forehead tabby stripes (额头三道虎斑纹)
-    stripe_w = max(3, int(round(hr * 0.085)))
+    stripe_w = max(4, int(round(hr * 0.095)))
     for dx_mul, len_mul in ((-0.20, 0.27), (0.0, 0.34), (0.20, 0.27)):
         sx0 = cx + dx_mul * hr
         sy0 = cy - hr * 0.78 + abs(dx_mul) * hr * 0.10
@@ -862,15 +862,15 @@ def _draw_tabby_cat_head(
         draw.line((sx0, sy0, sx1, sy1), fill=ink, width=stripe_w)
 
     # Soulful dark eyes with dual pure-white highlights (一大一小双高光眼)
-    erx = max(5.0, hr * 0.165)
-    ery = max(6.0, hr * 0.195)
+    erx = max(6.0, hr * 0.175)
+    ery = max(7.0, hr * 0.205)
     ey = cy - hr * 0.06
     for sx in (-1, 1):
         ex = cx + sx * hr * 0.38
         draw.ellipse((ex - erx, ey - ery, ex + erx, ey + ery), fill=ink)
         # Big upper-left sparkle + small lower-right sparkle
-        b_r = max(1.8, erx * 0.34)
-        s_r = max(1.1, erx * 0.18)
+        b_r = max(2.0, erx * 0.35)
+        s_r = max(1.2, erx * 0.19)
         bx, by = ex - erx * 0.28, ey - ery * 0.30
         lx, ly = ex + erx * 0.30, ey + ery * 0.30
         draw.ellipse((bx - b_r, by - b_r, bx + b_r, by + b_r), fill=255)
@@ -892,12 +892,12 @@ def _draw_tabby_cat_head(
 
     # Inverted triangle nose & W cat mouth
     ny = cy + hr * 0.14
-    nw = max(4.0, hr * 0.11)
-    nh = max(3.5, hr * 0.09)
+    nw = max(4.5, hr * 0.115)
+    nh = max(4.0, hr * 0.095)
     draw.polygon([(cx - nw, ny), (cx + nw, ny), (cx, ny + nh)], fill=ink)
-    mw = max(6.0, hr * 0.18)
-    mh = max(5.0, hr * 0.15)
-    lw = max(2, int(round(hr * 0.055)))
+    mw = max(6.5, hr * 0.185)
+    mh = max(5.5, hr * 0.155)
+    lw = max(3, int(round(hr * 0.065)))
     draw.arc((cx - mw, ny + nh * 0.4, cx, ny + nh * 0.4 + mh), 15, 170, fill=ink, width=lw)
     draw.arc((cx, ny + nh * 0.4, cx + mw, ny + nh * 0.4 + mh), 10, 165, fill=ink, width=lw)
 
@@ -906,12 +906,12 @@ def _draw_tabby_cat_head(
         draw.line(
             (cx + sx * hr * 0.72, cy + hr * 0.12, cx + sx * hr * 1.18, cy + hr * 0.04),
             fill=ink,
-            width=max(2, lw),
+            width=max(3, lw),
         )
         draw.line(
             (cx + sx * hr * 0.72, cy + hr * 0.25, cx + sx * hr * 1.18, cy + hr * 0.30),
             fill=ink,
-            width=max(2, lw),
+            width=max(3, lw),
         )
 
 
@@ -1185,148 +1185,173 @@ def _draw_course_symbol(draw, art_name: str, cx: int, cy: int, radius: float, *,
         cand_base, size_tag = art_name.rsplit("_", 1)
         if size_tag in ("small", "medium", "large") and cand_base in ("circle", "square", "triangle", "star", "heart"):
             base = cand_base
-            scale = {"small": 0.48, "medium": 0.74, "large": 1.0}[size_tag]
-    r = radius * scale
-    ink = 20
+            scale = {"small": 0.54, "medium": 0.78, "large": 1.0}[size_tag]
+    r = float(radius) * scale
+    ink = 18
     mid = 120
-    light = 225
+    light = 216
+    lw = max(5, min(7, round(r * 0.078)))
+    lw_sub = max(4, lw - 1)
+    lw_heavy = min(8, lw + 1)
 
     if base == "circle":
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=light, outline=ink, width=4)
+        cr = r * 0.88
+        draw.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=light, outline=ink, width=lw)
     elif base == "square":
-        s = r * 0.88
-        draw.rounded_rectangle((cx - s, cy - s, cx + s, cy + s), radius=6, fill=light, outline=ink, width=4)
+        s = r * 0.82
+        draw.rounded_rectangle((cx - s, cy - s, cx + s, cy + s), radius=max(7, round(r * 0.12)), fill=light, outline=ink, width=lw)
     elif base == "triangle":
-        pts = [(cx, cy - r), (cx + r * 0.95, cy + r * 0.82), (cx - r * 0.95, cy + r * 0.82)]
-        draw.polygon(pts, fill=light, outline=ink, width=4)
+        pts = [(cx, cy - r * 0.88), (cx + r * 0.92, cy + r * 0.80), (cx - r * 0.92, cy + r * 0.80)]
+        draw.polygon(pts, fill=light, outline=ink, width=lw)
     elif base == "star":
+        sr = r * 0.92
         pts = []
         for k in range(10):
-            rr = r if k % 2 == 0 else r * 0.44
+            rr = sr if k % 2 == 0 else sr * 0.45
             ang = -math.pi / 2 + k * math.pi / 5
             pts.append((cx + math.cos(ang) * rr, cy + math.sin(ang) * rr))
-        draw.polygon(pts, fill=light, outline=ink, width=4)
+        draw.polygon(pts, fill=light, outline=ink, width=lw)
     elif base == "heart":
+        hr = r * 0.92
         pts = []
         for deg in range(0, 360, 6):
             t = math.radians(deg)
             x = 16 * (math.sin(t) ** 3)
             y = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))
-            pts.append((cx + x * (r / 18.0), cy + y * (r / 18.0)))
-        draw.polygon(pts, fill=light, outline=ink, width=4)
+            pts.append((cx + x * (hr / 17.5), cy + r * 0.04 + y * (hr / 17.5)))
+        draw.polygon(pts, fill=light, outline=ink, width=lw)
     elif base.startswith("dots") and base[4:].isdigit():
         n = int(base[4:])
         layouts = {
             1: [(0.0, 0.0)],
             2: [(-0.48, 0.0), (0.48, 0.0)],
-            3: [(-0.56, 0.34), (0.0, -0.36), (0.56, 0.34)],
-            4: [(-0.46, -0.42), (0.46, -0.42), (-0.46, 0.42), (0.46, 0.42)],
-            5: [(-0.52, -0.48), (0.52, -0.48), (0.0, 0.0), (-0.52, 0.48), (0.52, 0.48)],
+            3: [(-0.54, 0.34), (0.0, -0.38), (0.54, 0.34)],
+            4: [(-0.46, -0.44), (0.46, -0.44), (-0.46, 0.44), (0.46, 0.44)],
+            5: [(-0.54, -0.50), (0.54, -0.50), (0.0, 0.0), (-0.54, 0.50), (0.54, 0.50)],
             6: [(-0.52, -0.46), (0.0, -0.46), (0.52, -0.46), (-0.52, 0.46), (0.0, 0.46), (0.52, 0.46)],
         }
-        dr = max(9.0, r * 0.24)
+        dr = max(11.0, r * 0.27)
+        hl = max(2.5, dr * 0.26)
         for dx, dy in layouts[n]:
             px, py = cx + dx * r, cy + dy * r
             draw.ellipse((px - dr, py - dr, px + dr, py + dr), fill=ink, outline=ink)
+            draw.ellipse((px - dr * 0.38 - hl, py - dr * 0.38 - hl, px - dr * 0.38 + hl, py - dr * 0.38 + hl), fill=255)
     elif base.startswith("blocks") and base[6:].isdigit():
         n = int(base[6:])
-        bw = r * 0.92
-        bh = max(14.0, min(22.0, (r * 1.75) / max(n, 3)))
-        total_h = n * bh + (n - 1) * 3
+        bw = r * 1.12
+        gap = max(3.0, r * 0.05)
+        bh = max(15.0, min(r * 0.44, (r * 1.72 - (n - 1) * gap) / max(n, 2)))
+        total_h = n * bh + (n - 1) * gap
         top_y = cy - total_h / 2
+        stud_r = max(4.0, bh * 0.18)
         for idx in range(n):
-            y0 = top_y + idx * (bh + 3)
-            fill_col = 185 if idx % 2 == 0 else 230
+            y0 = top_y + idx * (bh + gap)
+            fill_col = 180 if idx % 2 == 0 else 234
             draw.rounded_rectangle(
                 (cx - bw / 2, y0, cx + bw / 2, y0 + bh),
-                radius=4,
+                radius=max(5, round(bh * 0.22)),
                 fill=fill_col,
                 outline=ink,
-                width=3,
+                width=lw_sub,
             )
-            draw.ellipse((cx - 4, y0 + bh / 2 - 4, cx + 4, y0 + bh / 2 + 4), fill=ink)
+            draw.ellipse((cx - stud_r, y0 + bh / 2 - stud_r, cx + stud_r, y0 + bh / 2 + stud_r), fill=ink)
     elif base in ("ball_big", "ball_small"):
-        br = r * (1.02 if base == "ball_big" else 0.46)
-        draw.ellipse((cx - br, cy - br, cx + br, cy + br), fill=light, outline=ink, width=4)
-        draw.arc((cx - br, cy - br * 0.35, cx + br, cy + br * 0.35), 0, 180, fill=ink, width=3)
-        draw.ellipse((cx - br * 0.35, cy - br * 0.55, cx - br * 0.12, cy - br * 0.32), fill=255, outline=mid, width=2)
+        br = r * (0.90 if base == "ball_big" else 0.50)
+        draw.ellipse((cx - br, cy - br, cx + br, cy + br), fill=light, outline=ink, width=lw)
+        draw.pieslice((cx - br, cy - br, cx + br, cy + br), 200, 340, fill=176, outline=ink, width=lw_sub)
+        draw.arc((cx - br, cy - br * 0.35, cx + br, cy + br * 0.35), 0, 180, fill=ink, width=lw_sub)
+        draw.ellipse((cx - br * 0.36, cy - br * 0.56, cx - br * 0.12, cy - br * 0.32), fill=255)
     elif base == "cat":
-        _draw_tabby_cat_head(img, draw, cx, cy + r * 0.08, r * 0.74, ink=ink, paper=255)
+        _draw_tabby_cat_head(img, draw, cx, cy + r * 0.08, r * 0.78, ink=ink, paper=255)
     elif base == "dog":
-        hr = r * 0.72
+        hr = r * 0.80
         for sx in (-1, 1):
-            draw.ellipse((cx + sx * hr * 0.88 - hr * 0.28, cy - hr * 0.45, cx + sx * hr * 0.88 + hr * 0.28, cy + hr * 0.65), fill=mid, outline=ink, width=3)
-        draw.ellipse((cx - hr * 0.85, cy - hr * 0.72, cx + hr * 0.85, cy + hr * 0.85), fill=255, outline=ink, width=4)
+            draw.ellipse((cx + sx * hr * 0.86 - hr * 0.30, cy - hr * 0.46, cx + sx * hr * 0.86 + hr * 0.30, cy + hr * 0.68), fill=mid, outline=ink, width=lw_sub)
+        draw.ellipse((cx - hr * 0.86, cy - hr * 0.74, cx + hr * 0.86, cy + hr * 0.86), fill=255, outline=ink, width=lw)
+        er = max(6.0, hr * 0.18)
         for sx in (-1, 1):
-            ex = cx + sx * hr * 0.34
-            draw.ellipse((ex - 7, cy - 11, ex + 7, cy + 3), fill=ink)
-            draw.ellipse((ex - 3, cy - 8, ex + 1, cy - 4), fill=255)
-        draw.ellipse((cx - 9, cy + 6, cx + 9, cy + 18), fill=ink)
-        draw.arc((cx - 16, cy + 12, cx + 16, cy + 32), 15, 165, fill=ink, width=3)
+            ex, ey = cx + sx * hr * 0.34, cy - hr * 0.12
+            draw.ellipse((ex - er * 0.9, ey - er, ex + er * 0.9, ey + er), fill=ink)
+            draw.ellipse((ex - er * 0.5, ey - er * 0.6, ex - er * 0.05, ey - er * 0.15), fill=255)
+        draw.ellipse((cx - hr * 0.20, cy + hr * 0.08, cx + hr * 0.20, cy + hr * 0.32), fill=ink)
+        draw.arc((cx - hr * 0.34, cy + hr * 0.20, cx + hr * 0.34, cy + hr * 0.58), 15, 165, fill=ink, width=lw_sub)
     elif base == "bird":
-        br = r * 0.70
-        draw.polygon([(cx - br * 1.25, cy - br * 0.1), (cx - br * 0.65, cy + br * 0.1), (cx - br * 1.1, cy + br * 0.55)], fill=mid, outline=ink, width=3)
-        draw.ellipse((cx - br * 0.8, cy - br * 0.45, cx + br * 0.65, cy + br * 0.68), fill=255, outline=ink, width=4)
-        draw.ellipse((cx + br * 0.15, cy - br * 0.88, cx + br * 0.92, cy - br * 0.12), fill=255, outline=ink, width=4)
-        draw.polygon([(cx + br * 0.88, cy - br * 0.58), (cx + br * 1.32, cy - br * 0.42), (cx + br * 0.88, cy - br * 0.28)], fill=ink)
-        draw.ellipse((cx + br * 0.55 - 5, cy - br * 0.56 - 5, cx + br * 0.55 + 5, cy - br * 0.56 + 5), fill=ink)
-        draw.ellipse((cx + br * 0.55 - 2, cy - br * 0.56 - 3, cx + br * 0.55 + 1, cy - br * 0.56), fill=255)
+        br = r * 0.78
+        draw.polygon([(cx - br * 1.18, cy - br * 0.08), (cx - br * 0.58, cy + br * 0.12), (cx - br * 1.04, cy + br * 0.56)], fill=mid, outline=ink, width=lw_sub)
+        draw.ellipse((cx - br * 0.78, cy - br * 0.42, cx + br * 0.68, cy + br * 0.72), fill=255, outline=ink, width=lw)
+        draw.arc((cx - br * 0.46, cy - br * 0.06, cx + br * 0.28, cy + br * 0.50), 15, 168, fill=ink, width=lw_sub)
+        draw.ellipse((cx + br * 0.12, cy - br * 0.86, cx + br * 0.92, cy - br * 0.08), fill=255, outline=ink, width=lw)
+        draw.polygon([(cx + br * 0.86, cy - br * 0.56), (cx + br * 1.24, cy - br * 0.40), (cx + br * 0.86, cy - br * 0.24)], fill=ink)
+        er = max(5.0, br * 0.14)
+        ex, ey = cx + br * 0.54, cy - br * 0.52
+        draw.ellipse((ex - er, ey - er, ex + er, ey + er), fill=ink)
+        draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.10, ey), fill=255)
     elif base == "fish":
-        fr = r * 0.78
-        draw.polygon([(cx - fr * 0.75, cy), (cx - fr * 1.32, cy - fr * 0.52), (cx - fr * 1.32, cy + fr * 0.52)], fill=light, outline=ink, width=3)
-        draw.ellipse((cx - fr * 0.85, cy - fr * 0.55, cx + fr * 0.95, cy + fr * 0.55), fill=255, outline=ink, width=4)
-        draw.ellipse((cx + fr * 0.42 - 6, cy - 11, cx + fr * 0.42 + 6, cy + 1), fill=ink)
-        draw.ellipse((cx + fr * 0.42 - 2, cy - 8, cx + fr * 0.42 + 1, cy - 5), fill=255)
-        draw.arc((cx - fr * 0.2, cy - fr * 0.35, cx + fr * 0.2, cy + fr * 0.35), 110, 250, fill=ink, width=3)
+        fr = r * 0.82
+        draw.polygon([(cx - fr * 0.72, cy), (cx - fr * 1.22, cy - fr * 0.56), (cx - fr * 1.22, cy + fr * 0.56)], fill=light, outline=ink, width=lw_sub)
+        draw.ellipse((cx - fr * 0.80, cy - fr * 0.58, cx + fr * 0.98, cy + fr * 0.58), fill=255, outline=ink, width=lw)
+        er = max(5.5, fr * 0.15)
+        ex, ey = cx + fr * 0.44, cy - fr * 0.12
+        draw.ellipse((ex - er, ey - er, ex + er, ey + er), fill=ink)
+        draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.10, ey), fill=255)
+        draw.arc((cx - fr * 0.20, cy - fr * 0.38, cx + fr * 0.22, cy + fr * 0.38), 110, 250, fill=ink, width=lw_sub)
     elif base in ("rabbit", "bunny"):
-        rr = r * 0.62
+        rr = r * 0.70
+        cy_r = cy + r * 0.18
         for sx in (-1, 1):
-            draw.ellipse((cx + sx * rr * 0.42 - rr * 0.24, cy - rr * 1.65, cx + sx * rr * 0.42 + rr * 0.24, cy - rr * 0.2), fill=255, outline=ink, width=4)
-            draw.ellipse((cx + sx * rr * 0.42 - rr * 0.11, cy - rr * 1.35, cx + sx * rr * 0.42 + rr * 0.11, cy - rr * 0.4), fill=180)
-        draw.ellipse((cx - rr * 0.95, cy - rr * 0.55, cx + rr * 0.95, cy + rr * 1.05), fill=255, outline=ink, width=4)
+            draw.ellipse((cx + sx * rr * 0.40 - rr * 0.24, cy_r - rr * 1.50, cx + sx * rr * 0.40 + rr * 0.24, cy_r - rr * 0.18), fill=255, outline=ink, width=lw_sub)
+            draw.ellipse((cx + sx * rr * 0.40 - rr * 0.11, cy_r - rr * 1.28, cx + sx * rr * 0.40 + rr * 0.11, cy_r - rr * 0.38), fill=178)
+        draw.ellipse((cx - rr * 0.94, cy_r - rr * 0.44, cx + rr * 0.94, cy_r + rr * 0.94), fill=255, outline=ink, width=lw)
+        er = max(5.5, rr * 0.17)
         for sx in (-1, 1):
-            ex = cx + sx * rr * 0.36
-            draw.ellipse((ex - 5, cy + 2, ex + 5, cy + 12), fill=ink)
-            draw.ellipse((ex - 2, cy + 4, ex + 1, cy + 7), fill=255)
-        draw.polygon([(cx - 6, cy + 18), (cx + 6, cy + 18), (cx, cy + 25)], fill=ink)
+            ex, ey = cx + sx * rr * 0.36, cy_r + rr * 0.12
+            draw.ellipse((ex - er * 0.88, ey - er, ex + er * 0.88, ey + er), fill=ink)
+            draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.12, ey - er * 0.05), fill=255)
+        draw.polygon([(cx - rr * 0.13, cy_r + rr * 0.32), (cx + rr * 0.13, cy_r + rr * 0.32), (cx, cy_r + rr * 0.46)], fill=ink)
+        draw.arc((cx - rr * 0.24, cy_r + rr * 0.38, cx, cy_r + rr * 0.62), 15, 170, fill=ink, width=lw_sub)
+        draw.arc((cx, cy_r + rr * 0.38, cx + rr * 0.24, cy_r + rr * 0.62), 10, 165, fill=ink, width=lw_sub)
     elif base == "frog":
-        fr = r * 0.74
-        draw.ellipse((cx - fr * 0.95, cy - fr * 0.45, cx + fr * 0.95, cy + fr * 0.78), fill=light, outline=ink, width=4)
+        fr = r * 0.80
+        cy_f = cy + r * 0.06
+        draw.ellipse((cx - fr * 0.96, cy_f - fr * 0.34, cx + fr * 0.96, cy_f + fr * 0.86), fill=light, outline=ink, width=lw)
+        er = max(5.5, fr * 0.16)
         for sx in (-1, 1):
-            ex, ey = cx + sx * fr * 0.52, cy - fr * 0.52
-            draw.ellipse((ex - fr * 0.30, ey - fr * 0.30, ex + fr * 0.30, ey + fr * 0.30), fill=255, outline=ink, width=4)
-            draw.ellipse((ex - 6, ey - 6, ex + 6, ey + 6), fill=ink)
-            draw.ellipse((ex - 2, ey - 4, ex + 1, ey - 1), fill=255)
-        draw.arc((cx - fr * 0.55, cy - fr * 0.05, cx + fr * 0.55, cy + fr * 0.48), 12, 168, fill=ink, width=4)
+            ex, ey = cx + sx * fr * 0.50, cy_f - fr * 0.48
+            draw.ellipse((ex - fr * 0.34, ey - fr * 0.34, ex + fr * 0.34, ey + fr * 0.34), fill=255, outline=ink, width=lw_sub)
+            draw.ellipse((ex - er, ey - er, ex + er, ey + er), fill=ink)
+            draw.ellipse((ex - er * 0.45, ey - er * 0.55, ex + er * 0.15, ey), fill=255)
+        draw.arc((cx - fr * 0.56, cy_f - fr * 0.02, cx + fr * 0.56, cy_f + fr * 0.54), 12, 168, fill=ink, width=lw)
     elif base == "bee":
-        br = r * 0.70
+        br = r * 0.78
+        cy_b = cy + r * 0.06
         for sx in (-1, 1):
-            draw.ellipse((cx + sx * br * 0.25 - br * 0.38, cy - br * 0.95, cx + sx * br * 0.25 + br * 0.38, cy - br * 0.18), fill=255, outline=ink, width=3)
-        draw.ellipse((cx - br * 0.88, cy - br * 0.48, cx + br * 0.88, cy + br * 0.52), fill=light, outline=ink, width=4)
+            draw.ellipse((cx + sx * br * 0.25 - br * 0.38, cy_b - br * 0.96, cx + sx * br * 0.25 + br * 0.38, cy_b - br * 0.16), fill=255, outline=ink, width=lw_sub)
+        draw.ellipse((cx - br * 0.90, cy_b - br * 0.46, cx + br * 0.90, cy_b + br * 0.56), fill=light, outline=ink, width=lw)
         for sx in (-0.28, 0.18):
-            draw.line((cx + sx * br, cy - br * 0.44, cx + sx * br, cy + br * 0.48), fill=ink, width=6)
-        draw.polygon([(cx - br * 0.88, cy), (cx - br * 1.15, cy - 6), (cx - br * 1.15, cy + 6)], fill=ink)
-        draw.ellipse((cx + br * 0.48 - 5, cy - 10, cx + br * 0.48 + 5, cy), fill=ink)
-        draw.line((cx + br * 0.55, cy - br * 0.42, cx + br * 0.78, cy - br * 0.78), fill=ink, width=3)
+            draw.line((cx + sx * br, cy_b - br * 0.42, cx + sx * br, cy_b + br * 0.52), fill=ink, width=lw_heavy)
+        draw.polygon([(cx - br * 0.90, cy_b + br * 0.04), (cx - br * 1.18, cy_b - br * 0.08), (cx - br * 1.18, cy_b + br * 0.16)], fill=ink)
+        er = max(5.0, br * 0.14)
+        draw.ellipse((cx + br * 0.50 - er, cy_b - br * 0.08 - er, cx + br * 0.50 + er, cy_b - br * 0.08 + er), fill=ink)
+        draw.line((cx + br * 0.55, cy_b - br * 0.42, cx + br * 0.78, cy_b - br * 0.80), fill=ink, width=lw_sub)
     elif base == "listen":
-        sr = r * 0.65
+        sr = r * 0.74
         draw.polygon(
             [
-                (cx - sr * 0.95, cy - sr * 0.32),
-                (cx - sr * 0.45, cy - sr * 0.32),
-                (cx + sr * 0.12, cy - sr * 0.82),
-                (cx + sr * 0.12, cy + sr * 0.82),
-                (cx - sr * 0.45, cy + sr * 0.32),
-                (cx - sr * 0.95, cy + sr * 0.32),
+                (cx - sr * 0.95, cy - sr * 0.34),
+                (cx - sr * 0.44, cy - sr * 0.34),
+                (cx + sr * 0.14, cy - sr * 0.86),
+                (cx + sr * 0.14, cy + sr * 0.86),
+                (cx - sr * 0.44, cy + sr * 0.34),
+                (cx - sr * 0.95, cy + sr * 0.34),
             ],
             fill=light,
             outline=ink,
-            width=4,
+            width=lw,
         )
-        for mul in (0.55, 0.95, 1.32):
+        for mul in (0.54, 0.92, 1.28):
             wr = sr * mul
-            draw.arc((cx - wr * 0.2, cy - wr, cx + wr * 1.25, cy + wr), -48, 48, fill=ink, width=4)
-    elif _try_delegate_game_review_draw(draw, art_name, cx, cy, r):
+            draw.arc((cx - wr * 0.2, cy - wr, cx + wr * 1.22, cy + wr), -48, 48, fill=ink, width=lw)
+    elif _try_delegate_game_review_draw(draw, art_name, cx, cy, radius):
         return
     elif _draw_semantic_clue_symbol(draw, base.lower(), cx, cy, r, ink=ink, mid=mid, light=light):
         return
@@ -1669,11 +1694,11 @@ def _render_course_card(art_name: str, width: int, height: int, *, is_question: 
     image_mod, draw_mod, _ = _pil()
     img = image_mod.new("L", (width, height), 255)
     d = draw_mod.Draw(img)
-    bg = 244 if is_question else 252
-    d.rounded_rectangle((4, 4, width - 5, height - 5), radius=18, fill=bg, outline=20, width=4)
+    bg = 246 if is_question else 253
+    d.rounded_rectangle((3, 3, width - 4, height - 4), radius=18, fill=bg, outline=18, width=5)
     if is_question:
-        d.rounded_rectangle((12, 12, width - 13, height - 13), radius=13, outline=155, width=2)
-    radius = min(width, height) * 0.35
+        d.rounded_rectangle((11, 11, width - 12, height - 12), radius=12, outline=162, width=2)
+    radius = min(width, height) * (0.445 if is_question else 0.45)
     _draw_course_symbol(d, art_name, width // 2, height // 2, radius, img=img)
     buf = tempfile.SpooledTemporaryFile()
     img.save(buf, format="PNG")
@@ -1684,12 +1709,12 @@ def _render_course_card(art_name: str, width: int, height: int, *, is_question: 
 def _draw_dial_select_guide_icon(draw, cx: int, cy: int, ink: int = 18) -> None:
     """Draw the firmware's amplified right-rail DialSelectPress ActionHint badge."""
     # Up arrow ▲
-    draw.polygon([(cx, cy - 26), (cx - 9, cy - 15), (cx + 9, cy - 15)], fill=ink)
+    draw.polygon([(cx, cy - 30), (cx - 11, cy - 17), (cx + 11, cy - 17)], fill=ink)
     # Concentric press ring ⦿
-    draw.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=255, outline=ink, width=3)
-    draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=ink)
+    draw.ellipse((cx - 12, cy - 12, cx + 12, cy + 12), fill=255, outline=ink, width=4)
+    draw.ellipse((cx - 5, cy - 5, cx + 5, cy + 5), fill=ink)
     # Down arrow ▼
-    draw.polygon([(cx, cy + 26), (cx - 9, cy + 15), (cx + 9, cy + 15)], fill=ink)
+    draw.polygon([(cx, cy + 30), (cx - 11, cy + 17), (cx + 11, cy + 17)], fill=ink)
 
 
 COURSE_OPTION_PAIR_TAGS_ZH: dict[tuple[str, str], str] = {
@@ -1839,6 +1864,26 @@ def _draw_centered_text(draw, cx: float, y_mid: float, text: str, *, font, fill:
     draw.text((tx, ty), text, fill=fill, font=font)
 
 
+COURSE_SHORT_TITLES_ZH: dict[str, str] = {
+    "小小邮局分卡片": "小小邮局",
+    "听声找动物": "听声找动物",
+    "看图数一数": "看图数数",
+    "图形星星找朋友": "图形配对",
+    "大大小小比一比": "比比大小",
+    "一到五数一数": "数数课堂",
+    "小动物朋友与生活习性": "动物习性",
+    "搭积木算多一少一": "积木加减",
+    "团团好习惯课堂": "好习惯",
+}
+
+
+def _short_course_title_zh(raw_title: str) -> str:
+    clean = raw_title.strip()
+    if clean in COURSE_SHORT_TITLES_ZH:
+        return COURSE_SHORT_TITLES_ZH[clean]
+    return clean if len(clean) <= 6 else clean[:5]
+
+
 def _render_course_screen(
     round_idx: int,
     round_total: int,
@@ -1848,80 +1893,93 @@ def _render_course_screen(
     course_title: str = "",
     prompt_text: str = "",
 ) -> bytes:
-    """Render an 800x480 ePaper course round screen with subtle parent co-learning cues."""
+    """Render an eye-friendly 800x480 ePaper course screen with large icons & top co-learning bar."""
     image_mod, draw_mod, _ = _pil()
     # Warm off-white e-ink paper background ( luminance 245 )
     img = image_mod.new("L", (SCREEN_W, SCREEN_H), 245)
     d = draw_mod.Draw(img)
     ink = 18
 
-    font_header = _load_cjk_font(14)
-    font_hint = _load_cjk_font(16)
-    font_opt = _load_cjk_font(14)
+    font_top_16 = _load_cjk_font(16)
+    font_top_15 = _load_cjk_font(15)
+    font_opt = _load_cjk_font(15)
 
-    # 0. Top-Center micro-header in y=[6..26]: light-grey course title & round counter
-    if font_header is not None:
-        title_str = course_title.strip() or "团团启蒙互动课"
-        header_line = f"{title_str} · 第 {round_idx}/{max(round_total, 1)} 题"
-        header_line = tuantuan_series._fit_single_line_zh(d, header_line, font_header, 520.0)
-        _draw_centered_text(d, SCREEN_W / 2.0, 16.0, header_line, font=font_header, fill=92)
+    # 0. Clean single-line top bar in y=[6..34] merging course counter + parent co-learning prompt
+    if font_top_15 is not None:
+        short_title = _short_course_title_zh(course_title or "启蒙课")
+        concise_q = _concise_course_prompt_zh(prompt_text, question_art)
+        merged_top = f"{short_title} {round_idx}/{max(round_total, 1)} · 陪学：{concise_q}"
+        chosen_top_font = (
+            font_top_16
+            if (font_top_16 is not None and d.textlength(merged_top, font=font_top_16) <= 728.0)
+            else font_top_15
+        )
+        fitted_top = tuantuan_series._fit_single_line_zh(d, merged_top, chosen_top_font, 728.0)
+        top_w = d.textlength(fitted_top, font=chosen_top_font)
+        bar_half = min(382.0, max(240.0, math.ceil(top_w / 2.0 + 18.0)))
+        bx0 = round(SCREEN_W / 2.0 - bar_half)
+        bx1 = round(SCREEN_W / 2.0 + bar_half)
+        d.rounded_rectangle((bx0, 6, bx1, 34), radius=10, fill=253, outline=162, width=2)
+        _draw_centered_text(d, SCREEN_W / 2.0, 20.0, fitted_top, font=chosen_top_font, fill=26)
 
-    # 1. Left: half-body tabby TuanTuan (three stripes, dual-sparkle eyes, blush, collar bell, paws)
-    _draw_halfbody_tuantuan(img, d, cx=156, head_cy=124, hr=60.0)
+    # 1. Left: bold half-body tabby TuanTuan (three stripes, dual-sparkle eyes, blush, collar bell, paws)
+    _draw_halfbody_tuantuan(img, d, cx=148, head_cy=132, hr=66.0)
 
-    # 2. Top-Center/Right: large visual question stem card (clear breathing gap below y=26 & above y=258)
-    qx0, qy0, qx1, qy1 = 334, 30, 634, 252
-    d.rounded_rectangle((qx0, qy0, qx1, qy1), radius=26, fill=252, outline=ink, width=5)
+    # 2. Center: enlarged visual question stem box (304, 42, w=376, h=224 -> bottom 266)
+    qx0, qy0, qx1, qy1 = 304, 42, 680, 266
+    d.rounded_rectangle((qx0, qy0, qx1, qy1), radius=26, fill=253, outline=ink, width=6)
+    d.rounded_rectangle((qx0 + 9, qy0 + 9, qx1 - 9, qy1 - 9), radius=18, outline=178, width=2)
     _draw_course_symbol(
         d,
         question_art,
         (qx0 + qx1) // 2,
         (qy0 + qy1) // 2,
-        radius=74.0,
+        radius=96.0,
         img=img,
     )
 
-    # 3. Top-Right: round progress dots + DialSelectPress guide badge (zero overlap!)
+    # 3. Right rail: spacious large progress dots + DialSelectPress guide badge (x in [690..792])
     dots_n = min(max(round_total, 1), 12)
     cols = 2 if dots_n > 6 else 1
     rows_per_col = math.ceil(dots_n / cols)
+    row_step = 40 if rows_per_col <= 5 else 35
+    start_py = round(154 - (rows_per_col - 1) * row_step / 2.0)
     for k in range(dots_n):
         col = k // rows_per_col
         row = k % rows_per_col
-        px = 682 + col * 28
-        py = 46 + row * 34
+        px = (706 + col * 30) if cols == 2 else 720
+        py = start_py + row * row_step
         r_num = k + 1
         if r_num < round_idx:
-            d.ellipse((px - 7, py - 7, px + 7, py + 7), fill=ink, outline=ink)
+            d.ellipse((px - 8, py - 8, px + 8, py + 8), fill=ink, outline=ink)
         elif r_num == round_idx:
-            d.ellipse((px - 10, py - 10, px + 10, py + 10), fill=255, outline=ink, width=3)
-            d.ellipse((px - 4, py - 4, px + 4, py + 4), fill=ink)
+            d.ellipse((px - 11, py - 11, px + 11, py + 11), fill=255, outline=ink, width=3)
+            d.ellipse((px - 5, py - 5, px + 5, py + 5), fill=ink)
         else:
-            d.ellipse((px - 7, py - 7, px + 7, py + 7), fill=255, outline=ink, width=2)
+            d.ellipse((px - 8, py - 8, px + 8, py + 8), fill=255, outline=ink, width=3)
 
-    _draw_dial_select_guide_icon(d, cx=766, cy=90, ink=ink)
+    _draw_dial_select_guide_icon(d, cx=772, cy=154, ink=ink)
 
-    # 3b. Parent co-learning one-line prompt strip in y=[258..288] (between stem card & option cards)
-    if font_hint is not None:
-        concise_q = _concise_course_prompt_zh(prompt_text, question_art)
-        full_hint = f"陪学提示：{concise_q}"
-        fitted_hint = tuantuan_series._fit_single_line_zh(d, full_hint, font_hint, 692.0)
-        hint_w = d.textlength(fitted_hint, font=font_hint)
-        strip_half = min(370.0, math.ceil(hint_w / 2.0 + 18.0))
-        hx0 = round(SCREEN_W / 2.0 - strip_half)
-        hx1 = round(SCREEN_W / 2.0 + strip_half)
-        d.rounded_rectangle((hx0, 259, hx1, 287), radius=12, fill=253, outline=140, width=2)
-        _draw_centered_text(d, SCREEN_W / 2.0, 273.0, fitted_hint, font=font_hint, fill=30)
+    # Note: y in [266..284] is preserved as a clean 18px pure paper breathing band!
 
-    # 4. Bottom: 2 or 3 option cards with double-border dial focus on card 0 + subtle 2-4 char label
+    # 4. Bottom: enlarged option cards y in [284..470] (height 186px; w=280 for 2 opts, w=242 for 3 opts)
     count = len(options)
-    gap = 30
-    card_w = 216
+    if count <= 2:
+        card_w = 280
+        gap = 48
+    else:
+        card_w = 242
+        gap = 20
     total_w = count * card_w + (count - 1) * gap
     start_x = (SCREEN_W - total_w) // 2
-    oy0, oy1 = 300, 460
-    sym_cy = 369 if font_opt is not None else (oy0 + oy1) // 2
-    sym_radius = 47.0 if font_opt is not None else 52.0
+    oy0, oy1 = 284, 470
+    if font_opt is not None:
+        sym_cy = 363
+        sym_radius = 74.0 if count <= 2 else 72.0
+    else:
+        sym_cy = (oy0 + oy1) // 2
+        sym_radius = 76.0
+
     for idx, opt in enumerate(options):
         x0 = start_x + idx * (card_w + gap)
         x1 = x0 + card_w
@@ -1930,7 +1988,7 @@ def _render_course_screen(
             d.rounded_rectangle((x0 - 7, oy0 - 7, x1 + 7, oy1 + 7), radius=26, fill=245, outline=ink, width=6)
             d.rounded_rectangle((x0 + 2, oy0 + 2, x1 - 2, oy1 - 2), radius=18, fill=253, outline=ink, width=4)
         else:
-            d.rounded_rectangle((x0, oy0, x1, oy1), radius=20, fill=252, outline=ink, width=4)
+            d.rounded_rectangle((x0, oy0, x1, oy1), radius=20, fill=253, outline=ink, width=5)
         _draw_course_symbol(
             d,
             opt["art"],
@@ -1943,7 +2001,7 @@ def _render_course_screen(
             short_tag = _short_course_option_tag_zh(str(opt.get("art", "")), str(opt.get("label", "")))
             short_tag = tuantuan_series._fit_single_line_zh(d, short_tag, font_opt, float(card_w - 28))
             if short_tag:
-                _draw_centered_text(d, (x0 + x1) / 2.0, 441.0, short_tag, font=font_opt, fill=68)
+                _draw_centered_text(d, (x0 + x1) / 2.0, 446.0, short_tag, font=font_opt, fill=54)
 
     buf = tempfile.SpooledTemporaryFile()
     img.save(buf, format="PNG")
@@ -2174,11 +2232,11 @@ def _render_animal_choice_icon(kind: str, out_png: Path) -> None:
     image_mod, draw_mod, _ = _pil()
     img = image_mod.new("L", (96, 96), 255)
     d = draw_mod.Draw(img)
-    d.rounded_rectangle((2, 2, 93, 93), radius=12, fill=250, outline=0, width=4)
+    d.rounded_rectangle((2, 2, 93, 93), radius=12, fill=250, outline=0, width=5)
     if kind == "cat":
-        _draw_course_symbol(d, "cat", 48, 52, 34, img=img)
+        _draw_course_symbol(d, "cat", 48, 50, 40, img=img)
     else:
-        _draw_course_symbol(d, "rabbit", 48, 54, 34, img=img)
+        _draw_course_symbol(d, "rabbit", 48, 49, 40, img=img)
     out_png.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_png, format="PNG")
 

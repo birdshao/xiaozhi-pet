@@ -1668,6 +1668,380 @@ body[data-frame="clean"] .epd-screen-well {
   border-radius: var(--radius-lg);
   color: var(--ink-500);
 }
+
+/* ---------------- Global Save Status & 3-Slot Switcher Bar ---------------- */
+.global-save-bar {
+  margin-top: 14px;
+  background: linear-gradient(135deg, #fffdf7 0%, #f5ede0 100%);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.save-slots-pill-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-desk-deep);
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+}
+
+.save-slot-pill {
+  border: none;
+  background: transparent;
+  color: var(--ink-700);
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.16s ease;
+}
+
+.save-slot-pill:hover {
+  color: var(--ink-900);
+  background: rgba(255, 255, 255, 0.58);
+}
+
+.save-slot-pill.active {
+  background: var(--ink-900);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(27, 36, 32, 0.22);
+}
+
+.save-live-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-metric-chip {
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elevated);
+  color: var(--ink-900);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.save-metric-chip strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.save-status-jump-btn {
+  border: 1.5px solid var(--sage);
+  background: var(--sage-soft);
+  color: var(--sage);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.16s ease;
+}
+
+.save-status-jump-btn:hover {
+  background: var(--sage);
+  color: #fff;
+}
+
+/* Resume Banner & Game Star Check-in Strip */
+.resume-restore-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef7f2 0%, #e1f0e8 100%);
+  border: 1.5px solid var(--sage);
+  color: var(--ink-900);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.gold-stars-inline {
+  color: #cf8a08;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.round-dot.retry-hint {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: #8a5d05;
+}
+
+.game-star-checkin-bar {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-card-alt);
+  border: 1px dashed var(--line-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.star-sim-btn {
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  color: #7d5302;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  transition: all 0.14s ease;
+}
+
+.star-sim-btn:hover, .star-sim-btn.active {
+  background: var(--gold);
+  color: #fff;
+}
+
+/* ---------------- Tab 6: Memory & Save Center (3-Column Dashboard) ---------------- */
+.save-center-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.92fr) minmax(340px, 1.18fr) minmax(320px, 1.05fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1240px) {
+  .save-center-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.save-panel-card {
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.save-panel-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink-900);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slot-summary-card {
+  border: 1.5px solid var(--line-strong);
+  background: var(--bg-elevated);
+  border-radius: 16px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: all 0.16s ease;
+}
+
+.slot-summary-card.active-slot {
+  border-color: var(--ink-900);
+  box-shadow: 3px 3px 0 var(--ink-900);
+  background: #fffdf6;
+}
+
+.slot-profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.slot-profile-row select {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--ink-900);
+  padding: 3px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.save-ops-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.save-op-btn {
+  width: 100%;
+  border: 1.5px solid var(--line-strong);
+  background: var(--bg-elevated);
+  color: var(--ink-900);
+  padding: 10px 14px;
+  border-radius: 13px;
+  font-size: 13.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.14s ease;
+}
+
+.save-op-btn:hover {
+  border-color: var(--ink-900);
+  transform: translateY(-1px);
+}
+
+.save-op-btn.demo-preset {
+  background: linear-gradient(135deg, #fff5eb 0%, #fde6d3 100%);
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+.save-op-btn.danger-wipe {
+  border-color: #c94b3b;
+  color: #b03526;
+  background: #fff8f7;
+}
+
+.wipe-confirm-box {
+  padding: 12px;
+  border-radius: 13px;
+  background: #fff2ef;
+  border: 1.5px solid #c94b3b;
+  font-size: 13px;
+  color: #7d1f14;
+}
+
+.panorama-progress-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.panorama-progress-row {
+  border: 1px solid var(--line-soft);
+  background: var(--bg-elevated);
+  border-radius: 13px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panorama-progress-row:hover {
+  border-color: var(--line-strong);
+}
+
+.sticker-album-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (max-width: 520px) {
+  .sticker-album-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sticker-cell {
+  border: 1.5px dashed var(--line-strong);
+  background: var(--bg-card-alt);
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+  opacity: 0.56;
+  transition: all 0.15s ease;
+}
+
+.sticker-cell.unlocked {
+  border-style: solid;
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #fffdf4 0%, #fcf0cf 100%);
+  opacity: 1;
+  box-shadow: 0 2px 6px rgba(207, 144, 25, 0.15);
+}
+
+.sticker-cell .st-emoji {
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.sticker-cell .st-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-900);
+  margin-top: 3px;
+}
+
+.pref-tags-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pref-tag-pill {
+  background: var(--plum-soft);
+  border: 1px solid rgba(115, 71, 104, 0.3);
+  color: var(--plum);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.arch-spec-box {
+  background: linear-gradient(135deg, #f3f7f9 0%, #e7eff4 100%);
+  border: 1px solid rgba(47, 101, 125, 0.35);
+  border-radius: 14px;
+  padding: 13px 14px;
+  font-size: 12.5px;
+  color: var(--ink-700);
+  line-height: 1.6;
+}
+
+.arch-spec-box code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: var(--ink-900);
+}
 """
 
 
@@ -1722,6 +2096,11 @@ JS_APP = r"""
     voiceTemp: "all",
     voicePageLimit: 250,
     checkedVoices: loadCheckedVoices(),
+    courseRestoredRound: 0,
+    bookRestoredPage: 0,
+    wipeConfirmPending: false,
+    saveNotice: "",
+    saveNoticeTone: "good",
     lightboxList: [],
     lightboxIdx: -1,
     lightboxZoom2x: false
@@ -1740,6 +2119,813 @@ JS_APP = r"""
     try {
       localStorage.setItem("tuantuan_v10_checked_voices", JSON.stringify(STATE.checkedVoices));
     } catch (_e) {}
+  }
+
+  /* ---------------- Persistent 3-Slot Save & Memory Engine ---------------- */
+  var SAVE_STORAGE_KEY = "tuantuan_v10_save_archive_v1";
+  var SAVE_EXPORT_MAGIC = "KSAV-WEB-V1";
+
+  var SLOT_DEFS = [
+    { slot: 1, label: "👶 宝贝存档 1", shortName: "宝贝存档 1", defaultAge: "4-5", defaultTemp: "curious" },
+    { slot: 2, label: "🧒 宝贝存档 2", shortName: "宝贝存档 2", defaultAge: "3-4", defaultTemp: "gentle" },
+    { slot: 3, label: "🌟 访客存档 3", shortName: "访客存档 3", defaultAge: "5-6", defaultTemp: "lively" }
+  ];
+
+  var AGE_BAND_OPTIONS = [
+    { key: "3-4", label: "3–4 岁（启蒙小班）" },
+    { key: "4-5", label: "4–5 岁（探索中班）" },
+    { key: "5-6", label: "5–6 岁（幼小衔接）" }
+  ];
+
+  var TEMP_OPTIONS = [
+    { key: "curious", label: "🔍 好奇型团团" },
+    { key: "gentle", label: "🌸 温柔型团团" },
+    { key: "lively", label: "⚡ 活泼型团团" }
+  ];
+
+  var STICKERS_25 = [
+    { bit: 0, id: "first_book", emoji: "📖", name: "第一本绘本", desc: "读完第 1 本绘本" },
+    { bit: 1, id: "five_books", emoji: "📚", name: "五本小书虫", desc: "累计读完 5 次绘本" },
+    { bit: 2, id: "ten_books", emoji: "🏛️", name: "十本故事王", desc: "累计读完 10 次绘本" },
+    { bit: 3, id: "first_game", emoji: "🎲", name: "初次闯关", desc: "完成第 1 次课程或游戏" },
+    { bit: 4, id: "ten_games", emoji: "🏆", name: "十次闯关星", desc: "累计完成 10 次课程或游戏" },
+    { bit: 5, id: "first_like", emoji: "💛", name: "心意相通", desc: "团团记住宝贝第 1 个喜好" },
+    { bit: 6, id: "seven_days", emoji: "📅", name: "七日陪伴", desc: "累计活跃陪伴满 7 天" },
+    { bit: 7, id: "first_feed", emoji: "🍙", name: "第一顿饭饭", desc: "喂团团吃第 1 顿饭" },
+    { bit: 8, id: "ten_feeds", emoji: "🍱", name: "小小营养师", desc: "累计喂食满 10 次" },
+    { bit: 9, id: "first_bath", emoji: "🫧", name: "香香泡泡浴", desc: "给团团洗第 1 次澡" },
+    { bit: 10, id: "first_brush", emoji: "🪮", name: "顺毛小能手", desc: "帮团团梳毛护理" },
+    { bit: 11, id: "first_tickle", emoji: "🐾", name: "挠痒痒欢笑", desc: "和团团亲密互动欢笑" },
+    { bit: 12, id: "first_lull", emoji: "🌙", name: "晚安小月亮", desc: "陪团团完成睡前哄睡" },
+    { bit: 13, id: "habit_3", emoji: "🌱", name: "三天好习惯", desc: "连续养成好习惯 3 次" },
+    { bit: 14, id: "habit_7", emoji: "🌿", name: "七天好习惯", desc: "连续养成好习惯 7 次" },
+    { bit: 15, id: "habit_14", emoji: "🌳", name: "习惯小榜样", desc: "连续养成好习惯 14 次" },
+    { bit: 16, id: "birthday", emoji: "🎂", name: "生日快乐", desc: "解锁生日陪伴纪念章" },
+    { bit: 17, id: "festival", emoji: "🏮", name: "节日团圆", desc: "解锁四季节日纪念章" },
+    { bit: 18, id: "care_star", emoji: "💝", name: "贴心小管家", desc: "喂食+洗澡+哄睡全能照顾" },
+    { bit: 19, id: "first_tooth", emoji: "🪥", name: "亮晶晶刷牙", desc: "完成第 1 次刷牙打卡" },
+    { bit: 20, id: "tooth_7", emoji: "✨", name: "护牙小卫士", desc: "累计刷牙护齿 7 次" },
+    { bit: 21, id: "ten_stars", emoji: "⭐", name: "十星闪耀", desc: "课程与游戏累计点亮 10★" },
+    { bit: 22, id: "category_stars", emoji: "🌟", name: "全科启蒙星", desc: "点亮 5 门及以上课程金星" },
+    { bit: 23, id: "series_done", emoji: "🌈", name: "团团好朋友", desc: "读完 4 本及以上不同绘本" },
+    { bit: 24, id: "explorer", emoji: "🧭", name: "大探险家", desc: "解锁 3 处及以上绘本机关或分支" }
+  ];
+
+  var TOPIC_LABELS_ZH = {
+    favorite_animal: "最喜欢的小动物",
+    garden_seed: "小花园最爱植物",
+    rain_gear: "雨天出行好伙伴",
+    market_fruit: "小集市最爱果蔬",
+    brave_reward: "勇敢检查小奖励",
+    share_snack: "最想分享的点心",
+    bedtime_wish: "睡前晚安心愿",
+    story_route: "绘本最爱探索路线",
+    book_choice: "绘本互动心意选择"
+  };
+
+  function crc32Hex(str) {
+    var crc = -1;
+    for (var i = 0; i < str.length; i++) {
+      var code = str.charCodeAt(i);
+      var bytes = code < 0x80
+        ? [code]
+        : code < 0x800
+          ? [0xc0 | (code >> 6), 0x80 | (code & 0x3f)]
+          : [0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f)];
+      for (var b = 0; b < bytes.length; b++) {
+        crc ^= bytes[b];
+        for (var k = 0; k < 8; k++) {
+          crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+        }
+      }
+    }
+    return ((crc ^ -1) >>> 0).toString(16).padStart(8, "0");
+  }
+
+  function createEmptySlot(slotDef) {
+    return {
+      slot: slotDef.slot,
+      label: slotDef.label,
+      seq: 1,
+      updated_at: "",
+      profile: {
+        age_band: slotDef.defaultAge,
+        temperament: slotDef.defaultTemp
+      },
+      today: {
+        feeds: 0,
+        greetings: 1,
+        baths: 0,
+        brushes: 0,
+        teeth: 0,
+        lulls: 0,
+        books: 0,
+        games: 0,
+        choices: 0
+      },
+      growth: {
+        books_finished: 0,
+        games_completed: 0,
+        preferences_chosen: 0,
+        active_days: 1,
+        feeds_total: 0,
+        habits_streak: 0,
+        teeth_total: 0
+      },
+      preferences: [],
+      stickers: {},
+      courses: {},
+      books: {},
+      game_stars: {}
+    };
+  }
+
+  function createDefaultArchive() {
+    var slotsObj = {};
+    SLOT_DEFS.forEach(function (d) {
+      slotsObj[String(d.slot)] = createEmptySlot(d);
+    });
+    return {
+      schema_version: 1,
+      active_slot: 1,
+      last_saved_label: "已就绪 · 实时自动存档",
+      slots: slotsObj
+    };
+  }
+
+  function sanitizeSlot(rawSlot, slotDef) {
+    var base = createEmptySlot(slotDef);
+    if (!rawSlot || typeof rawSlot !== "object") return base;
+    base.seq = Number(rawSlot.seq) > 0 ? Number(rawSlot.seq) : 1;
+    base.updated_at = typeof rawSlot.updated_at === "string" ? rawSlot.updated_at : "";
+    if (rawSlot.profile && typeof rawSlot.profile === "object") {
+      if (rawSlot.profile.age_band) base.profile.age_band = String(rawSlot.profile.age_band);
+      if (rawSlot.profile.temperament) base.profile.temperament = String(rawSlot.profile.temperament);
+    }
+    if (rawSlot.today && typeof rawSlot.today === "object") {
+      Object.keys(base.today).forEach(function (k) {
+        if (Number(rawSlot.today[k]) >= 0) base.today[k] = Math.floor(Number(rawSlot.today[k]));
+      });
+    }
+    if (rawSlot.growth && typeof rawSlot.growth === "object") {
+      Object.keys(base.growth).forEach(function (k) {
+        if (Number(rawSlot.growth[k]) >= 0) base.growth[k] = Math.floor(Number(rawSlot.growth[k]));
+      });
+    }
+    if (Array.isArray(rawSlot.preferences)) {
+      base.preferences = rawSlot.preferences.slice(0, 16).filter(function (p) {
+        return p && typeof p === "object" && p.slot && p.label_zh;
+      });
+    }
+    if (rawSlot.stickers && typeof rawSlot.stickers === "object") {
+      Object.keys(rawSlot.stickers).forEach(function (k) {
+        if (rawSlot.stickers[k]) base.stickers[k] = true;
+      });
+    }
+    if (rawSlot.courses && typeof rawSlot.courses === "object") {
+      Object.keys(rawSlot.courses).forEach(function (cid) {
+        var rc = rawSlot.courses[cid];
+        if (!rc || typeof rc !== "object") return;
+        base.courses[cid] = {
+          best_stars: Math.max(0, Math.min(3, Math.floor(Number(rc.best_stars) || 0))),
+          resume_round: Math.max(0, Math.floor(Number(rc.resume_round) || 0)),
+          cleared_count: Math.max(0, Math.floor(Number(rc.cleared_count) || 0)),
+          solved_rounds: (rc.solved_rounds && typeof rc.solved_rounds === "object") ? Object.assign({}, rc.solved_rounds) : {},
+          retry_rounds: Array.isArray(rc.retry_rounds) ? rc.retry_rounds.slice(0, 24) : []
+        };
+      });
+    }
+    if (rawSlot.books && typeof rawSlot.books === "object") {
+      Object.keys(rawSlot.books).forEach(function (bid) {
+        var rb = rawSlot.books[bid];
+        if (!rb || typeof rb !== "object") return;
+        base.books[bid] = {
+          resume_page: Math.max(0, Math.floor(Number(rb.resume_page) || 0)),
+          finished_count: Math.max(0, Math.floor(Number(rb.finished_count) || 0)),
+          revealed_pages: Array.isArray(rb.revealed_pages) ? rb.revealed_pages.slice(0, 32) : [],
+          branches_chosen: Array.isArray(rb.branches_chosen) ? rb.branches_chosen.slice(0, 32) : [],
+          endings_seen: Array.isArray(rb.endings_seen) ? rb.endings_seen.slice(0, 16) : []
+        };
+      });
+    }
+    if (rawSlot.game_stars && typeof rawSlot.game_stars === "object") {
+      Object.keys(rawSlot.game_stars).forEach(function (gk) {
+        var st = Math.max(0, Math.min(3, Math.floor(Number(rawSlot.game_stars[gk]) || 0)));
+        if (st > 0) base.game_stars[gk] = st;
+      });
+    }
+    evaluateSlotStickers(base);
+    return base;
+  }
+
+  function loadArchiveFromStorage() {
+    var fallback = createDefaultArchive();
+    try {
+      var raw = localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || !parsed.slots) return fallback;
+      var act = Number(parsed.active_slot);
+      fallback.active_slot = (act === 1 || act === 2 || act === 3) ? act : 1;
+      fallback.last_saved_label = parsed.last_saved_label || "💾 已从本地存档恢复";
+      SLOT_DEFS.forEach(function (d) {
+        fallback.slots[String(d.slot)] = sanitizeSlot(parsed.slots[String(d.slot)], d);
+      });
+      return fallback;
+    } catch (_e) {
+      return fallback;
+    }
+  }
+
+  var ARCHIVE = loadArchiveFromStorage();
+
+  function getActiveSlot() {
+    var key = String(ARCHIVE.active_slot || 1);
+    if (!ARCHIVE.slots[key]) {
+      ARCHIVE.slots[key] = createEmptySlot(SLOT_DEFS[0]);
+    }
+    return ARCHIVE.slots[key];
+  }
+
+  function formatNowShort() {
+    var d = new Date();
+    var hh = String(d.getHours()).padStart(2, "0");
+    var mm = String(d.getMinutes()).padStart(2, "0");
+    var ss = String(d.getSeconds()).padStart(2, "0");
+    return hh + ":" + mm + ":" + ss;
+  }
+
+  function persistArchive(reason) {
+    var slot = getActiveSlot();
+    slot.seq = (Number(slot.seq) || 0) + 1;
+    slot.updated_at = formatNowShort();
+    evaluateSlotStickers(slot);
+    ARCHIVE.last_saved_label = reason ? ("💾 已自动存档 · " + reason) : ("💾 已自动存档 " + slot.updated_at);
+    try {
+      localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(ARCHIVE));
+    } catch (_e) {}
+    renderGlobalSaveBar();
+  }
+
+  function getSlotMetrics(slot) {
+    var courseStars = 0;
+    var clearedCourses = 0;
+    var resumeCourses = 0;
+    Object.keys(slot.courses || {}).forEach(function (cid) {
+      var cp = slot.courses[cid];
+      if (!cp) return;
+      var st = Number(cp.best_stars) || 0;
+      courseStars += st;
+      if (st > 0 || (Number(cp.cleared_count) || 0) > 0) clearedCourses += 1;
+      if ((Number(cp.resume_round) || 0) >= 1) resumeCourses += 1;
+    });
+    var gameStars = 0;
+    Object.keys(slot.game_stars || {}).forEach(function (gk) {
+      gameStars += (Number(slot.game_stars[gk]) || 0);
+    });
+    var resumeBooks = 0;
+    var finishedBooks = 0;
+    var finishedReadsTotal = 0;
+    var totalReveals = 0;
+    var totalBranches = 0;
+    Object.keys(slot.books || {}).forEach(function (bid) {
+      var bp = slot.books[bid];
+      if (!bp) return;
+      if ((Number(bp.resume_page) || 0) >= 2) resumeBooks += 1;
+      if ((Number(bp.finished_count) || 0) > 0) {
+        finishedBooks += 1;
+        finishedReadsTotal += Number(bp.finished_count) || 0;
+      }
+      totalReveals += Array.isArray(bp.revealed_pages) ? bp.revealed_pages.length : 0;
+      totalBranches += Array.isArray(bp.endings_seen) ? bp.endings_seen.length : 0;
+    });
+    var stickerCount = STICKERS_25.filter(function (st) { return Boolean(slot.stickers && slot.stickers[st.id]); }).length;
+    return {
+      totalStars: courseStars + gameStars,
+      courseStars: courseStars,
+      gameStars: gameStars,
+      clearedCourses: clearedCourses,
+      resumeCourses: resumeCourses,
+      resumeBooks: resumeBooks,
+      finishedBooks: finishedBooks,
+      finishedReadsTotal: finishedReadsTotal,
+      totalReveals: totalReveals,
+      totalBranches: totalBranches,
+      stickerCount: stickerCount,
+      prefCount: Array.isArray(slot.preferences) ? slot.preferences.length : 0
+    };
+  }
+
+  function evaluateSlotStickers(slot) {
+    if (!slot.stickers) slot.stickers = {};
+    var m = getSlotMetrics(slot);
+    var g = slot.growth || {};
+    var td = slot.today || {};
+    var booksDone = Math.max(Number(g.books_finished) || 0, m.finishedReadsTotal);
+    var gamesDone = Math.max(Number(g.games_completed) || 0, m.clearedCourses + Object.keys(slot.game_stars || {}).length);
+    var feedsDone = Math.max(Number(g.feeds_total) || 0, Number(td.feeds) || 0);
+    var teethDone = Math.max(Number(g.teeth_total) || 0, Number(td.teeth) || 0);
+    var streak = Number(g.habits_streak) || 0;
+
+    if (booksDone >= 1) slot.stickers.first_book = true;
+    if (booksDone >= 5) slot.stickers.five_books = true;
+    if (booksDone >= 10) slot.stickers.ten_books = true;
+    if (gamesDone >= 1) slot.stickers.first_game = true;
+    if (gamesDone >= 10) slot.stickers.ten_games = true;
+    if (m.prefCount >= 1 || (Number(g.preferences_chosen) || 0) >= 1) slot.stickers.first_like = true;
+    if ((Number(g.active_days) || 1) >= 7) slot.stickers.seven_days = true;
+    if (feedsDone >= 1) slot.stickers.first_feed = true;
+    if (feedsDone >= 10) slot.stickers.ten_feeds = true;
+    if ((Number(td.baths) || 0) >= 1) slot.stickers.first_bath = true;
+    if ((Number(td.brushes) || 0) >= 1) slot.stickers.first_brush = true;
+    if ((Number(td.greetings) || 0) >= 3) slot.stickers.first_tickle = true;
+    if ((Number(td.lulls) || 0) >= 1) slot.stickers.first_lull = true;
+    if (streak >= 3) slot.stickers.habit_3 = true;
+    if (streak >= 7) slot.stickers.habit_7 = true;
+    if (streak >= 14) slot.stickers.habit_14 = true;
+    if (feedsDone >= 1 && (Number(td.baths) || 0) >= 1 && (Number(td.lulls) || 0) >= 1) slot.stickers.care_star = true;
+    if (teethDone >= 1) slot.stickers.first_tooth = true;
+    if (teethDone >= 7) slot.stickers.tooth_7 = true;
+    if (m.totalStars >= 10) slot.stickers.ten_stars = true;
+    if (m.clearedCourses >= 5) slot.stickers.category_stars = true;
+    if (m.finishedBooks >= 4) slot.stickers.series_done = true;
+    if ((m.totalReveals + m.totalBranches) >= 3) slot.stickers.explorer = true;
+  }
+
+  function ensureCourseRec(slot, courseId) {
+    if (!slot.courses[courseId]) {
+      slot.courses[courseId] = {
+        best_stars: 0,
+        resume_round: 0,
+        cleared_count: 0,
+        solved_rounds: {},
+        retry_rounds: []
+      };
+    }
+    return slot.courses[courseId];
+  }
+
+  function ensureBookRec(slot, bookId) {
+    if (!slot.books[bookId]) {
+      slot.books[bookId] = {
+        resume_page: 0,
+        finished_count: 0,
+        revealed_pages: [],
+        branches_chosen: [],
+        endings_seen: []
+      };
+    }
+    return slot.books[bookId];
+  }
+
+  function syncCourseStateFromSave(course, showRestoreBanner) {
+    STATE.optionFocus = 0;
+    STATE.roundTries = 0;
+    STATE.courseRestoredRound = 0;
+    if (!course) {
+      STATE.roundIdx = 0;
+      return;
+    }
+    var slot = getActiveSlot();
+    var rec = slot.courses[course.id];
+    var roundsLen = (course.rounds || []).length;
+    for (var i = 0; i < roundsLen; i++) {
+      delete STATE.roundSolved[course.id + ":" + i];
+    }
+    if (rec && rec.solved_rounds) {
+      Object.keys(rec.solved_rounds).forEach(function (rIdxStr) {
+        if (rec.solved_rounds[rIdxStr]) {
+          STATE.roundSolved[course.id + ":" + rIdxStr] = true;
+        }
+      });
+    }
+    if (rec && rec.resume_round >= 1 && rec.resume_round <= roundsLen) {
+      var hasActivity = rec.resume_round > 1 || Object.keys(rec.solved_rounds || {}).length > 0 || (rec.retry_rounds || []).length > 0;
+      STATE.roundIdx = rec.resume_round - 1;
+      if (showRestoreBanner && hasActivity) {
+        STATE.courseRestoredRound = rec.resume_round;
+      }
+    } else {
+      STATE.roundIdx = 0;
+    }
+  }
+
+  function syncBookStateFromSave(book, showRestoreBanner) {
+    STATE.pageRevealed = false;
+    STATE.pageShowBefore = false;
+    STATE.branchStack = [];
+    STATE.bookRestoredPage = 0;
+    if (!book || !book.pages || !book.pages.length) {
+      STATE.pageIdx = 0;
+      return;
+    }
+    var slot = getActiveSlot();
+    var rec = slot.books[book.id];
+    if (rec && rec.resume_page >= 2) {
+      var foundIdx = findPageIdxByNumber(book.pages, rec.resume_page);
+      if (foundIdx !== -1) {
+        STATE.pageIdx = foundIdx;
+        if (showRestoreBanner) {
+          STATE.bookRestoredPage = rec.resume_page;
+        }
+        return;
+      }
+    }
+    STATE.pageIdx = 0;
+  }
+
+  function switchSaveSlot(slotNum) {
+    if (slotNum !== 1 && slotNum !== 2 && slotNum !== 3) return;
+    ARCHIVE.active_slot = slotNum;
+    STATE.wipeConfirmPending = false;
+    STATE.roundSolved = {};
+    var curCourse = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx] || DATA.courses[0];
+    if (curCourse) syncCourseStateFromSave(curCourse, true);
+    var curBook = (STATE.visibleBooks || DATA.books)[STATE.bookIdx] || DATA.books[0];
+    if (curBook) syncBookStateFromSave(curBook, true);
+    persistArchive("已切换至 " + getActiveSlot().label);
+    renderActiveTab();
+    updatePlayingHighlights();
+  }
+
+  function recordCourseBookmark(course, roundIdx) {
+    if (!course) return;
+    var slot = getActiveSlot();
+    var rec = ensureCourseRec(slot, course.id);
+    rec.resume_round = roundIdx + 1;
+    persistArchive(course.title_zh + " · 书签第 " + (roundIdx + 1) + " 题");
+  }
+
+  function recordCourseAnswer(course, roundIdx, isCorrect) {
+    if (!course) return { cleared: false, earnedStars: 0 };
+    var slot = getActiveSlot();
+    var rec = ensureCourseRec(slot, course.id);
+    var totalRounds = (course.rounds || []).length;
+    var roundNum = roundIdx + 1;
+
+    if (!isCorrect) {
+      if (rec.retry_rounds.indexOf(roundNum) === -1) {
+        rec.retry_rounds.push(roundNum);
+        rec.retry_rounds.sort(function (a, b) { return a - b; });
+      }
+      rec.resume_round = roundNum;
+      persistArchive(course.title_zh + " · 温和巩固记录第 " + roundNum + " 题");
+      return { cleared: false, earnedStars: 0 };
+    }
+
+    rec.solved_rounds[String(roundIdx)] = true;
+    var solvedCount = Object.keys(rec.solved_rounds).filter(function (k) { return rec.solved_rounds[k]; }).length;
+    if (totalRounds > 0 && solvedCount >= totalRounds) {
+      var retryCnt = (rec.retry_rounds || []).length;
+      var earned = retryCnt <= Math.max(1, Math.floor(totalRounds * 0.2)) ? 3 : (retryCnt <= Math.ceil(totalRounds * 0.5) ? 2 : 1);
+      rec.best_stars = Math.max(rec.best_stars || 0, earned);
+      rec.cleared_count = (rec.cleared_count || 0) + 1;
+      rec.resume_round = 0;
+      slot.today.games = (slot.today.games || 0) + 1;
+      slot.growth.games_completed = (slot.growth.games_completed || 0) + 1;
+      persistArchive(course.title_zh + " 通关点亮 " + "★".repeat(rec.best_stars));
+      return { cleared: true, earnedStars: rec.best_stars };
+    }
+
+    var nextUnsolved = roundIdx + 1;
+    for (var step = 1; step <= totalRounds; step++) {
+      var probe = (roundIdx + step) % totalRounds;
+      if (!rec.solved_rounds[String(probe)]) {
+        nextUnsolved = probe;
+        break;
+      }
+    }
+    rec.resume_round = nextUnsolved + 1;
+    persistArchive(course.title_zh + " · 进度第 " + rec.resume_round + "/" + totalRounds + " 题");
+    return { cleared: false, earnedStars: 0 };
+  }
+
+  function resetCourseBookmarkAndRun(course) {
+    if (!course) return;
+    var slot = getActiveSlot();
+    var rec = ensureCourseRec(slot, course.id);
+    rec.resume_round = 0;
+    rec.solved_rounds = {};
+    rec.retry_rounds = [];
+    (course.rounds || []).forEach(function (_r, idx) {
+      delete STATE.roundSolved[course.id + ":" + idx];
+    });
+    STATE.roundIdx = 0;
+    STATE.optionFocus = 0;
+    STATE.roundTries = 0;
+    STATE.courseRestoredRound = 0;
+    persistArchive(course.title_zh + " · 已重头开始（历史星级保留）");
+  }
+
+  function recordBookPageVisit(book, pageIdx) {
+    if (!book || !book.pages || !book.pages.length) return;
+    var page = book.pages[pageIdx];
+    if (!page) return;
+    var slot = getActiveSlot();
+    var rec = ensureBookRec(slot, book.id);
+    var isEnding = (page.next_page === "end") || (page.next_page === null && pageIdx >= book.pages.length - 1);
+    if (isEnding) {
+      rec.resume_page = 0;
+      rec.finished_count = (rec.finished_count || 0) + 1;
+      if (rec.endings_seen.indexOf(page.number) === -1) {
+        rec.endings_seen.push(page.number);
+      }
+      slot.today.books = (slot.today.books || 0) + 1;
+      slot.growth.books_finished = (slot.growth.books_finished || 0) + 1;
+      STATE.bookRestoredPage = 0;
+      persistArchive("读完《" + book.title_zh + "》");
+    } else if (pageIdx > 0 && Number(page.number) >= 2) {
+      rec.resume_page = Number(page.number);
+      persistArchive("《" + book.title_zh + "》续读书签 P" + page.number);
+    }
+  }
+
+  function recordBookKpb4Unlock(book, pageNumber, actKind) {
+    if (!book) return;
+    var slot = getActiveSlot();
+    var rec = ensureBookRec(slot, book.id);
+    var pNum = Number(pageNumber) || 1;
+    if (rec.revealed_pages.indexOf(pNum) === -1) {
+      rec.revealed_pages.push(pNum);
+      rec.revealed_pages.sort(function (a, b) { return a - b; });
+    }
+    persistArchive("解锁机关《" + book.title_zh + "》第 " + pNum + " 页 (" + actKind + ")");
+  }
+
+  function recordBookBranchRoute(book, pageNumber, branchObj) {
+    if (!book || !branchObj) return;
+    var slot = getActiveSlot();
+    var rec = ensureBookRec(slot, book.id);
+    var tag = "P" + pageNumber + "→P" + branchObj.target_page + " " + (branchObj.label || "");
+    if (rec.branches_chosen.indexOf(tag) === -1) {
+      rec.branches_chosen.push(tag);
+    }
+    recordChildPreference(
+      "story_route_" + book.id,
+      "《" + book.title_zh + "》路线偏好",
+      branchObj.key || String(branchObj.target_page),
+      branchObj.label || ("第 " + branchObj.target_page + " 页路线"),
+      book.title_zh
+    );
+  }
+
+  function recordChildPreference(slotKey, topicZh, optKey, optLabel, sourceTitle) {
+    var slot = getActiveSlot();
+    var cleanSlot = String(slotKey || "book_choice").slice(0, 40);
+    var nextList = (slot.preferences || []).filter(function (p) { return p.slot !== cleanSlot; });
+    nextList.unshift({
+      slot: cleanSlot,
+      topic_zh: topicZh || TOPIC_LABELS_ZH[cleanSlot] || cleanSlot,
+      option: String(optKey || "choice"),
+      label_zh: String(optLabel || ""),
+      source_zh: String(sourceTitle || ""),
+      updated_at: formatNowShort()
+    });
+    slot.preferences = nextList.slice(0, 16);
+    slot.today.choices = (slot.today.choices || 0) + 1;
+    slot.growth.preferences_chosen = (slot.growth.preferences_chosen || 0) + 1;
+    persistArchive("团团记住了喜好：“" + optLabel + "”");
+  }
+
+  function getScreenGameKey(scr) {
+    if (!scr) return "";
+    if (Number(scr.game_id) > 0) return "gid_" + Number(scr.game_id);
+    return "scr_" + String(scr.id || "game");
+  }
+
+  function recordGameStarsSim(gameKey, titleZh, stars) {
+    var st = Math.max(1, Math.min(3, Math.floor(Number(stars) || 1)));
+    var slot = getActiveSlot();
+    var prev = Number(slot.game_stars[gameKey]) || 0;
+    slot.game_stars[gameKey] = Math.max(prev, st);
+    slot.today.games = (slot.today.games || 0) + 1;
+    slot.growth.games_completed = (slot.growth.games_completed || 0) + 1;
+    playSoftChime();
+    persistArchive((titleZh || "内置游戏") + " 记星 " + "★".repeat(slot.game_stars[gameKey]));
+  }
+
+  function recordQuickCareSim(kind) {
+    var slot = getActiveSlot();
+    if (kind === "feed") {
+      slot.today.feeds = (slot.today.feeds || 0) + 1;
+      slot.growth.feeds_total = (slot.growth.feeds_total || 0) + 1;
+      persistArchive("给团团喂食打卡 +1");
+    } else if (kind === "hygiene") {
+      slot.today.baths = (slot.today.baths || 0) + 1;
+      slot.today.brushes = (slot.today.brushes || 0) + 1;
+      slot.today.teeth = (slot.today.teeth || 0) + 1;
+      slot.growth.teeth_total = (slot.growth.teeth_total || 0) + 1;
+      slot.growth.habits_streak = (slot.growth.habits_streak || 0) + 1;
+      persistArchive("洗澡梳毛与护齿好习惯打卡 +1");
+    } else if (kind === "sleep") {
+      slot.today.lulls = (slot.today.lulls || 0) + 1;
+      slot.today.greetings = (slot.today.greetings || 0) + 1;
+      slot.growth.active_days = (slot.growth.active_days || 1) + 1;
+      persistArchive("晚安哄睡与新一天陪伴 +1");
+    }
+    playSoftChime();
+  }
+
+  function loadRichDemoPreset() {
+    var slot = getActiveSlot();
+    slot.profile = { age_band: "4-5", temperament: "curious" };
+    slot.today = { feeds: 3, greetings: 5, baths: 2, brushes: 2, teeth: 2, lulls: 2, books: 4, games: 6, choices: 6 };
+    slot.growth = {
+      books_finished: 8,
+      games_completed: 12,
+      preferences_chosen: 6,
+      active_days: 9,
+      feeds_total: 12,
+      habits_streak: 7,
+      teeth_total: 7
+    };
+    slot.courses = {};
+    (DATA.courses || []).forEach(function (c, idx) {
+      var rLen = (c.rounds || []).length || 10;
+      if (idx === 0) {
+        slot.courses[c.id] = { best_stars: 3, resume_round: 0, cleared_count: 2, solved_rounds: {}, retry_rounds: [] };
+      } else if (idx === 1) {
+        var solved1 = {};
+        for (var a = 0; a < Math.min(4, rLen - 1); a++) solved1[String(a)] = true;
+        slot.courses[c.id] = { best_stars: 2, resume_round: Math.min(5, rLen), cleared_count: 1, solved_rounds: solved1, retry_rounds: [2] };
+      } else if (idx === 2 || idx === 3 || idx === 4) {
+        slot.courses[c.id] = { best_stars: idx === 2 ? 3 : 2, resume_round: 0, cleared_count: 1, solved_rounds: {}, retry_rounds: idx === 4 ? [3] : [] };
+      } else if (idx === 5) {
+        var solved5 = { "0": true, "1": true };
+        slot.courses[c.id] = { best_stars: 0, resume_round: Math.min(3, rLen), cleared_count: 0, solved_rounds: solved5, retry_rounds: [2] };
+      }
+    });
+    slot.books = {};
+    (DATA.books || []).forEach(function (b, idx) {
+      var pLen = (b.pages || []).length || 6;
+      var kpbPages = (b.pages || []).filter(function (p) { return Boolean(p.interaction); }).map(function (p) { return Number(p.number); });
+      if (idx === 0 || idx === 1 || idx === 2 || idx === 4) {
+        slot.books[b.id] = {
+          resume_page: 0,
+          finished_count: idx === 0 ? 3 : 2,
+          revealed_pages: kpbPages,
+          branches_chosen: idx === 1 ? ["P2→P4 彩虹伞路线"] : [],
+          endings_seen: [pLen]
+        };
+      } else if (idx === 3 || idx === 5 || idx === 6) {
+        var midPage = Math.min(pLen - 1, Math.max(2, Math.floor(pLen / 2) + 1));
+        slot.books[b.id] = {
+          resume_page: midPage,
+          finished_count: idx === 3 ? 1 : 0,
+          revealed_pages: kpbPages.slice(0, 1),
+          branches_chosen: [],
+          endings_seen: idx === 3 ? [pLen] : []
+        };
+      }
+    });
+    slot.game_stars = { gid_21: 3, gid_23: 2, gid_44: 3, gid_60: 3, gid_66: 2 };
+    slot.preferences = [
+      { slot: "favorite_animal", topic_zh: "最喜欢的小动物", option: "rabbit", label_zh: "长耳朵小兔子", source_zh: "互动绘本", updated_at: formatNowShort() },
+      { slot: "garden_seed", topic_zh: "小花园最爱植物", option: "sunflower", label_zh: "金灿灿向日葵", source_zh: "团团的小花园", updated_at: formatNowShort() },
+      { slot: "rain_gear", topic_zh: "雨天出行好伙伴", option: "lotus_umbrella", label_zh: "荷叶大绿伞", source_zh: "下雨天去探险", updated_at: formatNowShort() },
+      { slot: "market_fruit", topic_zh: "小集市最爱果蔬", option: "apple", label_zh: "脆甜红苹果", source_zh: "团团逛小集市", updated_at: formatNowShort() },
+      { slot: "share_snack", topic_zh: "最想分享的点心", option: "berry_cake", label_zh: "香甜小果盘", source_zh: "好朋友一起玩", updated_at: formatNowShort() },
+      { slot: "bedtime_wish", topic_zh: "睡前晚安心愿", option: "star_dream", label_zh: "坐弯月船数星星", source_zh: "月亮船晚安曲", updated_at: formatNowShort() }
+    ];
+    slot.stickers = { birthday: true };
+    evaluateSlotStickers(slot);
+
+    STATE.roundSolved = {};
+    var curCourse = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx] || DATA.courses[0];
+    if (curCourse) syncCourseStateFromSave(curCourse, true);
+    var curBook = (STATE.visibleBooks || DATA.books)[STATE.bookIdx] || DATA.books[0];
+    if (curBook) syncBookStateFromSave(curBook, true);
+
+    STATE.saveNotice = "✨ 已载入丰富陪伴演示存档！现在可前往「课程 / 绘本 / 游戏」直观体验中期多星、断点续玩续读与 18+ 枚解锁贴纸效果。";
+    STATE.saveNoticeTone = "good";
+    playSoftChime();
+    persistArchive("已载入丰富陪伴演示存档");
+  }
+
+  function wipeActiveSlotChildMemory() {
+    var slot = getActiveSlot();
+    var keptProfile = {
+      age_band: slot.profile ? slot.profile.age_band : "4-5",
+      temperament: slot.profile ? slot.profile.temperament : "curious"
+    };
+    var slotDef = SLOT_DEFS[(slot.slot || 1) - 1] || SLOT_DEFS[0];
+    var fresh = createEmptySlot(slotDef);
+    fresh.profile = keptProfile;
+    fresh.seq = (Number(slot.seq) || 1) + 1;
+    ARCHIVE.slots[String(slot.slot)] = fresh;
+    STATE.wipeConfirmPending = false;
+    STATE.roundSolved = {};
+    STATE.roundIdx = 0;
+    STATE.pageIdx = 0;
+    STATE.courseRestoredRound = 0;
+    STATE.bookRestoredPage = 0;
+    STATE.saveNotice = "🧹 已安全清空「" + slotDef.label + "」的儿童成长记忆（家长年龄段与性格配置已保留，与固件 WipeChildData 一致）。";
+    STATE.saveNoticeTone = "good";
+    persistArchive("已清空当前槽成长记忆");
+  }
+
+  function buildPortableArchiveEnvelope() {
+    var payload = {
+      active_slot: ARCHIVE.active_slot,
+      slots: ARCHIVE.slots
+    };
+    var canonical = JSON.stringify(payload);
+    return {
+      magic: SAVE_EXPORT_MAGIC,
+      schema_version: 1,
+      exported_at: new Date().toISOString(),
+      firmware_compat: "PetSaveArchive_KSAV_v1_3slots",
+      crc32: crc32Hex(canonical),
+      payload: payload
+    };
+  }
+
+  function exportSaveArchiveJson() {
+    var env = buildPortableArchiveEnvelope();
+    var blob = new Blob([JSON.stringify(env, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "tuantuan_v10_save_slot" + ARCHIVE.active_slot + "_" + env.crc32 + ".json";
+    a.click();
+    STATE.saveNotice = "📤 已导出便携存档备份文件（CRC32: " + env.crc32 + "），可用于跨设备恢复或归档保存。";
+    STATE.saveNoticeTone = "good";
+    renderActiveTab();
+  }
+
+  function importSaveArchiveJsonText(rawText) {
+    try {
+      var parsed = JSON.parse(rawText);
+      if (!parsed || typeof parsed !== "object") {
+        throw new Error("存档文件不是有效的 JSON 对象");
+      }
+      var payload = null;
+      if (parsed.magic === SAVE_EXPORT_MAGIC && parsed.payload) {
+        var expectedCrc = crc32Hex(JSON.stringify(parsed.payload));
+        if (parsed.crc32 && String(parsed.crc32).toLowerCase() !== expectedCrc.toLowerCase()) {
+          throw new Error("CRC32 完整性校验失败（文件可能损坏或被篡改，已拒绝导入）");
+        }
+        payload = parsed.payload;
+      } else if (parsed.slots && typeof parsed.slots === "object") {
+        payload = parsed;
+      } else {
+        throw new Error("未识别的存档文件格式（缺少 KSAV-WEB-V1 头或 slots 字段）");
+      }
+      var act = Number(payload.active_slot);
+      ARCHIVE.active_slot = (act === 1 || act === 2 || act === 3) ? act : 1;
+      SLOT_DEFS.forEach(function (d) {
+        ARCHIVE.slots[String(d.slot)] = sanitizeSlot(payload.slots[String(d.slot)], d);
+      });
+      STATE.roundSolved = {};
+      var curCourse = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx] || DATA.courses[0];
+      if (curCourse) syncCourseStateFromSave(curCourse, true);
+      var curBook = (STATE.visibleBooks || DATA.books)[STATE.bookIdx] || DATA.books[0];
+      if (curBook) syncBookStateFromSave(curBook, true);
+      STATE.saveNotice = "✅ 存档文件校验通过并成功恢复至 3 个家庭存档槽！";
+      STATE.saveNoticeTone = "good";
+      persistArchive("已从备份文件恢复存档");
+      renderActiveTab();
+      return true;
+    } catch (err) {
+      STATE.saveNotice = "❌ 导入失败：" + (err && err.message ? err.message : "存档文件损坏");
+      STATE.saveNoticeTone = "gentle";
+      renderActiveTab();
+      return false;
+    }
+  }
+
+  function renderGlobalSaveBar() {
+    var bar = document.getElementById("global-save-bar");
+    var slot = getActiveSlot();
+    var m = getSlotMetrics(slot);
+    setBadgeText("badge-count-saves", m.totalStars + "★ · " + m.stickerCount + "/25");
+    if (!bar) return;
+
+    var slotBtns = SLOT_DEFS.map(function (d) {
+      var isAct = ARCHIVE.active_slot === d.slot;
+      var sObj = ARCHIVE.slots[String(d.slot)] || createEmptySlot(d);
+      var sm = getSlotMetrics(sObj);
+      return (
+        '<button type="button" class="save-slot-pill' + (isAct ? " active" : "") + '" data-switch-save-slot="' + d.slot + '" aria-pressed="' + String(isAct) + '">' +
+          '<span>' + esc(d.label) + '</span>' +
+          (sm.totalStars > 0 ? '<span style="font-size:11.5px;opacity:0.9;">(' + sm.totalStars + '★)</span>' : '') +
+        '</button>'
+      );
+    }).join("");
+
+    bar.innerHTML =
+      '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">' +
+        '<span style="font-size:13px;font-weight:800;color:var(--ink-700);">👨‍👩‍👧 家庭独立存档槽：</span>' +
+        '<div class="save-slots-pill-group" role="group" aria-label="切换 3 个家庭独立存档槽">' + slotBtns + '</div>' +
+      '</div>' +
+      '<div class="save-live-metrics">' +
+        '<span class="save-metric-chip" title="课程最高星级 + 内置游戏星级总和">⭐ 累计星数 <strong>' + m.totalStars + '</strong></span>' +
+        '<span class="save-metric-chip" title="中途断点续读本数 / 已读完绘本本数">📖 绘本续读 <strong>' + m.resumeBooks + '</strong> / 已读 <strong>' + m.finishedBooks + '</strong></span>' +
+        '<span class="save-metric-chip" title="已通关点亮星级的启蒙课程数">🎓 课程通关 <strong>' + m.clearedCourses + ' / ' + (DATA.courses ? DATA.courses.length : 9) + '</strong></span>' +
+        '<span class="save-metric-chip" title="已解锁成长贴纸数（共 25 枚）">🏅 解锁贴纸 <strong>' + m.stickerCount + ' / 25</strong></span>' +
+        '<button type="button" class="save-status-jump-btn" data-goto-tab="saves" title="点击进入「💾 记忆与存档中心」管理备份、书签与贴纸册">' +
+          esc(ARCHIVE.last_saved_label || "💾 已自动存档") + ' · 进入存档中心 →' +
+        '</button>' +
+      '</div>';
   }
 
   function esc(str) {
@@ -2189,8 +3375,12 @@ JS_APP = r"""
   }
 
   function renderScreenCard(s, idx, listName) {
-    var goldCls = (s.stars === 3) ? " gold-star-card" : "";
-    var starStr = s.stars > 0 ? (" " + "★".repeat(s.stars) + "☆".repeat(Math.max(0, 3 - s.stars))) : "";
+    var slot = getActiveSlot();
+    var gameKey = getScreenGameKey(s);
+    var savedGameStars = (listName === "tab2" && slot.game_stars && slot.game_stars[gameKey]) ? Number(slot.game_stars[gameKey]) : 0;
+    var effectiveStars = Math.max(Number(s.stars) || 0, savedGameStars);
+    var goldCls = (effectiveStars === 3) ? " gold-star-card" : "";
+    var starStr = effectiveStars > 0 ? (" " + "★".repeat(effectiveStars) + "☆".repeat(Math.max(0, 3 - effectiveStars))) : "";
     var btns = [];
 
     if (s.rule_audio) {
@@ -2223,6 +3413,27 @@ JS_APP = r"""
       quoteHtml = '<div class="rule-quote-box"><strong>引导台词：</strong>“' + esc(s.guide_voice_text) + '”</div>';
     }
 
+    var starCheckinHtml = "";
+    if (listName === "tab2") {
+      starCheckinHtml =
+        '<div class="game-star-checkin-bar">' +
+          '<span><strong>💾 存档记星：</strong>' +
+            (savedGameStars > 0
+              ? '<span class="gold-stars-inline">' + "★".repeat(savedGameStars) + "☆".repeat(3 - savedGameStars) + '</span>'
+              : '<span style="color:var(--ink-500);">未打卡</span>') +
+          '</span>' +
+          '<div style="display:inline-flex;gap:4px;flex-wrap:wrap;">' +
+            [1, 2, 3].map(function (n) {
+              var actCls = savedGameStars >= n ? " active" : "";
+              return (
+                '<button type="button" class="star-sim-btn' + actCls + '" data-sim-game-star="' + esc(gameKey) + ':' + n +
+                '" data-sim-game-title="' + esc(s.title_zh) + '">+' + n + '★</button>'
+              );
+            }).join("") +
+          '</div>' +
+        '</div>';
+    }
+
     return (
       '<article class="screen-card' + goldCls + '">' +
         '<div class="card-preview-trigger" data-open-lightbox="' + listName + '" data-lb-idx="' + idx + '">' +
@@ -2241,6 +3452,7 @@ JS_APP = r"""
           ? '<div class="guide-tip-box"><strong>🕹️ 操作方式：</strong>' + esc(s.guide_tip_zh) + '</div>'
           : '') +
         quoteHtml +
+        starCheckinHtml +
         (btns.length ? '<div class="card-actions">' + btns.join("") + '</div>' : '') +
       '</article>'
     );
@@ -2365,30 +3577,44 @@ JS_APP = r"""
     var round = rounds[STATE.roundIdx] || null;
     if (round && STATE.optionFocus >= (round.options || []).length) STATE.optionFocus = 0;
 
+    var slot = getActiveSlot();
+    var courseSaveRec = slot.courses[course.id] || { best_stars: 0, resume_round: 0, cleared_count: 0, solved_rounds: {}, retry_rounds: [] };
+
     var sidebarHtml = courses.map(function (c, idx) {
       var act = idx === STATE.courseIdx ? " active" : "";
       var solvedCount = countCourseSolved(c);
+      var cRec = slot.courses[c.id] || {};
+      var cStars = Number(cRec.best_stars) || 0;
+      var cResume = Number(cRec.resume_round) || 0;
       return (
         '<button type="button" class="catalog-item-btn' + act + '" data-select-course="' + idx + '">' +
           '<div class="catalog-item-top">' +
             '<span class="catalog-item-name">' + esc(c.title_zh) + '</span>' +
-            (c.is_new ? '<span class="badge badge-new">V10 新课</span>' : '<span class="badge badge-home">经典课</span>') +
+            (cStars > 0
+              ? '<span class="gold-stars-inline" title="最高通关星级">' + "★".repeat(cStars) + "☆".repeat(3 - cStars) + '</span>'
+              : (c.is_new ? '<span class="badge badge-new">V10 新课</span>' : '<span class="badge badge-home">经典课</span>')) +
           '</div>' +
           '<div class="catalog-item-sub">' +
             '<span>ID ' + esc(c.content_id || c.id) + '</span>' +
             '<span>· 共 ' + (c.rounds ? c.rounds.length : 0) + ' 题</span>' +
-            (solvedCount > 0 ? '<span style="color:var(--sage);font-weight:700;">· 已答对 ' + solvedCount + ' 题</span>' : '') +
+            (cResume >= 1
+              ? '<span style="color:var(--accent);font-weight:800;">· 📌 续玩第 ' + cResume + ' 题</span>'
+              : (solvedCount > 0 ? '<span style="color:var(--sage);font-weight:700;">· 已答对 ' + solvedCount + ' 题</span>' : '')) +
           '</div>' +
         '</button>'
       );
     }).join("");
+
+    var retrySet = {};
+    (courseSaveRec.retry_rounds || []).forEach(function (rn) { retrySet[Number(rn)] = true; });
 
     var roundDotsHtml = rounds.map(function (_r, rIdx) {
       var key = course.id + ":" + rIdx;
       var cls = "round-dot";
       if (rIdx === STATE.roundIdx) cls += " current";
       else if (STATE.roundSolved[key]) cls += " solved";
-      return '<button type="button" class="' + cls + '" data-select-round="' + rIdx + '">' + (rIdx + 1) + '</button>';
+      else if (retrySet[rIdx + 1]) cls += " retry-hint";
+      return '<button type="button" class="' + cls + '" data-select-round="' + rIdx + '" title="' + (retrySet[rIdx + 1] ? "曾答错待温和巩固" : ("第 " + (rIdx + 1) + " 题")) + '">' + (rIdx + 1) + '</button>';
     }).join("");
 
     var fb = course.feedback || {};
@@ -2508,6 +3734,25 @@ JS_APP = r"""
         '</div>';
     }
 
+    var resumeBannerHtml = "";
+    if (STATE.courseRestoredRound >= 1) {
+      resumeBannerHtml =
+        '<div class="resume-restore-banner">' +
+          '<div>📌 已从存档恢复至第 ' + STATE.courseRestoredRound + ' 题' +
+            ((courseSaveRec.retry_rounds && courseSaveRec.retry_rounds.length)
+              ? ' · <span style="color:#8a5d05;">🌱 温和巩固提醒：第 ' + courseSaveRec.retry_rounds.join("、") + ' 题</span>'
+              : '') +
+          '</div>' +
+          '<button type="button" class="audio-btn" data-restart-course="1">🔄 重头再玩</button>' +
+        '</div>';
+    } else if (courseSaveRec.retry_rounds && courseSaveRec.retry_rounds.length) {
+      resumeBannerHtml =
+        '<div class="resume-restore-banner" style="background:var(--gold-soft);border-color:var(--gold);">' +
+          '<div>🌱 存档温和巩固提示：宝贝曾在第 <strong>' + courseSaveRec.retry_rounds.join("、") + '</strong> 题犹豫过，不扣星可随时点题号重温！</div>' +
+          '<button type="button" class="audio-btn" data-restart-course="1">🔄 重头再玩</button>' +
+        '</div>';
+    }
+
     container.innerHTML =
       '<div class="studio-split">' +
         '<aside class="catalog-sidebar" aria-label="9 门 KPG1 启蒙课程列表">' +
@@ -2519,6 +3764,9 @@ JS_APP = r"""
             '<div class="stage-title-group">' +
               '<h3>' +
                 esc(course.title_zh) +
+                (courseSaveRec.best_stars > 0
+                  ? ' <span class="gold-stars-inline">' + "★".repeat(courseSaveRec.best_stars) + "☆".repeat(3 - courseSaveRec.best_stars) + '</span>'
+                  : '') +
                 (course.is_new ? ' <span class="badge badge-new">V10 新增课程</span>' : ' <span class="badge badge-home">首批经典课</span>') +
               '</h3>' +
               '<p>' + esc(course.intro_text || course.subtitle_zh || "鼠标点击选项卡，或用键盘 ↑↓ / Enter（及右侧仿真拨轮按钮）答题体验！") + '</p>' +
@@ -2533,9 +3781,10 @@ JS_APP = r"""
                   '" data-audio-title="' + esc(course.title_zh + " · 开场引导") +
                   '" data-audio-sub="' + esc(course.intro_text || "") + '">🎬 播放开场引导</button>'
                 : '') +
-              '<button type="button" class="audio-btn" id="btn-reset-course">🔄 重置进度</button>' +
+              '<button type="button" class="audio-btn" id="btn-reset-course">🔄 重头再玩</button>' +
             '</div>' +
           '</div>' +
+          resumeBannerHtml +
           stageBody +
           (slotButtons
             ? '<div class="slots-audition-strip"><span style="font-size:12px;color:var(--ink-500);font-weight:700;">5 槽结算反馈语音直通试听：</span>' + slotButtons + '</div>'
@@ -2571,7 +3820,9 @@ JS_APP = r"""
     if (isCorrect) {
       STATE.roundSolved[rKey] = true;
       STATE.roundTries = 0;
-      var allDone = countCourseSolved(course) >= rounds.length;
+      STATE.courseRestoredRound = 0;
+      var saveRes = recordCourseAnswer(course, STATE.roundIdx, true);
+      var allDone = saveRes.cleared || countCourseSolved(course) >= rounds.length;
       if (allDone && fb.clear && fb.clear.audio) {
         playSingle(fb.clear.audio, course.title_zh + " · 课程通关！", fb.clear.text || "恭喜完成全部题目！");
       } else if (fb.correct && fb.correct.audio) {
@@ -2583,14 +3834,16 @@ JS_APP = r"""
       var toastAfter = document.getElementById("course-feedback-toast");
       if (toastAfter) {
         toastAfter.className = "course-feedback-toast visible good";
+        var starTxt = saveRes.earnedStars > 0 ? (" 点亮 " + "★".repeat(saveRes.earnedStars) + " 金星，已自动写入当前存档槽！") : "";
         toastAfter.innerHTML =
-          '<span>' + (allDone ? "🏆 太棒啦！本门课程全部通关！" : "🌟 答对啦！" + esc((fb.correct && fb.correct.text) || "观察得真仔细！")) + '</span>' +
+          '<span>' + (allDone ? ("🏆 太棒啦！本门课程全部通关！" + starTxt) : "🌟 答对啦！" + esc((fb.correct && fb.correct.text) || "观察得真仔细！")) + '</span>' +
           (STATE.roundIdx + 1 < rounds.length
             ? '<button type="button" class="audio-btn primary-voice" data-course-nav="1">下一题 →</button>'
             : '');
       }
     } else {
       STATE.roundTries += 1;
+      recordCourseAnswer(course, STATE.roundIdx, false);
       var useReveal = STATE.roundTries >= 2 && fb.reveal && fb.reveal.audio;
       var clipObj = useReveal ? fb.reveal : fb.retry;
       if (clipObj && clipObj.audio) {
@@ -2655,8 +3908,28 @@ JS_APP = r"""
     if (STATE.pageIdx >= pages.length) STATE.pageIdx = 0;
     var page = pages[STATE.pageIdx] || {};
 
+    var slot = getActiveSlot();
+    var bookSaveRec = slot.books[book.id] || { resume_page: 0, finished_count: 0, revealed_pages: [], branches_chosen: [], endings_seen: [] };
+
     var shelfHtml = books.map(function (b, idx) {
       var act = idx === STATE.bookIdx ? " active" : "";
+      var bRec = slot.books[b.id] || {};
+      var bPagesLen = b.pages ? b.pages.length : 0;
+      var bResume = Number(bRec.resume_page) || 0;
+      var bFin = Number(bRec.finished_count) || 0;
+      var bTotalKpb = (b.pages || []).filter(function (p) { return Boolean(p.interaction); }).length;
+      var bRevCnt = Array.isArray(bRec.revealed_pages) ? bRec.revealed_pages.length : 0;
+
+      var saveBadges = "";
+      if (bResume >= 2) {
+        saveBadges += '<span class="badge badge-new">📖 续读第 ' + bResume + '/' + bPagesLen + ' 页</span> ';
+      } else if (bFin > 0) {
+        saveBadges += '<span class="badge badge-home">✅ 已读完 ' + bFin + ' 次</span> ';
+      }
+      if (bTotalKpb > 0 && bRevCnt > 0) {
+        saveBadges += '<span class="badge badge-magic">✨ 机关 ' + bRevCnt + '/' + bTotalKpb + '</span> ';
+      }
+
       var tagBadges = (b.tags || []).map(function (t) {
         var cls = "badge-care";
         if (t.indexOf("机关") !== -1 || t.indexOf("互动") !== -1) cls = "badge-magic";
@@ -2673,8 +3946,9 @@ JS_APP = r"""
             (b.is_new ? '<span class="badge badge-new">新书</span>' : '') +
           '</div>' +
           '<div class="catalog-item-sub">' +
-            '<span>ID ' + esc(b.content_id || b.id) + ' · ' + (b.pages ? b.pages.length : 0) + ' 页</span>' +
+            '<span>ID ' + esc(b.content_id || b.id) + ' · ' + bPagesLen + ' 页</span>' +
           '</div>' +
+          (saveBadges ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">' + saveBadges + '</div>' : '') +
           '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">' + tagBadges + '</div>' +
         '</button>'
       );
@@ -2687,10 +3961,13 @@ JS_APP = r"""
       shownImage = page.mono_image;
     }
 
+    var pageUnlockedForever = Array.isArray(bookSaveRec.revealed_pages) && bookSaveRec.revealed_pages.indexOf(Number(page.number)) !== -1;
+
     var pageDotsHtml = pages.map(function (p, pIdx) {
-      var cls = "round-dot" + (pIdx === STATE.pageIdx ? " current" : "");
+      var pUnl = Array.isArray(bookSaveRec.revealed_pages) && bookSaveRec.revealed_pages.indexOf(Number(p.number)) !== -1;
+      var cls = "round-dot" + (pIdx === STATE.pageIdx ? " current" : (pUnl ? " solved" : ""));
       var suffix = "";
-      if (p.interaction) suffix = "✨";
+      if (p.interaction) suffix = pUnl ? "✨✓" : "✨";
       else if (p.branches && p.branches.length) suffix = "🔀";
       else if (p.questions && p.questions.length) suffix = "❓";
       return '<button type="button" class="' + cls + '" style="width:auto;padding:0 8px;" data-goto-page-idx="' + pIdx + '">P' + p.number + suffix + '</button>';
@@ -2711,7 +3988,10 @@ JS_APP = r"""
 
       interactionHtml =
         '<div class="kpb4-action-panel">' +
-          '<h4>✨ KPB2 v4 页内魔法机关页（动作：<code>' + esc(actKind) + '</code>）</h4>' +
+          '<h4 style="justify-content:space-between;flex-wrap:wrap;">' +
+            '<span>✨ KPB2 v4 页内魔法机关页（动作：<code>' + esc(actKind) + '</code>）</span>' +
+            (pageUnlockedForever ? '<span class="badge badge-home">✨ 机关已解锁</span>' : '<span class="badge badge-mono">待探索收集</span>') +
+          '</h4>' +
           '<div style="font-size:13px;color:var(--ink-700);">' +
             esc(page.interaction.hint_zh || "在真机上做对应动作（或在睡前/关体感时转动拨轮）即可揭示隐藏变化画面！") +
           '</div>' +
@@ -2720,7 +4000,7 @@ JS_APP = r"""
           '</button>' +
           (STATE.pageRevealed
             ? '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:8px;">' +
-                '<span class="badge badge-home">✓ 已揭示 after_reveal 变化画面</span>' +
+                '<span class="badge badge-home">✓ 已揭示 after_reveal 变化画面 · 已记入收集册</span>' +
                 '<button type="button" class="audio-btn" id="btn-toggle-before-after">' +
                   (STATE.pageShowBefore ? "👁️ 切回变化后 (after_reveal)" : "👁️ 对比互动前原图 (before)") +
                 '</button>' +
@@ -2786,6 +4066,15 @@ JS_APP = r"""
 
     var nextDisabled = (page.next_page === "end") || (page.next_page === null && STATE.pageIdx >= pages.length - 1);
 
+    var bookResumeBannerHtml = "";
+    if (STATE.bookRestoredPage >= 2) {
+      bookResumeBannerHtml =
+        '<div class="resume-restore-banner">' +
+          '<div>📌 已从存档续读恢复至第 ' + STATE.bookRestoredPage + ' / ' + pages.length + ' 页</div>' +
+          '<button type="button" class="audio-btn" data-restart-book="1">⏮ 从第 1 页重读</button>' +
+        '</div>';
+    }
+
     container.innerHTML =
       '<div class="filter-bar">' + filterBarHtml + '</div>' +
       '<div class="studio-split">' +
@@ -2796,7 +4085,9 @@ JS_APP = r"""
         '<section class="stage-card">' +
           '<div class="stage-toolbar">' +
             '<div class="stage-title-group">' +
-              '<h3>📖 ' + esc(book.title_zh) + '</h3>' +
+              '<h3>📖 ' + esc(book.title_zh) +
+                (bookSaveRec.finished_count > 0 ? ' <span class="badge badge-home">✅ 已读完 ' + bookSaveRec.finished_count + ' 次</span>' : '') +
+              '</h3>' +
               '<p>' + esc(book.note || "翻页同步播放普通话朗读；支持分支跳转、页内问答与 KPB2 v4 摇一摇/翻转/拨轮揭示！") + '</p>' +
             '</div>' +
             '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
@@ -2813,6 +4104,7 @@ JS_APP = r"""
                 : '') +
             '</div>' +
           '</div>' +
+          bookResumeBannerHtml +
           '<div class="book-reader-layout">' +
             '<div>' +
               renderEpdFrame({
@@ -2881,6 +4173,8 @@ JS_APP = r"""
     STATE.pageIdx = nextIdx;
     STATE.pageRevealed = false;
     STATE.pageShowBefore = false;
+    STATE.bookRestoredPage = 0;
+    recordBookPageVisit(book, STATE.pageIdx);
     renderTab4();
     var newPage = pages[STATE.pageIdx];
     if (autoSpeak && STATE.autoNarrate && newPage && newPage.audio) {
@@ -2904,6 +4198,7 @@ JS_APP = r"""
 
     STATE.pageRevealed = true;
     STATE.pageShowBefore = false;
+    recordBookKpb4Unlock(book, page.number, actKind);
     renderTab4();
 
     var frameEl = document.getElementById("book-epd-frame");
@@ -3114,9 +4409,213 @@ JS_APP = r"""
       '</div>';
   }
 
+  /* ---------------- TAB 6: Memory & Save Center (3-Column Dashboard) ---------------- */
+  function renderTab6() {
+    var container = document.getElementById("panel-saves");
+    if (!container) return;
+    var activeSlot = getActiveSlot();
+    var m = getSlotMetrics(activeSlot);
+
+    var noticeHtml = "";
+    if (STATE.saveNotice) {
+      var isGood = STATE.saveNoticeTone !== "gentle";
+      noticeHtml =
+        '<div class="course-feedback-toast visible ' + (isGood ? "good" : "gentle") + '" style="margin-top:0;margin-bottom:16px;">' +
+          '<span>' + esc(STATE.saveNotice) + '</span>' +
+          '<button type="button" class="audio-btn" id="btn-dismiss-save-notice">知道了</button>' +
+        '</div>';
+    }
+
+    var slotCardsHtml = SLOT_DEFS.map(function (d) {
+      var sObj = ARCHIVE.slots[String(d.slot)] || createEmptySlot(d);
+      var sm = getSlotMetrics(sObj);
+      var isAct = ARCHIVE.active_slot === d.slot;
+      var ageOpts = AGE_BAND_OPTIONS.map(function (ao) {
+        var sel = (sObj.profile && sObj.profile.age_band === ao.key) ? " selected" : "";
+        return '<option value="' + esc(ao.key) + '"' + sel + '>' + esc(ao.label) + '</option>';
+      }).join("");
+      var tempOpts = TEMP_OPTIONS.map(function (to) {
+        var sel = (sObj.profile && sObj.profile.temperament === to.key) ? " selected" : "";
+        return '<option value="' + esc(to.key) + '"' + sel + '>' + esc(to.label) + '</option>';
+      }).join("");
+
+      return (
+        '<div class="slot-summary-card' + (isAct ? " active-slot" : "") + '">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<strong style="font-size:15px;">' + esc(d.label) + '</strong>' +
+            (isAct
+              ? '<span class="badge badge-home">当前使用中 · seq #' + (sObj.seq || 1) + '</span>'
+              : '<button type="button" class="audio-btn primary-voice" data-switch-save-slot="' + d.slot + '">切换至此槽</button>') +
+          '</div>' +
+          '<div style="font-size:12.5px;color:var(--ink-700);display:flex;flex-wrap:wrap;gap:8px;">' +
+            '<span>⭐ <strong>' + sm.totalStars + '</strong> 星</span>' +
+            '<span>· 🎓 <strong>' + sm.clearedCourses + '</strong> 课通关</span>' +
+            '<span>· 📖 <strong>' + sm.finishedBooks + '</strong> 读完 / <strong>' + sm.resumeBooks + '</strong> 续读</span>' +
+            '<span>· 🏅 <strong>' + sm.stickerCount + '/25</strong> 贴纸</span>' +
+          '</div>' +
+          '<div class="slot-profile-row">' +
+            '<label>年龄段 <select data-slot-age="' + d.slot + '">' + ageOpts + '</select></label>' +
+            '<label>性格 <select data-slot-temp="' + d.slot + '">' + tempOpts + '</select></label>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join("");
+
+    var wipeAreaHtml = STATE.wipeConfirmPending
+      ? (
+          '<div class="wipe-confirm-box">' +
+            '<div style="font-weight:800;margin-bottom:8px;">⚠️ 二次确认：确定清空「' + esc(activeSlot.label) + '」中的星级、书签、贴纸与喜好记忆吗？（年龄段与性格配置将安全保留）</div>' +
+            '<div style="display:flex;gap:8px;">' +
+              '<button type="button" class="audio-btn primary-voice" id="btn-confirm-wipe-slot" style="background:#b03526;border-color:#b03526;">确认清空当前槽</button>' +
+              '<button type="button" class="audio-btn" id="btn-cancel-wipe-slot">取消保留</button>' +
+            '</div>' +
+          '</div>'
+        )
+      : '<button type="button" class="save-op-btn danger-wipe" id="btn-wipe-slot-memory">🧹 家长清空当前槽记忆（二次确认保护）</button>';
+
+    var courseRowsHtml = (DATA.courses || []).map(function (c) {
+      var rec = activeSlot.courses[c.id] || {};
+      var st = Number(rec.best_stars) || 0;
+      var resRound = Number(rec.resume_round) || 0;
+      var rTotal = (c.rounds || []).length;
+      var retries = Array.isArray(rec.retry_rounds) ? rec.retry_rounds : [];
+      return (
+        '<div class="panorama-progress-row">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">' +
+              '<span>🎓 ' + esc(c.title_zh) + '</span>' +
+              '<span class="gold-stars-inline">' + "★".repeat(st) + "☆".repeat(3 - st) + '</span>' +
+            '</div>' +
+            '<div style="font-size:12px;color:var(--ink-500);margin-top:2px;">' +
+              (resRound >= 1
+                ? '<span style="color:var(--accent);font-weight:800;">📌 断点：第 ' + resRound + ' / ' + rTotal + ' 题</span>'
+                : (st > 0 ? '<span style="color:var(--sage);font-weight:700;">✅ 已通关 ' + (rec.cleared_count || 1) + ' 次</span>' : '尚未开始（共 ' + rTotal + ' 题）')) +
+              (retries.length ? ' · <span style="color:#8a5d05;">🌱 待巩固：第 ' + retries.join("、") + ' 题</span>' : '') +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="audio-btn" data-jump-course-id="' + esc(c.id) + '">' + (resRound >= 1 ? "↪ 续学" : "↪ 进入") + '</button>' +
+        '</div>'
+      );
+    }).join("");
+
+    var bookRowsHtml = (DATA.books || []).map(function (b) {
+      var rec = activeSlot.books[b.id] || {};
+      var pTotal = (b.pages || []).length;
+      var resPage = Number(rec.resume_page) || 0;
+      var finCnt = Number(rec.finished_count) || 0;
+      var kpbTotal = (b.pages || []).filter(function (p) { return Boolean(p.interaction); }).length;
+      var kpbGot = Array.isArray(rec.revealed_pages) ? rec.revealed_pages.length : 0;
+      var endTotal = Math.max(1, (b.pages || []).filter(function (p) { return p.next_page === "end"; }).length);
+      var endGot = Array.isArray(rec.endings_seen) ? rec.endings_seen.length : 0;
+      return (
+        '<div class="panorama-progress-row">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-weight:800;font-size:14px;">📖 ' + esc(b.title_zh) + '</div>' +
+            '<div style="font-size:12px;color:var(--ink-500);margin-top:2px;display:flex;flex-wrap:wrap;gap:6px;">' +
+              (resPage >= 2
+                ? '<span style="color:var(--accent);font-weight:800;">📖 续读第 ' + resPage + '/' + pTotal + ' 页</span>'
+                : (finCnt > 0 ? '<span style="color:var(--sage);font-weight:700;">✅ 已读完 ' + finCnt + ' 次</span>' : '<span>待共读（' + pTotal + ' 页）</span>')) +
+              (kpbTotal > 0 ? '<span>· ✨ 机关 ' + kpbGot + '/' + kpbTotal + '</span>' : '') +
+              ((b.filter_keys || []).indexOf("branch") !== -1 ? '<span>· 🌿 分支结局 ' + endGot + '/' + endTotal + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="audio-btn" data-jump-book-id="' + esc(b.id) + '">' + (resPage >= 2 ? "↪ 续读" : "↪ 阅读") + '</button>' +
+        '</div>'
+      );
+    }).join("");
+
+    var prefs = activeSlot.preferences || [];
+    var prefsHtml = prefs.length
+      ? '<div class="pref-tags-wrap">' + prefs.map(function (p) {
+          return '<span class="pref-tag-pill" title="来源：' + esc(p.source_zh || "绘本互动") + ' · ' + esc(p.updated_at || "") + '">' + esc(p.topic_zh) + '：' + esc(p.label_zh) + '</span>';
+        }).join("") + '</div>'
+      : '<div style="font-size:13px;color:var(--ink-500);">暂未记录宝贝喜好——前往「绘本阅读器」做一次喜好选择或分支选择，团团就会记住啦！</div>';
+
+    var stickersHtml = STICKERS_25.map(function (st) {
+      var unl = Boolean(activeSlot.stickers && activeSlot.stickers[st.id]);
+      return (
+        '<div class="sticker-cell' + (unl ? " unlocked" : "") + '" title="' + esc(st.name + "：" + st.desc + (unl ? "（已点亮）" : "（待解锁）")) + '">' +
+          '<div class="st-emoji">' + st.emoji + '</div>' +
+          '<div class="st-name">' + esc(st.name) + '</div>' +
+        '</div>'
+      );
+    }).join("");
+
+    var td = activeSlot.today || {};
+    var gr = activeSlot.growth || {};
+
+    container.innerHTML =
+      '<div class="section-banner">' +
+        '<div>' +
+          '<h2>💾 团团记忆与家庭三槽存档中心（对应固件 PetAtomicLedger + PetSaveArchive）</h2>' +
+          '<p>实时同步课程断点续玩、绘本页码续读、KPB2 v4 机关收集、宝贝喜好记忆与 25 枚成长贴纸，支持带 CRC32 校验的 JSON 备份导出与恢复。</p>' +
+        '</div>' +
+        '<span class="badge badge-home">当前激活：' + esc(activeSlot.label) + ' · 累计 ' + m.totalStars + '★ · 贴纸 ' + m.stickerCount + '/25</span>' +
+      '</div>' +
+      noticeHtml +
+      '<div class="save-center-grid">' +
+        '<section class="save-panel-card" aria-label="存档槽管理与备份恢复">' +
+          '<h3><span>👨‍👩‍👧 3 档家庭存档槽管理</span><span class="badge badge-mono">KSAV v1</span></h3>' +
+          slotCardsHtml +
+          '<div class="save-ops-stack">' +
+            '<button type="button" class="save-op-btn demo-preset" id="btn-load-demo-save">✨ 一键载入丰富陪伴演示存档（秒看中期多星/多贴纸/多书签）</button>' +
+            '<button type="button" class="save-op-btn" id="btn-export-save-json">📤 导出存档文件 (.json · 含 CRC32 校验)</button>' +
+            '<button type="button" class="save-op-btn" id="btn-import-save-json">📥 导入恢复存档文件 (.json)</button>' +
+            wipeAreaHtml +
+          '</div>' +
+        '</section>' +
+
+        '<section class="save-panel-card" aria-label="断点书签与星级全景看板">' +
+          '<h3><span>🎓 9 门启蒙课程 · 星级与断点书签</span><span class="badge badge-home">' + m.clearedCourses + ' / ' + (DATA.courses ? DATA.courses.length : 9) + ' 通关</span></h3>' +
+          '<div class="panorama-progress-list">' + courseRowsHtml + '</div>' +
+          '<h3 style="margin-top:6px;"><span>📖 12 本互动绘本 · 页码书签与机关收集</span><span class="badge badge-magic">续读 ' + m.resumeBooks + ' · 已读 ' + m.finishedBooks + '</span></h3>' +
+          '<div class="panorama-progress-list">' + bookRowsHtml + '</div>' +
+        '</section>' +
+
+        '<section class="save-panel-card" aria-label="团团三层结构化记忆与25枚贴纸册">' +
+          '<h3><span>🧠 团团三层结构化陪伴记忆</span><span class="badge badge-care">零录音 · 纯枚举安全账本</span></h3>' +
+          '<div style="background:var(--bg-elevated);border:1px solid var(--line-soft);border-radius:14px;padding:12px;">' +
+            '<div style="font-size:13px;font-weight:800;margin-bottom:6px;">① Today 今日互动 &amp; 照顾模拟打卡</div>' +
+            '<div style="font-size:12.5px;color:var(--ink-700);margin-bottom:8px;">' +
+              '🍙 喂食 <strong>' + (td.feeds || 0) + '</strong> · 🫧 洗护刷牙 <strong>' + (td.teeth || 0) + '</strong> · 🌙 哄睡 <strong>' + (td.lulls || 0) + '</strong> · 📖 读绘本 <strong>' + (td.books || 0) + '</strong> · 🎲 闯关 <strong>' + (td.games || 0) + '</strong> · 💛 心意选择 <strong>' + (td.choices || 0) + '</strong>' +
+            '</div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+              '<button type="button" class="audio-btn" data-quick-care="feed">🍙 模拟喂食 +1</button>' +
+              '<button type="button" class="audio-btn" data-quick-care="hygiene">🪥 洗澡刷牙习惯 +1</button>' +
+              '<button type="button" class="audio-btn" data-quick-care="sleep">🌙 晚安哄睡陪伴 +1</button>' +
+            '</div>' +
+          '</div>' +
+          '<div style="background:var(--bg-elevated);border:1px solid var(--line-soft);border-radius:14px;padding:12px;">' +
+            '<div style="font-size:13px;font-weight:800;margin-bottom:6px;">② Preferences 团团记住的宝贝喜好（' + prefs.length + ' / 16 槽）</div>' +
+            prefsHtml +
+          '</div>' +
+          '<div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+              '<strong style="font-size:14px;">③ Growth 里程碑（陪伴 ' + (gr.active_days || 1) + ' 天）&amp; 25 枚成长贴纸收集册</strong>' +
+              '<span class="badge badge-mono">' + m.stickerCount + ' / 25 枚</span>' +
+            '</div>' +
+            '<div class="sticker-album-grid">' + stickersHtml + '</div>' +
+          '</div>' +
+          '<div class="arch-spec-box">' +
+            '<strong>🛡️ 真机固件双层掉电安全存档与隐私铁律（ADR-012）：</strong><br>' +
+            '• <strong>第一层实时账本</strong>：<code>PetAtomicLedger (1924B)</code> 紧凑定长结构，聚合照顾状态、3 层记忆与 25 枚贴纸位图；<br>' +
+            '• <strong>第二层掉电安全归档</strong>：<code>PetSaveArchive</code> 采用 <code>KSAV</code> A/B 双槽乒乓原子轮写 + <code>32-bit monotonic seq</code> + <code>CRC32</code> 完整性校验，掉电损坏自动回退上一完好代，并支持导出 <code>/sdcard/saves/slot_1..3.ksav</code> 跨机备份；<br>' +
+            '• <strong>儿童隐私硬边界</strong>：<code>Voice / Network</code> 模块对存档零写权限，仅存离散枚举/题号/页码/星级位图，<strong>零原始录音留存、零自由文本落盘</strong>。' +
+          '</div>' +
+        '</section>' +
+      '</div>';
+  }
+
   /* ---------------- Tab Switching & Full Render ---------------- */
   function switchTab(tabName) {
     STATE.activeTab = tabName;
+    if (tabName === "courses") {
+      var curC = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx] || DATA.courses[0];
+      if (curC) syncCourseStateFromSave(curC, true);
+    } else if (tabName === "books") {
+      var curB = (STATE.visibleBooks || DATA.books)[STATE.bookIdx] || DATA.books[0];
+      if (curB) syncBookStateFromSave(curB, true);
+    }
     var btns = document.querySelectorAll(".main-tab-btn");
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
@@ -3132,11 +4631,13 @@ JS_APP = r"""
   }
 
   function renderActiveTab() {
+    renderGlobalSaveBar();
     if (STATE.activeTab === "screens") renderTab1();
     else if (STATE.activeTab === "games") renderTab2();
     else if (STATE.activeTab === "courses") renderTab3();
     else if (STATE.activeTab === "books") renderTab4();
     else if (STATE.activeTab === "voices") renderTab5();
+    else if (STATE.activeTab === "saves") renderTab6();
   }
 
   /* ---------------- Event Delegation & Keyboard Support ---------------- */
@@ -3242,11 +4743,9 @@ JS_APP = r"""
     var selCourse = target.closest("[data-select-course]");
     if (selCourse) {
       STATE.courseIdx = Number(selCourse.getAttribute("data-select-course"));
-      STATE.roundIdx = 0;
-      STATE.optionFocus = 0;
-      STATE.roundTries = 0;
-      renderTab3();
       var pickedCourse = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx];
+      syncCourseStateFromSave(pickedCourse, true);
+      renderTab3();
       if (pickedCourse && pickedCourse.intro_audio) {
         playSingle(pickedCourse.intro_audio, pickedCourse.title_zh + " · 开场引导", pickedCourse.intro_text || "");
       }
@@ -3258,8 +4757,10 @@ JS_APP = r"""
       STATE.roundIdx = Number(selRound.getAttribute("data-select-round"));
       STATE.optionFocus = 0;
       STATE.roundTries = 0;
-      renderTab3();
+      STATE.courseRestoredRound = 0;
       var cNow = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx];
+      if (cNow) recordCourseBookmark(cNow, STATE.roundIdx);
+      renderTab3();
       var rNow = cNow && cNow.rounds ? cNow.rounds[STATE.roundIdx] : null;
       if (rNow && rNow.prompt_audio) {
         playSingle(rNow.prompt_audio, cNow.title_zh + " · 第" + (STATE.roundIdx + 1) + "题", rNow.prompt_text || "");
@@ -3275,6 +4776,8 @@ JS_APP = r"""
         STATE.roundIdx = Math.max(0, Math.min(cObj.rounds.length - 1, STATE.roundIdx + delta));
         STATE.optionFocus = 0;
         STATE.roundTries = 0;
+        STATE.courseRestoredRound = 0;
+        recordCourseBookmark(cObj, STATE.roundIdx);
         renderTab3();
         var nextR = cObj.rounds[STATE.roundIdx];
         if (nextR && nextR.prompt_audio) {
@@ -3299,14 +4802,9 @@ JS_APP = r"""
       return;
     }
 
-    if (target.closest("#btn-reset-course")) {
+    if (target.closest("#btn-reset-course") || target.closest("[data-restart-course]")) {
       var cReset = (STATE.visibleCourses || DATA.courses)[STATE.courseIdx];
-      if (cReset && cReset.rounds) {
-        cReset.rounds.forEach(function (_r, rI) { delete STATE.roundSolved[cReset.id + ":" + rI]; });
-      }
-      STATE.roundIdx = 0;
-      STATE.optionFocus = 0;
-      STATE.roundTries = 0;
+      resetCourseBookmarkAndRun(cReset);
       renderTab3();
       return;
     }
@@ -3321,9 +4819,10 @@ JS_APP = r"""
     if (bFilter) {
       STATE.bookFilter = bFilter.getAttribute("data-book-filter");
       STATE.bookIdx = 0;
-      STATE.pageIdx = 0;
-      STATE.pageRevealed = false;
-      STATE.branchStack = [];
+      var firstFiltered = DATA.books.filter(function (b) {
+        return bookMatches(b, STATE.query.trim()) && bookHasFilter(b, STATE.bookFilter);
+      })[0];
+      syncBookStateFromSave(firstFiltered, true);
       renderTab4();
       return;
     }
@@ -3331,15 +4830,27 @@ JS_APP = r"""
     var selBook = target.closest("[data-select-book]");
     if (selBook) {
       STATE.bookIdx = Number(selBook.getAttribute("data-select-book"));
-      STATE.pageIdx = 0;
-      STATE.pageRevealed = false;
-      STATE.pageShowBefore = false;
-      STATE.branchStack = [];
-      renderTab4();
       var bNow = (STATE.visibleBooks || DATA.books)[STATE.bookIdx];
-      var p0 = bNow && bNow.pages ? bNow.pages[0] : null;
-      if (STATE.autoNarrate && p0 && p0.audio) {
-        playSingle(p0.audio, bNow.title_zh + " · 第" + p0.number + "页", p0.text || "");
+      syncBookStateFromSave(bNow, true);
+      renderTab4();
+      var pStart = bNow && bNow.pages ? bNow.pages[STATE.pageIdx] : null;
+      if (STATE.autoNarrate && pStart && pStart.audio) {
+        playSingle(pStart.audio, bNow.title_zh + " · 第" + pStart.number + "页", pStart.text || "");
+      }
+      return;
+    }
+
+    if (target.closest("[data-restart-book]")) {
+      var bRestart = (STATE.visibleBooks || DATA.books)[STATE.bookIdx];
+      if (bRestart) {
+        var bRecR = ensureBookRec(getActiveSlot(), bRestart.id);
+        bRecR.resume_page = 0;
+        STATE.pageIdx = 0;
+        STATE.pageRevealed = false;
+        STATE.pageShowBefore = false;
+        STATE.bookRestoredPage = 0;
+        persistArchive("《" + bRestart.title_zh + "》从第 1 页重读");
+        renderTab4();
       }
       return;
     }
@@ -3349,8 +4860,10 @@ JS_APP = r"""
       STATE.pageIdx = Number(gotoP.getAttribute("data-goto-page-idx"));
       STATE.pageRevealed = false;
       STATE.pageShowBefore = false;
-      renderTab4();
+      STATE.bookRestoredPage = 0;
       var bCur = (STATE.visibleBooks || DATA.books)[STATE.bookIdx];
+      if (bCur) recordBookPageVisit(bCur, STATE.pageIdx);
+      renderTab4();
       var pCur = bCur && bCur.pages ? bCur.pages[STATE.pageIdx] : null;
       if (STATE.autoNarrate && pCur && pCur.audio) {
         playSingle(pCur.audio, bCur.title_zh + " · 第" + pCur.number + "页", pCur.text || "");
@@ -3396,10 +4909,13 @@ JS_APP = r"""
       var br = pg && pg.branches ? pg.branches[bIdx] : null;
       if (bk && br) {
         STATE.branchStack.push(STATE.pageIdx);
+        recordBookBranchRoute(bk, pg ? pg.number : 1, br);
         var destIdx = findPageIdxByNumber(bk.pages, br.target_page);
         if (destIdx !== -1) {
           STATE.pageIdx = destIdx;
           STATE.pageRevealed = false;
+          STATE.bookRestoredPage = 0;
+          recordBookPageVisit(bk, destIdx);
           renderTab4();
           var destPage = bk.pages[destIdx];
           var clip = br.audio || (destPage && destPage.audio);
@@ -3430,6 +4946,12 @@ JS_APP = r"""
       var qObj = pgQ && pgQ.questions ? pgQ.questions[qI] : null;
       var optObj = qObj && qObj.options ? qObj.options[oI] : null;
       if (qObj && optObj) {
+        var isPrefQuestion = (qObj.kind === "like" || qObj.answer_index === null || qObj.answer_index === undefined);
+        if (isPrefQuestion && bkQ) {
+          var topicSlot = qObj.like_topic || ("like_" + bkQ.id + "_p" + (pgQ ? pgQ.number : 1));
+          var topicTitle = TOPIC_LABELS_ZH[qObj.like_topic] || (qObj.prompt ? qObj.prompt.replace(/[？?！!。]/g, "") : ("《" + bkQ.title_zh + "》心意选择"));
+          recordChildPreference(topicSlot, topicTitle, optObj.key || String(oI), optObj.label, bkQ.title_zh);
+        }
         if (optObj.audio) {
           playSingle(optObj.audio, "绘本问答：" + optObj.label, qObj.prompt || "");
         } else {
@@ -3437,9 +4959,9 @@ JS_APP = r"""
         }
         var fbBox = document.getElementById("book-quiz-feedback-" + qI);
         if (fbBox) {
-          if (qObj.kind === "like" || qObj.answer_index === null || qObj.answer_index === undefined) {
+          if (isPrefQuestion) {
             fbBox.style.color = "var(--sage)";
-            fbBox.textContent = "💛 团团记住了你的选择：“" + optObj.label + "”！";
+            fbBox.textContent = "💛 团团已记入喜好记忆表：“" + optObj.label + "”！";
           } else if (optObj.is_correct || oI === qObj.answer_index) {
             fbBox.style.color = "var(--sage)";
             fbBox.textContent = "🌟 答对啦！正是“" + optObj.label + "”！";
@@ -3449,6 +4971,98 @@ JS_APP = r"""
           }
         }
       }
+      return;
+    }
+
+    var slotSwitchBtn = target.closest("[data-switch-save-slot]");
+    if (slotSwitchBtn) {
+      switchSaveSlot(Number(slotSwitchBtn.getAttribute("data-switch-save-slot")));
+      return;
+    }
+
+    var simGameStarBtn = target.closest("[data-sim-game-star]");
+    if (simGameStarBtn) {
+      var gsParts = simGameStarBtn.getAttribute("data-sim-game-star").split(":");
+      var gTitle = simGameStarBtn.getAttribute("data-sim-game-title") || "内置游戏";
+      recordGameStarsSim(gsParts[0], gTitle, Number(gsParts[1]) || 1);
+      renderTab2();
+      updatePlayingHighlights();
+      return;
+    }
+
+    var jumpCourseBtn = target.closest("[data-jump-course-id]");
+    if (jumpCourseBtn) {
+      var targetCid = jumpCourseBtn.getAttribute("data-jump-course-id");
+      STATE.query = "";
+      var sInp = document.getElementById("global-search-input");
+      if (sInp) sInp.value = "";
+      var cFoundIdx = (DATA.courses || []).findIndex(function (c) { return c.id === targetCid; });
+      if (cFoundIdx !== -1) STATE.courseIdx = cFoundIdx;
+      switchTab("courses");
+      return;
+    }
+
+    var jumpBookBtn = target.closest("[data-jump-book-id]");
+    if (jumpBookBtn) {
+      var targetBid = jumpBookBtn.getAttribute("data-jump-book-id");
+      STATE.query = "";
+      STATE.bookFilter = "all";
+      var sInpB = document.getElementById("global-search-input");
+      if (sInpB) sInpB.value = "";
+      var bFoundIdx = (DATA.books || []).findIndex(function (b) { return b.id === targetBid; });
+      if (bFoundIdx !== -1) STATE.bookIdx = bFoundIdx;
+      switchTab("books");
+      return;
+    }
+
+    var quickCareBtn = target.closest("[data-quick-care]");
+    if (quickCareBtn) {
+      recordQuickCareSim(quickCareBtn.getAttribute("data-quick-care"));
+      renderTab6();
+      return;
+    }
+
+    if (target.closest("#btn-load-demo-save")) {
+      loadRichDemoPreset();
+      renderTab6();
+      return;
+    }
+
+    if (target.closest("#btn-export-save-json")) {
+      exportSaveArchiveJson();
+      return;
+    }
+
+    if (target.closest("#btn-import-save-json")) {
+      var fInput = document.getElementById("input-import-save-file");
+      if (fInput) {
+        fInput.value = "";
+        fInput.click();
+      }
+      return;
+    }
+
+    if (target.closest("#btn-wipe-slot-memory")) {
+      STATE.wipeConfirmPending = true;
+      renderTab6();
+      return;
+    }
+
+    if (target.closest("#btn-cancel-wipe-slot")) {
+      STATE.wipeConfirmPending = false;
+      renderTab6();
+      return;
+    }
+
+    if (target.closest("#btn-confirm-wipe-slot")) {
+      wipeActiveSlotChildMemory();
+      renderTab6();
+      return;
+    }
+
+    if (target.closest("#btn-dismiss-save-notice")) {
+      STATE.saveNotice = "";
+      renderTab6();
       return;
     }
 
@@ -3523,6 +5137,32 @@ JS_APP = r"""
       saveCheckedVoices();
       renderTab5();
       updatePlayingHighlights();
+      return;
+    }
+    if (target.hasAttribute("data-slot-age")) {
+      var sAgeSlot = String(target.getAttribute("data-slot-age"));
+      if (ARCHIVE.slots[sAgeSlot]) {
+        ARCHIVE.slots[sAgeSlot].profile.age_band = target.value;
+        persistArchive("已更新槽位 " + sAgeSlot + " 年龄段为 " + target.value + " 岁");
+        renderTab6();
+      }
+      return;
+    }
+    if (target.hasAttribute("data-slot-temp")) {
+      var sTempSlot = String(target.getAttribute("data-slot-temp"));
+      if (ARCHIVE.slots[sTempSlot]) {
+        ARCHIVE.slots[sTempSlot].profile.temperament = target.value;
+        persistArchive("已更新槽位 " + sTempSlot + " 团团性格");
+        renderTab6();
+      }
+      return;
+    }
+    if (target.id === "input-import-save-file" && target.files && target.files[0]) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        importSaveArchiveJsonText(String(reader.result || ""));
+      };
+      reader.readAsText(target.files[0], "utf-8");
     }
   });
 
@@ -3640,7 +5280,14 @@ JS_APP = r"""
       });
     }
 
+    if (DATA.courses && DATA.courses[0]) {
+      syncCourseStateFromSave(DATA.courses[0], true);
+    }
+    if (DATA.books && DATA.books[0]) {
+      syncBookStateFromSave(DATA.books[0], true);
+    }
     renderHeaderStats();
+    renderGlobalSaveBar();
     updateGlobalSearchBadges();
     renderActiveTab();
   }
@@ -3708,10 +5355,11 @@ def render_portal_html(portal_data: dict) -> str:
       </div>
 
       <div id="stats-strip" class="stats-strip" aria-label="全景资产统计"></div>
+      <div id="global-save-bar" class="global-save-bar" role="region" aria-label="家庭三槽存档状态与快捷切换栏"></div>
     </div>
   </header>
 
-  <nav class="tabs-nav-bar" aria-label="五大检阅工作台切换">
+  <nav class="tabs-nav-bar" aria-label="六大检阅工作台切换">
     <div class="tabs-nav-inner" role="tablist">
       <button type="button" role="tab" class="main-tab-btn" data-tab="screens" aria-selected="true">
         1. 全景固件画面与操作引导
@@ -3738,6 +5386,10 @@ def render_portal_html(portal_data: dict) -> str:
         <span id="badge-count-voices" class="tab-count-badge">0</span>
         <span id="hit-badge-voices" class="tab-hit-badge"></span>
       </button>
+      <button type="button" role="tab" class="main-tab-btn" data-tab="saves" aria-selected="false">
+        6. 💾 记忆与存档中心
+        <span id="badge-count-saves" class="tab-count-badge">0★</span>
+      </button>
     </div>
   </nav>
 
@@ -3747,7 +5399,9 @@ def render_portal_html(portal_data: dict) -> str:
     <section id="panel-courses" class="tab-panel" role="tabpanel"></section>
     <section id="panel-books" class="tab-panel" role="tabpanel"></section>
     <section id="panel-voices" class="tab-panel" role="tabpanel"></section>
+    <section id="panel-saves" class="tab-panel" role="tabpanel"></section>
   </main>
+  <input id="input-import-save-file" type="file" accept=".json,application/json" style="display:none;" aria-hidden="true">
 
   <div class="audio-dock" role="region" aria-label="全局音频试听控制条">
     <button type="button" id="dock-play-toggle" class="dock-play-btn" title="播放 / 暂停">▶</button>

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
 import wave
@@ -18,6 +19,7 @@ from tools.build_v10_preview_portal import (
     check_js_syntax_with_node,
     collect_referenced_assets,
     extract_embedded_portal_data,
+    extract_inline_js_blocks,
     main as portal_cli_main,
     verify_portal_directory,
 )
@@ -247,6 +249,17 @@ def _populate_mock_preview_root(root: Path) -> None:
                             "before_image": "p4_end_b.png",
                             "after_reveal_image": "p5_after.png",
                         },
+                        "questions": [
+                            {
+                                "prompt": "你最喜欢哪个小动物？",
+                                "prompt_audio": "q_pet.wav",
+                                "like_topic": "favorite_animal",
+                                "options": [
+                                    {"key": "cat", "label": "小猫咪", "icon": "cat_icon.png", "audio": "opt_cat.wav", "like": True},
+                                    {"key": "dog", "label": "小狗", "icon": "dog_icon.png", "audio": "opt_dog.wav", "like": True},
+                                ],
+                            }
+                        ],
                     },
                 ],
             }
@@ -329,27 +342,46 @@ class TestV10PreviewPortal(unittest.TestCase):
             for expected_id in (
                 "global-search-input",
                 "stats-strip",
+                "global-save-bar",
                 "panel-screens",
                 "panel-games",
                 "panel-courses",
                 "panel-books",
                 "panel-voices",
+                "panel-saves",
+                "badge-count-saves",
+                "input-import-save-file",
                 "portal-data",
                 "lightbox-backdrop",
             ):
                 self.assertIn(expected_id, tracker.ids)
 
+            for save_marker in (
+                "tuantuan_v10_save_archive_v1",
+                "KSAV-WEB-V1",
+                "👶 宝贝存档 1",
+                "🧒 宝贝存档 2",
+                "🌟 访客存档 3",
+                "6. 💾 记忆与存档中心",
+                "PetAtomicLedger",
+                "PetSaveArchive",
+                "first_book",
+                "explorer",
+            ):
+                self.assertIn(save_marker, html_text)
+
             embedded = extract_embedded_portal_data(html_text)
             external = json.loads(json_path.read_text(encoding="utf-8"))
             self.assertEqual(embedded, external)
 
-            # Verify automatic cross-linking of game spoken rule & guide voice
+            # Verify automatic cross-linking of game spoken rule, game_id & guide voice
             by_id = {s["id"]: s for s in embedded["screens"]}
             self.assertEqual(by_id["game_addsub"]["rule_audio"], "media_assets/voices/660.wav")
+            self.assertEqual(by_id["game_addsub"]["game_id"], 60)
             self.assertIn("添上或拿走", by_id["game_addsub"]["rule_text"])
             self.assertEqual(by_id["guide_dial"]["guide_voice_audio"], "media_assets/voices/750.wav")
 
-            # Verify KPB2 v4 interaction, branching, and quiz extraction
+            # Verify KPB2 v4 interaction, branching, quiz, and like_topic extraction
             book = embedded["books"][0]
             self.assertIn("kpb4", book["filter_keys"])
             self.assertIn("✨ 机关互动", book["tags"])
@@ -359,6 +391,8 @@ class TestV10PreviewPortal(unittest.TestCase):
             self.assertEqual(book["pages"][0]["interaction"]["after_image"], "media_assets/books/interactive_demo/p1_after.png")
             self.assertEqual(book["pages"][3]["interaction"]["action"], "face_down")
             self.assertEqual(book["pages"][3]["interaction"]["after_image"], "media_assets/books/interactive_demo/p5_after.png")
+            self.assertEqual(book["pages"][3]["questions"][0]["kind"], "like")
+            self.assertEqual(book["pages"][3]["questions"][0]["like_topic"], "favorite_animal")
             self.assertEqual(book["pages"][1]["branches"][0]["target_page"], 3)
             self.assertEqual(book["pages"][2]["next_page"], "end")
             self.assertEqual(book["pages"][2]["questions"][0]["answer_index"], 0)
@@ -422,6 +456,255 @@ class TestV10PreviewPortal(unittest.TestCase):
             fw_manifest_path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(PortalBuildError):
                 build_portal(root, strict=False)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for JS save-system runtime test")
+    def test_save_system_runtime_behavior_in_node(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="v10_portal_save_vm_") as tmp:
+            root = Path(tmp)
+            _populate_mock_preview_root(root)
+            build_portal(root, strict=True)
+            html_text = (root / "index.html").read_text(encoding="utf-8")
+            portal_data_raw = json.dumps(extract_embedded_portal_data(html_text), ensure_ascii=False)
+            js_blocks = extract_inline_js_blocks(html_text)
+            self.assertEqual(len(js_blocks), 1)
+
+            app_js_path = root / "_app_check.js"
+            app_js_path.write_text(js_blocks[0], encoding="utf-8")
+            data_json_path = root / "_portal_data_check.json"
+            data_json_path.write_text(portal_data_raw, encoding="utf-8")
+
+            harness_js = root / "_run_save_vm.js"
+            harness_js.write_text(
+                r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+const portalDataText = fs.readFileSync(process.argv[2], "utf8");
+const appCode = fs.readFileSync(process.argv[3], "utf8");
+
+const storageMap = new Map();
+const localStorageMock = {
+  getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+  setItem: (k, v) => storageMap.set(k, String(v)),
+  removeItem: (k) => storageMap.delete(k),
+};
+
+class MockElement {
+  constructor(id = "", tagName = "DIV") {
+    this.id = id;
+    this.tagName = tagName;
+    this.innerHTML = "";
+    this.textContent = "";
+    this.value = "";
+    this.style = {};
+    this.attrs = {};
+    this.listeners = {};
+    this.classList = {
+      _set: new Set(),
+      add: (...c) => c.forEach((x) => this.classList._set.add(x)),
+      remove: (...c) => c.forEach((x) => this.classList._set.delete(x)),
+      toggle: (c, force) => {
+        const on = force !== undefined ? Boolean(force) : !this.classList._set.has(c);
+        if (on) this.classList._set.add(c); else this.classList._set.delete(c);
+      },
+      contains: (c) => this.classList._set.has(c),
+    };
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }
+  hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); }
+  addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  closest(sel) {
+    if (sel.startsWith("#")) return this.id === sel.slice(1) ? this : null;
+    if (sel.startsWith(".")) return this.classList.contains(sel.slice(1)) ? this : null;
+    if (sel.startsWith("[") && sel.endsWith("]")) {
+      const attr = sel.slice(1, -1);
+      return this.hasAttribute(attr) ? this : null;
+    }
+    return null;
+  }
+  click() {}
+  blur() {}
+}
+
+const elements = new Map();
+function ensureEl(id, tag = "DIV") {
+  if (!elements.has(id)) elements.set(id, new MockElement(id, tag));
+  return elements.get(id);
+}
+[
+  "portal-data", "global-search-input", "global-search-clear", "stats-strip",
+  "global-save-bar", "panel-screens", "panel-games", "panel-courses",
+  "panel-books", "panel-voices", "panel-saves", "badge-count-screens",
+  "badge-count-games", "badge-count-courses", "badge-count-books",
+  "badge-count-voices", "badge-count-saves", "dock-progress", "dock-title",
+  "dock-sub", "dock-play-toggle", "dock-stop-queue", "lightbox-backdrop",
+  "lightbox-content", "input-import-save-file"
+].forEach((id) => ensureEl(id));
+ensureEl("portal-data").textContent = portalDataText;
+
+let lastDownloadBlobText = "";
+const docListeners = {};
+const documentMock = {
+  readyState: "complete",
+  activeElement: null,
+  body: ensureEl("body", "BODY"),
+  getElementById: (id) => elements.get(id) || null,
+  querySelectorAll: (sel) => {
+    if (sel === ".tab-panel") {
+      return ["screens", "games", "courses", "books", "voices", "saves"].map((t) => ensureEl("panel-" + t));
+    }
+    return [];
+  },
+  querySelector: () => null,
+  addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+  createElement: (tag) => new MockElement("", tag.toUpperCase()),
+};
+
+function fireClick(attrs = {}, id = "", classes = []) {
+  const target = new MockElement(id, "BUTTON");
+  classes.forEach((c) => target.classList.add(c));
+  Object.entries(attrs).forEach(([k, v]) => target.setAttribute(k, v));
+  (docListeners.click || []).forEach((fn) => fn({ target, stopPropagation: () => {}, preventDefault: () => {} }));
+}
+
+function fireFileImport(jsonText) {
+  const inp = ensureEl("input-import-save-file", "INPUT");
+  inp.files = [{ __text: jsonText }];
+  (docListeners.change || []).forEach((fn) => fn({ target: inp }));
+}
+
+class FakeAudio {
+  constructor() { this.paused = true; this.preload = "none"; }
+  addEventListener() {}
+  play() { this.paused = false; return Promise.resolve(); }
+  pause() { this.paused = true; }
+}
+
+class FakeBlob {
+  constructor(parts) { lastDownloadBlobText = parts.join(""); }
+}
+
+class FakeFileReader {
+  readAsText(fileObj) {
+    this.result = fileObj.__text;
+    if (typeof this.onload === "function") this.onload();
+  }
+}
+
+const sandbox = {
+  window: {},
+  document: documentMock,
+  localStorage: localStorageMock,
+  Element: MockElement,
+  Audio: FakeAudio,
+  Blob: FakeBlob,
+  FileReader: FakeFileReader,
+  URL: { createObjectURL: () => "blob:mock" },
+  console,
+  setTimeout,
+  clearTimeout,
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(appCode, sandbox);
+
+// 1) Initial global save bar renders 3 slots in Slot 1
+assert(ensureEl("global-save-bar").innerHTML.includes("👶 宝贝存档 1"));
+assert(ensureEl("global-save-bar").innerHTML.includes("🧒 宝贝存档 2"));
+assert(ensureEl("global-save-bar").innerHTML.includes("🌟 访客存档 3"));
+
+// 2) Switch to Slot 2 -> simulate game +3 stars -> verify persisted in localStorage
+fireClick({ "data-switch-save-slot": "2" });
+fireClick({ "data-goto-tab": "games" });
+fireClick({ "data-sim-game-star": "gid_60:3", "data-sim-game-title": "加一加少一少" });
+let saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert.strictEqual(saved.active_slot, 2);
+assert.strictEqual(saved.slots["2"].game_stars.gid_60, 3);
+assert.strictEqual(saved.slots["1"].game_stars.gid_60, undefined);
+
+// 3) Course wrong try -> records retry_rounds & resume_round; correct answer -> clears 1-round course with stars!
+fireClick({ "data-goto-tab": "courses" });
+fireClick({ "data-pick-option": "0" }); // wrong first
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert.deepStrictEqual(saved.slots["2"].courses.shapes_and_stars.retry_rounds, [1]);
+assert.strictEqual(saved.slots["2"].courses.shapes_and_stars.resume_round, 1);
+
+// Switch away and back -> banner restores round 1!
+fireClick({ "data-goto-tab": "screens" });
+fireClick({ "data-goto-tab": "courses" });
+assert(ensureEl("panel-courses").innerHTML.includes("📌 已从存档恢复至第 1 题"));
+
+// Answer right -> clears course and awards stars!
+fireClick({ "data-pick-option": "1" });
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert(saved.slots["2"].courses.shapes_and_stars.best_stars >= 1);
+assert.strictEqual(saved.slots["2"].courses.shapes_and_stars.resume_round, 0);
+
+// 4) Books: step to page 2 -> saves resume_page=2; trigger KPB2 v4 -> unlocks revealed_pages; pick preference -> saves Preferences!
+fireClick({ "data-goto-tab": "books" });
+fireClick({ "data-trigger-kpb4": "shake" });
+fireClick({ "data-book-step": "1" });
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert.strictEqual(saved.slots["2"].books.interactive_test.resume_page, 2);
+assert.deepStrictEqual(saved.slots["2"].books.interactive_test.revealed_pages, [1]);
+
+// Jump to page index 3 (page 4 with like_topic="favorite_animal") -> pick option 0 ("小猫咪")
+fireClick({ "data-goto-page-idx": "3" });
+fireClick({ "data-pick-book-quiz": "0:0" });
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert.strictEqual(saved.slots["2"].preferences[0].slot, "favorite_animal");
+assert.strictEqual(saved.slots["2"].preferences[0].label_zh, "小猫咪");
+assert.strictEqual(saved.slots["2"].stickers.first_book, true);
+assert.strictEqual(saved.slots["2"].stickers.first_like, true);
+
+// 5) Save Center: Demo preset, CRC32 export/import, corrupt CRC32 rejection, and two-step wipe!
+fireClick({ "data-goto-tab": "saves" });
+assert(ensureEl("panel-saves").innerHTML.includes("PetAtomicLedger"));
+fireClick({}, "btn-load-demo-save");
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+const demoStickers = Object.keys(saved.slots["2"].stickers).length;
+assert(demoStickers >= 12, "Expected >=12 stickers in rich demo preset, got " + demoStickers);
+
+fireClick({}, "btn-export-save-json");
+const exportedObj = JSON.parse(lastDownloadBlobText);
+assert.strictEqual(exportedObj.magic, "KSAV-WEB-V1");
+assert.strictEqual(exportedObj.crc32.length, 8);
+
+// Tamper payload and verify import rejects corrupt CRC32!
+const tampered = JSON.parse(lastDownloadBlobText);
+tampered.payload.active_slot = 3;
+fireFileImport(JSON.stringify(tampered));
+assert(ensureEl("panel-saves").innerHTML.includes("CRC32 完整性校验失败"));
+
+// Two-step wipe clears Slot 2 child data while keeping profile
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert(Object.keys(saved.slots["2"].stickers).length >= 12);
+fireClick({}, "btn-wipe-slot-memory");
+assert(ensureEl("panel-saves").innerHTML.includes("确认清空当前槽"));
+fireClick({}, "btn-confirm-wipe-slot");
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert.strictEqual(Object.keys(saved.slots["2"].stickers).length, 0);
+assert.strictEqual(saved.slots["2"].preferences.length, 0);
+
+// Valid import restores the exported snapshot cleanly!
+fireFileImport(lastDownloadBlobText);
+saved = JSON.parse(storageMap.get("tuantuan_v10_save_archive_v1"));
+assert(Object.keys(saved.slots["2"].stickers).length >= 12);
+console.log("SAVE_VM_OK");
+""",
+                encoding="utf-8",
+            )
+
+            proc = subprocess.run(
+                ["node", str(harness_js), str(data_json_path), str(app_js_path)],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(proc.returncode, 0, msg=f"Save VM failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+            self.assertIn("SAVE_VM_OK", proc.stdout)
 
 
 if __name__ == "__main__":
