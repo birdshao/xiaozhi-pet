@@ -1085,8 +1085,8 @@ def _extract_page_interaction(
         action_name = _first_str(act_dict, ("action", "kind", "type"), "").lower()
 
     after_img = resolve_asset_relpath(
-        _first_str(page, ("after_reveal", "reveal_image", "after_image", "after_reveal_image"))
-        or _first_str(act_dict, ("after_reveal", "reveal_image", "after_image", "image")),
+        _first_str(page, ("after_reveal_image", "after_reveal", "reveal_image", "after_image"))
+        or _first_str(act_dict, ("after_reveal_image", "after_reveal", "reveal_image", "after_image", "image")),
         preview_root=preview_root,
         manifest_dir=manifest_dir,
         item_dir=item_dir,
@@ -1476,6 +1476,19 @@ def verify_portal_directory(
     external = json.loads(target_json.read_text(encoding="utf-8"))
     if embedded != external:
         raise PortalBuildError("Embedded <script id=\"portal-data\"> differs from portal_data.json")
+
+    for book in embedded.get("books", []):
+        for page in book.get("pages", []):
+            inter = page.get("interaction")
+            if isinstance(inter, dict):
+                if not inter.get("after_image"):
+                    raise PortalBuildError(
+                        f"Book {book.get('id')!r} page {page.get('number')} interaction missing after_image"
+                    )
+                if not inter.get("before_image"):
+                    raise PortalBuildError(
+                        f"Book {book.get('id')!r} page {page.get('number')} interaction missing before_image"
+                    )
 
     node_checked = check_js_syntax_with_node(html_text)
     png_refs, wav_refs = collect_referenced_assets(embedded)

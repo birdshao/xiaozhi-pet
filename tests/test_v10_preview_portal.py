@@ -179,7 +179,7 @@ def _populate_mock_preview_root(root: Path) -> None:
 
     # Books assets & manifest (KPB2 v4 interactive + branching + quiz)
     b_dir = media_dir / "books" / "interactive_demo"
-    for p_img in ("p1_before", "p1_after", "p2_branch", "p3_end_a", "p4_end_b"):
+    for p_img in ("p1_before", "p1_after", "p2_branch", "p3_end_a", "p4_end_b", "p5_after"):
         _write_tiny_png(b_dir / f"{p_img}.png", 800, 480)
     for icon_name in ("left_icon", "right_icon", "cat_icon", "dog_icon"):
         _write_tiny_png(b_dir / f"{icon_name}.png", 96, 96)
@@ -237,9 +237,16 @@ def _populate_mock_preview_root(root: Path) -> None:
                     },
                     {
                         "number": 4,
-                        "text": "小桥那边吹来温暖的晚风，晚安啦。",
+                        "text": "小桥那边天黑啦，扣下来再翻开看星星。",
                         "image": "p4_end_b.png",
                         "audio": "p4.wav",
+                        "interaction": {
+                            "action": "face_down",
+                            "button_label_zh": "模拟翻转扣下",
+                            "instruction_zh": "轻轻扣下再翻回正面看满天繁星",
+                            "before_image": "p4_end_b.png",
+                            "after_reveal_image": "p5_after.png",
+                        },
                     },
                 ],
             }
@@ -349,6 +356,8 @@ class TestV10PreviewPortal(unittest.TestCase):
             self.assertIn("quiz", book["filter_keys"])
             self.assertEqual(book["pages"][0]["interaction"]["action"], "shake")
             self.assertEqual(book["pages"][0]["interaction"]["after_image"], "media_assets/books/interactive_demo/p1_after.png")
+            self.assertEqual(book["pages"][3]["interaction"]["action"], "face_down")
+            self.assertEqual(book["pages"][3]["interaction"]["after_image"], "media_assets/books/interactive_demo/p5_after.png")
             self.assertEqual(book["pages"][1]["branches"][0]["target_page"], 3)
             self.assertEqual(book["pages"][2]["next_page"], "end")
             self.assertEqual(book["pages"][2]["questions"][0]["answer_index"], 0)
