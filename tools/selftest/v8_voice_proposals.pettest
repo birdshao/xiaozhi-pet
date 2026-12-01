@@ -1,0 +1,69 @@
+PETSELFTEST1
+# V8/V10 voice proposals, care-need feedback, joke giggle, shelf GO_HOME and
+# deferral verification. Counted from "mark begin".
+# Needs: outside quiet hours ("phase day") and battery above low level.
+# expect min:name=ASK_NEEDS 1
+# expect min:name=TELL_JOKE 1
+# expect min:name=PLAY_SONG 1
+# expect min:name=START_BRUSH 1
+# expect min:name=START_WASH 1
+# expect min:name=OPEN_READER 1
+# expect min:name=PAGE_NEXT 1
+# expect min:name=GO_HOME 4
+# ASK_NEEDS now reads real CareNeeds (generic=0) and logs PET_VOICE_NEEDS.
+# expect min:PET_VOICE_NEEDS 1
+# expect min:name=ask_needs 1
+# expect none:generic=1 0
+# TELL_JOKE triggers the Giggle animation on Home.
+# expect min:name=tell_joke 1
+# expect min:anim=giggle 1
+# Deferred screen activities run after voice off (later=1).
+# expect min:result=deferred 1
+# expect min:later=1 1
+# Voice never writes care records or sleeps unexpectedly here.
+# expect none:PET_CARE_RECORD 0
+# expect none:PET_SLEEP_REQUESTED 0
+# expect none:PET_SELFTEST_ABORT 0
+# expect selftest_done 1
+phase day
+volume 15
+waitidle 60000
+pet
+wait 6000
+# Normalize restored pet state to "home, neutral".
+tap press 6000
+hold press 1500 6000
+mark begin
+# Ask needs (reads CareNeeds, generic=0, triggers Home animation).
+vcmd ASK_NEEDS
+wait 4000
+# Tell joke (triggers Giggle animation on Home).
+vcmd TELL_JOKE
+wait 4500
+# Brush routine opened by voice, left by voice GO_HOME.
+vcmd START_BRUSH
+wait 5000
+vcmd GO_HOME
+wait 5000
+# Wash routine opened by voice, left by voice GO_HOME.
+vcmd START_WASH
+wait 5000
+vcmd GO_HOME
+wait 5000
+# Shelf/Reader opened by voice, turn page/selection, leave cleanly via GO_HOME.
+vcmd OPEN_READER
+wait 6000
+vcmd PAGE_NEXT
+wait 4000
+vcmd GO_HOME
+wait 6000
+# Deferred PLAY_SONG while voice is active -> opens after voice off.
+voice listen
+wait 1500
+vcmd PLAY_SONG
+wait 3000
+voice off
+wait 6000
+vcmd GO_HOME
+wait 6000
+end

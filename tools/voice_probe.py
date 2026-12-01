@@ -47,9 +47,10 @@ import unicodedata
 from pathlib import Path
 
 DEFAULT_CASES = Path(__file__).with_name("voice_probe_cases.toml")
-WAKE_PHRASE = "你好小智"
+WAKE_PHRASE = "你好团团"
+KNOWN_WAKE_PHRASES = ("你好团团", "你好小智")
 CONTAINERS = {"xiaozhi": "pet-server-xiaozhi-server-1", "learning": "pet-server-pet-learning-1"}
-KINDS = ("fixed", "approved_content", "local_command", "fallback")
+KINDS = ("fixed", "approved_content", "local_command", "fallback", "open_chat")
 
 # ---------------------------------------------------------------------------
 # Redaction
@@ -267,15 +268,24 @@ class Observation:
     turn_seen: bool = False               # PetLearning got a /v1/voice turn (kind may be unlogged)
 
 
+def _wake_norms(extra: str = "") -> set[str]:
+    items = {"", *(norm(p) for p in KNOWN_WAKE_PHRASES), norm(WAKE_PHRASE)}
+    if extra:
+        items.add(norm(extra))
+    return items
+
+
 def build_observation(speech_start: float, speech_end: float, window_end: float,
-                      xz: list, pl: list, ser: list, wake_counted: bool | None = None) -> Observation:
+                      xz: list, pl: list, ser: list, wake_counted: bool | None = None,
+                      wake_phrase: str = "") -> Observation:
     obs = Observation(speech_end=speech_end, woke=wake_counted)
+    wake_set = _wake_norms(wake_phrase)
     for ev in xz:
         if not speech_start <= ev["t"] <= window_end:
             continue
         if ev["ev"] == "asr":
             obs.asr_texts.append((ev["t"], ev["text"]))
-            if obs.t_asr is None and norm(ev["text"]) not in ("", norm(WAKE_PHRASE)):
+            if obs.t_asr is None and norm(ev["text"]) not in wake_set:
                 obs.t_asr = ev["t"]
         elif ev["ev"] == "tts_first" and obs.t_tts_server is None and ev["t"] >= speech_end - 0.5:
             obs.t_tts_server, obs.tts_text = ev["t"], ev["text"]
@@ -359,11 +369,12 @@ def effective_case(case: Case, quiet: bool | None) -> Case:
                                action=action, tts_contains=case.tts_contains_quiet)
 
 
-def judge(case: Case, obs: Observation, quiet: bool | None = None) -> dict:
+def judge(case: Case, obs: Observation, quiet: bool | None = None, wake_phrase: str = "") -> dict:
     """-> {passed, asr, issues:[(severity, text)]}. Severity order: none > asr > action > slow > tts."""
     case = effective_case(case, quiet)
     issues: list[tuple[str, str]] = []
-    heard = [txt for _, txt in obs.asr_texts if norm(txt) not in ("", norm(WAKE_PHRASE))]
+    wake_set = _wake_norms(wake_phrase)
+    heard = [txt for _, txt in obs.asr_texts if norm(txt) not in wake_set]
     asr = heard[-1] if heard else ""
     got_anything = bool(asr or obs.tts_text or obs.kind or obs.device_cmds or obs.t_tts_device or obs.t_tts_server)
     if not got_anything:
@@ -601,8 +612,57 @@ def apply_gain(src: Path, dst: Path, db: float) -> tuple[float, float]:
     return peak / 32768, peak * k / 32768
 
 
+def normalize_wav_peak(src: Path, dst: Path, target_peak: float = 0.92) -> tuple[float, float]:
+    """Scale a 16-bit PCM wav so its peak reaches `target_peak` (capped at +12 dB, never clips)."""
+    peak = wav_peak(src)
+    if peak <= 0 or target_peak <= 0:
+        if src != dst:
+            import shutil
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+        return peak, peak
+    want_db = min(12.0, 20.0 * math.log10(min(target_peak, 0.98) / peak))
+    if abs(want_db) < 0.05 and src == dst:
+        return peak, peak
+    return apply_gain(src, dst, safe_gain_db(peak, want_db, ceiling=min(target_peak, 0.98)))
+
+
 def play_wav(path: Path) -> None:
     _run_ps(_PS_PLAY, str(path), timeout=120.0)
+
+
+def _adb_run(serial: str, *args: str) -> None:
+    subprocess.run(["adb", "-s", serial, *args], check=False, capture_output=True)
+
+
+def adb_stayon(serial: str, enabled: bool) -> None:
+    _adb_run(serial, "shell", "svc", "power", "stayon", "usb" if enabled else "false")
+    if enabled:
+        _adb_run(serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        _adb_run(serial, "shell", "wm", "dismiss-keyguard")
+
+
+def play_wav_adb(path: Path, serial: str, remote_dir: str = "/sdcard/Download/voice_probe") -> None:
+    """Push `path` to an ADB-connected Android phone and play it via the audio preview handler."""
+    import wave
+    with wave.open(str(path), "rb") as w:
+        dur_s = w.getnframes() / max(1, w.getframerate())
+    remote = f"{remote_dir}/{path.name}"
+    _adb_run(serial, "shell", "mkdir", "-p", remote_dir)
+    subprocess.run(["adb", "-s", serial, "push", str(path), remote], check=True, capture_output=True)
+    _adb_run(serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    _adb_run(serial, "shell", "wm", "dismiss-keyguard")
+    _adb_run(serial, "shell", "am", "start", "-a", "android.intent.action.VIEW",
+             "-d", f"file://{remote}", "-t", "audio/wav")
+    time.sleep(dur_s + 0.8)
+    _adb_run(serial, "shell", "am", "force-stop", "com.lge.musicpicker")
+
+
+def play_any(path: Path, adb_serial: str = "") -> None:
+    if adb_serial:
+        play_wav_adb(path, adb_serial)
+    else:
+        play_wav(path)
 
 
 DEFAULT_NOISE_MAX_DBFS = -45.0
@@ -882,12 +942,17 @@ def board_ready(ser_events: list, now: float, quiet_s: float = 6.0) -> bool:
 def _prepare_wake_wav(args, out: Path) -> tuple[Path, str]:
     wav = out / "wav" / "_wake.wav"
     cache = Path(args.tts_cache) if args.tts_cache else None
+    phrase = getattr(args, "wake_phrase", "") or WAKE_PHRASE
     if args.wav:
         base, tag = Path(args.wav), f"wav:{Path(args.wav).name}"
     else:
         base = out / "wav" / "_wake_base.wav"
-        synth_any(WAKE_PHRASE, base, args.engine, args.voice, args_rate(args), cache)
+        synth_any(phrase, base, args.engine, args.voice, args_rate(args), cache)
         tag = tts_tag(args.engine, args.voice, args_rate(args))
+    if getattr(args, "normalize_peak", 0.0) > 0:
+        normalize_wav_peak(base, wav, args.normalize_peak)
+        base = wav
+        tag += f"@peak{args.normalize_peak:.2f}"
     if args.gain_db:
         peak = wav_peak(base)
         gain = safe_gain_db(peak, args.gain_db)
@@ -921,10 +986,14 @@ def cmd_wake(args) -> int:
                 return False
             time.sleep(2.0)
 
+    adb_serial = getattr(args, "adb_serial", "") or ""
+    if adb_serial:
+        adb_stayon(adb_serial, True)
+
     def play_once(kind: str) -> dict:
         ser_now = _events_from(tail.snapshot(), parse_serial_line) if tail else []
         t0 = time.time()
-        play_wav(wav)
+        play_any(wav, adb_serial)
         time.sleep(args.settle)
         rec = {"t0": t0, "t1": time.time(), "power": last_power(ser_now, t0), "kind": kind}
         plays.append(rec)
@@ -957,8 +1026,10 @@ def cmd_wake(args) -> int:
     if tail:
         tail.stop()
         (out / "serial.log").write_text(chr(10).join(redact(line) for _, line in lines), encoding="utf-8")
+    if adb_serial:
+        adb_stayon(adb_serial, False)
     rows = wake_hits(attempts, xz, ser)
-    det_re = re.compile(r"wake ?word|wakenet|afe|wn9", re.I)
+    det_re = re.compile(r"wake ?word|wakenet|multinet|customwakeword|afe|wn9", re.I)
     for row, rec in zip(rows, plays):
         row["power"], row["kind"] = rec["power"], rec["kind"]
         row["serial_detect_lines"] = len([1 for t, line in lines if rec["t0"] <= t <= rec["t1"] + 1
@@ -987,14 +1058,21 @@ def cmd_run(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     wavdir = out / "wav"
+    wake_phrase = getattr(args, "wake_phrase", "") or WAKE_PHRASE
+    adb_serial = getattr(args, "adb_serial", "") or ""
+    norm_peak = getattr(args, "normalize_peak", 0.0) or 0.0
     wake_wav = wavdir / "_wake.wav"
     if not wake_wav.exists():
-        synth_any(WAKE_PHRASE, wake_wav, args.engine, args.voice, args_rate(args), Path(args.tts_cache) if args.tts_cache else None)
+        synth_any(wake_phrase, wake_wav, args.engine, args.voice, args_rate(args), Path(args.tts_cache) if args.tts_cache else None)
+        if norm_peak > 0:
+            normalize_wav_peak(wake_wav, wake_wav, norm_peak)
     wavs = {}
     for c in cases:
         wavs[c.id] = wavdir / f"{c.id}.wav"
         if not wavs[c.id].exists():
             synth_any(c.say, wavs[c.id], args.engine, args.voice, args_rate(args), Path(args.tts_cache) if args.tts_cache else None)
+            if norm_peak > 0:
+                normalize_wav_peak(wavs[c.id], wavs[c.id], norm_peak)
             if args.gain_db:
                 apply_gain(wavs[c.id], wavs[c.id], safe_gain_db(wav_peak(wavs[c.id]), args.gain_db))
     if args.gain_db and not (wavdir / "_wake.gain").exists():
@@ -1042,9 +1120,12 @@ def cmd_run(args) -> int:
             quiet_src = "时钟+默认窗口"
     print(f"quiet={quiet}（来源：{quiet_src}）")
 
+    if adb_serial:
+        adb_stayon(adb_serial, True)
     results = []
     plan = [c for c in cases for _ in range(args.repeat)]
-    for c in plan:
+    try:
+      for c in plan:
         ok, why = case_applicable(c, quiet)
         if c.skip and not args.include_skipped:
             ok, why = False, c.skip
@@ -1062,7 +1143,7 @@ def cmd_run(args) -> int:
             woke_at = None
             for attempt in range(1, args.wake_retries + 1):
                 t_w = time.time()
-                play_wav(wake_wav)
+                play_any(wake_wav, adb_serial)
                 if not remote or wait_for_event(remote, offset, "wake", t_w, 7):
                     woke_at = t_w
                     break
@@ -1072,7 +1153,7 @@ def cmd_run(args) -> int:
                 wait_for_event(remote, offset, "tts_end", woke_at, args.wake_settle + 12)
             time.sleep(1.5)
         t_say = time.time()
-        play_wav(wavs[c.id])
+        play_any(wavs[c.id], adb_serial)
         t_end = time.time()
         if remote:
             wait_for_event(remote, offset, "tts_end", t_end - 0.5, args.window)
@@ -1086,8 +1167,9 @@ def cmd_run(args) -> int:
         if remote:
             xz = _events_from(remote.logs("xiaozhi", t_begin - 2), parse_xiaozhi_line, offset)
             pl = _events_from(remote.logs("learning", t_begin - 2), parse_learning_line, offset)
-        obs = build_observation(t_say - 0.2, t_end, t_stop, xz, pl, ser_events, wake_counted=needs_wake)
-        verdict = judge(c, obs, quiet)
+        obs = build_observation(t_say - 0.2, t_end, t_stop, xz, pl, ser_events,
+                                wake_counted=needs_wake, wake_phrase=wake_phrase)
+        verdict = judge(c, obs, quiet, wake_phrase=wake_phrase)
         res = {"id": c.id, "say": c.say, "group": c.group, "status": "ran", "woke": needs_wake,
                "asr": verdict["asr"], "kind": obs.kind, "reason": obs.reason, "tts_text": obs.tts_text,
                "device_cmds": obs.device_cmds, "latency_s": latency(obs), "turn_ms": obs.turn_ms,
@@ -1096,6 +1178,9 @@ def cmd_run(args) -> int:
         results.append(res)
         print(f"[{'PASS' if res['passed'] else 'FAIL'}] {c.id}: asr={res['asr']!r} kind={obs.kind or '?'} "
               f"lat={res['latency_s']}")
+    finally:
+        if adb_serial:
+            adb_stayon(adb_serial, False)
 
     if tail:
         tail.stop()
@@ -1155,6 +1240,9 @@ def main(argv=None) -> int:
     p.add_argument("--repeat", type=int, default=1, help="play every case N times")
     p.add_argument("--include-skipped", action="store_true", help="also play cases marked skip")
     p.add_argument("--gain-db", type=float, default=0.0, help="scale every played wav by this many dB (limited to never clip)")
+    p.add_argument("--normalize-peak", type=float, default=0.0, help="normalize synthesized wav peak to 0..0.98 (e.g. 0.92 for edge-tts)")
+    p.add_argument("--wake-phrase", default=WAKE_PHRASE, help="wake word phrase to synthesise (default: 你好团团)")
+    p.add_argument("--adb-serial", default="", help="play wavs through an ADB-connected Android phone speaker instead of Windows PC speaker")
     p.add_argument("--wake-retries", type=int, default=4, help="wake word plays per case before giving up")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("wake", help="wake-word hit rate: play the wake phrase N times, count server 'detect' events")
@@ -1172,6 +1260,9 @@ def main(argv=None) -> int:
     p.add_argument("--tts-cache", help="directory that caches generated wavs per engine/voice/rate/sentence")
     p.add_argument("--rate", type=int, default=-1)
     p.add_argument("--wav", help="reuse this wake wav instead of synthesising (e.g. the earlier run's _wake.wav)")
+    p.add_argument("--wake-phrase", default=WAKE_PHRASE, help="wake word phrase to synthesise (default: 你好团团)")
+    p.add_argument("--adb-serial", default="", help="play wake wav through an ADB-connected Android phone speaker")
+    p.add_argument("--normalize-peak", type=float, default=0.0, help="normalize wake wav peak to 0..0.98 (e.g. 0.92)")
     p.add_argument("--gain-db", type=float, default=0.0, help="scale the wake audio by this many dB; limited so it never clips")
     p.add_argument("--ready-wait", type=float, default=300.0, help="max seconds to wait for the board to be idle again before a play; on timeout the attempt is skipped (not counted)")
     p.add_argument("--in-session", type=int, default=0, help="after the first hit, play the wake word N more times inside the open session (control, not counted)")
