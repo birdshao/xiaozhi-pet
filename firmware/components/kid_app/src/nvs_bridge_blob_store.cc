@@ -39,6 +39,11 @@ bool NvsBridgeBlobStore::Write(unsigned slot, const Blob& value) {
     if (slot > 1) return false;
     nvs_handle_t handle;
     if (nvs_open(kNamespace, NVS_READWRITE, &handle) != ESP_OK) return false;
+    const esp_err_t erased = nvs_erase_key(handle, kKeys[slot]);
+    if (erased != ESP_OK && erased != ESP_ERR_NVS_NOT_FOUND) {
+        nvs_close(handle);
+        return false;
+    }
     const esp_err_t set = nvs_set_blob(handle, kKeys[slot], value.data(), value.size());
     const esp_err_t committed = set == ESP_OK ? nvs_commit(handle) : set;
     nvs_close(handle);

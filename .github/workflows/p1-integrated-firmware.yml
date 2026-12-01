@@ -50,6 +50,10 @@ on:
         description: 'Wake word: tuantuan (你好团团, default) or xiaozhi (你好小智)'
         required: false
         default: ''
+      epd_window:
+        description: 'Enable experimental CONFIG_KID_PET_EPD_WINDOW=y (default: false)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -106,6 +110,7 @@ jobs:
         shell: bash
         env:
           PET_WAKE_WORD: ${{ inputs.wake_word }}
+          PET_EPD_WINDOW: ${{ inputs.epd_window }}
         run: python3 scripts/p1_integrate.py --source "$GITHUB_WORKSPACE/.upstream/xiaozhi-esp32"
       - name: Review integration diff for whitespace errors
         shell: bash
