@@ -8162,7 +8162,7 @@ def patch_board(text: str) -> str:
                 self->StartSelfTestTask();
                 self->RunDiagLoop();  // never returns
                 vTaskDelete(nullptr);
-            }, "pet_boot_diag", 4096, this, 1, nullptr);
+            }, "pet_boot_diag", 6144, this, 1, nullptr);
         if (pet_diag_started != pdPASS)
             ESP_LOGW(TAG, "PET_BOOT_DIAG_TASK_FAILED");""",
         "board Pet boot diagnostic")

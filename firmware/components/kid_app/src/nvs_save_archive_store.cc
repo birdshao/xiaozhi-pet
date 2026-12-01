@@ -5,6 +5,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -157,35 +159,42 @@ BlobReadStatus ReadNvsSlot(unsigned slot, PetSaveArchive::Store::Blob* out, size
 
 BlobReadStatus NvsSaveArchiveStore::Read(unsigned slot, Blob* out, size_t* length) {
     if (!out || !length || slot > 1) return BlobReadStatus::Error;
-    Blob sd_buf{};
-    size_t sd_len = 0;
-    const BlobReadStatus sd_st = ReadSdSlot(slot, &sd_buf, &sd_len);
-
-    Blob nvs_buf{};
+    // Read NVS directly into *out and heap-allocate the SD scratch Blob so
+    // pet_boot_diag's FreeRTOS task stack never holds 2388-byte Blob frames.
     size_t nvs_len = 0;
-    const BlobReadStatus nvs_st = ReadNvsSlot(slot, &nvs_buf, &nvs_len, &last_error_);
-
-    const bool has_sd = sd_st == BlobReadStatus::Ok;
+    const BlobReadStatus nvs_st = ReadNvsSlot(slot, out, &nvs_len, &last_error_);
     const bool has_nvs = nvs_st == BlobReadStatus::Ok;
+
+    std::unique_ptr<Blob> sd_buf(new (std::nothrow) Blob{});
+    if (!sd_buf) {
+        if (has_nvs) {
+            *length = nvs_len;
+            return BlobReadStatus::Ok;
+        }
+        return nvs_st;
+    }
+
+    size_t sd_len = 0;
+    const BlobReadStatus sd_st = ReadSdSlot(slot, sd_buf.get(), &sd_len);
+    const bool has_sd = sd_st == BlobReadStatus::Ok;
+
     if (has_sd && has_nvs) {
-        const uint64_t sd_gen = PeekKsavGeneration(sd_buf.data(), sd_len);
-        const uint64_t nvs_gen = PeekKsavGeneration(nvs_buf.data(), nvs_len);
+        const uint64_t sd_gen = PeekKsavGeneration(sd_buf->data(), sd_len);
+        const uint64_t nvs_gen = PeekKsavGeneration(out->data(), nvs_len);
         if (sd_gen >= nvs_gen) {
-            *out = sd_buf;
+            *out = *sd_buf;
             *length = sd_len;
         } else {
-            *out = nvs_buf;
             *length = nvs_len;
         }
         return BlobReadStatus::Ok;
     }
     if (has_sd) {
-        *out = sd_buf;
+        *out = *sd_buf;
         *length = sd_len;
         return BlobReadStatus::Ok;
     }
     if (has_nvs) {
-        *out = nvs_buf;
         *length = nvs_len;
         return BlobReadStatus::Ok;
     }

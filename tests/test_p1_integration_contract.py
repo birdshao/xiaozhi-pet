@@ -1957,6 +1957,10 @@ class DisplayOverlayTest(unittest.TestCase):
             src = (ROOT / rel).read_text(encoding='utf-8')
             self.assertIn('nvs_erase_key(', src, rel)
             self.assertLess(src.index('nvs_erase_key('), src.index('nvs_set_blob('), rel)
+        save_src = (ROOT / 'firmware/components/kid_app/src/nvs_save_archive_store.cc').read_text(encoding='utf-8')
+        self.assertIn('std::unique_ptr<Blob>', save_src)
+        self.assertNotIn('Blob sd_buf', save_src)
+        self.assertNotIn('Blob nvs_buf', save_src)
 
 
 if __name__ == "__main__":
