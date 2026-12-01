@@ -15,7 +15,7 @@ endmenu
 
 config KID_PET_EPD_WINDOW
     bool "Use experimental window writes for the 3.97-inch pet home"
-    default n
+    default y
     help
         Reduce SPI traffic for small black-and-white changes on the Waveshare
         SSD1677 panel. Keep the existing panel waveform and cleanup policy.
