@@ -413,7 +413,8 @@ bool CustomEpdDisplay::LoadPetShortWaveform(uint8_t drive_frames, uint8_t compen
 bool CustomEpdDisplay::RunPetOtpBench(uint8_t drive_frames, uint8_t held_frames, BenchView view,
                                       const std::atomic<bool>* stop_requested,
                                       std::atomic<int>* midscan_cue) {
-    if (!kPetHomeWindowEnabled) return false;
+    // Only invoked by explicit PETSELFTEST1 epdbench scripts; decoupled from
+    // kPetHomeWindowEnabled so production builds stay testable on hardware.
     const bool short_waveform = drive_frames != 0;
     const bool preview = view != BenchView::None;
     const bool fade_probe = view == BenchView::FadeLoop;
@@ -8239,15 +8240,27 @@ def resolve_wake_word(choice: "str | None" = None) -> str:
     return name
 
 
-def patch_board_config(text: str, wake_word: "str | None" = None) -> str:
-    """Append the Pet SD, OTA URL and wake word settings to the board's build (config.json)."""
+EPD_WINDOW_ENV = "PET_EPD_WINDOW"
+
+
+def resolve_epd_window(choice: "bool | None" = None) -> bool:
+    if choice is not None:
+        return bool(choice)
+    raw = (os.environ.get(EPD_WINDOW_ENV) or "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+def patch_board_config(text: str, wake_word: "str | None" = None,
+                       epd_window: "bool | None" = None) -> str:
+    """Append the Pet SD, OTA URL, wake word and optional EPD window settings (config.json)."""
     config = json.loads(text)
     builds = config.get("builds") or []
     if len(builds) != 1:
         raise RuntimeError(f"Expected one board build in config.json, found {len(builds)}")
     append = builds[0].setdefault("sdkconfig_append", [])
+    extra = ("CONFIG_KID_PET_EPD_WINDOW=y",) if resolve_epd_window(epd_window) else ()
     for line in (*SD_LONG_FILENAMES, USB_UPDATE_CONSOLE, PET_OTA_URL, PET_SERVER_ORIGIN,
-                 *WAKE_WORD_PROFILES[resolve_wake_word(wake_word)]):
+                 *WAKE_WORD_PROFILES[resolve_wake_word(wake_word)], *extra):
         key = line.split("=", 1)[0]
         if any(item.split("=", 1)[0] == key for item in append):
             raise RuntimeError(f"Upstream board config already sets {key}")

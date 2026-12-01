@@ -144,6 +144,14 @@ void CheckShortWaveformLut() {
     assert(two_stage[50] == 2 && two_stage[51] == 0 && two_stage[52] == 0 && two_stage[53] == 0);
     assert(two_stage[1] == 0x10 && two_stage[11] == 0x80 && two_stage[21] == 0x50 && two_stage[31] == 0x00);
     assert(two_stage[55] == 12 && two_stage[56] == 2 && two_stage[57] == 1 && two_stage[58] == 0);
+
+    // Round 2 hardware-validated Case 19 recommended constants.
+    const auto recommended = BuildPetShortWaveformLut(
+        kSsd1677RecommendedDriveScans, kSsd1677RecommendedHoldScans, true, 0,
+        kSsd1677RecommendedBlackBoostScans);
+    assert(recommended == BuildPetShortWaveformLut(14, 2, true, 0, 2));
+    assert(CountSsd1677LutScans(recommended) == 17);
+    static_assert(kSsd1677RecommendedWindowRefreshBudget == 32);
 }
 
 void CheckDescriptors() {

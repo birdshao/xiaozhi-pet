@@ -1940,6 +1940,24 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('pet_service_.PostCare(care_event)', ach)
         self.assertIn('pet_service_.PostCare(series_event)', ach)
 
+    def test_epd_bench_decoupled_and_nvs_erase_before_set(self):
+        from scripts.p1_integrate import patch_board_config
+        impl = patch_display_cc('#include <vector>\nvoid Flush() {\n    driver->EPD_Clear();\n}\n')
+        bench = self._body(impl, 'bool CustomEpdDisplay::RunPetOtpBench(')
+        self.assertNotIn('if (!kPetHomeWindowEnabled) return false;', bench)
+        cfg_default = patch_board_config('{"builds": [{"sdkconfig_append": []}]}')
+        self.assertNotIn('CONFIG_KID_PET_EPD_WINDOW=y', cfg_default)
+        cfg_optin = patch_board_config('{"builds": [{"sdkconfig_append": []}]}', epd_window=True)
+        self.assertIn('CONFIG_KID_PET_EPD_WINDOW=y', cfg_optin)
+        for rel in (
+            'firmware/components/kid_app/src/nvs_atomic_pet_store.cc',
+            'firmware/components/kid_app/src/nvs_bridge_blob_store.cc',
+            'firmware/components/kid_app/src/nvs_save_archive_store.cc',
+        ):
+            src = (ROOT / rel).read_text(encoding='utf-8')
+            self.assertIn('nvs_erase_key(', src, rel)
+            self.assertLess(src.index('nvs_erase_key('), src.index('nvs_set_blob('), rel)
+
 
 if __name__ == "__main__":
     unittest.main()

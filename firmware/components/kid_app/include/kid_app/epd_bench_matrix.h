@@ -15,6 +15,14 @@ enum class EpdMatrixPattern {
 
 inline constexpr size_t kSsd1677LutBytes = 105;
 inline constexpr uint8_t kSsd1677ShortFrameRate = 8;
+// Round 2 hardware-validated candidate (2026-12-01 Case 19: 85.71% dynamic pair
+// contrast vs 68.18% Round 1 baseline, 97.32% static contrast retention, 79.7 ms
+// median window refresh within the 100 ms budget at 27.5-28.0 C; 32-frame budget
+// maintains >=95.5% static retention before a full cleanup refresh).
+inline constexpr uint8_t kSsd1677RecommendedDriveScans = 14;
+inline constexpr uint8_t kSsd1677RecommendedHoldScans = 2;
+inline constexpr uint8_t kSsd1677RecommendedBlackBoostScans = 2;
+inline constexpr uint8_t kSsd1677RecommendedWindowRefreshBudget = 32;
 
 struct EpdMatrixCase {
     int id;

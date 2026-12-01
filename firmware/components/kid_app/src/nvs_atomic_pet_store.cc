@@ -48,11 +48,19 @@ BlobReadStatus NvsAtomicPetStore::Read(unsigned slot, Blob* out,
     return read==ESP_OK ? BlobReadStatus::Ok : BlobReadStatus::Error;
 }
 
-// Returns ESP_OK or the first failing call's error (open, set, commit).
+// Erases the inactive A/B key before writing the new blob so the 16 KiB NVS
+// partition (378 usable entries across 3 active pages) never needs two copies
+// of the same slot simultaneously. The other A/B slot holds the active
+// committed generation untouched across power loss.
 static esp_err_t SetBlob(const char* ns, const char* key, const void* data, size_t size) {
     nvs_handle_t nvs;
     const esp_err_t opened=nvs_open(ns,NVS_READWRITE,&nvs);
     if (opened!=ESP_OK) return opened;
+    const esp_err_t erased=nvs_erase_key(nvs,key);
+    if (erased!=ESP_OK && erased!=ESP_ERR_NVS_NOT_FOUND) {
+        nvs_close(nvs);
+        return erased;
+    }
     const esp_err_t set=nvs_set_blob(nvs,key,data,size);
     const esp_err_t commit=set==ESP_OK ? nvs_commit(nvs) : set;
     nvs_close(nvs);
@@ -61,8 +69,8 @@ static esp_err_t SetBlob(const char* ns, const char* key, const void* data, size
 
 bool NvsAtomicPetStore::Write(unsigned slot, const Blob& blob) {
     if (slot>1) return false;
-    // e.g. ESP_ERR_NVS_NOT_ENOUGH_SPACE: the new value of a slot needs
-    // NvsBlobEntries(kBytes) free entries while the old value still exists.
+    // Erase-before-set on the inactive A/B key reclaims NvsBlobEntries(kBytes)
+    // (63 entries) before allocation while the active slot remains intact.
     const esp_err_t result=SetBlob(kNamespace,kKeys[slot],blob.data(),blob.size());
     if (result!=ESP_OK) last_error_=result;
     return result==ESP_OK;
