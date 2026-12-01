@@ -121,7 +121,7 @@ esp_err_t SetSaveBlob(const char* ns, const char* key, const void* data, size_t 
 }
 
 BlobReadStatus ReadNvsSlot(unsigned slot, PetSaveArchive::Store::Blob* out, size_t* length,
-                           int32_t* last_error) {
+                           int* last_error) {
     nvs_handle_t nvs;
     const esp_err_t opened = nvs_open(kNamespace, NVS_READONLY, &nvs);
     if (opened == ESP_ERR_NVS_NOT_FOUND) return BlobReadStatus::NotFound;
