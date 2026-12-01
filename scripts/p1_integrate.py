@@ -2222,6 +2222,7 @@ BOARD_WORKER = r'''
         context.clock_known = status.hour != kid_app::StatusBar::kNoTime &&
                               status.minute != kid_app::StatusBar::kNoTime;
         context.battery_known = battery_.Percent() >= 0;
+        context.needs_known = true;
         context.chat_active = chat;
         auto decision = kid_app::DecideVoiceCommand(command, context);
         const char* result = decision.result;
@@ -2272,6 +2273,9 @@ BOARD_WORKER = r'''
                         HandleGameInput(kid_app::InputKind::DialLong);
                 } else if (book_.Active()) {
                     ApplyBookStep(book_.OnInput(kid_app::InputKind::DialLong, NowMs()), "voice");
+                } else if (static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf ||
+                           static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Opening) {
+                    ShelfGoHome();
                 } else if (!pet_service_.PostLocal(kid_app::PetAction::StopStory)) {
                     result = "rejected";
                 }
@@ -2309,11 +2313,39 @@ BOARD_WORKER = r'''
             case kid_app::VoiceProposal::StartWash:
                 StartSound(SoundKind::Wash);
                 break;
-            case kid_app::VoiceProposal::AskNeeds:  // wired with the care state (V8-01)
-            case kid_app::VoiceProposal::TellJoke:  // the server's TTS speaks it
+            case kid_app::VoiceProposal::AskNeeds: {
                 ESP_LOGI(TAG, "PET_VOICE_PROPOSAL name=%s generic=%d",
                          kid_app::VoiceProposalName(decision.proposal), decision.generic ? 1 : 0);
+                const uint32_t minute = local_minute_.load();
+                const int phase = day_phase_.load();
+                const auto needs =
+                    minute == 0
+                        ? kid_app::CareNeeds{}
+                        : pet_service_.CareNow().Needs(
+                              minute, phase >= 0 ? static_cast<kid_app::DayPhase>(phase)
+                                                 : kid_app::DayPhase::Day);
+                ESP_LOGI(TAG, "PET_VOICE_NEEDS hungry=%u sleepy=%u messy=%u bored=%u",
+                         static_cast<unsigned>(needs.hungry), static_cast<unsigned>(needs.sleepy),
+                         static_cast<unsigned>(needs.messy), static_cast<unsigned>(needs.bored));
+                if (context.scene == kid_app::VoiceScene::Home) {
+                    const auto anim = needs.hungry >= 60   ? kid_app::Animation::Feed
+                                      : needs.sleepy >= 60 ? kid_app::Animation::Yawn
+                                                           : kid_app::Animation::Greet;
+                    RequestAnimation(anim, UnpackPetScene(last_pet_scene_.load()));
+                    if (!chat && !decision.silent) PostPhrase(kid_app::PhraseContext::Greeting);
+                }
                 break;
+            }
+            case kid_app::VoiceProposal::TellJoke: {
+                ESP_LOGI(TAG, "PET_VOICE_PROPOSAL name=%s generic=%d",
+                         kid_app::VoiceProposalName(decision.proposal), decision.generic ? 1 : 0);
+                if (context.scene == kid_app::VoiceScene::Home) {
+                    RequestAnimation(kid_app::Animation::Giggle,
+                                     UnpackPetScene(last_pet_scene_.load()));
+                    if (!chat && !decision.silent) PostPhrase(kid_app::PhraseContext::Giggle);
+                }
+                break;
+            }
         }
         ESP_LOGI(TAG, "PET_VOICE_CMD name=%s result=%s action=%s hint=%s scene=%s proposal=%s "
                  "later=%d",
@@ -2332,10 +2364,11 @@ BOARD_WORKER = r'''
                               decision.action == kid_app::VoiceAction::ShowBattery;
         const bool refused = decision.hint != kid_app::VoiceHint::None;
         if ((answered || refused) && context.scene == kid_app::VoiceScene::Home) {
-            if (!decision.silent && decision.hint != kid_app::VoiceHint::QuietHours)
+            if (!chat && !decision.silent && decision.hint != kid_app::VoiceHint::QuietHours)
                 PostPhrase(kid_app::PhraseContext::Greeting);
             RequestAnimation(kid_app::Animation::Greet, UnpackPetScene(last_pet_scene_.load()));
-        } else if (refused && !decision.silent && decision.hint != kid_app::VoiceHint::QuietHours) {
+        } else if (refused && !chat && !decision.silent &&
+                   decision.hint != kid_app::VoiceHint::QuietHours) {
             PostPhrase(kid_app::PhraseContext::Greeting);
         }
     }

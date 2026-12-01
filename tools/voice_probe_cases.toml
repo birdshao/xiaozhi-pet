@@ -1,8 +1,7 @@
 # 语音探针测试清单。可直接编辑；`python tools/voice_probe.py list` 查看。
 # 字段：id say group kind reason action tts_contains asr quiet notes
-#   kind     期望 PetLearning 返回的 kind：fixed | approved_content | local_command | fallback
-#   action   期望板子日志 PET_VOICE_CMD 的命令名（空 = 不要求设备动作）。当前守卫对 local_command
-#            只说“用按键”，设备不会动作，所以动作类用例在 self.pet.request 打通前预期不通过。
+#   kind     期望 PetLearning 返回的 kind：fixed | approved_content | local_command | fallback | open_chat
+#   action   期望板子日志 PET_VOICE_CMD 的命令名（空 = 不要求设备动作）；守卫经 self.pet.request 调板子执行。
 #   *_quiet  在安静时段（家长设置 quiet=20:30-07:00）运行时用的期望；action_quiet="none" 表示设备不应动作
 #   quiet    any | only（只在安静时段才跑）| never（只在非安静时段才跑）
 # 安静时段由板子串口的 PET_PARENT_SETTINGS 与电脑时钟判断，不会修改任何家长设置。
@@ -71,7 +70,7 @@ action = "PAGE_PREV"
 kind_quiet = "fixed"
 reason_quiet = "quiet_hours"
 action_quiet = "none"
-notes = "设备端还没做 PAGE_PREV（V6_VOICE_COMMANDS.md）"
+notes = "不在读书器里，设备应温和提示 not_in_reader"
 
 [[case]]
 id = "feed"
@@ -119,7 +118,7 @@ action = "OPEN_READER"
 kind_quiet = "fixed"
 reason_quiet = "quiet_hours"
 action_quiet = "none"
-notes = "命令表里没有这个说法；书架就是讲故事入口，期望同 OPEN_READER，不通过说明缺同义词"
+notes = "书架就是讲故事入口，映射 OPEN_READER"
 
 [[case]]
 id = "game"
@@ -142,6 +141,80 @@ action = "GO_HOME"
 kind_quiet = "fixed"
 reason_quiet = "quiet_hours"
 action_quiet = "none"
+
+[[case]]
+id = "home_main"
+say = "回到主页"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "GO_HOME"
+kind_quiet = "fixed"
+reason_quiet = "quiet_hours"
+action_quiet = "none"
+
+# ---- V8/V10 扩展固定命令 ----
+[[case]]
+id = "ask_needs"
+say = "团团饿了吗"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "ASK_NEEDS"
+kind_quiet = "fixed"
+reason_quiet = "quiet_hours"
+action_quiet = "none"
+
+[[case]]
+id = "tell_joke"
+say = "讲个笑话"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "TELL_JOKE"
+kind_quiet = "fixed"
+reason_quiet = "quiet_hours"
+action_quiet = "none"
+
+[[case]]
+id = "play_song"
+say = "唱首歌"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "PLAY_SONG"
+notes = "安静时段仍放行摇篮曲列表（QUIET_OK）"
+
+[[case]]
+id = "start_brush"
+say = "刷牙"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "START_BRUSH"
+kind_quiet = "fixed"
+reason_quiet = "quiet_hours"
+action_quiet = "none"
+
+[[case]]
+id = "start_wash"
+say = "洗手"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "START_WASH"
+kind_quiet = "fixed"
+reason_quiet = "quiet_hours"
+action_quiet = "none"
+
+[[case]]
+id = "good_night"
+say = "晚安"
+group = "command"
+kind = "local_command"
+reason = "fixed_command"
+action = "SLEEP_REQUEST"
+notes = "安静时段仍允许晚安睡觉（QUIET_OK）"
 
 # ---- 闲聊与无意义句：只能得到固定兜底，不能走 LLM，设备不动作 ----
 [[case]]

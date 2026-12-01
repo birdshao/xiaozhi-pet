@@ -114,6 +114,20 @@ def test_judge_stray_action_on_chat():
 def test_wake_phrase_is_not_taken_as_the_sentence():
     obs = _obs(asr_texts=[(100.5, "你好小智。")])
     assert vp.judge(vp.Case(id="x", say="回首页"), obs)["asr"] == ""
+    obs2 = _obs(asr_texts=[(100.5, "你好团团。")])
+    assert vp.judge(vp.Case(id="x", say="回首页"), obs2)["asr"] == ""
+
+
+def test_normalize_wav_peak_and_open_chat_kind(tmp_path):
+    assert vp.WAKE_PHRASE == "你好团团"
+    assert "open_chat" in vp.KINDS
+    cases = vp.parse_cases('[[case]]\nid="oc"\nsay="为什么天空是蓝的"\nkind="open_chat"\n')
+    assert cases[0].kind == "open_chat"
+    src = tmp_path / "quiet.wav"
+    dst = tmp_path / "norm.wav"
+    _write_wav(src, 4000)
+    before, after = vp.normalize_wav_peak(src, dst, target_peak=0.92)
+    assert before < 0.2 and after > before and vp.wav_peak(dst) <= 0.93
 
 
 def test_quiet_overrides():

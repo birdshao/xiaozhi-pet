@@ -1890,6 +1890,26 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('# expect min:result=deferred 1', scenario)
         self.assertIn('# expect min:later=1 1', scenario)
 
+    def test_v8_voice_proposals_care_needs_joke_and_shelf_home(self):
+        patched = self._board()
+        run = self._body(patched, 'void UpdateVoiceCommand(')
+        # Care state is wired, so ASK_NEEDS runs non-generic and logs PET_VOICE_NEEDS.
+        self.assertIn('context.needs_known = true;', run)
+        self.assertIn('PET_VOICE_NEEDS hungry=%u sleepy=%u messy=%u bored=%u', run)
+        # TELL_JOKE triggers the Giggle animation on Home (never mutates care/memory).
+        self.assertIn('kid_app::Animation::Giggle', run)
+        # GO_HOME on the V9 bookshelf routes through ShelfGoHome() to prevent pick races.
+        self.assertIn('ShelfGoHome();', run)
+        # Local Greeting phrase is skipped when XiaoZhi chat is active (server TTS answers).
+        self.assertIn('!chat && !decision.silent && decision.hint != kid_app::VoiceHint::QuietHours', run)
+        scenario = (ROOT / 'tools' / 'selftest' / 'v8_voice_proposals.pettest').read_text(
+            encoding='ascii')
+        for name in ('ASK_NEEDS', 'TELL_JOKE', 'PLAY_SONG', 'START_BRUSH', 'START_WASH', 'GO_HOME'):
+            self.assertIn(f'\nvcmd {name}\n', scenario)
+        self.assertIn('# expect min:PET_VOICE_NEEDS 1', scenario)
+        self.assertIn('# expect min:anim=giggle 1', scenario)
+        self.assertIn('# expect none:PET_CARE_RECORD 0', scenario)
+
     def test_epd_round2_short_waveform_accumulation_and_midscan_exit(self):
         header = patch_display_h(
             '#include "lcd_display.h"\nclass Dummy {\n'
