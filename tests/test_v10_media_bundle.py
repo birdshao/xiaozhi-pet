@@ -555,6 +555,37 @@ class V10MediaBundleTests(unittest.TestCase):
             self.assertEqual(report["courses"], 9)
             self.assertEqual(report["books"], 12)
             self.assertIs(report["approved"], False)
+            self.assertGreater(report["synthesized_clips"], 0)
+
+    def test_persistent_cache_and_reuse_existing_wavs_skip_synthesis(self):
+        with tempfile.TemporaryDirectory(prefix="cache_v10_bundle_") as tmp:
+            tmp_p = Path(tmp)
+            cache = tmp_p / "shared_cache"
+            out1 = tmp_p / "out1"
+            out2 = tmp_p / "out2"
+            # 1) Cold cache synthesizes clips into cache_dir.
+            eng1 = build_v10_media_bundle.BatchSpeechEngine("tone", cache, quick=True, concurrency=12)
+            build_v10_media_bundle.export_voices(out1, eng1)
+            s1 = eng1.voice_summary_dict()
+            self.assertGreater(s1["synthesized_clips"], 0)
+            self.assertEqual(s1["cache_hits"], 0)
+
+            # 2) Warm persistent cache hits 100% with zero new synthesis.
+            eng2 = build_v10_media_bundle.BatchSpeechEngine("tone", cache, quick=True, concurrency=12)
+            build_v10_media_bundle.export_voices(out2, eng2)
+            s2 = eng2.voice_summary_dict()
+            self.assertEqual(s2["synthesized_clips"], 0)
+            self.assertGreater(s2["cache_hits"], 0)
+
+            # 3) --images-only / reuse_existing_wavs reuses valid target WAVs even on empty cache.
+            empty_cache = tmp_p / "empty_cache"
+            eng3 = build_v10_media_bundle.BatchSpeechEngine(
+                "tone", empty_cache, quick=True, reuse_existing_wavs=True
+            )
+            build_v10_media_bundle.export_voices(out1, eng3)
+            s3 = eng3.voice_summary_dict()
+            self.assertEqual(s3["synthesized_clips"], 0)
+            self.assertGreater(s3["reused_target_wavs"], 0)
 
 
 if __name__ == "__main__":

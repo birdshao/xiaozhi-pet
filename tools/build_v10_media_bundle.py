@@ -428,12 +428,17 @@ class BatchSpeechEngine:
         cache_dir: Path,
         *,
         quick: bool = False,
-        concurrency: int = 8,
+        concurrency: int = 12,
+        reuse_existing_wavs: bool = False,
     ) -> None:
         self.mode = _normalize_tts_mode(mode)
         self.cache_dir = Path(cache_dir)
         self.quick = quick
         self.concurrency = max(1, concurrency)
+        self.reuse_existing_wavs = bool(reuse_existing_wavs)
+        self.cache_hits = 0
+        self.reused_target_wavs = 0
+        self.synthesized_clips = 0
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.tts_engine_label = (
             "edge-tts+miniaudio"
@@ -514,6 +519,7 @@ class BatchSpeechEngine:
         sidecar = self._sidecar_path(key)
 
         if _valid_wav_file(cached_wav):
+            self.cache_hits += 1
             if sidecar.is_file():
                 try:
                     self._resolved_meta[key] = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -521,6 +527,9 @@ class BatchSpeechEngine:
                     self._resolved_meta[key] = self._default_meta_for_role(role)
             else:
                 self._resolved_meta[key] = self._default_meta_for_role(role)
+        elif self.reuse_existing_wavs and _valid_wav_file(target):
+            self.reused_target_wavs += 1
+            self._resolved_meta[key] = self._default_meta_for_role(role)
         elif key not in self._pending:
             self._pending[key] = {
                 "key": key,
@@ -552,6 +561,7 @@ class BatchSpeechEngine:
 
     def flush(self) -> int:
         synthesized = len(self._pending)
+        self.synthesized_clips += synthesized
         if self._pending:
             items = list(self._pending.values())
             if self.mode == "tone":
@@ -572,6 +582,10 @@ class BatchSpeechEngine:
         for key, target in self._targets:
             src = self.cache_dir / f"{key}.wav"
             if not _valid_wav_file(src):
+                if self.reuse_existing_wavs and _valid_wav_file(target):
+                    if key in self._resolved_meta:
+                        self._meta_by_target[target.resolve()] = self._resolved_meta[key]
+                    continue
                 raise RuntimeError(f"cached audio missing or invalid: {src}")
             if key in self._resolved_meta:
                 self._meta_by_target[target.resolve()] = self._resolved_meta[key]
@@ -776,6 +790,9 @@ try {
             "voice": " / ".join(used_voices) if used_voices else self.voice_name,
             "voice_name": " / ".join(used_voices) if used_voices else self.voice_name,
             "voices_used": used_voices,
+            "cache_hits": self.cache_hits,
+            "reused_target_wavs": self.reused_target_wavs,
+            "synthesized_clips": self.synthesized_clips,
             "voice_profiles": {
                 role: {
                     "requested_voice": prof["requested_voice"],
@@ -3194,6 +3211,8 @@ def build_bundle(
     tts: str = "tone",
     quick: bool = False,
     cache_dir: Path | None = None,
+    concurrency: int = 12,
+    reuse_existing_wavs: bool = False,
 ) -> dict:
     output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -3204,11 +3223,19 @@ def build_bundle(
         resolved_cache = Path(cache_dir).resolve()
     elif norm_mode == "edge":
         resolved_cache = Path(tempfile.gettempdir()) / "xiaozhi_v10_edge_tts_cache_v2"
+    elif norm_mode == "sapi":
+        resolved_cache = Path(tempfile.gettempdir()) / "xiaozhi_v10_sapi_tts_cache_v2"
     else:
         resolved_cache = output_dir / ".tts_cache"
         ephemeral_cache = True
 
-    engine = BatchSpeechEngine(norm_mode, resolved_cache, quick=quick)
+    engine = BatchSpeechEngine(
+        norm_mode,
+        resolved_cache,
+        quick=quick,
+        concurrency=concurrency,
+        reuse_existing_wavs=reuse_existing_wavs,
+    )
 
     courses_manifest = export_courses(output_dir, engine)
     books_manifest = export_books(output_dir, engine)
@@ -3239,6 +3266,11 @@ def build_bundle(
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="Target media_assets directory")
     parser.add_argument(
@@ -3254,6 +3286,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional persistent disk cache directory for SHA256 text+voice WAVs",
     )
     parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=12,
+        help="Concurrent async TTS requests for `edge` backend (default: 12)",
+    )
+    parser.add_argument(
+        "--reuse-existing-wavs",
+        "--images-only",
+        dest="reuse_existing_wavs",
+        action="store_true",
+        help="Reuse valid WAVs already in --output and only synthesize missing clips (fast layout/font refreshes)",
+    )
+    parser.add_argument(
         "--quick",
         action="store_true",
         help="Fast deterministic mode for unit tests / CI",
@@ -3264,6 +3309,8 @@ def main(argv: list[str] | None = None) -> int:
         tts=args.tts,
         quick=args.quick,
         cache_dir=args.cache_dir,
+        concurrency=args.concurrency,
+        reuse_existing_wavs=args.reuse_existing_wavs,
     )
     print(json.dumps(summary, ensure_ascii=False))
     return 0
