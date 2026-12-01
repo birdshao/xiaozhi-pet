@@ -2318,19 +2318,19 @@ BOARD_WORKER = r'''
                          kid_app::VoiceProposalName(decision.proposal), decision.generic ? 1 : 0);
                 const uint32_t minute = local_minute_.load();
                 const int phase = day_phase_.load();
-                const auto needs =
+                const kid_app::NeedLevels needs =
                     minute == 0
-                        ? kid_app::CareNeeds{}
+                        ? kid_app::NeedLevels{}
                         : pet_service_.CareNow().Needs(
                               minute, phase >= 0 ? static_cast<kid_app::DayPhase>(phase)
                                                  : kid_app::DayPhase::Day);
-                ESP_LOGI(TAG, "PET_VOICE_NEEDS hungry=%u sleepy=%u messy=%u bored=%u",
+                ESP_LOGI(TAG, "PET_VOICE_NEEDS hungry=%u sleepy=%u dirty=%u bored=%u",
                          static_cast<unsigned>(needs.hungry), static_cast<unsigned>(needs.sleepy),
-                         static_cast<unsigned>(needs.messy), static_cast<unsigned>(needs.bored));
+                         static_cast<unsigned>(needs.dirty), static_cast<unsigned>(needs.bored));
                 if (context.scene == kid_app::VoiceScene::Home) {
-                    const auto anim = needs.hungry >= 60   ? kid_app::Animation::Feed
-                                      : needs.sleepy >= 60 ? kid_app::Animation::Yawn
-                                                           : kid_app::Animation::Greet;
+                    const auto anim = needs.hungry >= 2   ? kid_app::Animation::Feed
+                                      : needs.sleepy >= 2 ? kid_app::Animation::Yawn
+                                                          : kid_app::Animation::Greet;
                     RequestAnimation(anim, UnpackPetScene(last_pet_scene_.load()));
                     if (!chat && !decision.silent) PostPhrase(kid_app::PhraseContext::Greeting);
                 }

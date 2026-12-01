@@ -1895,7 +1895,8 @@ class DisplayOverlayTest(unittest.TestCase):
         run = self._body(patched, 'void UpdateVoiceCommand(')
         # Care state is wired, so ASK_NEEDS runs non-generic and logs PET_VOICE_NEEDS.
         self.assertIn('context.needs_known = true;', run)
-        self.assertIn('PET_VOICE_NEEDS hungry=%u sleepy=%u messy=%u bored=%u', run)
+        self.assertIn('kid_app::NeedLevels', run)
+        self.assertIn('PET_VOICE_NEEDS hungry=%u sleepy=%u dirty=%u bored=%u', run)
         # TELL_JOKE triggers the Giggle animation on Home (never mutates care/memory).
         self.assertIn('kid_app::Animation::Giggle', run)
         # GO_HOME on the V9 bookshelf routes through ShelfGoHome() to prevent pick races.
