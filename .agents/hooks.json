@@ -1,0 +1,11 @@
+{
+  "local-idf-build-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python -X utf8 ../tools/auto_idf_gate.py stop-hook",
+        "timeout": 120
+      }
+    ]
+  }
+}

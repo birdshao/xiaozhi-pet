@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Local ESP-IDF v6.1 incremental build gate (runs only when firmware files changed
+# and local ESP-IDF is installed; bypass with SKIP_LOCAL_IDF=1 git push).
+REPO_TOP="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+if command -v python >/dev/null 2>&1; then
+    exec python -X utf8 "$REPO_TOP/tools/auto_idf_gate.py" pre-push --repo "$REPO_TOP"
+elif command -v python3 >/dev/null 2>&1; then
+    exec python3 -X utf8 "$REPO_TOP/tools/auto_idf_gate.py" pre-push --repo "$REPO_TOP"
+fi
+exit 0

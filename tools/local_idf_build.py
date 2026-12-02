@@ -24,6 +24,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -33,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import time
+from typing import Iterator
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_IDF_PATH = Path.home() / "esp" / "esp-idf-v6.1"
@@ -308,7 +310,112 @@ def _find_ninja(env: dict[str, str]) -> str | None:
     return shutil.which("ninja", path=env.get("PATH"))
 
 
+def firmware_source_digest(
+    source_repo: Path,
+    *,
+    wake_word: str | None = None,
+    epd_window: bool = False,
+) -> str:
+    """Deterministic SHA256 digest of all local firmware inputs."""
+    h = hashlib.sha256()
+    h.update(f"ww={wake_word or 'tuantuan'}|epd={int(bool(epd_window))}\n".encode("utf-8"))
+    tracked_singles = (
+        source_repo / "version-lock.json",
+        source_repo / "scripts" / "p1_integrate.py",
+        source_repo / "scripts" / "p1_epd_bench_patch.py",
+        source_repo / "scripts" / "p4_audio_queue_patch.py",
+        source_repo / "scripts" / "v4_mic_tap_patch.py",
+        source_repo / "scripts" / "v8_mic_frame_tap_patch.py",
+    )
+    for path in tracked_singles:
+        if path.is_file():
+            rel = path.relative_to(source_repo).as_posix()
+            h.update(rel.encode("utf-8") + b"\x00")
+            h.update(path.read_bytes() + b"\x00")
+    kid_dir = source_repo / "firmware" / "components" / "kid_app"
+    if kid_dir.is_dir():
+        for item in sorted(kid_dir.rglob("*")):
+            if not item.is_file() or "__pycache__" in item.parts or item.suffix == ".pyc":
+                continue
+            rel = item.relative_to(source_repo).as_posix()
+            h.update(rel.encode("utf-8") + b"\x00")
+            h.update(item.read_bytes() + b"\x00")
+    return h.hexdigest()
+
+
+@contextmanager
+def build_lock(cache_root: Path, *, timeout_s: float = 300.0) -> Iterator[None]:
+    """Cross-platform exclusive file lock serializing concurrent builds/pushes."""
+    cache_root.mkdir(parents=True, exist_ok=True)
+    lock_path = cache_root / ".build.lock"
+    fh = lock_path.open("a+b")
+    deadline = time.monotonic() + timeout_s
+    acquired = False
+    try:
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    fh.seek(0)
+                    if lock_path.stat().st_size == 0:
+                        fh.write(b" ")
+                        fh.flush()
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Timed out waiting for local IDF build lock: {lock_path}")
+                time.sleep(0.25)
+        yield
+    finally:
+        if acquired:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        fh.close()
+
+
 def run_local_build(
+    *,
+    source_repo: Path,
+    idf_path: Path,
+    tools_path: Path,
+    cache_root: Path,
+    out_dir: Path,
+    wake_word: str | None = None,
+    epd_window: bool = False,
+    force_reconfigure: bool = False,
+) -> dict:
+    with build_lock(cache_root):
+        return _run_local_build_locked(
+            source_repo=source_repo,
+            idf_path=idf_path,
+            tools_path=tools_path,
+            cache_root=cache_root,
+            out_dir=out_dir,
+            wake_word=wake_word,
+            epd_window=epd_window,
+            force_reconfigure=force_reconfigure,
+        )
+
+
+def _run_local_build_locked(
     *,
     source_repo: Path,
     idf_path: Path,
@@ -438,9 +545,54 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wake-word", default=None, choices=("tuantuan", "xiaozhi"))
     parser.add_argument("--epd-window", action="store_true", help="Enable CONFIG_KID_PET_EPD_WINDOW=y")
     parser.add_argument("--reconfigure", action="store_true", help="Force full scripts/build.py reconfigure")
+    parser.add_argument("--watch", action="store_true", help="Watch firmware sources and auto-rebuild on save")
+    parser.add_argument("--debounce-s", type=float, default=1.5, help="Debounce window in seconds for --watch")
     args = parser.parse_args(argv)
 
     out_dir = args.out or (args.cache_root / "release")
+    if args.watch:
+        print(
+            f"[local_idf_build] Watching {args.source_repo} (debounce={args.debounce_s}s, epd_window={args.epd_window})...",
+            flush=True,
+        )
+        last_built = ""
+        pending_digest = ""
+        pending_since = 0.0
+        try:
+            while True:
+                cur = firmware_source_digest(
+                    args.source_repo, wake_word=args.wake_word, epd_window=args.epd_window
+                )
+                if cur != last_built:
+                    if cur != pending_digest:
+                        pending_digest = cur
+                        pending_since = time.monotonic()
+                    elif time.monotonic() - pending_since >= args.debounce_s:
+                        print(f"[local_idf_build] Change detected ({cur[:10]}), rebuilding...", flush=True)
+                        try:
+                            rep = run_local_build(
+                                source_repo=args.source_repo,
+                                idf_path=args.idf_path,
+                                tools_path=args.tools_path,
+                                cache_root=args.cache_root,
+                                out_dir=out_dir,
+                                wake_word=args.wake_word,
+                                epd_window=args.epd_window,
+                                force_reconfigure=False,
+                            )
+                            last_built = cur
+                            print(
+                                f"[local_idf_build] OK mode={rep['mode']} total={rep['total_s']}s "
+                                f"size={rep['image_size']} sha={rep['image_sha256'][:12]}",
+                                flush=True,
+                            )
+                        except Exception as exc:
+                            last_built = cur
+                            print(f"[local_idf_build] FAILED: {exc}", file=sys.stderr, flush=True)
+                time.sleep(0.4)
+        except KeyboardInterrupt:
+            return 0
+
     report = run_local_build(
         source_repo=args.source_repo,
         idf_path=args.idf_path,
