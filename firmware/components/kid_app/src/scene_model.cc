@@ -2633,6 +2633,15 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
     Accessories(f, look.worn, look.festival, 400, 158, 100);
     if (bubble && model.pose == ScenePose::Still) NeedBubble(f, look.need, look.need_level, look.wish);
     ActionRail(f, model.home_selection);
+    if (model.home_wish_ready && model.home_selection < 5) {
+        const int slot_cx = static_cast<int>(model.home_selection) * SceneComposer::kRailSlotWidth +
+                            SceneComposer::kRailSlotWidth / 2;
+        FillRoundRect(f, slot_cx - 34, SceneComposer::kRailTop - 16, 68, 17, 6, false);
+        FillTriangle(f, slot_cx, SceneComposer::kRailTop - 1, slot_cx - 10,
+                     SceneComposer::kRailTop - 13, slot_cx + 10, SceneComposer::kRailTop - 13);
+        Sparkle(f, slot_cx - 22, SceneComposer::kRailTop - 8, 6);
+        Sparkle(f, slot_cx + 22, SceneComposer::kRailTop - 8, 6);
+    }
     StatusBand(f, model.status);
 }
 

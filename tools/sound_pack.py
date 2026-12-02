@@ -59,9 +59,9 @@ VERSION = 1
 RATE = 24000
 HEADER = struct.Struct("<4sHHIIIIII")  # 32 B
 RECORD = struct.Struct("<HHIII")  # 16 B
-MAX_CLIPS = 384  # V10: expanded game rules + care lines (V9: 256, V8: 192, V2: 96; older packs still load)
+MAX_CLIPS = 512  # V10+: full menu/card/wish + guide + game rules + care lines
 MAX_ID = 1999    # V8: care lines use 1000..1999 (was 999)
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = 48 * 1024 * 1024
 OPTION_SECONDS = 2
 PHRASE_SECONDS = 6
 MIN_SAMPLES = RATE // 10  # 0.1 s
@@ -133,14 +133,40 @@ def game_rule_table() -> list[Clip]:
                  ",".join(r.names)) for r in game_prompts.table()]
 
 
+def guide_table() -> list[Clip]:
+    """V10 operation guide lines (tools/guide_phrases.py, ids 750..799), file stem = id."""
+    from tools import guide_phrases
+    return [Clip(r.id, str(r.id), "guide", r.text, guide_phrases.MAX_SECONDS, "", r.slug)
+            for r in guide_phrases.table()]
+
+
+def menu_prompt_table() -> list[Clip]:
+    """V10+ spoken menu/card/book/wish prompts (tools/menu_prompts.py, ids 800..949)."""
+    from tools import menu_prompts
+    return [Clip(r.id, str(r.id), "menu_prompt", r.text, menu_prompts.MAX_SECONDS, "", r.slug)
+            for r in menu_prompts.table()]
+
+
 def catalog() -> list[Clip]:
     options = [Clip(1 + i, name, "option", zh, OPTION_SECONDS)
                for i, (name, zh) in enumerate(OPTIONS)]
     return options + phrase_table() + care_table() + game_rule_table()
 
 
-def _by_name() -> dict[str, Clip]:
-    return {c.name: c for c in catalog()}
+def full_catalog(*, include_guide: bool = True, include_menu: bool = True) -> list[Clip]:
+    """Core catalog plus optional V10 guide (750..799) & V10+ menu/wish (800..949) clips."""
+    clips = list(catalog())
+    if include_guide:
+        clips.extend(guide_table())
+    if include_menu:
+        clips.extend(menu_prompt_table())
+    return clips
+
+
+def _by_name(*, include_guide: bool = False, include_menu: bool = False) -> dict[str, Clip]:
+    items = full_catalog(include_guide=include_guide, include_menu=include_menu) \
+        if (include_guide or include_menu) else catalog()
+    return {c.name: c for c in items}
 
 
 def read_clip(path: Path, clip: Clip) -> bytes:
@@ -233,13 +259,14 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 def make_pack(clips_dir: Path, output: Path, *, reviewed: bool, revision: int = 0,
-              placeholder: bool = False) -> dict:
+              placeholder: bool = False, include_guide: bool = False,
+              include_menu: bool = False) -> dict:
     """Compile <clips_dir>/<name>.wav into output (.kps) + .manifest.json."""
     if not reviewed:
         raise ValueError("pass --reviewed: an adult listened to every clip")
     if output.suffix != ".kps" or not PACK_ID_RE.match(output.stem):
         raise ValueError("output must be <pack_id>.kps, pack_id like 'default'")
-    known = _by_name()
+    known = _by_name(include_guide=include_guide, include_menu=include_menu)
     pcm: dict[int, bytes] = {}
     entries = []
     for path in sorted(clips_dir.glob("*.wav")):
@@ -394,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("--output", type=Path, required=True)
         c.add_argument("--reviewed", action="store_true")
         c.add_argument("--revision", type=int, default=0)
+        c.add_argument("--include-all", action="store_true",
+                       help="also accept V10 guide (750..799) & V10+ menu/wish (800..949) clips")
         if name == "build":
             c.add_argument("--embed", action="store_true")
     c = sub.add_parser("demo")
@@ -408,14 +437,16 @@ def main(argv: list[str] | None = None) -> int:
             print("converted:", ", ".join(convert(args.recordings, args.clips)) or "nothing")
         elif args.cmd == "pack":
             m = make_pack(args.source, args.output, reviewed=args.reviewed,
-                          revision=args.revision)
+                          revision=args.revision, include_guide=args.include_all,
+                          include_menu=args.include_all)
             print(f"{args.output}: {len(m['clips'])} clips, {m['bytes']} bytes")
         elif args.cmd == "build":
             if not args.reviewed:
                 raise ValueError("pass --reviewed: an adult listened to every clip")
             with tempfile.TemporaryDirectory() as tmp:
                 convert(args.source, Path(tmp))
-                m = make_pack(Path(tmp), args.output, reviewed=True, revision=args.revision)
+                m = make_pack(Path(tmp), args.output, reviewed=True, revision=args.revision,
+                              include_guide=args.include_all, include_menu=args.include_all)
                 if args.embed:
                     _embed(Path(tmp))
             print(f"{args.output}: {len(m['clips'])} clips, {m['bytes']} bytes; "

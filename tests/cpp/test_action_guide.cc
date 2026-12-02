@@ -643,6 +643,128 @@ void TestGuideDrawSafetyAndDistinctGlyphs() {
     assert(InkInRect(fr, 716, 44, 795, 130) > 35);
 }
 
+void TestMenuPromptsCoachFramesAndHomeWish() {
+    SelfTestClock::SetForSelfTest(SelfTestClock::kRealPct);
+
+    // 1. Spoken menu prompt catalog (800..949): unique ascending ids, disjoint from guide/care.
+    size_t menu_count = 0;
+    const MenuPromptPhrase* prompts = MenuPrompts(&menu_count);
+    assert(prompts != nullptr && menu_count >= 100);
+    std::set<uint16_t> ids;
+    for (size_t i = 0; i < menu_count; ++i) {
+        const MenuPromptPhrase& p = prompts[i];
+        assert(p.id >= kMenuPromptClipFirst && p.id <= kMenuPromptClipLast);
+        assert(IsMenuPromptClipId(p.id));
+        assert(FindMenuPrompt(p.id) == &p);
+        assert(!IsGuideClipId(p.id));
+        assert(FindCarePhrase(p.id) == nullptr);
+        assert(ids.insert(p.id).second);
+        if (i > 0) assert(prompts[i - 1].id < p.id);
+    }
+    for (uint16_t id = 0; id < 2000; ++id) {
+        assert((FindMenuPrompt(id) != nullptr) == IsMenuPromptClipId(id));
+    }
+    assert(MenuPromptClipForCategory(ActivityCategory::Today) == kMenuClipCatToday);
+    assert(MenuPromptClipForCategory(ActivityCategory::Brain) == kMenuClipCatBrain);
+    assert(MenuPromptClipForGameChoice(GameChoice::Candle) == 814);
+    assert(MenuPromptClipForGameChoice(GameChoice::Bath) == 817);
+    assert(MenuPromptClipForBookId("tuantuan_star") == 915);
+    assert(MenuPromptClipForBookId("custom_family_book") == kMenuClipBookGeneric);
+    assert(MenuPromptClipForResult(0) == kMenuClipResultReplay);
+    assert(MenuPromptClipForResult(1) == kMenuClipResultHome);
+
+    CareView feed{};
+    feed.kind = CareKind::Feed;
+    feed.option_count = 3;
+    feed.highlight = 1;
+    feed.options[1] = static_cast<uint16_t>(CareArt::Apple);
+    assert(MenuPromptClipForCareView(feed) == 883);
+
+    // SoundBank::LoadMenuPrompt reads from verified KPS1 pack and returns false when absent.
+    std::vector<int16_t> samples(2400, 900);
+    MemorySoundPackFile mem_file(BuildSingleClipKps1(kMenuClipCatToday, samples));
+    SoundPackReader reader;
+    assert(reader.Open(mem_file));
+    SoundBank bank;
+    bank.UsePack(&reader);
+    SoundClip clip{};
+    assert(bank.LoadMenuPrompt(kMenuClipCatToday, &clip));
+    assert(clip.source == SoundClip::Source::Pack && clip.samples == samples.size());
+    assert(!bank.LoadMenuPrompt(kMenuClipCatBrain, &clip));
+
+    // 2. MenuPromptScheduler 350 ms settle & cancel.
+    MenuPromptScheduler sched;
+    uint16_t fired = 0;
+    sched.OnSelect(kMenuClipCatToday, 1000);
+    assert(!sched.Tick(1349, &fired));
+    sched.OnSelect(kMenuClipCatBrain, 1200);
+    assert(!sched.Tick(1549, &fired));
+    assert(sched.Tick(1550, &fired) && fired == kMenuClipCatBrain);
+    sched.OnSelect(kMenuClipCatMove, 2000);
+    sched.Cancel();
+    assert(!sched.Tick(3000, &fired));
+
+    // 3. 2-frame coaching animation toggles within 2400 ms window, then settles;
+    //    2nd consecutive wrong-input trigger without valid gesture offers escape clip 940.
+    ActionGuideTracker tracker;
+    const GuideEnv env{};
+    SceneModel tilt{};
+    tilt.kind = SceneKind::Game;
+    tilt.game.motion = 1;
+    tilt.game.rounds = 3;
+    tracker.OnScene(tilt, 1000, env);
+    tracker.OnInput(InputKind::DialUp, 1200, env);
+    GuideDecision wrong1 = tracker.OnInput(InputKind::DialPress, 1400, env);
+    assert(wrong1.reason == GuideReason::WrongInput && wrong1.emphasis && wrong1.frame == 1);
+    assert(wrong1.clip_id == kGuideClipCorrectTilt);
+
+    GuideDecision f0 = tracker.Tick(1950, env);
+    assert(f0.reason == GuideReason::CoachFrame && f0.redraw && f0.frame == 0);
+    GuideDecision f1 = tracker.Tick(2500, env);
+    assert(f1.reason == GuideReason::CoachFrame && f1.redraw && f1.frame == 1);
+    // Past the 2400 ms window, Tick stays quiet (no endless refresh).
+    assert(tracker.Tick(5000, env).reason == GuideReason::None);
+
+    // Second stuck trigger after 10 s cooldown without a valid gesture emits EscapeHoldHome (940).
+    tracker.OnInput(InputKind::DialUp, 11500, env);
+    GuideDecision wrong2 = tracker.OnInput(InputKind::DialPress, 11700, env);
+    assert(wrong2.reason == GuideReason::WrongInput && wrong2.clip_id == kMenuClipEscapeHoldHome);
+
+    // Visual check: frame 0 vs frame 1 differ inside capsule while keeping status/bottom clear.
+    SceneModel f0s = tilt;
+    f0s.guide_emphasis = true;
+    f0s.guide_frame = 0;
+    SceneModel f1s = tilt;
+    f1s.guide_emphasis = true;
+    f1s.guide_frame = 1;
+    MonoFrame mf0, mf1;
+    SceneComposer::Render(f0s, mf0);
+    SceneComposer::Render(f1s, mf1);
+    AssertStatusAndBottomCornersClear(mf0);
+    AssertStatusAndBottomCornersClear(mf1);
+    assert(mf0.Data() != mf1.Data());
+
+    // 4. PlanHomeWishInvite + home_wish_ready rendering safety.
+    HomeLook hungry{};
+    hungry.need = static_cast<uint8_t>(Need::Hungry);
+    hungry.need_level = 2;
+    const HomeWishPlan p1 = PlanHomeWishInvite(hungry, true, 5000, 0, false, false, true, 0);
+    assert(p1.active && p1.home_slot == 3 && p1.speak && p1.clip_id == kMenuClipWishHungry);
+    const HomeWishPlan cooled = PlanHomeWishInvite(hungry, true, 40000, 5000, true, false, true, 1);
+    assert(cooled.active && !cooled.speak && cooled.clip_id == 0);
+    const HomeWishPlan quiet = PlanHomeWishInvite(hungry, true, 200000, 5000, true, true, true, 1);
+    assert(quiet.active && !quiet.speak && quiet.clip_id == 0);
+
+    SceneModel wish_home{SceneKind::Home};
+    wish_home.home_selection = 3;
+    wish_home.home_wish_ready = true;
+    MonoFrame mw;
+    SceneComposer::Render(wish_home, mw);
+    AssertStatusAndBottomCornersClear(mw);
+    assert(InkInRect(mw, 3 * 160 + 40, SceneComposer::kRailTop - 16, 3 * 160 + 120,
+                     SceneComposer::kRailTop - 1) > 20);
+}
+
 }  // namespace
 
 #define KID_APP_EMBED_PARENT_MENU_V9_TEST 1
@@ -656,7 +778,8 @@ int main() {
     TestIdleReminderAndQuietHours();
     TestAgeBandThresholdsAndRhythmBand();
     TestGuideDrawSafetyAndDistinctGlyphs();
+    TestMenuPromptsCoachFramesAndHomeWish();
     kid_app_test_parent_v9::RunParentMenuV9DrawTests();
-    std::puts("PASS: V10 action guide tracker, age-band polish, fallback chimes, and parent page 2");
+    std::puts("PASS: V10 action guide tracker, age-band polish, menu prompts, 2-frame coach, home wish, and parent page 2");
     return 0;
 }

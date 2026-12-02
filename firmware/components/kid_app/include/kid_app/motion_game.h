@@ -194,6 +194,12 @@ public:
     ActivityCategory Category() const {
         return level_ == MenuLevel::Games ? page_ : ActivityCategory::None;
     }
+    ActivityCategory HighlightedCategory() const {
+        return (group_ == ActivityGroup::Play && level_ == MenuLevel::Top)
+                   ? TopCategoryAt(index_)
+                   : ActivityCategory::None;
+    }
+    GameChoice HighlightedChoice() const { return active_ ? ChoiceAt(index_) : GameChoice::None; }
     GameEnd End() const { return end_; }
     GameView View() const;
 

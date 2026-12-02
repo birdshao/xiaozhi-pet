@@ -210,6 +210,11 @@ bool SoundBank::LoadGuideClip(uint16_t guide_id, SoundClip* out) const {
     return out->samples > 0;
 }
 
+bool SoundBank::LoadMenuPrompt(uint16_t menu_id, SoundClip* out) const {
+    if (!out || !IsMenuPromptClipId(menu_id)) return false;
+    return FromPack(menu_id, out);
+}
+
 bool SoundBank::LoadCareLine(uint16_t care_id, SoundClip* out) const {
     if (!out) return false;
     const CarePhrase* line = FindCarePhrase(care_id);

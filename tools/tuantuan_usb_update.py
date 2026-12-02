@@ -1,4 +1,4 @@
-"""Install .kpb and .kpg files on the board's TF card over USB serial."""
+"""Install .kpb, .kpg and .kps files on the board's TF card over USB serial."""
 
 from __future__ import annotations
 
@@ -123,15 +123,17 @@ class UsbUpdater:
             raise UpdateError(f"unexpected board reply: {response!r}")
         raise UpdateError(f"no reply to {command.split()[0]}; check the port and USB-update firmware")
 
-    def _transfer(self, kind: str, name: str, source: BinaryIO, size: int, crc: int) -> None:
-        self.request(f"BEGIN {kind} {name} {size} {crc:08x}", "OK BEGIN")
+    def _transfer(self, kind: str, name: str, source: BinaryIO, size: int, crc: int,
+                  *, replace: bool = False) -> None:
+        verb = "REPLACE" if replace else "BEGIN"
+        self.request(f"{verb} {kind} {name} {size} {crc:08x}", "OK BEGIN")
         try:
             offset = 0
             for block in iter(lambda: source.read(CHUNK_BYTES), b""):
                 end = offset + len(block)
                 self.request(f"DATA {offset} {block.hex()}", f"OK DATA {end}")
                 offset = end
-            self.request("END", "OK END", timeout=60)
+            self.request("END", "OK END", timeout=120)
         except (UpdateError, OSError, KeyboardInterrupt):
             # The board also drops abandoned transfers after 15 seconds.
             try:
@@ -140,12 +142,23 @@ class UsbUpdater:
                 pass
             raise
 
-    def upload(self, path: Path, package_id: str | None = None, *, activate: bool = False) -> str:
+    def _package_matches(self, kind: str, name: str, size: int, crc: int) -> bool:
+        try:
+            self.request(f"CHECK {kind} {name} {size} {crc:08x}", "OK CHECK", timeout=120)
+            return True
+        except BoardRejected as exc:
+            if exc.code in ("missing", "mismatch", "name", "syntax"):
+                return False
+            raise
+
+    def upload(self, path: Path, package_id: str | None = None, *, activate: bool = False,
+               replace: bool = False, skip_if_same: bool = False) -> str:
         extension = path.suffix.lower()
         formats = {".kpg": ("game", (b"KPG1",), 15, 8),
-                   ".kpb": ("book", (b"KPB1", b"KPB2"), 63, 64)}
+                   ".kpb": ("book", (b"KPB1", b"KPB2"), 63, 64),
+                   ".kps": ("sound", (b"KPS1",), 63, 48)}
         if extension not in formats:
-            raise UpdateError("select a .kpg game or .kpb book")
+            raise UpdateError("select a .kpg game, .kpb book, or .kps sound pack")
         kind, markers, name_length, max_mib = formats[extension]
         name = checked_id(path.stem if package_id is None else package_id, name_length)
         if activate and kind != "game":
@@ -163,7 +176,8 @@ class UsbUpdater:
                 crc = zlib.crc32(block, crc)
             source.seek(0)
             self.request("HELLO", "OK HELLO")
-            self._transfer(kind, name, source, size, crc)
+            if not (skip_if_same and self._package_matches(kind, name, size, crc)):
+                self._transfer(kind, name, source, size, crc, replace=replace)
         if activate:
             self.select(name)
         return name
@@ -205,10 +219,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", help="e.g. COM10 or /dev/ttyACM0")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("probe", help="check that the firmware and TF card are ready")
-    upload = sub.add_parser("upload", help="install a package under a new filename")
+    upload = sub.add_parser("upload", help="install or replace a package on the TF card")
     upload.add_argument("package", type=Path)
     upload.add_argument("--id", help="new basename on the card, without extension")
     upload.add_argument("--activate", action="store_true", help="select this game for the next boot")
+    upload.add_argument("--replace", action="store_true",
+                        help="atomically replace an existing package with the same id")
+    upload.add_argument("--skip-if-same", action="store_true",
+                        help="check CRC first and skip upload when the identical file is already installed")
     select = sub.add_parser("select", help="select an installed game for the next boot")
     select.add_argument("id")
     batch = sub.add_parser("batch", help="check or install all three reviewed pilot courses")
@@ -245,7 +263,8 @@ def main(argv: list[str] | None = None) -> int:
         with port:
             updater = UsbUpdater(port)
             if args.command == "upload":
-                package_id = updater.upload(args.package, args.id, activate=args.activate)
+                package_id = updater.upload(args.package, args.id, activate=args.activate,
+                                            replace=args.replace, skip_if_same=args.skip_if_same)
                 activation = "; selected for next boot" if args.activate else ""
                 print(f"Installed {package_id}{args.package.suffix.lower()}{activation}.")
             elif args.command == "batch":

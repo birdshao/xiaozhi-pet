@@ -124,23 +124,27 @@ void DrawRhythmTapHintGlyph(MonoFrame& f, int cx, int cy) {
 
 // Draws one bold, child-legible 1-bit gesture/key glyph (~56x58 visual footprint,
 // strokes strictly inside [cx - 26, cx + 26] x [cy - 27, cy + 27]).
-void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
+// frame == 1 renders the 2nd coaching animation posture without leaving the box.
+void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy, uint8_t frame = 0) {
+    const bool f1 = frame != 0;
     switch (hint) {
         case ActionHint::DialSelectPress: {
             // Bold up/down dial triangles + thick dial ring + solid centre press dot.
-            FillTriangle(f, cx, cy - 26, cx - 10, cy - 15, cx + 10, cy - 15);
-            FillTriangle(f, cx, cy + 26, cx - 10, cy + 15, cx + 10, cy + 15);
-            Ring(f, cx, cy, 11, 11, 4);
-            Disk(f, cx, cy, 5);
+            const int dy = f1 ? 2 : 0;
+            FillTriangle(f, cx, cy - 26 + dy, cx - 10, cy - 15 + dy, cx + 10, cy - 15 + dy);
+            FillTriangle(f, cx, cy + 26 - dy, cx - 10, cy + 15 - dy, cx + 10, cy + 15 - dy);
+            Ring(f, cx, cy, f1 ? 12 : 11, f1 ? 12 : 11, 4);
+            Disk(f, cx, cy, f1 ? 7 : 5);
             break;
         }
         case ActionHint::DialPressHoldBack: {
             // Left: bold up/down + centre dot; right: thick curved return-back arrow.
             const int lx = cx - 11;
-            FillTriangle(f, lx, cy - 24, lx - 8, cy - 14, lx + 8, cy - 14);
-            FillTriangle(f, lx, cy + 24, lx - 8, cy + 14, lx + 8, cy + 14);
+            const int dy = f1 ? 2 : 0;
+            FillTriangle(f, lx, cy - 24 + dy, lx - 8, cy - 14 + dy, lx + 8, cy - 14 + dy);
+            FillTriangle(f, lx, cy + 24 - dy, lx - 8, cy + 14 - dy, lx + 8, cy + 14 - dy);
             Ring(f, lx, cy, 9, 9, 3);
-            Disk(f, lx, cy, 3);
+            Disk(f, lx, cy, f1 ? 5 : 3);
             Arc(f, cx + 8, cy + 2, 13, 15, -82, 115, 5);
             FillTriangle(f, cx + 1, cy - 13, cx + 11, cy - 20, cx + 11, cy - 6);
             break;
@@ -148,83 +152,97 @@ void DrawActionHintGlyph(MonoFrame& f, ActionHint hint, int cx, int cy) {
         case ActionHint::BootTalk: {
             // Device right-edge contour + raised side BOOT button + three bold voice wave arcs.
             Stroke(f, cx + 22, cy - 22, cx + 22, cy + 22, 4);
-            FillRoundRect(f, cx + 10, cy - 13, 12, 26, 6);
-            Disk(f, cx + 15, cy, 2, false);
+            FillRoundRect(f, cx + (f1 ? 12 : 10), cy - 13, 12, 26, 6);
+            Disk(f, cx + (f1 ? 17 : 15), cy, 2, false);
             for (int k = 0; k < 3; ++k) {
-                Arc(f, cx + 8, cy, 11 + k * 8, 12 + k * 8, 135, 225, 4);
+                Arc(f, cx + 8, cy, 11 + k * 8 + (f1 ? 2 : 0), 12 + k * 8 + (f1 ? 2 : 0),
+                    135, 225, 4);
             }
             break;
         }
         case ActionHint::HoldDialRecord: {
             // Held solid centre button + bold outer hold ring + mic voice waves on right.
-            Ring(f, cx - 7, cy, 16, 16, 4);
-            Disk(f, cx - 7, cy, 9);
-            Arc(f, cx + 3, cy, 15, 18, -45, 45, 4);
-            Arc(f, cx + 3, cy, 22, 25, -40, 40, 4);
+            Ring(f, cx - 7, cy, f1 ? 17 : 16, f1 ? 17 : 16, 4);
+            Disk(f, cx - 7, cy, f1 ? 11 : 9);
+            Arc(f, cx + 3, cy, 15 + (f1 ? 2 : 0), 18 + (f1 ? 2 : 0), -45, 45, 4);
+            Arc(f, cx + 3, cy, 21 + (f1 ? 2 : 0), 24 + (f1 ? 2 : 0), -40, 40, 4);
             break;
         }
         case ActionHint::PressToStart: {
             // Chunky downward finger/arrow pressing into a target button ring.
-            Stroke(f, cx, cy - 25, cx, cy - 7, 6);
-            FillTriangle(f, cx, cy, cx - 11, cy - 12, cx + 11, cy - 12);
+            const int dy = f1 ? 4 : 0;
+            Stroke(f, cx, cy - 25 + dy, cx, cy - 7 + dy, 6);
+            FillTriangle(f, cx, cy + dy, cx - 11, cy - 12 + dy, cx + 11, cy - 12 + dy);
             Ring(f, cx, cy + 11, 16, 11, 4);
-            Disk(f, cx, cy + 11, 5);
+            Disk(f, cx, cy + 11, f1 ? 7 : 5);
             break;
         }
         case ActionHint::TiltBoard: {
-            // Bold tilted mini board + chunky left/right tilt arrows.
-            Stroke(f, cx - 14, cy - 8, cx + 11, cy - 15, 4);
-            Stroke(f, cx + 11, cy - 15, cx + 15, cy + 8, 4);
-            Stroke(f, cx + 15, cy + 8, cx - 10, cy + 15, 4);
-            Stroke(f, cx - 10, cy + 15, cx - 14, cy - 8, 4);
-            Disk(f, cx + 1, cy, 3);
+            // Bold tilted mini board alternating tilt angle + chunky left/right tilt arrows.
+            if (!f1) {
+                Stroke(f, cx - 14, cy - 8, cx + 11, cy - 15, 4);
+                Stroke(f, cx + 11, cy - 15, cx + 15, cy + 8, 4);
+                Stroke(f, cx + 15, cy + 8, cx - 10, cy + 15, 4);
+                Stroke(f, cx - 10, cy + 15, cx - 14, cy - 8, 4);
+            } else {
+                Stroke(f, cx - 11, cy - 15, cx + 14, cy - 8, 4);
+                Stroke(f, cx + 14, cy - 8, cx + 10, cy + 15, 4);
+                Stroke(f, cx + 10, cy + 15, cx - 15, cy + 8, 4);
+                Stroke(f, cx - 15, cy + 8, cx - 11, cy - 15, 4);
+            }
+            Disk(f, cx + (f1 ? -1 : 1), cy, 3);
             FillTriangle(f, cx - 26, cy + 1, cx - 17, cy - 7, cx - 17, cy + 9);
             FillTriangle(f, cx + 26, cy - 1, cx + 17, cy - 9, cx + 17, cy + 7);
             break;
         }
         case ActionHint::ShakeGentle: {
-            // Bold upright mini board + double motion arcs on both sides.
-            RoundRectRing(f, cx - 10, cy - 17, 20, 34, 6, 4);
-            Disk(f, cx, cy + 9, 3);
+            // Bold upright mini board oscillating horizontally + double motion arcs.
+            const int dx = f1 ? 3 : 0;
+            RoundRectRing(f, cx - 10 + dx, cy - 17, 20, 34, 6, 4);
+            Disk(f, cx + dx, cy + 9, 3);
             for (int side : {-1, 1}) {
                 const int a0 = side < 0 ? 135 : -45;
                 const int a1 = side < 0 ? 225 : 45;
-                Arc(f, cx + side * 5, cy, 14, 17, a0, a1, 4);
+                Arc(f, cx + side * 5, cy, 14 + (f1 ? 2 : 0), 17 + (f1 ? 2 : 0), a0, a1, 4);
                 Arc(f, cx + side * 5, cy, 20, 23, a0, a1, 4);
             }
             break;
         }
         case ActionHint::FlipFaceDown: {
             // Thick curved flip-over arrow above a solid face-down board.
-            Arc(f, cx - 1, cy - 4, 17, 15, 195, 340, 4);
-            FillTriangle(f, cx + 18, cy + 1, cx + 9, cy - 8, cx + 22, cy - 8);
+            const int dy = f1 ? 3 : 0;
+            Arc(f, cx - 1, cy - 4 + dy, 17, 15, 195, 340, 4);
+            FillTriangle(f, cx + 18, cy + 1 + dy, cx + 9, cy - 8 + dy, cx + 22, cy - 8 + dy);
             FillRoundRect(f, cx - 19, cy + 8, 38, 13, 5);
             break;
         }
         case ActionHint::FlipFaceUp: {
             // Bold hollow face-up board with screen dot + upward flip arrow below.
+            const int dy = f1 ? -3 : 0;
             RoundRectRing(f, cx - 19, cy - 22, 38, 15, 5, 4);
             Disk(f, cx, cy - 15, 3);
-            Arc(f, cx - 1, cy + 2, 17, 15, 20, 165, 4);
-            FillTriangle(f, cx + 18, cy - 3, cx + 9, cy + 6, cx + 22, cy + 6);
+            Arc(f, cx - 1, cy + 2 + dy, 17, 15, 20, 165, 4);
+            FillTriangle(f, cx + 18, cy - 3 + dy, cx + 9, cy + 6 + dy, cx + 22, cy + 6 + dy);
             break;
         }
         case ActionHint::MicBlow: {
             // Puffing cheek face contour on left + three bold breeze streams to the right.
-            Ring(f, cx - 15, cy, 9, 11, 4);
+            const int dx = f1 ? 3 : 0;
+            Ring(f, cx - 15, cy, f1 ? 10 : 9, 11, 4);
             Disk(f, cx - 8, cy, 3);
-            Stroke(f, cx - 4, cy - 8, cx + 18, cy - 13, 4);
-            Stroke(f, cx - 3, cy, cx + 22, cy, 4);
-            Stroke(f, cx - 4, cy + 8, cx + 18, cy + 13, 4);
-            Arc(f, cx + 17, cy - 8, 5, 5, -100, 90, 4);
-            Arc(f, cx + 17, cy + 8, 5, 5, -90, 100, 4);
+            Stroke(f, cx - 4, cy - 8, cx + 18 + dx, cy - 13, 4);
+            Stroke(f, cx - 3, cy, cx + 22 + dx, cy, 4);
+            Stroke(f, cx - 4, cy + 8, cx + 18 + dx, cy + 13, 4);
+            Arc(f, cx + 17 + dx, cy - 8, 5, 5, -100, 90, 4);
+            Arc(f, cx + 17 + dx, cy + 8, 5, 5, -90, 100, 4);
             break;
         }
         case ActionHint::MicClap: {
             // Two plump meeting palms + big burst sparkle above.
-            Blob(f, cx - 8, cy + 6, 9, 15, 4);
-            Blob(f, cx + 8, cy + 6, 9, 15, 4);
-            Sparkle(f, cx, cy - 17, 8);
+            const int sep = f1 ? 5 : 8;
+            Blob(f, cx - sep, cy + 6, 9, 15, 4);
+            Blob(f, cx + sep, cy + 6, 9, 15, 4);
+            Sparkle(f, cx, cy - 17, f1 ? 10 : 8);
             Stroke(f, cx - 17, cy - 14, cx - 11, cy - 8, 4);
             Stroke(f, cx + 17, cy - 14, cx + 11, cy - 8, 4);
             break;
@@ -309,8 +327,9 @@ void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
         FillRoundRect(f, cx - 34, cy - 34, 68, 70, 18, false);
         RoundRectRing(f, cx - 34, cy - 34, 68, 70, 18, 4);
         RoundRectRing(f, cx - 29, cy - 29, 58, 60, 14, 2);
-        Disk(f, cx - 27, cy - 27, 7, false);
-        Sparkle(f, cx - 27, cy - 27, 6);
+        const int sx = (model.guide_frame & 1u) ? (cx + 27) : (cx - 27);
+        Disk(f, sx, cy - 27, 7, false);
+        Sparkle(f, sx, cy - 27, 6);
     }
     const bool rhythm_listen =
         model.kind == SceneKind::Game &&
@@ -320,7 +339,7 @@ void RenderActionGuideOverlay(MonoFrame& f, const SceneModel& model) {
     if (rhythm_listen) {
         DrawRhythmTapHintGlyph(f, cx, cy);
     } else {
-        DrawActionHintGlyph(f, hint, cx, cy);
+        DrawActionHintGlyph(f, hint, cx, cy, model.guide_emphasis ? model.guide_frame : 0);
     }
     const ActionHintLabelPair labels =
         ActionHintBoldLabels(hint, rhythm_listen, diary || shelf, diary);

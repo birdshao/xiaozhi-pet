@@ -1,0 +1,38 @@
+PETSELFTEST1
+# V10+ Child Autonomous Guidance hardware verification.
+# Expects /sdcard/sounds/default.kps + books + pilot courses installed.
+# expect min:PET_SOUND_PACK 1
+# expect min:PET_HOME_WISH 1
+# expect min:PET_MENU_PROMPT_PLAY 2
+# expect min:PET_ACTION_GUIDE 2
+# expect none:PET_PROMPT_FAILED 0
+
+waitidle 60000
+volume 60
+phase day
+mark guide_on
+pet
+wait 2200
+
+# Trigger playful Home Wish via pickup gesture
+mark home_wish
+gesture pickup
+wait 2500
+
+# Open GameMenu and browse cards to hear spoken titles
+mark game_menu
+tap dial_down 500
+tap dial_press 1200
+tap dial_down 900
+tap dial_press 1200
+tap dial_down 900
+wait 1000
+
+# Return Home (long press out of category and menu)
+hold dial_press 1200 1000
+hold dial_press 1200 1000
+wait 800
+
+mark guide_off
+mark done
+end
