@@ -11,12 +11,6 @@ namespace kid_app {
 namespace {
 
 constexpr uint32_t kPcmBytesPerMs = 48;  // 24 kHz mono PCM16
-constexpr uint8_t kOverlayStride = 6;    // per question: 2 x 3 options
-constexpr uint16_t kHintActionBase = 12; // 13..15 = unrevealed Shake / FaceDown / DialTurn
-constexpr uint16_t kRevealedBase = 16;   // 16 = revealed page, 17..28 = revealed + question
-constexpr uint16_t kHintBit = 0x40;      // overlay byte: next-book hint
-constexpr uint16_t kBedtimeBit = 0x80;   // overlay byte: bedtime mode
-constexpr uint16_t kOverlayMask = 0x3F;
 constexpr uint8_t kNoQuestion = 0xFF;
 
 #include "book_hint_draw.inc"
@@ -102,57 +96,6 @@ bool BuildBookOutline(ContentPackReader& reader, BookOutline* out) {
     }
     *out = outline;
     return true;
-}
-
-SceneModel BookScene(const BookView& view, bool end) {
-    SceneModel scene{};
-    scene.kind = SceneKind::Reader;
-    // The end picture is the reader placeholder with a happy TuanTuan.
-    scene.emotion = end ? (view.bedtime ? Emotion::Sleepy : Emotion::Happy) : Emotion::Neutral;
-    uint16_t overlay = 0;
-    const uint16_t qcode =
-        view.question
-            ? static_cast<uint16_t>(1 + (view.question - 1) * kOverlayStride +
-                                    (view.marked ? 3 : 0) + view.highlight)
-            : 0;
-    if (view.revealed) {
-        overlay = static_cast<uint16_t>(kRevealedBase + qcode);
-    } else if (qcode) {
-        overlay = qcode;
-    } else if (view.action_hint != PageAction::None) {
-        overlay = static_cast<uint16_t>(kHintActionBase + static_cast<uint16_t>(view.action_hint));
-    }
-    if (view.next_hint) overlay = static_cast<uint16_t>(overlay | kHintBit);
-    if (view.bedtime) overlay = static_cast<uint16_t>(overlay | kBedtimeBit);
-    scene.book_page = static_cast<uint16_t>((overlay << 8) | (view.page & 0xFF));
-    return scene;
-}
-
-BookView BookViewOf(const SceneModel& scene) {
-    BookView view{};
-    view.page = static_cast<uint16_t>(scene.book_page & 0xFF);
-    const uint16_t flags = static_cast<uint16_t>(scene.book_page >> 8);
-    view.bedtime = (flags & kBedtimeBit) != 0;
-    view.next_hint = (flags & kHintBit) != 0;
-    const uint16_t overlay = flags & kOverlayMask;
-    if (overlay >= kRevealedBase) {
-        view.revealed = true;
-        const uint16_t q = static_cast<uint16_t>(overlay - kRevealedBase);
-        if (q >= 1 && q <= 12) {
-            const uint16_t code = q - 1;
-            view.question = static_cast<uint8_t>(1 + code / kOverlayStride);
-            view.marked = (code % kOverlayStride) >= 3;
-            view.highlight = static_cast<uint8_t>(code % 3);
-        }
-    } else if (overlay > kHintActionBase && overlay <= kHintActionBase + 3) {
-        view.action_hint = static_cast<PageAction>(overlay - kHintActionBase);
-    } else if (overlay) {
-        const uint16_t code = overlay - 1;
-        view.question = static_cast<uint8_t>(1 + code / kOverlayStride);
-        view.marked = (code % kOverlayStride) >= 3;
-        view.highlight = static_cast<uint8_t>(code % 3);
-    }
-    return view;
 }
 
 void BedtimeTone(uint8_t* grey, size_t bytes) {

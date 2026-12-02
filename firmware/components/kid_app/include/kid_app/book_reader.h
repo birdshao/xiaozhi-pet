@@ -98,8 +98,66 @@ struct BookView {
 // scene word see every change. Pages are
 // <= 33, and the legacy durable active_page (always 1 now) decodes as a
 // plain page.
-SceneModel BookScene(const BookView& view, bool end);
-BookView BookViewOf(const SceneModel& scene);
+inline SceneModel BookScene(const BookView& view, bool end) {
+    constexpr uint8_t kOverlayStride = 6;
+    constexpr uint16_t kHintActionBase = 12;
+    constexpr uint16_t kRevealedBase = 16;
+    constexpr uint16_t kHintBit = 0x40;
+    constexpr uint16_t kBedtimeBit = 0x80;
+    SceneModel scene{};
+    scene.kind = SceneKind::Reader;
+    scene.emotion = end ? (view.bedtime ? Emotion::Sleepy : Emotion::Happy) : Emotion::Neutral;
+    uint16_t overlay = 0;
+    const uint16_t qcode =
+        view.question
+            ? static_cast<uint16_t>(1 + (view.question - 1) * kOverlayStride +
+                                    (view.marked ? 3 : 0) + view.highlight)
+            : 0;
+    if (view.revealed) {
+        overlay = static_cast<uint16_t>(kRevealedBase + qcode);
+    } else if (qcode) {
+        overlay = qcode;
+    } else if (view.action_hint != PageAction::None) {
+        overlay = static_cast<uint16_t>(kHintActionBase + static_cast<uint16_t>(view.action_hint));
+    }
+    if (view.next_hint) overlay = static_cast<uint16_t>(overlay | kHintBit);
+    if (view.bedtime) overlay = static_cast<uint16_t>(overlay | kBedtimeBit);
+    scene.book_page = static_cast<uint16_t>((overlay << 8) | (view.page & 0xFF));
+    return scene;
+}
+
+inline BookView BookViewOf(const SceneModel& scene) {
+    constexpr uint8_t kOverlayStride = 6;
+    constexpr uint16_t kHintActionBase = 12;
+    constexpr uint16_t kRevealedBase = 16;
+    constexpr uint16_t kHintBit = 0x40;
+    constexpr uint16_t kBedtimeBit = 0x80;
+    constexpr uint16_t kOverlayMask = 0x3F;
+    BookView view{};
+    view.page = static_cast<uint16_t>(scene.book_page & 0xFF);
+    const uint16_t flags = static_cast<uint16_t>(scene.book_page >> 8);
+    view.bedtime = (flags & kBedtimeBit) != 0;
+    view.next_hint = (flags & kHintBit) != 0;
+    const uint16_t overlay = flags & kOverlayMask;
+    if (overlay >= kRevealedBase) {
+        view.revealed = true;
+        const uint16_t q = static_cast<uint16_t>(overlay - kRevealedBase);
+        if (q >= 1 && q <= 12) {
+            const uint16_t code = q - 1;
+            view.question = static_cast<uint8_t>(1 + code / kOverlayStride);
+            view.marked = (code % kOverlayStride) >= 3;
+            view.highlight = static_cast<uint8_t>(code % 3);
+        }
+    } else if (overlay > kHintActionBase && overlay <= kHintActionBase + 3) {
+        view.action_hint = static_cast<PageAction>(overlay - kHintActionBase);
+    } else if (overlay) {
+        const uint16_t code = overlay - 1;
+        view.question = static_cast<uint8_t>(1 + code / kOverlayStride);
+        view.marked = (code % kOverlayStride) >= 3;
+        view.highlight = static_cast<uint8_t>(code % 3);
+    }
+    return view;
+}
 
 // Audio the board starts now, all from the same pack (24 kHz PCM16; Reveal
 // falls back to RenderBookRevealChime when reveal_pcm is absent).

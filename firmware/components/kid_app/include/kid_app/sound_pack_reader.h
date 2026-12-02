@@ -29,15 +29,20 @@ public:
     static constexpr uint32_t kHeaderBytes = 32;
     static constexpr uint32_t kRecordBytes = 16;
 
-    // Checks the header, table and every clip CRC (512-byte chunks) before
-    // the pack counts as ready: a damaged pack is rejected as a whole.
-    // Corruption detection only, not a signature. Not for an audio callback.
+    // Checks the header, table and (by default) every clip CRC before the
+    // pack counts as ready. When SetLazyVerify(true) is enabled for an
+    // already-installed TF pack, Open() verifies header + table CRCs in
+    // milliseconds and each clip's payload CRC is checked on first use
+    // (failing closed on any corrupted clip). Not for an audio callback.
+    void SetLazyVerify(bool lazy) { lazy_verify_ = lazy; }
     bool Open(StoryPackFile& file);
     void Close();
     bool Ready() const { return file_ != nullptr; }
     uint16_t ClipCount() const { return count_; }
     uint32_t Revision() const { return revision_; }
     bool Find(uint16_t id, SoundClipInfo* out) const;
+    // Like Find(), additionally verifying the clip's payload CRC on first use.
+    bool FindVerified(uint16_t id, SoundClipInfo* out);
     // Signed little-endian PCM16; offset and length are 2-byte aligned.
     bool ReadPcm(const SoundClipInfo& clip, uint32_t byte_offset, void* target,
                  size_t bytes);
@@ -46,11 +51,14 @@ public:
 
 private:
     bool Verified(StoryPackFile& file, const SoundClipInfo& clip) const;
+    bool EnsureIndexVerified(size_t index);
 
     StoryPackFile* file_ = nullptr;
     uint16_t count_ = 0;
     uint32_t revision_ = 0;
+    bool lazy_verify_ = false;
     std::array<SoundClipInfo, kMaxClips> clips_{};
+    std::array<uint8_t, kMaxClips> verified_{};  // 0 = unchecked, 1 = ok, 2 = corrupt
     // Open() builds the table here before it replaces clips_ (a failed open
     // changes nothing). A member, not a local: 256 x 16 B = 4 KiB would sit
     // on the 6 KiB pet_prompt stack next to the PCM chunk and CRC buffers.

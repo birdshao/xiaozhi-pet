@@ -355,8 +355,20 @@ class PageTests(PanelBase):
         self.assert_page(f"{BASE}/memory", "已过期", "恢复同步")
 
     def test_memory_content_rendered(self):
-        html = self.assert_page(f"{BASE}/memory", "记忆", "今日")
+        html = self.assert_page(f"{BASE}/memory", "记忆", "今日", "成长贴纸")
         self.assertIn("喂食", html)
+
+    def test_memory_stickers_and_known_book_titles_rendered(self):
+        import base64
+        from services.pet_learning.memory_codec import Day, Growth, Memory
+        body = self.snapshot()
+        body["ledger_schema"] = 5
+        body["stickers"] = [0, 7, 23]
+        mem = Memory(1, Day(20761, 2, 1, 1, 1, 0, 1002, 0), Day(), Growth(1, 1, 0, 1, 1), (), (1002,))
+        body["memory_b64"] = base64.b64encode(mem.encode()).decode()
+        self.put_state(body)
+        self.assert_page(f"{BASE}/memory", "成长贴纸（3 / 25）", "读完第 1 本绘本",
+                         "第 1 次喂团团", "读完一整套故事", "团团和小星星")
 
     def test_notes_read_write_delete(self):
         self.assert_page(f"{BASE}/notes", "加密存储", "尚无备注")

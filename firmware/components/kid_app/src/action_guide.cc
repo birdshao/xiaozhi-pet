@@ -1,6 +1,7 @@
 #include "kid_app/action_guide.h"
 
 #include "kid_app/activity_list.h"
+#include "kid_app/book_reader.h"
 #include "kid_app/care_view.h"
 #include "kid_app/scene_model.h"
 #include "kid_app/selftest_clock.h"
@@ -472,8 +473,25 @@ ActionHint InferSceneActionHint(const SceneModel& scene, const GuideEnv& env) {
             return ActionHint::DialSelectPress;
         case SceneKind::Shelf:
             return scene.shelf.count > 0 ? ActionHint::DialPressHoldBack : ActionHint::None;
-        case SceneKind::Reader:
+        case SceneKind::Reader: {
+            const BookView bv = BookViewOf(scene);
+            if (!bv.revealed && bv.question == 0 && bv.action_hint != PageAction::None) {
+                switch (bv.action_hint) {
+                    case PageAction::Shake:
+                        return env.motion_enabled ? ActionHint::ShakeGentle
+                                                  : ActionHint::DialPressHoldBack;
+                    case PageAction::FaceDown:
+                        return env.motion_enabled ? ActionHint::FlipFaceDown
+                                                  : ActionHint::DialPressHoldBack;
+                    case PageAction::DialTurn:
+                        return ActionHint::DialSelectPress;
+                    case PageAction::None:
+                        break;
+                }
+            }
+            if (bv.question != 0 && !bv.marked) return ActionHint::DialSelectPress;
             return ActionHint::DialPressHoldBack;
+        }
         case SceneKind::Sleep:
         case SceneKind::Parent:
             return ActionHint::None;
