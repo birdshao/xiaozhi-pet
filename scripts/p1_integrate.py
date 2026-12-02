@@ -1540,9 +1540,17 @@ BOARD_WORKER = r'''
                 }
             }
             if (sd_reload_books_.load() && pet_mode_.load() && !GameActive() &&
-                !shelf_pick_busy_.load() &&
-                kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) {
-                if (sd_reload_books_.exchange(false)) RescanShelfAfterUsbUpdate();
+                kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
+                static_cast<uint32_t>(NowMs() - last_usb_book_ms_.load()) >= 8000u &&
+                !shelf_pick_busy_.exchange(true)) {
+                sd_reload_books_.store(false);
+                if (xTaskCreate([](void* context) {
+                        static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RescanShelfWork();
+                        vTaskDelete(nullptr);
+                    }, "pet_shelf_scan", 12288, this, 1, nullptr) != pdPASS) {
+                    shelf_pick_busy_.store(false);
+                    ESP_LOGW(TAG, "PET_SHELF_RESCAN_TASK_FAILED");
+                }
             }
             if (home_wish_pending_trigger_.exchange(false)) {
                 MaybeTriggerHomeWish(true);
@@ -1603,19 +1611,26 @@ BOARD_WORKER = r'''
         }
     }
 
-    void RescanShelfAfterUsbUpdate() {
-        if (sound_sd_.load() != kSoundSdMounted) return;
-        shelf_ = kid_app::BookShelf{};
-        if (!shelf_thumbs_) {
-            shelf_thumbs_ = static_cast<uint8_t*>(heap_caps_malloc(
-                kid_app::BookShelf::kMaxBooks * kid_app::ShelfView::kThumbBytes,
-                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    void RescanShelfWork() {
+        if (sound_sd_.load() == kSoundSdMounted) {
+            if (!shelf_thumbs_) {
+                shelf_thumbs_ = static_cast<uint8_t*>(heap_caps_malloc(
+                    kid_app::BookShelf::kMaxBooks * kid_app::ShelfView::kThumbBytes,
+                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+            }
+            auto next = std::unique_ptr<kid_app::BookShelf>(new (std::nothrow) kid_app::BookShelf);
+            if (shelf_thumbs_ && next) {
+                const uint32_t started = NowMs();
+                const size_t count = story_sd_.ScanShelf(next.get(), shelf_thumbs_);
+                {
+                    SceneStateLock lock(scene_state_mutex_);
+                    shelf_ = *next;
+                }
+                ESP_LOGI(TAG, "PET_SHELF_RESCAN books=%u ms=%u", static_cast<unsigned>(count),
+                         static_cast<unsigned>(NowMs() - started));
+            }
         }
-        if (!shelf_thumbs_) return;
-        const uint32_t started = NowMs();
-        const size_t count = story_sd_.ScanShelf(&shelf_, shelf_thumbs_);
-        ESP_LOGI(TAG, "PET_SHELF_RESCAN books=%u ms=%u", static_cast<unsigned>(count),
-                 static_cast<unsigned>(NowMs() - started));
+        shelf_pick_busy_.store(false);
     }
 
     // pet_input. Rebuild the shelf picture (ring, read ticks, moon) and show it.
@@ -2237,13 +2252,15 @@ BOARD_WORKER = r'''
     std::atomic<bool> sd_update_pause_sound_{false};
     std::atomic<bool> sd_sound_paused_{false};
     std::atomic<bool> sd_reload_sound_{false};
+    std::atomic<bool> sd_reload_games_{false};
     std::atomic<bool> sd_reload_books_{false};
+    std::atomic<uint32_t> last_usb_book_ms_{0};
 
     static void OnUsbBeforeCommit(void* ctx, const char* type, const char* id) {
         if (!ctx || !type) return;
         auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(ctx);
-        if (std::strcmp(type, "sound") == 0) {
-            self->ReleaseSoundPackForUsbUpdate(id ? id : "");
+        if (std::strcmp(type, "sound") == 0 && id && std::strcmp(id, "default") == 0) {
+            self->ReleaseSoundPackForUsbUpdate(id);
         }
     }
 
@@ -2251,14 +2268,15 @@ BOARD_WORKER = r'''
         if (!ctx || !type) return;
         auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(ctx);
         ESP_LOGI(TAG, "PET_USB_COMMIT type=%s id=%s", type, id ? id : "");
-        if (std::strcmp(type, "sound") == 0) {
+        if (std::strcmp(type, "sound") == 0 && id && std::strcmp(id, "default") == 0) {
             self->sd_reload_sound_.store(true);
             self->sd_update_pause_sound_.store(false);
             self->StopPrompt();
         } else if (std::strcmp(type, "game") == 0) {
-            self->sd_reload_sound_.store(true);
+            self->sd_reload_games_.store(true);
             self->StopPrompt();
         } else if (std::strcmp(type, "book") == 0) {
+            self->last_usb_book_ms_.store(self->NowMs());
             self->sd_reload_books_.store(true);
         }
     }
@@ -2366,10 +2384,11 @@ BOARD_WORKER = r'''
             }
             if (sd_reload_sound_.exchange(false)) sound_pack_tried_ = false;
             if (!sound_pack_tried_ && sound_sd_.load() != kSoundSdPending) LoadSoundPack();
+            if (sd_reload_games_.exchange(false) && sound_sd_.load() == kSoundSdMounted) LoadGamePack();
             if (xQueueReceive(prompt_queue_, &request,
                               sound_pack_tried_ ? portMAX_DELAY : pdMS_TO_TICKS(500)) != pdTRUE)
                 continue;
-            if (sd_update_pause_sound_.load() || sd_reload_sound_.load()) continue;
+            if (sd_update_pause_sound_.load() || sd_reload_sound_.load() || sd_reload_games_.load()) continue;
             if (request.index != kPromptStop) prompt_playing_.store(true);
             // V5-04: pick the pet's line first; one too soon after the last
             // is dropped without cutting what is playing.

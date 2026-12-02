@@ -12,7 +12,7 @@ volume 60
 phase day
 mark guide_on
 pet
-wait 2200
+wait 8000
 
 # Trigger playful Home Wish via pickup gesture
 mark home_wish

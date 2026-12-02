@@ -79,13 +79,17 @@ enum class FileCheck { Match, Mismatch, Io };
 FileCheck CheckWrittenFile(const char* path, uint32_t size, uint32_t expected_crc) {
     FILE* file = std::fopen(path, "rb");
     if (!file) return FileCheck::Io;
-    uint8_t chunk[1024];
+    constexpr size_t kHeapChunk = 32768;
+    std::unique_ptr<uint8_t[]> heap_chunk(new (std::nothrow) uint8_t[kHeapChunk]);
+    uint8_t stack_chunk[1024];
+    uint8_t* buf = heap_chunk ? heap_chunk.get() : stack_chunk;
+    const size_t cap = heap_chunk ? kHeapChunk : sizeof(stack_chunk);
     uint32_t crc = 0, remaining = size;
     while (remaining > 0) {
-        const size_t requested = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
-        const size_t read = std::fread(chunk, 1, requested, file);
+        const size_t requested = remaining < cap ? remaining : cap;
+        const size_t read = std::fread(buf, 1, requested, file);
         if (read != requested) break;
-        crc = content_crc32::Update(chunk, read, crc);
+        crc = content_crc32::Update(buf, read, crc);
         remaining -= static_cast<uint32_t>(read);
     }
     const bool matches = remaining == 0 && crc == expected_crc && std::fgetc(file) == EOF;
