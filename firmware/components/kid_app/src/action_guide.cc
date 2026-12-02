@@ -1,5 +1,7 @@
 #include "kid_app/action_guide.h"
 
+#include "kid_app/activity_list.h"
+#include "kid_app/care_view.h"
 #include "kid_app/scene_model.h"
 #include "kid_app/selftest_clock.h"
 #include "kid_app/sound_view.h"

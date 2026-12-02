@@ -1,8 +1,6 @@
 #pragma once
 
-#include "kid_app/activity_list.h"
 #include "kid_app/care_store.h"
-#include "kid_app/care_view.h"
 #include "kid_app/gesture_detector.h"
 #include "kid_app/input_hub.h"
 
@@ -11,6 +9,10 @@
 
 namespace kid_app {
 
+enum class ActivityCategory : uint8_t;
+enum class GameChoice : uint8_t;
+struct CareView;
+struct HomeLook;
 struct SceneModel;
 
 // V10 child action guidance & anti-stuck coaching engine (ages 3-5, pre-reader).
