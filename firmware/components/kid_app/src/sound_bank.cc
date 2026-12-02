@@ -155,7 +155,7 @@ size_t SoundClip::Copy(size_t offset, int16_t* out, size_t max) {
 
 bool SoundBank::FromPack(uint16_t id, SoundClip* out) const {
     SoundClipInfo info{};
-    if (!pack_ || !pack_->Find(id, &info)) return false;
+    if (!pack_ || !pack_->FindVerified(id, &info)) return false;
     *out = SoundClip{};
     out->source = SoundClip::Source::Pack;
     out->samples = info.Samples();

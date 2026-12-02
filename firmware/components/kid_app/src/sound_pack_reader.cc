@@ -54,6 +54,7 @@ void SoundPackReader::Close() {
     count_ = 0;
     revision_ = 0;
     clips_ = {};
+    verified_ = {};
 }
 
 bool SoundPackReader::Open(StoryPackFile& file) {
@@ -96,14 +97,29 @@ bool SoundPackReader::Open(StoryPackFile& file) {
         previous_end = c.offset + c.bytes;
     }
     if (previous_end != total || table_crc != U32(head.data() + 24)) return false;
-    // No clip is trusted until every byte of it was checked.
-    for (uint32_t i = 0; i < count; ++i)
-        if (!Verified(file, candidate[i])) return false;
+    // No clip is trusted until every byte of it was checked (either upfront
+    // here, or lazily per-clip on first use when SetLazyVerify(true) is set).
+    verified_.fill(0);
+    if (!lazy_verify_) {
+        for (uint32_t i = 0; i < count; ++i) {
+            if (!Verified(file, candidate[i])) return false;
+            verified_[i] = 1;
+        }
+    }
     clips_ = candidate;
     count_ = count;
     revision_ = U32(head.data() + 12);
     file_ = &file;
     return true;
+}
+
+bool SoundPackReader::EnsureIndexVerified(size_t index) {
+    if (!Ready() || index >= count_) return false;
+    if (verified_[index] == 1) return true;
+    if (verified_[index] == 2) return false;
+    const bool ok = Verified(*file_, clips_[index]);
+    verified_[index] = ok ? 1 : 2;
+    return ok;
 }
 
 bool SoundPackReader::Find(uint16_t id, SoundClipInfo* out) const {
@@ -116,11 +132,32 @@ bool SoundPackReader::Find(uint16_t id, SoundClipInfo* out) const {
     return true;
 }
 
+bool SoundPackReader::FindVerified(uint16_t id, SoundClipInfo* out) {
+    if (!Ready() || !out) return false;
+    const auto end = clips_.begin() + count_;
+    const auto it = std::lower_bound(clips_.begin(), end, id,
+                                     [](const SoundClipInfo& c, uint16_t v) { return c.id < v; });
+    if (it == end || it->id != id) return false;
+    const size_t idx = static_cast<size_t>(it - clips_.begin());
+    if (!EnsureIndexVerified(idx)) return false;
+    *out = *it;
+    return true;
+}
+
 bool SoundPackReader::ReadPcm(const SoundClipInfo& clip, uint32_t position, void* target,
                               size_t bytes) {
     if (!Ready() || !target || bytes == 0 || (position & 1u) || (bytes & 1u) ||
         uint64_t(position) + bytes > clip.bytes)
         return false;
+    if (lazy_verify_) {
+        const auto end = clips_.begin() + count_;
+        const auto it = std::lower_bound(
+            clips_.begin(), end, clip.id,
+            [](const SoundClipInfo& c, uint16_t v) { return c.id < v; });
+        if (it == end || it->id != clip.id ||
+            !EnsureIndexVerified(static_cast<size_t>(it - clips_.begin())))
+            return false;
+    }
     return file_->ReadAt(clip.offset + position, target, bytes);
 }
 

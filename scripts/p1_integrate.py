@@ -2348,6 +2348,7 @@ BOARD_WORKER = r'''
         const char* state = "no_sd";
         if (sound_sd_.load() == kSoundSdMounted) {
             state = "absent";
+            sound_pack_.SetLazyVerify(true);
             if (sound_file_.Open("/sdcard/sounds", "default")) {
                 state = sound_pack_.Open(sound_file_) ? "ready" : "invalid";
                 if (!sound_pack_.Ready()) sound_file_.Close();

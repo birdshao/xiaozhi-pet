@@ -777,6 +777,46 @@ void TestMenuPromptsCoachFramesAndHomeWish() {
     }
     assert(MenuPromptClipForSongId("song_custom_card") == kMenuClipSongGeneric);
     assert(MenuPromptClipForSongId("") == 0 && MenuPromptClipForSongId(nullptr) == 0);
+
+    // 6. KPB2 v4 interactive storybook pages infer ShakeGentle / FlipFaceDown / DialSelectPress.
+    const GuideEnv motion_on{false, true, true, ChildAgeBand::Age4};
+    const GuideEnv motion_off{false, false, true, ChildAgeBand::Age4};
+    BookView bv{};
+    bv.page = 2;
+    bv.action_hint = PageAction::Shake;
+    assert(InferSceneActionHint(BookScene(bv, false), motion_on) == ActionHint::ShakeGentle);
+    assert(InferSceneActionHint(BookScene(bv, false), motion_off) == ActionHint::DialPressHoldBack);
+    bv.action_hint = PageAction::FaceDown;
+    assert(InferSceneActionHint(BookScene(bv, false), motion_on) == ActionHint::FlipFaceDown);
+    bv.action_hint = PageAction::DialTurn;
+    assert(InferSceneActionHint(BookScene(bv, false), motion_on) == ActionHint::DialSelectPress);
+    bv.revealed = true;
+    bv.action_hint = PageAction::Shake;
+    assert(InferSceneActionHint(BookScene(bv, false), motion_on) == ActionHint::DialPressHoldBack);
+    bv.revealed = false;
+    bv.action_hint = PageAction::None;
+    bv.question = 1;
+    assert(InferSceneActionHint(BookScene(bv, false), motion_on) == ActionHint::DialSelectPress);
+
+    // 7. SoundPackReader lazy verification: fast header+table open, fail-closed per-clip CRC.
+    std::vector<int16_t> pcm_ok(2400, 777);
+    auto good_blob = BuildSingleClipKps1(kGuideClipShakeGentle, pcm_ok);
+    auto bad_blob = good_blob;
+    bad_blob.back() ^= 0xFFu;  // corrupt clip payload without touching header/table CRCs
+    MemorySoundPackFile good_file(good_blob);
+    MemorySoundPackFile bad_file(bad_blob);
+    SoundPackReader lazy_ok, lazy_bad;
+    lazy_ok.SetLazyVerify(true);
+    lazy_bad.SetLazyVerify(true);
+    assert(lazy_ok.Open(good_file));
+    assert(lazy_bad.Open(bad_file));  // header + table CRCs still valid
+    SoundBank b_ok, b_bad;
+    b_ok.UsePack(&lazy_ok);
+    b_bad.UsePack(&lazy_bad);
+    SoundClip c_ok{}, c_bad{};
+    assert(b_ok.LoadGuideClip(kGuideClipShakeGentle, &c_ok) && c_ok.source == SoundClip::Source::Pack);
+    assert(b_bad.LoadGuideClip(kGuideClipShakeGentle, &c_bad) &&
+           c_bad.source == SoundClip::Source::GuideTone);
 }
 
 }  // namespace

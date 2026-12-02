@@ -50,6 +50,22 @@ MOOD_LABELS = {"NEUTRAL": "平静", "HAPPY": "开心", "CURIOUS": "好奇", "THI
 MILESTONE_LABELS = {"first_book": "读完第一本书", "five_books": "读完 5 本书", "ten_books": "读完 10 本书",
                     "first_game": "完成第一个游戏", "ten_games": "完成 10 个游戏",
                     "first_preference": "第一次选择喜好", "seven_days": "活跃满 7 天"}
+STICKER_LABELS = {
+    "first_book": "读完第 1 本绘本", "five_books": "读完 5 本绘本", "ten_books": "读完 10 本绘本",
+    "first_game": "完成第 1 个游戏", "ten_games": "完成 10 个游戏", "first_like": "第 1 次表达喜好",
+    "seven_days": "累计陪伴 7 天", "first_feed": "第 1 次喂团团", "ten_feeds": "累计喂食 10 次",
+    "first_bath": "第 1 次洗泡泡澡", "first_brush": "第 1 次梳梳毛", "first_tickle": "第 1 次挠痒痒",
+    "first_lull": "第 1 次哄团团睡觉", "habit_3": "好习惯连续 3 天", "habit_7": "好习惯连续 7 天",
+    "habit_14": "好习惯连续 14 天", "birthday": "生日快乐纪念", "festival": "传统节日相伴",
+    "care_star": "贴心小主人", "first_tooth": "第 1 次跟着刷牙", "tooth_7": "认真刷牙 7 次",
+    "ten_stars": "集齐 10 颗星星", "category_stars": "全能闯关小达人", "series_done": "读完一整套故事",
+    "explorer": "好奇小探索家",
+}
+KNOWN_BOOK_TITLES = {
+    905: "团团机关互动书", 1001: "团团走哪条路", 1002: "团团和小星星", 1003: "团团睡觉啦",
+    1011: "团团的雨天邮局", 1012: "轮到谁推小车", 1021: "团团的小菜园", 1022: "下雨天的音乐会",
+    1023: "团团去买菜", 1024: "勇敢的小团团", 1025: "轮流玩更开心", 1026: "晚安小月亮",
+}
 CLEAR_LABELS = {"none": "无", "pending": "等待设备确认", "applied": "已清空", "rejected": "设备已拒绝",
                 "expired": "已过期（设备未确认）"}
 DEVICE_STATUS = {"active": "使用中", "revoked": "已撤销"}
@@ -390,15 +406,21 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str) -> Safe:
     if mem:
         likes = "".join(f"<li>{e(l['topic'] or '（未知）')}：{e(l['label'] or '（未知）')}</li>" for l in mem["likes"]) \
             or "<li class=muted>暂无</li>"
-        books = "".join(f"<li>{e(b['title'] or '书 #' + str(b['content_id']))}</li>" for b in mem["recent_books"]) \
-            or "<li class=muted>暂无</li>"
+        books = "".join(
+            f"<li>{e(b['title'] or KNOWN_BOOK_TITLES.get(b['content_id']) or ('书 #' + str(b['content_id'])))}</li>"
+            for b in mem["recent_books"]) or "<li class=muted>暂无</li>"
         miles = "".join(f"<li>{e(MILESTONE_LABELS.get(m, m))}</li>" for m in mem["growth"]["milestones"]) \
             or "<li class=muted>暂无</li>"
+        earned_stickers = mem.get("stickers") or []
+        sticker_chips = " ".join(
+            str(badge(STICKER_LABELS.get(s.get("name") or "", f"贴纸 #{s['id']}"), "ok"))
+            for s in earned_stickers) or '<span class="muted">暂无点亮的贴纸</span>'
         g, t = mem["growth"], mem["today"]
         body = (f'<div class="card"><h2>记忆</h2><dl><dt>今日</dt><dd>喂食 {e(t["feeds"])} · 问候 {e(t["greetings"])} · '
                 f'读书 {e(t["books"])} · 游戏 {e(t["games"])}</dd>'
                 f'<dt>成长</dt><dd>读完 {e(g["books_finished"])} 本书 · 完成 {e(g["games_completed"])} 个游戏 · '
                 f'活跃 {e(g["active_days"])} 天</dd></dl>'
+                f'<h3>成长贴纸（{len(earned_stickers)} / {len(STICKER_LABELS)}）</h3><p>{sticker_chips}</p>'
                 f'<h3>喜好</h3><ul>{likes}</ul><h3>最近读过</h3><ul>{books}</ul><h3>里程碑</h3><ul>{miles}</ul></div>')
     else:
         body = '<div class="card"><h2>记忆</h2><p class="muted">服务器上没有记忆。</p></div>'
