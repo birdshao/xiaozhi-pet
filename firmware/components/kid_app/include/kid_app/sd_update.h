@@ -44,6 +44,7 @@ private:
     const char* Begin(std::string_view type, std::string_view id, uint32_t size, uint32_t crc,
                       bool replace);
     const char* Check(std::string_view type, std::string_view id, uint32_t size, uint32_t crc) const;
+    const char* Delete(std::string_view type, std::string_view id);
     const char* Finish();
     const char* Select(std::string_view id);
 

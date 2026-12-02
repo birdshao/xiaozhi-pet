@@ -8,6 +8,7 @@
 
 #include <cerrno>
 #include <charconv>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <sys/stat.h>
@@ -294,6 +295,42 @@ const char* SdUpdate::Check(
     return "ERR io";
 }
 
+const char* SdUpdate::Delete(std::string_view type, std::string_view id) {
+    if (file_) return "ERR busy";
+    if (!root_) return "ERR no_sd";
+    Kind kind = Kind::Book;
+    char game[GameCourseLoader::kNameBytes];
+    if (!ParseKind(type, &kind) || !BookId(id) ||
+        (kind == Kind::Game && !GameCourseLoader::ParsePackId(id.data(), id.size(), game)))
+        return "ERR name";
+    if ((kind == Kind::Sound || kind == Kind::Game) && id == "default") return "ERR active";
+    if (kind == Kind::Game) {
+        char active_path[224];
+        std::snprintf(active_path, sizeof(active_path), "%s/games/active.txt", root_);
+        if (FILE* af = std::fopen(active_path, "rb")) {
+            char buf[32]{};
+            const size_t n = std::fread(buf, 1, sizeof(buf) - 1, af);
+            std::fclose(af);
+            char active_game[GameCourseLoader::kNameBytes];
+            if (n > 0 && GameCourseLoader::ParsePackId(buf, n, active_game) &&
+                std::strcmp(active_game, game) == 0)
+                return "ERR active";
+        }
+    }
+    char path[272];
+    std::snprintf(path, sizeof(path), "%s/%s/%.*s.%s", root_, KindDirectory(kind),
+                  static_cast<int>(id.size()), id.data(), KindExtension(kind));
+    struct stat info {};
+    if (::stat(path, &info) != 0) return errno == ENOENT ? "ERR missing" : "ERR io";
+    if (!S_ISREG(info.st_mode)) return "ERR io";
+    char target_id[64]{};
+    std::snprintf(target_id, sizeof(target_id), "%.*s", static_cast<int>(id.size()), id.data());
+    if (hooks_.before_commit) hooks_.before_commit(hooks_.context, KindName(kind), target_id);
+    if (std::remove(path) != 0) return errno == ENOENT ? "ERR missing" : "ERR io";
+    if (hooks_.after_commit) hooks_.after_commit(hooks_.context, KindName(kind), target_id);
+    return "OK DELETE";
+}
+
 const char* SdUpdate::Select(std::string_view id) {
     if (file_) return "ERR busy";
     if (!root_) return "ERR no_sd";
@@ -340,7 +377,11 @@ void SdUpdate::Handle(std::string_view line, char (&reply)[80]) {
                          ? Check(type, id, size, crc)
                          : Begin(type, id, size, crc, command == "REPLACE");
     } else if (command == "END" && line.empty()) result = Finish();
-    else if (command == "SELECT") result = Select(line);
+    else if (command == "DELETE") {
+        const auto type = Next(line);
+        if (!type.empty() && !line.empty() && line.find(' ') == line.npos)
+            result = Delete(type, line);
+    } else if (command == "SELECT") result = Select(line);
     else if (command == "DATA") {
         uint32_t offset = 0;
         if (!file_) result = "ERR idle";

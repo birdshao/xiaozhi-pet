@@ -33,6 +33,8 @@ public:
     // while the ePaper task reads pages: the board holds its screen lock).
     // Failure leaves no book open (Missing() says why).
     bool SelectBook(const char* book_id);
+    // Close any open story book handle (for safe live USB replace/delete).
+    void CloseBook();
     // V9 bookshelf: list /books once (a file named like a book that opens as
     // one; songs and lullabies skipped), keep the first BookShelf::kMaxBooks
     // in reading order (the rest are logged), read each kept book's series
@@ -41,7 +43,9 @@ public:
     // Scan budget is checked between books. A validated book found before
     // stopping keeps its thumbnail (when memory and page data are available).
     // Call after Initialize() on the Pet mode worker. Returns the book count.
-    size_t ScanShelf(BookShelf* shelf, uint8_t* thumb_pool, uint32_t budget_ms = 6000) const;
+    // Sets `*timed_out` when the scan stopped early due to `budget_ms`.
+    size_t ScanShelf(BookShelf* shelf, uint8_t* thumb_pool, uint32_t budget_ms = 6000,
+                     bool* timed_out = nullptr) const;
     // V8 series: is the book with this content id on the card? Looked up by
     // the catalog's card name /books/c<content_id>.kpb (existence only).
     bool ContentBookPresent(uint16_t content_id) const;

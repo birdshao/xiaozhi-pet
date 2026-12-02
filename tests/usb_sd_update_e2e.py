@@ -234,6 +234,15 @@ def play(exe: Path, cards: Path, root: Path) -> None:
             assert not (games / "active.bak").exists()
             port.write(b"BOOT\n")
             assert port.read_until(256).strip() == b"default"
+            # V10+: USB DELETE removes unused packages and protects active/default packs.
+            rejected(lambda: updater.delete("sound", "default"), "active")
+            rejected(lambda: updater.delete("game", "default"), "active")
+            rejected(lambda: updater.delete("book", "missing_book"), "missing")
+            updater.delete("book", fixture_book.stem)
+            assert not (root / "books" / fixture_book.name).exists()
+            rejected(lambda: updater.delete("book", fixture_book.stem), "missing")
+            updater.delete("game", "animal_listen")
+            assert not installed_game.exists()
             assert not list((root / "_tupstage").iterdir())
         finally:
             native.stdin.close()
