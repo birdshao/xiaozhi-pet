@@ -763,6 +763,20 @@ void TestMenuPromptsCoachFramesAndHomeWish() {
     AssertStatusAndBottomCornersClear(mw);
     assert(InkInRect(mw, 3 * 160 + 40, SceneComposer::kRailTop - 16, 3 * 160 + 120,
                      SceneComposer::kRailTop - 1) > 20);
+
+    // 5. All 10 built-in melodies map to dedicated valid menu prompt clips (928..931, 943..948).
+    const char* const kSongs[] = {
+        "song_xiaoxingxing", "song_liangzhilaohu", "song_xiaoyanggao", "lullaby_bolamusi",
+        "song_xiaoyazi",     "song_lundunqiao",    "song_huanlesong",  "song_huaxiaochuan",
+        "song_wanglaoxiansheng", "lullaby_shubote",
+    };
+    for (const char* sid : kSongs) {
+        const uint16_t cid = MenuPromptClipForSongId(sid);
+        assert(cid != 0 && cid != kMenuClipSongGeneric && IsMenuPromptClipId(cid));
+        assert(FindMenuPrompt(cid) != nullptr);
+    }
+    assert(MenuPromptClipForSongId("song_custom_card") == kMenuClipSongGeneric);
+    assert(MenuPromptClipForSongId("") == 0 && MenuPromptClipForSongId(nullptr) == 0);
 }
 
 }  // namespace

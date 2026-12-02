@@ -264,7 +264,7 @@ constexpr bool IsMenuPromptClipId(uint16_t clip_id) {
            (clip_id >= 861 && clip_id <= 873) ||
            (clip_id >= 881 && clip_id <= 911) ||
            (clip_id >= 915 && clip_id <= 932) ||
-           (clip_id >= 935 && clip_id <= 942);
+           (clip_id >= 935 && clip_id <= 948);
 }
 
 uint16_t MenuPromptClipForCategory(ActivityCategory category);
@@ -273,6 +273,7 @@ uint16_t MenuPromptClipForCareView(const CareView& view);
 uint16_t MenuPromptClipForResult(uint8_t highlight);
 uint16_t MenuPromptClipForBookId(const char* book_id);
 uint16_t MenuPromptClipForSongSlot(uint8_t slot);
+uint16_t MenuPromptClipForSongId(const char* song_id);
 
 // Debounced spoken card/category/book prompt scheduler (350 ms settle).
 class MenuPromptScheduler {

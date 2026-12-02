@@ -170,8 +170,8 @@ constexpr MenuPromptPhrase kMenuPromptTable[] = {
     {927, "book_generic", "翻开这本故事书"},
     {928, "song_0", "一闪一闪小星星"},
     {929, "song_1", "两只老虎"},
-    {930, "song_2", "小兔子乖乖"},
-    {931, "song_3", "睡前摇篮曲"},
+    {930, "song_2", "玛丽有只小羊羔"},
+    {931, "song_3", "勃拉姆斯摇篮曲"},
     {932, "song_generic", "听这首好听儿歌"},
     {kMenuClipWishHungry, "wish_hungry", "咕噜噜，团团肚子饿啦，按一下中间喂喂我吧！"},
     {kMenuClipWishDirty, "wish_dirty", "身上脏兮兮啦，按一下帮团团洗泡泡澡吧！"},
@@ -181,6 +181,12 @@ constexpr MenuPromptPhrase kMenuPromptTable[] = {
     {kMenuClipEscapeHoldHome, "escape_hold_home", "想换别的玩吗？长按中间圆钮就能回团团家哦。"},
     {kMenuClipPraiseWin1, "praise_win_1", "哇，你太棒啦！团团给你鼓鼓掌！"},
     {kMenuClipPraiseWin2, "praise_win_2", "好厉害呀，自己就闯关成功啦！"},
+    {943, "song_xiaoyazi", "快乐小鸭子"},
+    {944, "song_lundunqiao", "伦敦桥"},
+    {945, "song_huanlesong", "快乐欢乐颂"},
+    {946, "song_huaxiaochuan", "划呀划小船"},
+    {947, "song_wanglaoxiansheng", "王老先生有块地"},
+    {948, "lullaby_shubote", "舒伯特摇篮曲"},
 };
 constexpr size_t kMenuPromptCount = sizeof(kMenuPromptTable) / sizeof(kMenuPromptTable[0]);
 
@@ -201,6 +207,19 @@ constexpr BookClipRow kBookClipMap[] = {
     {"rainy_post_office", 924},
     {"turn_taking_wagon", 925},
     {"interactive_test", 926},
+};
+
+constexpr BookClipRow kSongClipMap[] = {
+    {"song_xiaoxingxing", 928},
+    {"song_liangzhilaohu", 929},
+    {"song_xiaoyanggao", 930},
+    {"lullaby_bolamusi", 931},
+    {"song_xiaoyazi", 943},
+    {"song_lundunqiao", 944},
+    {"song_huanlesong", 945},
+    {"song_huaxiaochuan", 946},
+    {"song_wanglaoxiansheng", 947},
+    {"lullaby_shubote", 948},
 };
 
 constexpr size_t kRate = WavClip::kSampleRate;
@@ -324,6 +343,14 @@ uint16_t MenuPromptClipForBookId(const char* book_id) {
 
 uint16_t MenuPromptClipForSongSlot(uint8_t slot) {
     return slot < 4 ? static_cast<uint16_t>(kMenuClipSongBase + slot) : kMenuClipSongGeneric;
+}
+
+uint16_t MenuPromptClipForSongId(const char* song_id) {
+    if (!song_id || !*song_id) return 0;
+    for (const BookClipRow& row : kSongClipMap) {
+        if (std::strcmp(row.book_id, song_id) == 0) return row.clip_id;
+    }
+    return kMenuClipSongGeneric;
 }
 
 void MenuPromptScheduler::OnSelect(uint16_t clip_id, uint32_t now_ms) {

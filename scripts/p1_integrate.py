@@ -1811,7 +1811,8 @@ BOARD_WORKER = r'''
             if (opened) {
                 book_outline_.next_book_present =
                     book_outline_.series_next != 0 &&
-                    story_sd_.ContentBookPresent(book_outline_.series_next);
+                    (story_sd_.ContentBookPresent(book_outline_.series_next) ||
+                     ShelfHasContentId(book_outline_.series_next));
                 book_missing_ = kid_app::BookMissing::None;
             }
             book_panel_valid_ = false;
@@ -2076,6 +2077,12 @@ BOARD_WORKER = r'''
                      ++i)
                     recent[i] = memory.RecentBookAt(i);
             }
+            if (book_outline_.series_next != 0) {
+                char next_id[sizeof(shelf_last_)]{};
+                if (ShelfHasContentId(book_outline_.series_next, next_id, sizeof(next_id))) {
+                    std::snprintf(shelf_last_, sizeof(shelf_last_), "%s", next_id);
+                }
+            }
             if (kid_app::IsSeriesFinished(shelf_, book_outline_.series_id,
                                           static_cast<uint8_t>(book_outline_.series_count), recent,
                                           recent_count, book_outline_.content_id)) {
@@ -2095,6 +2102,19 @@ BOARD_WORKER = r'''
                 }
             }
         }
+    }
+
+    bool ShelfHasContentId(uint16_t content_id, char* out_id = nullptr, size_t out_cap = 0) {
+        if (content_id == 0) return false;
+        SceneStateLock lock(scene_state_mutex_);
+        for (size_t i = 0; i < shelf_.Count(); ++i) {
+            const auto& b = shelf_.At(i);
+            if (b.entry.content_id == content_id) {
+                if (out_id && out_cap > 0) std::snprintf(out_id, out_cap, "%s", b.id);
+                return true;
+            }
+        }
+        return false;
     }
 
     bool AllocBookFrames() {
@@ -5198,8 +5218,19 @@ BOARD_WORKER = r'''
     void FlushPendingGuideClip() {
         if (!pending_guide_clip_) return;
         const uint32_t now = NowMs();
-        if (!GuideActiveAllowed() || now - pending_guide_ms_ > 10000 || !pet_mode_.load() ||
+        if (!GuideActiveAllowed() || !pet_mode_.load() ||
             napping_.load() || ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
+            pending_guide_clip_ = 0;
+            return;
+        }
+        // Keep the pending wish/guide clip alive while boot SD packs are still
+        // loading or the preceding prompt is still queued/playing.
+        if (!sound_pack_tried_ || prompt_playing_.load() ||
+            (prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_) > 0)) {
+            pending_guide_ms_ = now;
+            return;
+        }
+        if (now - pending_guide_ms_ > 12000) {
             pending_guide_clip_ = 0;
             return;
         }
@@ -6057,6 +6088,7 @@ BOARD_WORKER = r'''
         }
         ESP_LOGI(TAG, "PET_SOUND_START kind=%s bedtime=%d", name, bedtime ? 1 : 0);
         if (bedtime) ApplySongOutput(song_out);  // OpenBedtime already asks for the book
+        else if (kind == SoundKind::Songs) MaybeScheduleSongListPrompt();
         return true;
     }
 
@@ -6232,10 +6264,22 @@ BOARD_WORKER = r'''
         ESP_LOGI(TAG, "PET_PARROT_PLAY samples=%u done=%d", static_cast<unsigned>(total), failed ? 0 : 1);
     }
 
+    void MaybeScheduleSongListPrompt() {
+        if (!songs_.Active()) return;
+        const auto view = songs_.View(NowMs());
+        if (view.phase == kid_app::SongPhase::List && view.count > 0) {
+            ScheduleMenuPrompt(kid_app::MenuPromptClipForSongId(songs_.Chosen().id));
+        }
+    }
+
     // ---- songs ----
     void ApplySongOutput(const kid_app::SongOutput& out) {
         if (out.hint != kid_app::SongHint::None)
             ESP_LOGI(TAG, "PET_SONGS_HINT hint=%s", kid_app::SongHintName(out.hint));
+        if (out.load || out.play_page || out.leave) {
+            menu_prompt_scheduler_.Cancel();
+            StopPrompt();
+        }
         if (out.stop_audio) {
             if (song_worker_.Ready()) song_worker_.Stop();
             Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
@@ -6336,6 +6380,8 @@ BOARD_WORKER = r'''
             }
             case SoundKind::Songs:
                 ApplySongOutput(songs_.Input(input, now));
+                if (game_active_.load() && sound_kind_ == SoundKind::Songs)
+                    MaybeScheduleSongListPrompt();
                 break;
             case SoundKind::Brush:
             case SoundKind::Wash:

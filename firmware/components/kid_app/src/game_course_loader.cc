@@ -120,7 +120,9 @@ uint8_t PilotCourseBank::LoadAtBoot(const char* games_directory, GameCourseLoade
     if (!ValidRoot(games_directory)) return 0;
     for (uint8_t i = 0; i < kPilotCourseCount; ++i) {
         const auto& spec = kPilotPacks[i];
-        if (boot.ContentId() == spec.content_id && std::strcmp(boot.LoadedName(), spec.name) == 0) {
+        if (boot.Ready() && boot.ContentId() == spec.content_id &&
+            (std::strcmp(boot.LoadedName(), spec.name) == 0 ||
+             (i == 0 && std::strcmp(boot.LoadedName(), kDefault) == 0))) {
             packs_[i] = boot.Pack();
         } else {
             std::unique_ptr<GameCourseLoader> loader(new (std::nothrow) GameCourseLoader);
