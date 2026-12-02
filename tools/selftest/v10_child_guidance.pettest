@@ -6,32 +6,37 @@ PETSELFTEST1
 # expect min:PET_MENU_PROMPT_PLAY 2
 # expect min:PET_ACTION_GUIDE 2
 # expect none:PET_PROMPT_FAILED 0
+# expect selftest_done 1
 
 waitidle 60000
-volume 60
+volume 45
 phase day
-mark guide_on
 pet
-wait 8000
+wait 6000
+
+# Normalize restored state to Home and wait for SD packs to load
+hold press 1500 5000
+hold press 1500 5000
+wait 10000
+wait 10000
+mark guide_on
 
 # Trigger playful Home Wish via pickup gesture
 mark home_wish
 gesture pickup
+wait 4500
+
+# Open menu from Wish slot and browse cards to hear spoken titles
+mark game_menu
+tap press 3000
+tap down 2500
+tap down 2500
 wait 2500
 
-# Open GameMenu and browse cards to hear spoken titles
-mark game_menu
-tap dial_down 500
-tap dial_press 1200
-tap dial_down 900
-tap dial_press 1200
-tap dial_down 900
-wait 1000
-
-# Return Home (long press out of category and menu)
-hold dial_press 1200 1000
-hold dial_press 1200 1000
-wait 800
+# Return Home (long press out of menu)
+hold press 1200 2500
+hold press 1200 2500
+wait 1500
 
 mark guide_off
 mark done
