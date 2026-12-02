@@ -166,6 +166,18 @@ class MenuPromptsTests(unittest.TestCase):
             updater.upload(p2, "default", replace=True, skip_if_same=True)
             self.assertEqual(port.files[("sound", "default")], blob2)
 
+    def test_every_builtin_melody_has_spoken_song_title(self) -> None:
+        melody_src = (ROOT / "firmware/components/kid_app/src/melody_synth.cc").read_text(encoding="utf-8")
+        guide_src = (ROOT / "firmware/components/kid_app/src/action_guide.cc").read_text(encoding="utf-8")
+        melody_ids = re.findall(r'\{\s*"((?:song|lullaby)_[a-z0-9_]+)"', melody_src)
+        self.assertGreaterEqual(len(melody_ids), 10)
+        song_map_body = guide_src[guide_src.index("kSongClipMap[]") : guide_src.index("};", guide_src.index("kSongClipMap[]"))]
+        mapped = {sid: int(cid) for sid, cid in re.findall(r'\{\s*"([^"]+)"\s*,\s*(\d+)\s*\}', song_map_body)}
+        table_ids = {r.id for r in menu_prompts.table()}
+        for sid in melody_ids:
+            self.assertIn(sid, mapped, f"missing MenuPromptClipForSongId mapping for {sid}")
+            self.assertIn(mapped[sid], table_ids, f"clip {mapped[sid]} for {sid} not in kMenuPromptTable")
+
 
 if __name__ == "__main__":
     unittest.main()
