@@ -661,6 +661,9 @@ void TestMenuPromptsCoachFramesAndHomeWish() {
         assert(ids.insert(p.id).second);
         if (i > 0) assert(prompts[i - 1].id < p.id);
     }
+    for (uint16_t id = 0; id < 2000; ++id) {
+        assert((FindMenuPrompt(id) != nullptr) == IsMenuPromptClipId(id));
+    }
     assert(MenuPromptClipForCategory(ActivityCategory::Today) == kMenuClipCatToday);
     assert(MenuPromptClipForCategory(ActivityCategory::Brain) == kMenuClipCatBrain);
     assert(MenuPromptClipForGameChoice(GameChoice::Candle) == 814);

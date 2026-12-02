@@ -108,7 +108,7 @@ class MenuPromptsTests(unittest.TestCase):
         self.assertEqual(len(full_ids), len(set(full_ids)))
         self.assertLessEqual(len(full), sound_pack.MAX_CLIPS)
         self.assertEqual(sound_pack.MAX_CLIPS, 512)
-        self.assertEqual(sound_pack.MAX_BYTES, 16 * 1024 * 1024)
+        self.assertEqual(sound_pack.MAX_BYTES, 48 * 1024 * 1024)
 
     def test_every_game_choice_in_activity_list_has_spoken_clip(self) -> None:
         src = ACTIVITY_H.read_text(encoding="utf-8")

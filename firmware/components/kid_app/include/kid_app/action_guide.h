@@ -258,7 +258,14 @@ struct MenuPromptPhrase {
 
 const MenuPromptPhrase* MenuPrompts(size_t* count);
 const MenuPromptPhrase* FindMenuPrompt(uint16_t id);
-bool IsMenuPromptClipId(uint16_t clip_id);
+constexpr bool IsMenuPromptClipId(uint16_t clip_id) {
+    return (clip_id >= 801 && clip_id <= 807) ||
+           (clip_id >= 811 && clip_id <= 847) ||
+           (clip_id >= 861 && clip_id <= 873) ||
+           (clip_id >= 881 && clip_id <= 911) ||
+           (clip_id >= 915 && clip_id <= 932) ||
+           (clip_id >= 935 && clip_id <= 942);
+}
 
 uint16_t MenuPromptClipForCategory(ActivityCategory category);
 uint16_t MenuPromptClipForGameChoice(GameChoice choice);

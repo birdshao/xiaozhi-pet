@@ -133,7 +133,7 @@ class UsbUpdater:
                 end = offset + len(block)
                 self.request(f"DATA {offset} {block.hex()}", f"OK DATA {end}")
                 offset = end
-            self.request("END", "OK END", timeout=60)
+            self.request("END", "OK END", timeout=120)
         except (UpdateError, OSError, KeyboardInterrupt):
             # The board also drops abandoned transfers after 15 seconds.
             try:
@@ -144,7 +144,7 @@ class UsbUpdater:
 
     def _package_matches(self, kind: str, name: str, size: int, crc: int) -> bool:
         try:
-            self.request(f"CHECK {kind} {name} {size} {crc:08x}", "OK CHECK", timeout=60)
+            self.request(f"CHECK {kind} {name} {size} {crc:08x}", "OK CHECK", timeout=120)
             return True
         except BoardRejected as exc:
             if exc.code in ("missing", "mismatch", "name", "syntax"):
@@ -156,7 +156,7 @@ class UsbUpdater:
         extension = path.suffix.lower()
         formats = {".kpg": ("game", (b"KPG1",), 15, 8),
                    ".kpb": ("book", (b"KPB1", b"KPB2"), 63, 64),
-                   ".kps": ("sound", (b"KPS1",), 63, 16)}
+                   ".kps": ("sound", (b"KPS1",), 63, 48)}
         if extension not in formats:
             raise UpdateError("select a .kpg game, .kpb book, or .kps sound pack")
         kind, markers, name_length, max_mib = formats[extension]

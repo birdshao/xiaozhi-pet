@@ -267,11 +267,6 @@ const MenuPromptPhrase* FindMenuPrompt(uint16_t id) {
     return nullptr;
 }
 
-bool IsMenuPromptClipId(uint16_t clip_id) {
-    return clip_id >= kMenuPromptClipFirst && clip_id <= kMenuPromptClipLast &&
-           FindMenuPrompt(clip_id) != nullptr;
-}
-
 uint16_t MenuPromptClipForCategory(ActivityCategory category) {
     switch (category) {
         case ActivityCategory::Today: return kMenuClipCatToday;

@@ -25,7 +25,7 @@ public:
     static constexpr uint32_t kSampleRate = 24000;
     static constexpr size_t kMaxClips = 512;  // V10+: full menu/card/wish + guide + game rules + care lines
     static constexpr uint32_t kMaxClipBytes = 6u * kSampleRate * 2u;  // 6 s
-    static constexpr uint32_t kMaxBytes = 16u * 1024u * 1024u;
+    static constexpr uint32_t kMaxBytes = 48u * 1024u * 1024u;
     static constexpr uint32_t kHeaderBytes = 32;
     static constexpr uint32_t kRecordBytes = 16;
 
