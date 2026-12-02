@@ -15,7 +15,7 @@
 3. **本地并行验证与 Worker 批量工具**
    - 批量跑仓库 Python 单测优先使用 `python -m tools.fast_check`（多核并发，自动规避 Windows `site-packages/tests` 遮蔽）。
    - 给 Swarm 编码 Worker 发 Brief 时，默认附上批量检索/编辑 CLI 用法（`node "C:/Users/bird/.gemini/config/plugins/agy-fast/dist/mcp-server.mjs" --cli ...`）以减少串行往返轮次。
-4. **真机 + 手机联调标准化与上下文卫生**
+4. **真机 + 手机联调标准化、本地增量编译与上下文卫生**
+   - 本机 ESP-IDF `v6.1` 增量编译优先使用 `python -m tools.local_idf_build`（支持 `--epd-window` 启用 `CONFIG_KID_PET_EPD_WINDOW=y`、`--source-repo <path>` 指定工作树），仅按内容哈希同步变更文件并直跑 Ninja + `ccache`，改单文件编译验证约 10-25 秒；也可继续用 `gh workflow run p1-integrated-firmware.yml -f epd_window=true` 云端触发。
    - 手机相机切换（`epd-wide-60fps` / `v10-normal-30fps` / `restore-default`）、`adb` 后台常驻、MP4 `tkhd` 姿态修补、Media Foundation 音轨提取与 `dtr=False` 串口预检统一调用 `python -m tools.hw_phone_rig`，禁止现场反复手写内联 PowerShell 探测脚本。
-   - 需要 `CONFIG_KID_PET_EPD_WINDOW=y` 试验固件时，直接通过 `gh workflow run p1-integrated-firmware.yml -f epd_window=true` 触发，无需临时改 `Kconfig.projbuild` 开 Draft PR。
    - 长周期软件开发切入真机联调前（或上下文超过 `200k tokens`），先执行 `/compact`；Plan-Execute 交接计划保持在 `500 tokens` 以内，避免超长流式输出拖慢切换节奏。
