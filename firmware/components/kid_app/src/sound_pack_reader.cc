@@ -34,7 +34,7 @@ uint32_t SoundPackReader::Crc32(const uint8_t* data, size_t bytes, uint32_t prio
 }
 
 bool SoundPackReader::Verified(StoryPackFile& file, const SoundClipInfo& clip) const {
-    constexpr size_t kHeapChunk = 4096;
+    constexpr size_t kHeapChunk = 32768;
     std::unique_ptr<uint8_t[]> heap_chunk(new (std::nothrow) uint8_t[kHeapChunk]);
     std::array<uint8_t, 512> stack_chunk{};
     uint8_t* buf = heap_chunk ? heap_chunk.get() : stack_chunk.data();
