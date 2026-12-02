@@ -101,8 +101,16 @@ bool WaveshareStorySd::SelectBook(const char* book_id) {
     return true;
 }
 
+void WaveshareStorySd::CloseBook() {
+    ready_ = false;
+    missing_ = mounted_ ? BookMissing::NoBook : BookMissing::NoCard;
+    reader_.Content().Close();
+    file_.Close();
+}
+
 size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
-                                   uint32_t budget_ms) const {
+                                   uint32_t budget_ms, bool* timed_out) const {
+    if (timed_out) *timed_out = false;
     if (!mounted_ || !shelf || !thumb_pool) return 0;
     const int64_t deadline = esp_timer_get_time() + static_cast<int64_t>(budget_ms) * 1000;
     auto late = [deadline]() { return esp_timer_get_time() > deadline; };
@@ -132,6 +140,7 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
         ShelfBook book{};
         if (!ShelfBookId(entry->d_name, book.id)) continue;
         if (late()) {
+            if (timed_out) *timed_out = true;
             ESP_LOGW(kTag, "SHELF_SCAN_TIMEOUT budget_ms=%u found=%u",
                      static_cast<unsigned>(budget_ms), static_cast<unsigned>(shelf->Count()));
             break;

@@ -185,6 +185,13 @@ class UsbUpdater:
     def select(self, package_id: str) -> None:
         self.request(f"SELECT {checked_id(package_id, 15)}", "OK SELECT", timeout=60)
 
+    def delete(self, kind: str, package_id: str) -> None:
+        if kind not in ("book", "game", "sound"):
+            raise UpdateError(f"unsupported package kind: {kind!r}")
+        name = checked_id(package_id, 15 if kind == "game" else 63)
+        self.request("HELLO", "OK HELLO")
+        self.request(f"DELETE {kind} {name}", "OK DELETE", timeout=30)
+
     def _course_installed(self, course: PilotPackage) -> bool:
         try:
             self.request(f"CHECK game {course.name} {len(course.payload)} {course.crc:08x}",
@@ -229,6 +236,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="check CRC first and skip upload when the identical file is already installed")
     select = sub.add_parser("select", help="select an installed game for the next boot")
     select.add_argument("id")
+    delete = sub.add_parser("delete", help="remove an unused book, game or sound package from the TF card")
+    delete.add_argument("kind", choices=("book", "game", "sound"))
+    delete.add_argument("id")
     batch = sub.add_parser("batch", help="check or install all three reviewed pilot courses")
     batch.add_argument("packages", type=Path, nargs=3, metavar="KPG")
     batch.add_argument("--dry-run", action="store_true", help="check files without opening a port")
@@ -271,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
                 for name, status in updater.install_courses(packages):
                     print(f"{status}: {name}.kpg", flush=True)
                 print("Restart the board normally to refresh the course menu.")
+            elif args.command == "delete":
+                updater.delete(args.kind, args.id)
+                print(f"Deleted {args.kind} {args.id}.")
             else:
                 updater.request("HELLO", "OK HELLO")
                 if args.command == "select":

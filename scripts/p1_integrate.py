@@ -1596,9 +1596,14 @@ BOARD_WORKER = r'''
             return;
         }
         const uint32_t started = NowMs();
-        const size_t count = story_sd_.ScanShelf(&shelf_, shelf_thumbs_);
+        bool scan_timed_out = false;
+        const size_t count = story_sd_.ScanShelf(&shelf_, shelf_thumbs_, 6000, &scan_timed_out);
         ESP_LOGI(TAG, "PET_SHELF_SCAN books=%u ms=%u", static_cast<unsigned>(count),
                  static_cast<unsigned>(NowMs() - started));
+        if (scan_timed_out) {
+            last_usb_book_ms_.store(NowMs());
+            sd_reload_books_.store(true);
+        }
         // A card whose only book is not the default one opens that book.
         if (count == 1 && !story_sd_.Ready() && story_sd_.SelectBook(shelf_.At(0).id)) {
             std::snprintf(shelf_book_, sizeof(shelf_book_), "%s", shelf_.At(0).id);
@@ -1618,17 +1623,34 @@ BOARD_WORKER = r'''
                     kid_app::BookShelf::kMaxBooks * kid_app::ShelfView::kThumbBytes,
                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
             }
+            constexpr size_t kThumbPoolBytes =
+                kid_app::BookShelf::kMaxBooks * kid_app::ShelfView::kThumbBytes;
             auto next = std::unique_ptr<kid_app::BookShelf>(new (std::nothrow) kid_app::BookShelf);
-            if (shelf_thumbs_ && next) {
+            uint8_t* next_thumbs = static_cast<uint8_t*>(
+                heap_caps_malloc(kThumbPoolBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+            if (shelf_thumbs_ && next && next_thumbs) {
                 const uint32_t started = NowMs();
-                const size_t count = story_sd_.ScanShelf(next.get(), shelf_thumbs_);
+                const size_t count = story_sd_.ScanShelf(next.get(), next_thumbs, 45000);
                 {
                     SceneStateLock lock(scene_state_mutex_);
+                    std::memcpy(shelf_thumbs_, next_thumbs, kThumbPoolBytes);
                     shelf_ = *next;
+                    for (size_t i = 0; i < shelf_.Count(); ++i) {
+                        if (next->At(i).thumb) {
+                            shelf_.SetThumb(
+                                i, shelf_thumbs_ + i * kid_app::ShelfView::kThumbBytes);
+                        }
+                    }
                 }
                 ESP_LOGI(TAG, "PET_SHELF_RESCAN books=%u ms=%u", static_cast<unsigned>(count),
                          static_cast<unsigned>(NowMs() - started));
+                if (pet_mode_.load() && !game_active_.load() &&
+                    pet_event_mode_.load() == kid_app::PetMode::Story &&
+                    static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+                    PublishShelf("rescan");
+                }
             }
+            if (next_thumbs) heap_caps_free(next_thumbs);
         }
         shelf_pick_busy_.store(false);
     }
@@ -2261,6 +2283,13 @@ BOARD_WORKER = r'''
         auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(ctx);
         if (std::strcmp(type, "sound") == 0 && id && std::strcmp(id, "default") == 0) {
             self->ReleaseSoundPackForUsbUpdate(id);
+        } else if (std::strcmp(type, "book") == 0 && id && self->story_sd_.Ready() &&
+                   std::strcmp(self->BookLogId(), id) == 0) {
+            if (self->pet_screen_mutex_ &&
+                xSemaphoreTake(self->pet_screen_mutex_, pdMS_TO_TICKS(500)) == pdTRUE) {
+                self->story_sd_.CloseBook();
+                xSemaphoreGive(self->pet_screen_mutex_);
+            }
         }
     }
 
