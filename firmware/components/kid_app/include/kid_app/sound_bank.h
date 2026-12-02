@@ -69,6 +69,10 @@ public:
     // pack clip when present, otherwise falls back to a gentle two-syllable
     // built-in synth cue so offline / cardless play still hears the rhythm.
     bool LoadGuideClip(uint16_t guide_id, SoundClip* out) const;
+    // V10+ spoken menu/card/book/wish prompt (action_guide.h, KPS1 ids 800..949):
+    // loads from the verified TF sound pack when present; returns false when
+    // absent so cardless / partial-pack play stays quiet without error logs.
+    bool LoadMenuPrompt(uint16_t menu_id, SoundClip* out) const;
 
 private:
     bool FromPack(uint16_t id, SoundClip* out) const;

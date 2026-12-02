@@ -4,6 +4,7 @@ namespace kid_app {
 
 bool RefreshPlanner::TouchesRail(const SceneModel& a, const SceneModel& b) {
     return a.home_selection != b.home_selection ||
+           a.home_wish_ready != b.home_wish_ready ||
            a.game.RailDiffers(b.game) ||  // game answer cards share the rail budget
            a.care.RailDiffers(b.care);    // so do the V8 care cards
 }
@@ -15,7 +16,8 @@ bool RefreshPlanner::TouchesPet(const SceneModel& a, const SceneModel& b) {
            a.care.TopDiffers(b.care) ||       // and the V8 care picture
            a.look != b.look ||                // and the V8 home look (clothes, needs)
            a.hint != b.hint ||                // V10 action guide badge above the rail
-           a.guide_emphasis != b.guide_emphasis;
+           a.guide_emphasis != b.guide_emphasis ||
+           a.guide_frame != b.guide_frame;
 }
 
 bool RefreshPlanner::TouchesStatus(const SceneModel& a, const SceneModel& b) {

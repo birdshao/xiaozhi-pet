@@ -176,7 +176,10 @@ BOARD_WORKER = r'''
         scene.look = scene.kind == kid_app::SceneKind::Home
                          ? kid_app::UnpackLook(home_look_.load())
                          : kid_app::HomeLook{};
-        if (!selftest_seen_.load() && scene.hint == kid_app::ActionHint::None &&
+        if (scene.kind == kid_app::SceneKind::Home) {
+            scene.home_wish_ready = home_wish_ready_.load();
+        }
+        if (GuideActiveAllowed() && scene.hint == kid_app::ActionHint::None &&
             (scene.kind == kid_app::SceneKind::Home ||
              scene.kind == kid_app::SceneKind::Shelf ||
              scene.kind == kid_app::SceneKind::Game ||
@@ -831,6 +834,9 @@ BOARD_WORKER = r'''
                              scene);
         }
         ESP_LOGI(TAG, "PET_RUNTIME_ON");
+        if (!morning_request_.load() && !morning_shown_.load()) {
+            home_wish_pending_trigger_.store(true);
+        }
     }
 
     void RequestPetModeToggle() {
@@ -1011,12 +1017,14 @@ BOARD_WORKER = r'''
         if (event.kind == kid_app::InputKind::DialUp ||
             event.kind == kid_app::InputKind::DialDown) {
             if (!home_menu_.Move(event.kind == kid_app::InputKind::DialUp ? -1 : +1)) return {};
+            home_wish_ready_.store(false);
             const uint8_t index = home_menu_.Index();
             home_selection_.store(index);
             auto scene = UnpackPetScene(last_pet_scene_.load());
             scene.home_selection = index;
+            scene.home_wish_ready = false;
             last_pet_scene_.store(PackPetScene(scene));
-            if (!selftest_seen_.load())
+            if (GuideActiveAllowed())
                 scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
             pet_mailbox_.Publish(scene);
             ESP_LOGI(TAG, "PET_HOME_SELECT index=%u", index);
@@ -1024,6 +1032,7 @@ BOARD_WORKER = r'''
             return {};
         }
         if (event.kind != kid_app::InputKind::DialPress) return {};
+        home_wish_ready_.store(false);
         prompt_scheduler_.Cancel();
         StopPrompt();
         if (home_menu_.Selected() == kid_app::HomeItem::Sleep) {
@@ -1520,6 +1529,24 @@ BOARD_WORKER = r'''
                 !ParentMenuOpen() && kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()));
             kid_app::PromptRequest prompt{};
             if (prompt_scheduler_.Tick(NowMs(), &prompt)) PostPrompt(prompt);
+            // V10+ full-menu spoken card titles (350 ms settle debounce).
+            if (!GuideActiveAllowed() || !pet_mode_.load() || sleep_flow_.Active() ||
+                state != kDeviceStateIdle || ParentMenuOpen() || quiet_hours_.load()) {
+                menu_prompt_scheduler_.Cancel();
+            } else {
+                uint16_t menu_clip = 0;
+                if (menu_prompt_scheduler_.Tick(NowMs(), &menu_clip) && menu_clip) {
+                    PostMenuPromptClip(menu_clip);
+                }
+            }
+            if (sd_reload_books_.load() && pet_mode_.load() && !GameActive() &&
+                !shelf_pick_busy_.load() &&
+                kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) {
+                if (sd_reload_books_.exchange(false)) RescanShelfAfterUsbUpdate();
+            }
+            if (home_wish_pending_trigger_.exchange(false)) {
+                MaybeTriggerHomeWish(true);
+            }
         }
     }
 
@@ -1576,6 +1603,21 @@ BOARD_WORKER = r'''
         }
     }
 
+    void RescanShelfAfterUsbUpdate() {
+        if (sound_sd_.load() != kSoundSdMounted) return;
+        shelf_ = kid_app::BookShelf{};
+        if (!shelf_thumbs_) {
+            shelf_thumbs_ = static_cast<uint8_t*>(heap_caps_malloc(
+                kid_app::BookShelf::kMaxBooks * kid_app::ShelfView::kThumbBytes,
+                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        }
+        if (!shelf_thumbs_) return;
+        const uint32_t started = NowMs();
+        const size_t count = story_sd_.ScanShelf(&shelf_, shelf_thumbs_);
+        ESP_LOGI(TAG, "PET_SHELF_RESCAN books=%u ms=%u", static_cast<unsigned>(count),
+                 static_cast<unsigned>(NowMs() - started));
+    }
+
     // pet_input. Rebuild the shelf picture (ring, read ticks, moon) and show it.
     void PublishShelf(const char* why) {
         const int phase = day_phase_.load();
@@ -1593,8 +1635,12 @@ BOARD_WORKER = r'''
         shelf_view_ = shelf_.View(recent, recent_count, bedtime);
         ApplyShelfBookmarksNow(&shelf_view_);
         auto scene = kid_app::ShelfScene(shelf_view_);
-        if (!selftest_seen_.load())
+        if (GuideActiveAllowed()) {
             scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+            scene.guide_emphasis = action_guide_.Emphasis() &&
+                                   scene.hint == action_guide_.CurrentHint();
+            scene.guide_frame = scene.guide_emphasis ? action_guide_.CoachFrame() : 0;
+        }
         const uint32_t packed = PackPetScene(scene);
         book_scene_.store(packed);
         last_pet_scene_.store(packed);
@@ -1603,6 +1649,9 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(shelf_view_.selected),
                  static_cast<unsigned>(shelf_view_.first),
                  static_cast<unsigned>(shelf_view_.count), bedtime ? 1 : 0, why);
+        if (shelf_.Selected() < shelf_.Count()) {
+            ScheduleMenuPrompt(kid_app::MenuPromptClipForBookId(shelf_.At(shelf_.Selected()).id));
+        }
     }
 
     // pet_input, Story mode with no book open: decide between the shelf and
@@ -1659,6 +1708,7 @@ BOARD_WORKER = r'''
     // stays Leaving until Story is left (UpdateBook resets it): going back to
     // Pick here would reopen the shelf before StopStory commits.
     void ShelfGoHome() {
+        menu_prompt_scheduler_.Cancel();
         ESP_LOGI(TAG, "PET_SHELF_HOME");
         SetStoryPhase(StoryPhase::Leaving);
         if (!pet_service_.PostLocal(kid_app::PetAction::StopStory)) {
@@ -1673,6 +1723,7 @@ BOARD_WORKER = r'''
         if (step.publish) PublishShelf("dial");
         if (step.home) ShelfGoHome();
         if (step.pick) {
+            menu_prompt_scheduler_.Cancel();
             ESP_LOGI(TAG, "PET_SHELF_PICKED index=%u", static_cast<unsigned>(step.index));
             OpenShelfBook(step.index);
         }
@@ -2182,9 +2233,50 @@ BOARD_WORKER = r'''
     // line that follows may then mention a like (not the rail's Chat item).
     std::atomic<bool> pickup_gesture_{false};
     bool sound_pack_tried_ = false;
+    bool usb_sd_update_started_ = false;
+    std::atomic<bool> sd_update_pause_sound_{false};
+    std::atomic<bool> sd_sound_paused_{false};
+    std::atomic<bool> sd_reload_sound_{false};
+    std::atomic<bool> sd_reload_books_{false};
+
+    static void OnUsbBeforeCommit(void* ctx, const char* type, const char* id) {
+        if (!ctx || !type) return;
+        auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(ctx);
+        if (std::strcmp(type, "sound") == 0) {
+            self->ReleaseSoundPackForUsbUpdate(id ? id : "");
+        }
+    }
+
+    static void OnUsbAfterCommit(void* ctx, const char* type, const char* id) {
+        if (!ctx || !type) return;
+        auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(ctx);
+        ESP_LOGI(TAG, "PET_USB_COMMIT type=%s id=%s", type, id ? id : "");
+        if (std::strcmp(type, "sound") == 0) {
+            self->sd_reload_sound_.store(true);
+            self->sd_update_pause_sound_.store(false);
+            self->StopPrompt();
+        } else if (std::strcmp(type, "game") == 0) {
+            self->sd_reload_sound_.store(true);
+            self->StopPrompt();
+        } else if (std::strcmp(type, "book") == 0) {
+            self->sd_reload_books_.store(true);
+        }
+    }
+
+    void ReleaseSoundPackForUsbUpdate(const char* id) {
+        sd_sound_paused_.store(false);
+        sd_update_pause_sound_.store(true);
+        StopPrompt();
+        for (int i = 0; i < 200 && !sd_sound_paused_.load(); ++i) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        ESP_LOGI(TAG, "PET_USB_SOUND_PAUSE id=%s paused=%d", id, sd_sound_paused_.load() ? 1 : 0);
+    }
 
     void LoadSoundPack() {
         sound_pack_tried_ = true;
+        sound_pack_.Close();
+        sound_file_.Close();
         const uint32_t started_ms = NowMs();
         const char* state = "no_sd";
         if (sound_sd_.load() == kSoundSdMounted) {
@@ -2199,6 +2291,14 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(sound_pack_.ClipCount()),
                  static_cast<unsigned>(sound_pack_.Revision()),
                  static_cast<unsigned>(NowMs() - started_ms));
+        if (!usb_sd_update_started_) {
+            usb_sd_update_started_ = true;
+            kid_app::SdUpdateHooks hooks{};
+            hooks.context = this;
+            hooks.before_commit = &WaveshareEsp32s3ePaper3inch97::OnUsbBeforeCommit;
+            hooks.after_commit = &WaveshareEsp32s3ePaper3inch97::OnUsbAfterCommit;
+            kid_app::SetUsbSdUpdateHooks(hooks);
+        }
         LoadGamePack();  // V4-06: same card, same task
         kid_app::StartUsbSdUpdate(sound_sd_.load() == kSoundSdMounted);
     }
@@ -2254,10 +2354,22 @@ BOARD_WORKER = r'''
         int16_t chunk[480];
         for (;;) {
             prompt_playing_.store(false);
+            if (sd_update_pause_sound_.load()) {
+                sound_bank_.UsePack(nullptr);
+                sound_pack_.Close();
+                sound_file_.Close();
+                sd_sound_paused_.store(true);
+                while (sd_update_pause_sound_.load()) vTaskDelay(pdMS_TO_TICKS(20));
+                sd_sound_paused_.store(false);
+                if (sd_reload_sound_.exchange(false)) sound_pack_tried_ = false;
+                continue;
+            }
+            if (sd_reload_sound_.exchange(false)) sound_pack_tried_ = false;
             if (!sound_pack_tried_ && sound_sd_.load() != kSoundSdPending) LoadSoundPack();
             if (xQueueReceive(prompt_queue_, &request,
                               sound_pack_tried_ ? portMAX_DELAY : pdMS_TO_TICKS(500)) != pdTRUE)
                 continue;
+            if (sd_update_pause_sound_.load() || sd_reload_sound_.load()) continue;
             if (request.index != kPromptStop) prompt_playing_.store(true);
             // V5-04: pick the pet's line first; one too soon after the last
             // is dropped without cutting what is playing.
@@ -2285,6 +2397,8 @@ BOARD_WORKER = r'''
             // V8: a request with only care lines plays care[0] now.
             const bool care = !phrase && !game && !rule_recorded && request.care_count != 0;
             const bool guide = !phrase && !game && !rule_recorded && !care && request.guide != 0;
+            const bool menu_prompt = !phrase && !game && !rule_recorded && !care && !guide &&
+                                     request.menu_prompt != 0;
             const auto context =
                 static_cast<kid_app::PhraseContext>(phrase ? request.phrase - 1 : 0);
             const bool bedtime = phrase && context == kid_app::PhraseContext::Bedtime;
@@ -2359,9 +2473,16 @@ BOARD_WORKER = r'''
                 key = "id";
                 what = request.guide;
             }
+            if (menu_prompt) {  // V10+: PET_MENU_PROMPT_* id=<800..949>
+                kind = "MENU_PROMPT";
+                key = "id";
+                what = request.menu_prompt;
+            }
             kid_app::SoundClip clip;
             kid_app::GameClip game_clip;
-            if (game     ? !kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,
+            if (menu_prompt) {
+                if (!sound_bank_.LoadMenuPrompt(request.menu_prompt, &clip)) continue;
+            } else if (game     ? !kid_app::LoadGameClip(GamePackNow(request.game_course), request.game,
                                                 &game_clip)
                 : rule_recorded ? false  // already loaded into rule_clip
                 : care   ? !sound_bank_.LoadCareLine(request.care[0], &clip)
@@ -2376,6 +2497,7 @@ BOARD_WORKER = r'''
             const uint64_t session =
                 (uint64_t{(game || rule_recorded) ? 0x47414D45u
                           : care ? 0x43415245u : guide ? 0x47554944u
+                          : menu_prompt ? 0x4D454E55u
                           : phrase ? 0x50485253u
                                    : 0x50524F4Du} << 32) |
                 request.token;
@@ -2391,6 +2513,11 @@ BOARD_WORKER = r'''
                          static_cast<unsigned>(clip.samples));
             else if (guide)
                 ESP_LOGI(TAG, "PET_GUIDE_PLAY id=%u src=%s token=%u samples=%u", what,
+                         kid_app::SoundSourceName(clip.source),
+                         static_cast<unsigned>(request.token),
+                         static_cast<unsigned>(clip.samples));
+            else if (menu_prompt)
+                ESP_LOGI(TAG, "PET_MENU_PROMPT_PLAY id=%u src=%s token=%u samples=%u", what,
                          kid_app::SoundSourceName(clip.source),
                          static_cast<unsigned>(request.token),
                          static_cast<unsigned>(clip.samples));
@@ -3244,6 +3371,7 @@ BOARD_WORKER = r'''
                     pickup_gesture_.store(true);  // V5-04: the Greeting may mention a like
                     acted = kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
                             pet_service_.PostLocal(kid_app::PetAction::Pickup);
+                    if (acted) home_wish_pending_trigger_.store(true);
                     if (!acted) pickup_gesture_.store(false);
                     break;
                 case kid_app::Gesture::GentleShake:
@@ -4033,10 +4161,11 @@ BOARD_WORKER = r'''
         if (game_mode_ == GameMode::Care) {  // V8 care activity / diary / album
             scene.kind = kid_app::SceneKind::Care;
             scene.care = care_.View();
-            if (!selftest_seen_.load()) {
+            if (GuideActiveAllowed()) {
                 scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
                 scene.guide_emphasis = action_guide_.Emphasis() &&
                                        scene.hint == action_guide_.CurrentHint();
+                scene.guide_frame = scene.guide_emphasis ? action_guide_.CoachFrame() : 0;
             }
             pet_mailbox_.Publish(scene);
             return;
@@ -4052,10 +4181,11 @@ BOARD_WORKER = r'''
                      : mic_session_                   ? mic_game_.View()  // V4-08
                                                       : game_.View();
         if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
-        if (!selftest_seen_.load()) {
+        if (GuideActiveAllowed()) {
             scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
             scene.guide_emphasis = action_guide_.Emphasis() &&
                                    scene.hint == action_guide_.CurrentHint();
+            scene.guide_frame = scene.guide_emphasis ? action_guide_.CoachFrame() : 0;
         }
         pet_mailbox_.Publish(scene);
     }
@@ -4147,6 +4277,15 @@ BOARD_WORKER = r'''
         });
     }
 
+    uint16_t CurrentGameMenuPromptClip() const {
+        if (!game_menu_.Active()) return 0;
+        if (game_menu_.Group() == kid_app::ActivityGroup::Play &&
+            game_menu_.Level() == kid_app::MenuLevel::Top) {
+            return kid_app::MenuPromptClipForCategory(game_menu_.HighlightedCategory());
+        }
+        return kid_app::MenuPromptClipForGameChoice(game_menu_.HighlightedChoice());
+    }
+
     // Opens the play menu's first level (the pages); `start` is the top card.
     void OpenGameMenu(uint8_t start) {
         RefreshGamePick();
@@ -4156,6 +4295,7 @@ BOARD_WORKER = r'''
         if (!ShowGameMenu(out)) return;
         ESP_LOGI(TAG, "PET_GAME_MENU highlight=%u", static_cast<unsigned>(start));
         PostGameClip(out.clip);
+        ScheduleMenuPrompt(CurrentGameMenuPromptClip());
     }
 
     // After a refusal (motion off, no handler): the play menu again, on the
@@ -4168,15 +4308,18 @@ BOARD_WORKER = r'''
         if (!ShowGameMenu(out)) return;
         ESP_LOGI(TAG, "PET_GAME_MENU reopen=%s", kid_app::GameChoiceName(game));
         PostGameClip(out.clip);
+        ScheduleMenuPrompt(CurrentGameMenuPromptClip());
     }
 
     void HandleMenuOutput(const kid_app::GameMenuOutput& out) {
         PostGameClip(out.clip);
         if (out.finished) {
+            menu_prompt_scheduler_.Cancel();
             EndGame(kid_app::GameEndName(game_menu_.End()));
             return;
         }
         if (out.chosen != kid_app::GameChoice::None) {
+            menu_prompt_scheduler_.Cancel();
             ESP_LOGI(TAG, "PET_GAME_CHOICE game=%s", kid_app::GameChoiceName(out.chosen));
             const kid_app::Activity* chosen_row = kid_app::FindActivity(out.chosen);
             if (chosen_row && chosen_row->needs == kid_app::ActivityNeeds::Mic && !MicEnabledNow()) {
@@ -4254,8 +4397,11 @@ BOARD_WORKER = r'''
                      kid_app::ActivityCategoryName(game_menu_.Category()));
         ESP_LOGI(TAG, "PET_GAME_MENU_SELECT index=%u",
                  static_cast<unsigned>(game_menu_.View().highlight));
-        SceneStateLock lock(scene_state_mutex_);
-        if (game_active_.load()) PublishGameSceneLocked();
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            if (game_active_.load()) PublishGameSceneLocked();
+        }
+        ScheduleMenuPrompt(CurrentGameMenuPromptClip());
     }
 
     void LogMotionRound() {
@@ -4523,11 +4669,15 @@ BOARD_WORKER = r'''
             case kid_app::QuizResultAction::None:
                 break;
             case kid_app::QuizResultAction::Redraw: {
-                SceneStateLock lock(scene_state_mutex_);
-                PublishGameSceneLocked();
+                {
+                    SceneStateLock lock(scene_state_mutex_);
+                    PublishGameSceneLocked();
+                }
+                ScheduleMenuPrompt(kid_app::MenuPromptClipForResult(quiz_result_.View().highlight));
                 break;
             }
             case kid_app::QuizResultAction::Replay:
+                menu_prompt_scheduler_.Cancel();
                 if (GameStartAllowed()) {
                     ESP_LOGI(TAG, "PET_QUIZ_RESULT choice=replay");
                     StartQuiz(quiz_course_);
@@ -4790,6 +4940,7 @@ BOARD_WORKER = r'''
         }
         mic_session_ = false;
         pending_guide_clip_ = 0;
+        menu_prompt_scheduler_.Cancel();
         {
             SceneStateLock lock(scene_state_mutex_);
             game_active_.store(false);
@@ -4839,6 +4990,12 @@ BOARD_WORKER = r'''
             pending_relief_ = relief;
             pending_relief_ms_ = NowMs();
         }
+        if (growth && GuideActiveAllowed() && !quiet_hours_.load()) {
+            RequestHomeAnimation(kid_app::Animation::Feed);
+            PostGuideClip((result.game_id & 1u) ? kid_app::kMenuClipPraiseWin1
+                                                : kid_app::kMenuClipPraiseWin2,
+                          true);
+        }
         ESP_LOGI(TAG, "PET_GAME_END mode=%s end=%s reason=%s played=%u/%u correct=%u id=%u "
                  "growth=%d posted=%d",
                  mode, kid_app::GameEndName(result.end), reason, static_cast<unsigned>(result.played),
@@ -4849,9 +5006,77 @@ BOARD_WORKER = r'''
     // ---- V10 child action guidance & anti-stuck coaching (pet_input only) ----
     static constexpr uint32_t kGuidePromptGapMs = 550;
     kid_app::ActionGuideTracker action_guide_;
+    kid_app::MenuPromptScheduler menu_prompt_scheduler_;
     std::atomic<uint32_t> guide_tokens_{0};
+    std::atomic<uint32_t> menu_prompt_tokens_{0};
+    std::atomic<bool> selftest_guide_enabled_{false};
+    std::atomic<bool> home_wish_ready_{false};
+    std::atomic<bool> home_wish_pending_trigger_{false};
+    uint32_t home_wish_shown_ms_ = 0;
+    uint32_t home_wish_last_invite_ms_ = 0;
+    bool home_wish_invited_ = false;
+    uint32_t home_wish_cycle_ = 0;
     uint16_t pending_guide_clip_ = 0;
     uint32_t pending_guide_ms_ = 0;
+
+    bool GuideActiveAllowed() const {
+        return !selftest_seen_.load() || selftest_guide_enabled_.load();
+    }
+
+    void ScheduleMenuPrompt(uint16_t clip_id) {
+        if (!GuideActiveAllowed() || !clip_id || quiet_hours_.load() ||
+            sleep_active_.load() || ParentMenuOpen()) {
+            return;
+        }
+        menu_prompt_scheduler_.OnSelect(clip_id, NowMs());
+    }
+
+    void PostMenuPromptClip(uint16_t clip_id) {
+        if (!GuideActiveAllowed() || !clip_id || !pet_mode_.load() || napping_.load() ||
+            ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
+            return;
+        }
+        kid_app::PromptRequest request{};
+        request.menu_prompt = clip_id;
+        request.token = menu_prompt_tokens_.fetch_add(1) + 1;
+        PostPrompt(request);
+    }
+
+    void MaybeTriggerHomeWish(bool is_pickup_or_wake) {
+        if (!GuideActiveAllowed() || !pet_mode_.load() || sleep_active_.load() ||
+            sleep_flow_.Active() || napping_.load() || ParentMenuOpen() || GameActive() ||
+            !kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) {
+            return;
+        }
+        const uint32_t now = NowMs();
+        const auto look = kid_app::UnpackLook(home_look_.load());
+        const auto plan = kid_app::PlanHomeWishInvite(
+            look, shelf_.Count() > 0, now, home_wish_last_invite_ms_, home_wish_invited_,
+            quiet_hours_.load(), is_pickup_or_wake, home_wish_cycle_);
+        if (!plan.active) return;
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            home_menu_.Select(plan.home_slot);
+            home_selection_.store(plan.home_slot);
+            home_wish_ready_.store(true);
+            home_wish_shown_ms_ = now;
+            auto scene = WithVoiceFace(UnpackPetScene(last_pet_scene_.load()));
+            scene.home_selection = plan.home_slot;
+            scene.home_wish_ready = true;
+            last_pet_scene_.store(PackPetScene(scene));
+            scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+            pet_mailbox_.Publish(scene);
+        }
+        ESP_LOGI(TAG, "PET_HOME_WISH slot=%u clip=%u speak=%d",
+                 static_cast<unsigned>(plan.home_slot),
+                 static_cast<unsigned>(plan.clip_id), plan.speak ? 1 : 0);
+        if (plan.speak && plan.clip_id) {
+            home_wish_invited_ = true;
+            home_wish_last_invite_ms_ = now;
+            ++home_wish_cycle_;
+            PostGuideClip(plan.clip_id, true);
+        }
+    }
 
     kid_app::GuideEnv GuideEnvNow() const {
         const auto care = pet_service_.CareNow();
@@ -4905,7 +5130,7 @@ BOARD_WORKER = r'''
     }
 
     void PostGuideClip(uint16_t clip_id, bool defer_if_busy) {
-        if (!clip_id || selftest_seen_.load() || !pet_mode_.load() || napping_.load() ||
+        if (!clip_id || !GuideActiveAllowed() || !pet_mode_.load() || napping_.load() ||
             ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
             return;
         }
@@ -4916,7 +5141,8 @@ BOARD_WORKER = r'''
             return;
         }
         kid_app::PromptRequest request{};
-        request.guide = clip_id;
+        if (kid_app::IsMenuPromptClipId(clip_id)) request.menu_prompt = clip_id;
+        else request.guide = clip_id;
         request.token = guide_tokens_.fetch_add(1) + 1;
         PostPrompt(request);
     }
@@ -4924,14 +5150,17 @@ BOARD_WORKER = r'''
     void FlushPendingGuideClip() {
         if (!pending_guide_clip_) return;
         const uint32_t now = NowMs();
-        if (selftest_seen_.load() || now - pending_guide_ms_ > 10000 || !pet_mode_.load() ||
+        if (!GuideActiveAllowed() || now - pending_guide_ms_ > 10000 || !pet_mode_.load() ||
             napping_.load() || ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
             pending_guide_clip_ = 0;
             return;
         }
         if (!prompt_queue_ || PromptBusyForGuide(now)) return;
         kid_app::PromptRequest request{};
-        request.guide = pending_guide_clip_;
+        if (kid_app::IsMenuPromptClipId(pending_guide_clip_))
+            request.menu_prompt = pending_guide_clip_;
+        else
+            request.guide = pending_guide_clip_;
         request.care_next = true;
         request.token = guide_tokens_.fetch_add(1) + 1;
         PostPrompt(request);
@@ -4939,8 +5168,9 @@ BOARD_WORKER = r'''
     }
 
     void PublishGuideEmphasis(kid_app::ActionHint hint, bool emphasis) {
-        if (selftest_seen_.load() || sleep_active_.load() || ParentMenuOpen()) return;
+        if (!GuideActiveAllowed() || sleep_active_.load() || ParentMenuOpen()) return;
         const auto env = GuideEnvNow();
+        const uint8_t coach_frame = emphasis ? action_guide_.CoachFrame() : 0;
         SceneStateLock lock(scene_state_mutex_);
         if (game_active_.load()) {
             kid_app::SceneModel scene{};
@@ -4964,6 +5194,7 @@ BOARD_WORKER = r'''
                              ? hint
                              : kid_app::InferSceneActionHint(scene, env);
             scene.guide_emphasis = emphasis;
+            scene.guide_frame = coach_frame;
             pet_mailbox_.Publish(scene);
             return;
         }
@@ -4974,6 +5205,7 @@ BOARD_WORKER = r'''
                              ? hint
                              : kid_app::InferSceneActionHint(scene, env);
             scene.guide_emphasis = emphasis;
+            scene.guide_frame = coach_frame;
             pet_mailbox_.Publish(scene);
             return;
         }
@@ -4983,21 +5215,24 @@ BOARD_WORKER = r'''
                              ? hint
                              : kid_app::InferSceneActionHint(scene, env);
             scene.guide_emphasis = emphasis;
+            scene.guide_frame = coach_frame;
             pet_mailbox_.Publish(scene);
         }
     }
 
     void ApplyGuideDecision(const kid_app::GuideDecision& d, bool defer_clip) {
-        if (selftest_seen_.load() || d.reason == kid_app::GuideReason::None) return;
+        if (!GuideActiveAllowed() || d.reason == kid_app::GuideReason::None) return;
         ESP_LOGI(TAG, "PET_ACTION_GUIDE reason=%s hint=%s clip=%u redraw=%d",
                  kid_app::GuideReasonName(d.reason), kid_app::ActionHintName(d.hint),
                  static_cast<unsigned>(d.clip_id), d.redraw ? 1 : 0);
+        if (d.reason == kid_app::GuideReason::CoachFrame)
+            ESP_LOGI(TAG, "PET_GUIDE_COACH frame=%u", static_cast<unsigned>(d.frame));
         if (d.clip_id) PostGuideClip(d.clip_id, defer_clip);
         if (d.redraw) PublishGuideEmphasis(d.hint, d.emphasis);
     }
 
     void ObserveGuideInput(kid_app::InputKind kind) {
-        if (selftest_seen_.load()) return;
+        if (!GuideActiveAllowed()) return;
         const uint32_t now = NowMs();
         const auto env = GuideEnvNow();
         ApplyGuideDecision(action_guide_.OnScene(ActiveGuideSceneNow(), now, env), true);
@@ -5006,7 +5241,7 @@ BOARD_WORKER = r'''
 
     void UpdateActionGuide(DeviceState state) {
         FlushPendingGuideClip();
-        if (selftest_seen_.load() || !pet_mode_.load() || sleep_active_.load() ||
+        if (!GuideActiveAllowed() || !pet_mode_.load() || sleep_active_.load() ||
             sleep_flow_.Active() || napping_.load() || ParentMenuOpen() ||
             state != kDeviceStateIdle) {
             return;
@@ -5015,6 +5250,16 @@ BOARD_WORKER = r'''
         const auto env = GuideEnvNow();
         ApplyGuideDecision(action_guide_.OnScene(ActiveGuideSceneNow(), now, env), true);
         ApplyGuideDecision(action_guide_.Tick(now, env), true);
+        if (home_wish_ready_.load() && !GameActive() &&
+            kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
+            static_cast<uint32_t>(now - home_wish_shown_ms_) >=
+                kid_app::SelfTestClock::Scaled(kid_app::kHomeWishQuietSettleMs)) {
+            home_wish_ready_.store(false);
+            SceneStateLock lock(scene_state_mutex_);
+            auto scene = WithVoiceFace(UnpackPetScene(last_pet_scene_.load()));
+            scene.home_wish_ready = false;
+            pet_mailbox_.Publish(scene);
+        }
     }
 
     // ---- V8 care and growth (docs/V8_CARE_AND_GROWTH.md) ----
@@ -5264,6 +5509,7 @@ BOARD_WORKER = r'''
         }
         ESP_LOGI(TAG, "PET_CARE_MENU highlight=%u", static_cast<unsigned>(start));
         PostGameClip(out.clip);
+        ScheduleMenuPrompt(CurrentGameMenuPromptClip());
     }
 
     // V9 G5: "not bored any more" for a game finished while TuanTuan was
@@ -5455,6 +5701,7 @@ BOARD_WORKER = r'''
                      static_cast<unsigned>(ctx.diary.last_game), static_cast<unsigned>(ctx.diary.grew));
         } else {
             PostCareClip(out.clip);
+            ScheduleMenuPrompt(kid_app::MenuPromptClipForCareView(care_.View()));
         }
     }
 
@@ -5524,8 +5771,11 @@ BOARD_WORKER = r'''
             return;
         }
         if (!out.redraw) return;
-        SceneStateLock lock(scene_state_mutex_);
-        if (game_active_.load() && game_mode_ == GameMode::Care) PublishGameSceneLocked();
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            if (game_active_.load() && game_mode_ == GameMode::Care) PublishGameSceneLocked();
+        }
+        ScheduleMenuPrompt(kid_app::MenuPromptClipForCareView(care_.View()));
     }
 
     // ---- V8 sound activities: parrot, songs, tooth brushing, hand washing ----
@@ -6880,6 +7130,8 @@ BOARD_WORKER = r'''
                     ESP_LOGI(TAG, "PET_SELFTEST_VOLUME pct=%u", static_cast<unsigned>(step.ms));
                     break;
                 case kid_app::SelfTestOp::Mark:
+                    if (std::strcmp(step.name, "guide_on") == 0) selftest_guide_enabled_.store(true);
+                    else if (std::strcmp(step.name, "guide_off") == 0) selftest_guide_enabled_.store(false);
                     ESP_LOGI(TAG, "PET_SELFTEST_MARK name=%s", step.name);
                     break;
                 case kid_app::SelfTestOp::TimeScale:

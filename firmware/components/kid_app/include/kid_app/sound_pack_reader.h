@@ -23,9 +23,9 @@ struct SoundClipInfo {
 class SoundPackReader {
 public:
     static constexpr uint32_t kSampleRate = 24000;
-    static constexpr size_t kMaxClips = 384;  // V10: expanded game rules + care lines (V9: 256, V8: 192)
+    static constexpr size_t kMaxClips = 512;  // V10+: full menu/card/wish + guide + game rules + care lines
     static constexpr uint32_t kMaxClipBytes = 6u * kSampleRate * 2u;  // 6 s
-    static constexpr uint32_t kMaxBytes = 8u * 1024u * 1024u;
+    static constexpr uint32_t kMaxBytes = 16u * 1024u * 1024u;
     static constexpr uint32_t kHeaderBytes = 32;
     static constexpr uint32_t kRecordBytes = 16;
 

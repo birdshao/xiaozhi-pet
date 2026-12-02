@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <new>
 
 namespace kid_app {
 namespace {
@@ -32,12 +34,16 @@ uint32_t SoundPackReader::Crc32(const uint8_t* data, size_t bytes, uint32_t prio
 }
 
 bool SoundPackReader::Verified(StoryPackFile& file, const SoundClipInfo& clip) const {
-    std::array<uint8_t, 512> chunk{};
+    constexpr size_t kHeapChunk = 4096;
+    std::unique_ptr<uint8_t[]> heap_chunk(new (std::nothrow) uint8_t[kHeapChunk]);
+    std::array<uint8_t, 512> stack_chunk{};
+    uint8_t* buf = heap_chunk ? heap_chunk.get() : stack_chunk.data();
+    const size_t cap = heap_chunk ? kHeapChunk : stack_chunk.size();
     uint32_t crc = 0, done = 0;
     while (done < clip.bytes) {
-        const size_t n = std::min<size_t>(chunk.size(), clip.bytes - done);
-        if (!file.ReadAt(clip.offset + done, chunk.data(), n)) return false;
-        crc = Crc32(chunk.data(), n, crc);
+        const size_t n = std::min<size_t>(cap, clip.bytes - done);
+        if (!file.ReadAt(clip.offset + done, buf, n)) return false;
+        crc = Crc32(buf, n, crc);
         done += static_cast<uint32_t>(n);
     }
     return crc == clip.crc;

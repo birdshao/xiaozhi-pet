@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import zlib
 
-from tools import tuantuan_usb_update
+from tools import sound_pack, tuantuan_usb_update
 from tools.tuantuan_usb_update import PilotPackage, UpdateError, UsbUpdater, prepare_pilot_batch
 
 
@@ -210,6 +210,18 @@ def play(exe: Path, cards: Path, root: Path) -> None:
             assert installed_game.read_bytes() == fixture_game.read_bytes()
             updater.upload(fixture_book)
             assert (root / "books" / fixture_book.name).read_bytes() == fixture_book.read_bytes()
+
+            # V10+: .kps sound pack upload, CHECK, immutable BEGIN, and atomic REPLACE.
+            kps_v1 = root / "default_v1.kps"
+            kps_v2 = root / "default_v2.kps"
+            kps_v1.write_bytes(sound_pack.encode({1: b"\x01\x00" * 2400}, revision=1))
+            kps_v2.write_bytes(sound_pack.encode({1: b"\x02\x00" * 2400, 801: b"\x03\x00" * 2400}, revision=2))
+            updater.upload(kps_v1, "default")
+            assert (root / "sounds/default.kps").read_bytes() == kps_v1.read_bytes()
+            rejected(lambda: updater.upload(kps_v2, "default"), "exists")
+            updater.upload(kps_v2, "default", replace=True, skip_if_same=True)
+            assert (root / "sounds/default.kps").read_bytes() == kps_v2.read_bytes()
+            updater.upload(kps_v2, "default", replace=True, skip_if_same=True)
 
             port.write(b"BOOT\n")
             assert port.read_until(256).strip() == b"animal_listen"

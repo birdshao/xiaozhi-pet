@@ -77,6 +77,8 @@ struct SceneModel {
     // explicitly for overrides (e.g. BootTalk on Home) or coaching emphasis.
     ActionHint hint = ActionHint::None;
     bool guide_emphasis = false;
+    uint8_t guide_frame = 0;        // V10+ 2-frame whitespace coaching phase (0 or 1)
+    bool home_wish_ready = false;   // V10+ playful 1-press wish cue above Home rail slot
 };
 
 // Why the reader has no book to show: no card mounted, the book file is not

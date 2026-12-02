@@ -1,6 +1,8 @@
 #pragma once
 
+#include "kid_app/activity_list.h"
 #include "kid_app/care_store.h"
+#include "kid_app/care_view.h"
 #include "kid_app/gesture_detector.h"
 #include "kid_app/input_hub.h"
 
@@ -204,16 +206,96 @@ enum class GuideReason : uint8_t {
     WrongInput = 2,
     IdleRemind = 3,
     ClearEmphasis = 4,
+    CoachFrame = 5,
 };
 const char* GuideReasonName(GuideReason reason);
 
 struct GuideDecision {
     ActionHint hint = ActionHint::None;
-    uint16_t clip_id = 0;         // KPS1 id in 750..799 (0 when silent / quiet hours / throttled)
-    bool redraw = false;          // true when visual emphasis changed and the panel may refresh
+    uint16_t clip_id = 0;         // KPS1 id in 750..799 or 940 escape (0 when silent / throttled)
+    bool redraw = false;          // true when visual emphasis or coach frame changed
     bool emphasis = false;        // draw attention pill around the hint badge
     GuideReason reason = GuideReason::None;
+    uint8_t frame = 0;            // 2-frame whitespace coaching phase (0 or 1)
 };
+
+// Exclusive KPS1 clip id block 800..949 for spoken menu/card/book/wish prompts.
+constexpr uint16_t kMenuPromptClipFirst = 800;
+constexpr uint16_t kMenuPromptClipLast = 949;
+constexpr uint16_t kMenuClipCatToday = 801;
+constexpr uint16_t kMenuClipCatBrain = 802;
+constexpr uint16_t kMenuClipCatMove = 803;
+constexpr uint16_t kMenuClipCatSound = 804;
+constexpr uint16_t kMenuClipCatCourses = 805;
+constexpr uint16_t kMenuClipResultReplay = 806;
+constexpr uint16_t kMenuClipResultHome = 807;
+constexpr uint16_t kMenuClipChoiceBase = 810;
+constexpr uint16_t kMenuClipCareFoodBase = 880;   // + (art - 610), 881..888
+constexpr uint16_t kMenuClipCareWearBase = 888;   // + (art - 630), 889..900
+constexpr uint16_t kMenuClipCareLock = 901;
+constexpr uint16_t kMenuClipCareHabitBase = 901;  // + (art - 650), 902..909
+constexpr uint16_t kMenuClipBedsongYes = 910;
+constexpr uint16_t kMenuClipBedsongNo = 911;
+constexpr uint16_t kMenuClipBookGeneric = 927;
+constexpr uint16_t kMenuClipSongBase = 928;       // 928..931, 932 generic
+constexpr uint16_t kMenuClipSongGeneric = 932;
+constexpr uint16_t kMenuClipWishHungry = 935;
+constexpr uint16_t kMenuClipWishDirty = 936;
+constexpr uint16_t kMenuClipWishBored = 937;
+constexpr uint16_t kMenuClipWishSleepy = 938;
+constexpr uint16_t kMenuClipWishStory = 939;
+constexpr uint16_t kMenuClipEscapeHoldHome = 940;
+constexpr uint16_t kMenuClipPraiseWin1 = 941;
+constexpr uint16_t kMenuClipPraiseWin2 = 942;
+
+struct MenuPromptPhrase {
+    uint16_t id;
+    const char* slug;
+    const char* text;
+};
+
+const MenuPromptPhrase* MenuPrompts(size_t* count);
+const MenuPromptPhrase* FindMenuPrompt(uint16_t id);
+bool IsMenuPromptClipId(uint16_t clip_id);
+
+uint16_t MenuPromptClipForCategory(ActivityCategory category);
+uint16_t MenuPromptClipForGameChoice(GameChoice choice);
+uint16_t MenuPromptClipForCareView(const CareView& view);
+uint16_t MenuPromptClipForResult(uint8_t highlight);
+uint16_t MenuPromptClipForBookId(const char* book_id);
+uint16_t MenuPromptClipForSongSlot(uint8_t slot);
+
+// Debounced spoken card/category/book prompt scheduler (350 ms settle).
+class MenuPromptScheduler {
+public:
+    static constexpr uint32_t kSettleMs = 350;
+
+    void OnSelect(uint16_t clip_id, uint32_t now_ms);
+    void Cancel() { pending_ = false; }
+    bool Tick(uint32_t now_ms, uint16_t* clip_out);
+    bool Pending() const { return pending_; }
+
+private:
+    bool pending_ = false;
+    uint16_t clip_id_ = 0;
+    uint32_t due_ms_ = 0;
+};
+
+// "Lingdong partner" Home Wish plan: aligns the home rail to TuanTuan's
+// current need/curiosity and emits a warm spoken invite with a 90 s cooldown.
+struct HomeWishPlan {
+    bool active = false;
+    uint8_t home_slot = 1;  // HomeItem index (1=Story, 2=Game, 3=Feed, 4=Sleep)
+    uint16_t clip_id = 0;   // 935..939, 0 in quiet hours or cooldown
+    bool speak = false;
+};
+
+constexpr uint32_t kHomeWishCooldownMs = 90000;
+constexpr uint32_t kHomeWishQuietSettleMs = 30000;
+
+HomeWishPlan PlanHomeWishInvite(const HomeLook& look, bool has_books, uint32_t now_ms,
+                                uint32_t last_invite_ms, bool has_invited, bool quiet_hours,
+                                bool is_pickup_or_wake, uint32_t cycle_index = 0);
 
 // Pure scene -> hint & idle-area classifiers.
 ActionHint InferSceneActionHint(const SceneModel& scene, const GuideEnv& env = {});
@@ -275,22 +357,34 @@ public:
 
     ActionHint CurrentHint() const { return active_hint_; }
     bool Emphasis() const { return emphasis_; }
+    uint8_t CoachFrame() const { return coach_frame_; }
     bool HasSeen(ActionHint hint) const;
     uint8_t WrongStreak() const { return wrong_streak_; }
     uint32_t ModeEnteredMs() const { return entered_ms_; }
+
+    static constexpr uint32_t kCoachToggleMs = 550;
+    static constexpr uint8_t kCoachMaxToggles = 4;
+    static constexpr uint32_t kCoachWindowMs = 2400;
 
 private:
     static bool NeedsNonDialAction(ActionHint hint, const GuideEnv& env);
     static bool IsWrongDialForHint(ActionHint hint, InputKind input);
     bool CooledDown(uint32_t now_ms) const;
+    void StartCoachAnimation(uint32_t now_ms);
+    void StopCoachAnimation();
 
     uint16_t seen_mask_ = 0;
     ActionHint active_hint_ = ActionHint::None;
     GuideIdleArea idle_area_ = GuideIdleArea::None;
     uint8_t wrong_streak_ = 0;
+    uint8_t wrong_triggers_in_scene_ = 0;
     bool emphasis_ = false;
     bool idle_reminded_ = false;
     bool has_prompted_ = false;
+    uint8_t coach_frame_ = 0;
+    uint8_t coach_toggles_left_ = 0;
+    uint32_t coach_started_ms_ = 0;
+    uint32_t coach_last_toggle_ms_ = 0;
     uint32_t entered_ms_ = 0;
     uint32_t last_activity_ms_ = 0;
     uint32_t last_prompt_ms_ = 0;

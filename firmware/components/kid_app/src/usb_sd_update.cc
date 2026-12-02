@@ -13,7 +13,15 @@ namespace {
 // read stack. The previous 6 KiB stack overflowed during KPB2 validation.
 constexpr uint32_t kUsbUpdateStackBytes = 10 * 1024;
 
-void Run(void* mounted_root) {
+struct UsbTaskConfig {
+    const char* root = nullptr;
+    SdUpdateHooks hooks{};
+};
+
+UsbTaskConfig g_usb_task_config{};
+
+void Run(void* arg) {
+    const auto* cfg = static_cast<const UsbTaskConfig*>(arg);
     usb_serial_jtag_driver_config_t config{};
     config.rx_buffer_size = 2048;
     config.tx_buffer_size = 512;
@@ -24,7 +32,7 @@ void Run(void* mounted_root) {
     }
     // Existing application logs and updater replies share the same driver.
     usb_serial_jtag_vfs_use_driver();
-    SdUpdate update(static_cast<const char*>(mounted_root));
+    SdUpdate update(cfg ? cfg->root : nullptr, cfg ? cfg->hooks : SdUpdateHooks{});
     char line[SdUpdate::kLineBytes];
     char buffer[128];
     size_t used = 0;
@@ -74,11 +82,22 @@ void Run(void* mounted_root) {
 
 }  // namespace
 
-void StartUsbSdUpdate(bool mounted) {
+void SetUsbSdUpdateHooks(SdUpdateHooks hooks) {
+    g_usb_task_config.hooks = hooks;
+}
+
+void StartUsbSdUpdate(bool mounted, SdUpdateHooks hooks) {
     static char root[] = "/sdcard";
+    static bool started = false;
+    if (hooks.before_commit || hooks.after_commit) g_usb_task_config.hooks = hooks;
+    if (started) return;
+    started = true;
+    g_usb_task_config.root = mounted ? root : nullptr;
     if (xTaskCreate(&Run, "pet_sd_usb", kUsbUpdateStackBytes,
-                    mounted ? root : nullptr, 2, nullptr) != pdPASS)
+                    &g_usb_task_config, 2, nullptr) != pdPASS) {
+        started = false;
         ESP_LOGW("kid_sd_usb", "USB update task unavailable");
+    }
 }
 
 }  // namespace kid_app
