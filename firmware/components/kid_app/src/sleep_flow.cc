@@ -10,6 +10,22 @@ SleepAction SleepFlow::Request(uint32_t now_ms) {
 }
 
 SleepAction SleepFlow::OnInput(InputKind kind, uint32_t) {
+    if (phase_ == SleepPhase::Asleep) {
+        switch (kind) {
+            case InputKind::DialUp:
+            case InputKind::DialDown:
+            case InputKind::DialPress:
+            case InputKind::DialLong:
+            case InputKind::Talk:
+            case InputKind::BootLong:
+            case InputKind::SleepRequest:
+                phase_ = SleepPhase::Awake;
+                return SleepAction::WakeUp;
+            case InputKind::ParentCombo:
+                return SleepAction::None;
+        }
+        return SleepAction::None;
+    }
     if (phase_ != SleepPhase::Showing && phase_ != SleepPhase::Countdown)
         return SleepAction::None;
     switch (kind) {
@@ -26,6 +42,13 @@ SleepAction SleepFlow::OnInput(InputKind kind, uint32_t) {
             return SleepAction::None;
     }
     return SleepAction::None;
+}
+
+SleepAction SleepFlow::OnWakeGesture() {
+    if (phase_ != SleepPhase::Countdown && phase_ != SleepPhase::Asleep)
+        return SleepAction::None;
+    phase_ = SleepPhase::Awake;
+    return SleepAction::WakeUp;
 }
 
 void SleepFlow::OnSceneShown(uint32_t now_ms) {

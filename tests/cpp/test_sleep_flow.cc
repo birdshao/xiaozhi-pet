@@ -100,5 +100,49 @@ int main() {
         assert(flow.Tick(0x00000AB8u) == SleepAction::PowerOff);
     }
 
-    std::cout << "PASS: sleep flow shows, counts down after display, cancels, powers off once\n";
+    // Resting sleep (Asleep): pickup wakes from Countdown or Asleep (not
+    // Showing/Awake); dial, BOOT and PWR inputs wake from Asleep; ParentCombo
+    // stays asleep; Cancel() aborts Asleep cleanly.
+    {
+        SleepFlow flow;
+        assert(flow.OnWakeGesture() == SleepAction::None);
+        assert(flow.Request(100) == SleepAction::ShowSleepScene);
+        assert(flow.OnWakeGesture() == SleepAction::None);  // still drawing
+        flow.OnSceneShown(1500);
+        assert(flow.OnWakeGesture() == SleepAction::WakeUp);
+        assert(flow.Phase() == SleepPhase::Awake && !flow.Active());
+
+        flow.Request(5000);
+        flow.OnSceneShown(6500);
+        assert(flow.Tick(9500) == SleepAction::PowerOff);
+        flow.EnterAsleep();
+        assert(flow.Phase() == SleepPhase::Asleep && flow.Active());
+        assert(flow.Tick(60000) == SleepAction::None);
+        assert(flow.OnInput(InputKind::ParentCombo, 61000) == SleepAction::None);
+        assert(flow.Phase() == SleepPhase::Asleep);
+        assert(flow.OnWakeGesture() == SleepAction::WakeUp);
+        assert(flow.Phase() == SleepPhase::Awake && !flow.Active());
+
+        for (InputKind kind : {InputKind::DialUp, InputKind::DialDown, InputKind::DialPress,
+                               InputKind::DialLong, InputKind::Talk, InputKind::BootLong,
+                               InputKind::SleepRequest}) {
+            SleepFlow asleep;
+            asleep.Request(0);
+            asleep.OnSceneShown(1000);
+            assert(asleep.Tick(4000) == SleepAction::PowerOff);
+            asleep.EnterAsleep();
+            assert(asleep.OnInput(kind, 5000) == SleepAction::WakeUp);
+            assert(asleep.Phase() == SleepPhase::Awake && !asleep.Active());
+        }
+
+        SleepFlow cancel_asleep;
+        cancel_asleep.Request(0);
+        cancel_asleep.OnSceneShown(1000);
+        assert(cancel_asleep.Tick(4000) == SleepAction::PowerOff);
+        cancel_asleep.EnterAsleep();
+        assert(cancel_asleep.Cancel());
+        assert(cancel_asleep.Phase() == SleepPhase::Awake && !cancel_asleep.Active());
+    }
+
+    std::cout << "PASS: sleep flow shows, counts down after display, cancels, sleeps, wakes\n";
 }

@@ -23,6 +23,14 @@ bool GestureDetector::CooledDown(uint32_t last_ms, bool ever, uint32_t cooldown,
     return !ever || now - last_ms >= cooldown;
 }
 
+bool GestureDetector::IsRangeStill(const MotionStats::Summary& w, GestureConfig cfg) {
+    if (w.max_mag_mg > 0 && w.max_mag_mg >= w.min_mag_mg) {
+        return static_cast<uint16_t>(w.max_mag_mg - w.min_mag_mg) < cfg.still_dev_mg &&
+               w.max_dev_mg < cfg.pickup_dev_mg;
+    }
+    return w.max_dev_mg < cfg.still_dev_mg;
+}
+
 Gesture GestureDetector::OnWindow(const MotionStats::Summary& w, uint32_t now_ms) {
     if (!enabled_ || w.samples == 0) return Gesture::None;
     if (discard_next_) {
@@ -30,7 +38,17 @@ Gesture GestureDetector::OnWindow(const MotionStats::Summary& w, uint32_t now_ms
         return Gesture::None;
     }
     const bool rested = still_count_ >= config_.still_windows;
-    const bool still = w.max_dev_mg < config_.still_dev_mg;
+    const uint16_t mag_span =
+        (w.max_mag_mg >= w.min_mag_mg) ? static_cast<uint16_t>(w.max_mag_mg - w.min_mag_mg) : 0;
+    const bool pose_steady = !has_prev_ ||
+                             (Abs(w.mean_x_mg - prev_x_) < config_.still_dev_mg &&
+                              Abs(w.mean_y_mg - prev_y_) < config_.still_dev_mg &&
+                              Abs(w.mean_z_mg - prev_z_) < config_.still_dev_mg);
+    const bool still = IsRangeStill(w, config_) && (w.max_mag_mg > 0 ? pose_steady : true);
+    prev_x_ = w.mean_x_mg;
+    prev_y_ = w.mean_y_mg;
+    prev_z_ = w.mean_z_mg;
+    has_prev_ = true;
 
     // Bookkeeping that every branch below relies on.
     if (w.mean_z_mg >= config_.face_z_mg) {
@@ -84,7 +102,7 @@ Gesture GestureDetector::OnWindow(const MotionStats::Summary& w, uint32_t now_ms
         return Gesture::GentleShake;
     }
     if (rested && !still && w.mean_z_mg <= config_.pickup_max_z_mg &&
-        (w.max_dev_mg >= config_.pickup_dev_mg || tilted) &&
+        (w.max_dev_mg >= config_.pickup_dev_mg || mag_span >= config_.pickup_dev_mg || tilted) &&
         CooledDown(pickup_ms_, pickup_ever_, config_.pickup_cooldown_ms, now_ms)) {
         pickup_ever_ = true;
         pickup_ms_ = now_ms;

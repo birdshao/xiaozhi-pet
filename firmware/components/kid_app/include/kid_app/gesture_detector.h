@@ -22,7 +22,7 @@ struct GestureConfig {
     uint8_t still_windows = 4;           // 2 s resting before a pickup counts
     uint16_t pickup_dev_mg = 150;        // lift transitions: 230-240 mg
     uint16_t pickup_tilt_mg = 300;       // or a slow tilt of the resting pose
-    int16_t pickup_max_z_mg = -300;      // screen roughly up (not a flip)
+    int16_t pickup_max_z_mg = 300;       // screen up or upright stand (not face-down flip)
     uint16_t gentle_dev_mg = 250;        // gentle shake: 370-420 mg
     uint8_t gentle_windows = 2;
     uint16_t hard_dev_mg = 1000;         // hard shake: 1330-1570 mg
@@ -37,6 +37,8 @@ class GestureDetector {
 public:
     explicit GestureDetector(GestureConfig config = {}) : config_(config) {}
 
+    static bool IsRangeStill(const MotionStats::Summary& window, GestureConfig config = {});
+
     Gesture OnWindow(const MotionStats::Summary& window, uint32_t now_ms);
     void SetEnabled(bool enabled);
     void Reset();
@@ -49,6 +51,8 @@ private:
     bool discard_next_ = true;  // first window after (re)start is unreliable
     uint8_t still_count_ = 0;
     int16_t rest_x_ = 0, rest_y_ = 0, rest_z_ = 0;
+    bool has_prev_ = false;
+    int16_t prev_x_ = 0, prev_y_ = 0, prev_z_ = 0;
     uint8_t gentle_count_ = 0;
     uint8_t down_count_ = 0, up_count_ = 0;
     bool face_down_ = false;

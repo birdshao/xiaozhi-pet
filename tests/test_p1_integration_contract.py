@@ -169,9 +169,10 @@ class DisplayOverlayTest(unittest.TestCase):
             self.assertIn(f'#include "kid_app/{header}"', patched)
         diag = patched[patched.index('void RunDiagLoop()'):]
         diag = diag[:diag.index('\n    }\n')]
-        # IMU windows feed the detector only while Pet mode is awake.
+        # IMU windows stay active while Pet mode is on (including asleep for pickup wake).
         self.assertIn('gesture_detector_.OnWindow(s, now)', diag)
-        self.assertIn('pet_mode_.load() && !sleep_active_.load()', diag)
+        self.assertIn('pet_mode_.load() && motion_enabled_.load()', diag)
+        self.assertIn('gesture_reset_req_.exchange(false)', diag)
         self.assertIn('UpdateRhythm()', diag)
         gesture = patched[patched.index('void HandleGesture('):]
         gesture = gesture[:gesture.index('\n    }\n')]
@@ -1982,6 +1983,48 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('std::unique_ptr<Blob>', save_src)
         self.assertNotIn('Blob sd_buf', save_src)
         self.assertNotIn('Blob nvs_buf', save_src)
+
+    def test_boot_default_pet_home_and_sleep_pickup_wake(self):
+        patched = patch_board(
+            '#include <stdio.h>\n'
+            'class Board {\n'
+            '    void InitializeButtons() {\n'
+            '        boot_button_.OnClick([this]() {\n'
+            '            app.ToggleChatState();\n'
+            '        });\n'
+            '        pwr_button_.OnClick([this]() {\n'
+            '        });\n'
+            '    }\n'
+            '    void InitializeEpdDisplay() {\n'
+            '        display_ = new CustomEpdDisplay(NULL, NULL, 0, 0, 0, 0, 0,\n'
+            '                                        DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY, epd_spi_data);\n'
+            '    }\n'
+            '};\n'
+        )
+        # Boot holds Pet preview before LVGL flushes and defaults to Home.
+        self.assertIn('bool BootHasSelfTestScript() const', patched)
+        self.assertIn('if (!BootHasSelfTestScript()) display_->HoldPetPreviewForBoot();', patched)
+        init = self._body(patched, 'bool InitializePetRuntime()')
+        self.assertIn('PET_STORY_RESTORE_HOME reason=boot_default_home', init)
+        toggle = self._body(patched, 'void TogglePetRuntime()')
+        self.assertIn('pet_boot_opening_.load()', toggle)
+        # Goodnight sleep stays in resting sleep (Asleep) unless alarm or critical battery;
+        # pickup / FaceUp wakes TuanTuan back to the Pet Home screen.
+        sleep_act = self._body(patched, 'void HandleSleepAction(')
+        self.assertIn('if (sleep_alarm_s_.load() > 0 || sleep_battery_)', sleep_act)
+        self.assertIn('EnterSleepRest();', sleep_act)
+        self.assertIn('WakeFromSleep("input", false);', sleep_act)
+        rest = self._body(patched, 'void EnterSleepRest()')
+        self.assertIn('sleep_flow_.EnterAsleep();', rest)
+        self.assertIn('PET_SLEEP_ASLEEP', rest)
+        wake = self._body(patched, 'void WakeFromSleep(')
+        self.assertIn('PET_SLEEP_WOKE reason=%s pickup=%d', wake)
+        self.assertIn('scene.kind = kid_app::SceneKind::Home;', wake)
+        gesture = self._body(patched, 'void HandleGesture(')
+        self.assertIn('sleep_wake_gesture_.store(', gesture)
+        loop = self._body(patched, 'void InputTaskLoop()')
+        self.assertIn('sleep_flow_.OnWakeGesture()', loop)
+        self.assertIn('WakeFromSleep(', loop)
 
 
 if __name__ == "__main__":
