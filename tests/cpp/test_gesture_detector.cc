@@ -72,6 +72,34 @@ int main() {
         assert(events == std::vector<Gesture>{Gesture::Pickup});
     }
 
+    // Picked up from an upright 90-degree desk stand (z near 0 mg).
+    {
+        GestureDetector d;
+        const auto upright_still = std::vector<MotionStats::Summary>(6, W(10, 980, 20, 18));
+        const auto events = Run(d, upright_still + std::vector<MotionStats::Summary>{
+                                       W(25, 940, -40, 210)});
+        assert(events == std::vector<Gesture>{Gesture::Pickup});
+    }
+
+    // Real hardware upright QMI8658 Y-axis static bias (mag 1054..1056, dev 56 > 40):
+    // stays quiet while resting, then triggers Pickup on lift via mag_span.
+    {
+        auto WR = [](int16_t x, int16_t y, int16_t z, uint16_t lo, uint16_t hi, uint16_t dev) {
+            MotionStats::Summary s = W(x, y, z, dev);
+            s.min_mag_mg = lo;
+            s.max_mag_mg = hi;
+            return s;
+        };
+        const auto bias_still = WR(20, 1055, 13, 1054, 1056, 56);
+        assert(GestureDetector::IsRangeStill(bias_still));
+        GestureDetector d;
+        assert(Run(d, std::vector<MotionStats::Summary>(20, bias_still)).empty());
+        const auto lifted = WR(25, 1020, -20, 910, 1120, 120);
+        assert(!GestureDetector::IsRangeStill(lifted));
+        const auto events = Run(d, std::vector<MotionStats::Summary>{lifted}, 12000);
+        assert(events == std::vector<Gesture>{Gesture::Pickup});
+    }
+
     // Gentle shake (V1: 370-420 mg) after resting: Pickup, then GentleShake.
     {
         GestureDetector d;

@@ -83,6 +83,7 @@ BOARD_WORKER = r'''
     kid_app::FreertosPetDisplayWorker pet_display_worker_{pet_mailbox_, 500};
     SemaphoreHandle_t pet_screen_mutex_ = nullptr;
     std::atomic<bool> pet_mode_{false};
+    std::atomic<bool> pet_boot_opening_{false};
     std::atomic<bool> pet_toggle_busy_{false};
     std::atomic<bool> pet_runtime_ready_{false};
     std::atomic<kid_app::PetMode> pet_event_mode_{kid_app::PetMode::Idle};
@@ -704,8 +705,8 @@ BOARD_WORKER = r'''
             if (!pet_display_worker_.Start(&PetRender, this, &PetIdle)) return false;
             pet_display_task_ready_ = true;
         }
+        kid_app::PetSnapshot restored = pet_ledger_restored_;
         if (!pet_event_task_ready_) {
-            kid_app::PetSnapshot restored{};
             if (!StartPetLedger(&restored)) return false;
             auto scene = kid_app::PetScenePresenter::Present(restored);
             scene.home_selection = home_selection_.load();
@@ -746,6 +747,20 @@ BOARD_WORKER = r'''
                 ESP_LOGI(TAG, "PET_STORY_RESTORE_HOME reason=no_book");
                 if (!pet_service_.PostLocal(kid_app::PetAction::StopStory))
                     EscapeStoryHome("no_book");
+            }
+            if (!selftest_seen_.load() &&
+                pet_event_mode_.load() == kid_app::PetMode::Story) {
+                ESP_LOGI(TAG, "PET_STORY_RESTORE_HOME reason=boot_default_home");
+                {
+                    SceneStateLock lock(scene_state_mutex_);
+                    auto home_snap = restored;
+                    home_snap.mode = kid_app::PetMode::Idle;
+                    auto home_scene = kid_app::PetScenePresenter::Present(home_snap);
+                    home_scene.home_selection = home_selection_.load();
+                    last_pet_scene_.store(PackPetScene(home_scene));
+                    pet_event_mode_.store(kid_app::PetMode::Idle);
+                }
+                (void)pet_service_.PostLocal(kid_app::PetAction::StopStory);
             }
         }
         // V9: a card whose only book is not the default one (see ScanShelf).
@@ -804,8 +819,20 @@ BOARD_WORKER = r'''
             }
             return;
         }
-        // Voice always keeps its original single-click behavior unless idle.
-        if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle) return;
+        // Voice always keeps its original single-click behavior unless idle;
+        // boot and offline entry still open Pet mode so the child always sees
+        // the pet home page without waiting for Wi-Fi activation.
+        const auto dev_state = Application::GetInstance().GetDeviceState();
+        const bool can_enter =
+            (dev_state == kDeviceStateIdle) ||
+            (dev_state == kDeviceStateStarting || dev_state == kDeviceStateWifiConfiguring) ||
+            (pet_boot_opening_.load() &&
+             dev_state != kDeviceStateUpgrading &&
+             dev_state != kDeviceStateListening &&
+             dev_state != kDeviceStateSpeaking &&
+             dev_state != kDeviceStateAudioTesting &&
+             dev_state != kDeviceStateFatalError);
+        if (!can_enter) return;
         if (!InitializePetRuntime()) {
             ESP_LOGE(TAG, "PET_RUNTIME_INIT_FAILED (NVS kept intact)");
             return;
@@ -1061,6 +1088,8 @@ BOARD_WORKER = r'''
     std::atomic<uint32_t> sleep_shown_ms_{0};
     std::atomic<bool> sleep_active_{false};
     std::atomic<uint16_t> sleep_alarm_s_{0};  // self-test only: wake after N s
+    std::atomic<bool> gesture_reset_req_{false};  // reset IMU rest window on sleep
+    std::atomic<uint8_t> sleep_wake_gesture_{0};  // IMU pickup/faceup while asleep
     uint16_t sleep_seq_ = 0;  // makes each sleep frame distinct for the gate
 
     void HandleSleepAction(kid_app::SleepAction action) {
@@ -1073,6 +1102,8 @@ BOARD_WORKER = r'''
                 if (parent_menu_.IsOpen()) CloseParentMenu("sleep");
                 EndGame("sleep", false);  // V4-06: a game too
                 sleep_active_.store(true);
+                sleep_wake_gesture_.store(0);
+                gesture_reset_req_.store(true);
                 prompt_scheduler_.Cancel();
                 StopPrompt();
                 sleep_shown_ms_.store(0);
@@ -1098,6 +1129,7 @@ BOARD_WORKER = r'''
             case kid_app::SleepAction::RestoreScene: {
                 sleep_active_.store(false);
                 sleep_battery_ = false;  // V3-05: a retry sets it again
+                sleep_wake_gesture_.store(0);
                 StopPrompt();  // a cancelled sleep cuts the good night
                 SceneStateLock lock(scene_state_mutex_);
                 auto restored = UnpackPetScene(last_pet_scene_.load());
@@ -1111,9 +1143,79 @@ BOARD_WORKER = r'''
                 return;
             }
             case kid_app::SleepAction::PowerOff:
-                PowerOffForSleep();
+                if (sleep_alarm_s_.load() > 0 || sleep_battery_) {
+                    PowerOffForSleep();
+                } else {
+                    EnterSleepRest();
+                }
+                return;
+            case kid_app::SleepAction::WakeUp:
+                WakeFromSleep("input", false);
                 return;
         }
+    }
+
+    void EnterSleepRest() {
+        StopPrompt();
+        if (story_pcm_.Ready()) story_pcm_.Stop();
+        Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
+        for (int i = 0; i < 20 && !pet_service_.Settled(); ++i) vTaskDelay(pdMS_TO_TICKS(100));
+        sleep_flow_.EnterAsleep();
+        Application::GetInstance().Schedule([this]() {
+            if (!sleep_active_.load()) return;
+            auto& main_app = Application::GetInstance();
+            if (main_app.GetDeviceState() == kDeviceStateIdle &&
+                main_app.GetAudioService().IsWakeWordRunning()) {
+                main_app.GetAudioService().EnableWakeWordDetection(false);
+                ESP_LOGI(TAG, "PET_SLEEP_AUDIO wakeword=0");
+            }
+        });
+        ESP_LOGI(TAG, "PET_SLEEP_ASLEEP settled=%d pickup_wake=1",
+                 pet_service_.Settled() ? 1 : 0);
+    }
+
+    void WakeFromSleep(const char* reason, bool from_pickup) {
+        sleep_active_.store(false);
+        sleep_battery_ = false;
+        sleep_wake_gesture_.store(0);
+        StopPrompt();
+        power_.Reset(NowMs());
+        napping_.store(false);
+        morning_shown_.store(false);
+        Application::GetInstance().Schedule([this]() {
+            if (sleep_active_.load()) return;
+            auto& main_app = Application::GetInstance();
+            if (main_app.GetDeviceState() == kDeviceStateIdle &&
+                !main_app.GetAudioService().IsWakeWordRunning()) {
+                main_app.GetAudioService().EnableWakeWordDetection(true);
+                ESP_LOGI(TAG, "PET_SLEEP_AUDIO wakeword=1");
+            }
+        });
+        if (pet_event_mode_.load() == kid_app::PetMode::Story) {
+            EscapeStoryHome("sleep_wake");
+            (void)pet_service_.PostLocal(kid_app::PetAction::StopStory);
+        }
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            auto scene = UnpackPetScene(last_pet_scene_.load());
+            scene.kind = kid_app::SceneKind::Home;
+            scene.home_selection = home_selection_.load();
+            if (!selftest_seen_.load()) {
+                scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
+            }
+            last_pet_scene_.store(PackPetScene(scene));
+            pet_mailbox_.Publish(WithVoiceFace(scene));
+            RequestAnimation(kid_app::Animation::Greet, scene);
+        }
+        if (from_pickup) {
+            pickup_gesture_.store(true);
+            if (!pet_service_.PostLocal(kid_app::PetAction::Pickup)) {
+                pickup_gesture_.store(false);
+                PostPhrase(kid_app::PhraseContext::Greeting);
+            }
+            home_wish_pending_trigger_.store(true);
+        }
+        ESP_LOGI(TAG, "PET_SLEEP_WOKE reason=%s pickup=%d", reason, from_pickup ? 1 : 0);
     }
 
     void PowerOffForSleep() {
@@ -1519,7 +1621,19 @@ BOARD_WORKER = r'''
                     const uint32_t shown_ms = sleep_shown_ms_.exchange(0);
                     if (shown_ms) sleep_flow_.OnSceneShown(shown_ms);
                 }
-                HandleSleepAction(sleep_flow_.Tick(NowMs()));
+                if (sleep_battery_ && sleep_flow_.Phase() == kid_app::SleepPhase::Asleep) {
+                    PowerOffForSleep();
+                } else {
+                    const uint8_t wake_g = sleep_wake_gesture_.exchange(0);
+                    if (wake_g != 0 &&
+                        sleep_flow_.OnWakeGesture() == kid_app::SleepAction::WakeUp) {
+                        WakeFromSleep(GestureName(static_cast<kid_app::Gesture>(wake_g)), true);
+                    } else {
+                        HandleSleepAction(sleep_flow_.Tick(NowMs()));
+                    }
+                }
+            } else {
+                sleep_wake_gesture_.store(0);
             }
             // Name prompts only on the idle home rail (not in quiet, voice,
             // reader or while going to sleep).
@@ -1543,11 +1657,13 @@ BOARD_WORKER = r'''
                 kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
                 static_cast<uint32_t>(NowMs() - last_usb_book_ms_.load()) >= 8000u &&
                 !shelf_pick_busy_.exchange(true)) {
-                sd_reload_books_.store(false);
-                if (xTaskCreate([](void* context) {
+                if (xTaskCreateWithCaps([](void* context) {
                         static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RescanShelfWork();
-                        vTaskDelete(nullptr);
-                    }, "pet_shelf_scan", 12288, this, 1, nullptr) != pdPASS) {
+                        vTaskDeleteWithCaps(nullptr);
+                    }, "pet_shelf_scan", 12288, this, 1, nullptr,
+                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) {
+                    sd_reload_books_.store(false);
+                } else {
                     shelf_pick_busy_.store(false);
                     ESP_LOGW(TAG, "PET_SHELF_RESCAN_TASK_FAILED");
                 }
@@ -2990,11 +3106,13 @@ BOARD_WORKER = r'''
     // XiaoZhi is idle, so the child sees the pet, not the XiaoZhi screen.
     // BOOT long press still switches back and forth. Runs on pet_selftest.
     void EnterPetAtBoot() {
+        pet_boot_opening_.store(true);
         for (int attempt = 0; attempt < kMorningEnterTries && !pet_mode_.load(); ++attempt) {
             RequestPetModeToggle();
             for (int poll = 0; poll < 20 && !pet_mode_.load(); ++poll)
                 vTaskDelay(pdMS_TO_TICKS(100));
         }
+        pet_boot_opening_.store(false);
         if (pet_mode_.load()) {
             ESP_LOGI(TAG, "PET_BOOT_ENTER result=pet");
         } else {
@@ -3008,11 +3126,13 @@ BOARD_WORKER = r'''
     bool RunMorningWake(const char* source) {
         ESP_LOGI(TAG, "PET_MORNING_WAKE src=%s pet=%d", source, pet_mode_.load() ? 1 : 0);
         morning_request_.store(true);
+        pet_boot_opening_.store(true);
         for (int attempt = 0; attempt < kMorningEnterTries && !pet_mode_.load(); ++attempt) {
             RequestPetModeToggle();
             for (int poll = 0; poll < 20 && !pet_mode_.load(); ++poll)
                 vTaskDelay(pdMS_TO_TICKS(100));
         }
+        pet_boot_opening_.store(false);
         if (pet_mode_.load()) return true;
         morning_request_.store(false);
         ESP_LOGW(TAG, "PET_MORNING_FALLBACK reason=pet_mode state=%d",
@@ -3430,6 +3550,15 @@ BOARD_WORKER = r'''
         bool acted = false;
         // V3-06: parents can switch motion off; the parent menu ignores it.
         const bool motion_off = !motion_enabled_.load();
+        if (pet_mode_.load() && sleep_active_.load() && !motion_off &&
+            (gesture == kid_app::Gesture::Pickup || gesture == kid_app::Gesture::FaceUp)) {
+            sleep_wake_gesture_.store(static_cast<uint8_t>(gesture));
+            if (power_save_timer_) power_save_timer_->WakeUp();
+            power_poke_.store(true);
+            ESP_LOGI(TAG, "PET_GESTURE kind=%s src=%s acted=1 sleep_wake=1",
+                     GestureName(gesture), source);
+            return;
+        }
         if (pet_mode_.load() && !sleep_active_.load() && !motion_off && !ParentMenuOpen() &&
             !GameActive() &&  // V4-06: holding TuanTuan while playing is no gesture
             Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
@@ -6968,6 +7097,19 @@ BOARD_WORKER = r'''
     // firmware only reads it; without a valid script nothing happens.
     static constexpr size_t kSelfTestSectorBytes = 4096;
 
+    bool BootHasSelfTestScript() const {
+        const esp_partition_t* running = esp_ota_get_running_partition();
+        if (!running || running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1 ||
+            running->size < 2 * kSelfTestSectorBytes)
+            return false;
+        uint8_t magic[16] = {};
+        if (esp_partition_read(running, running->size - kSelfTestSectorBytes, magic,
+                               sizeof(magic)) != ESP_OK)
+            return false;
+        return std::memcmp(magic, "PETSELFTEST1", 12) == 0 &&
+               (magic[12] == '\n' || magic[12] == '\r');
+    }
+
     void MaybeRunSelfTest() {
         const esp_partition_t* running = esp_ota_get_running_partition();
         if (!running || running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1 ||
@@ -7348,8 +7490,8 @@ BOARD_WORKER = r'''
                 ESP_LOGI(TAG, "PET_DIAG_ACC n=%u mean_mg=%d,%d,%d mag_mg=%u..%u dev_mg=%u",
                          s.samples, s.mean_x_mg, s.mean_y_mg, s.mean_z_mg, s.min_mag_mg,
                          s.max_mag_mg, s.max_dev_mg);
-                const bool want = pet_mode_.load() && !sleep_active_.load() &&
-                                  motion_enabled_.load();  // V3-06 parent switch
+                const bool want = pet_mode_.load() && motion_enabled_.load();  // V3-06 parent switch
+                if (gesture_reset_req_.exchange(false)) gesture_detector_.Reset();
                 if (want != gestures_on) {
                     gesture_detector_.SetEnabled(want);  // re-enable starts fresh
                     gestures_on = want;
@@ -7357,7 +7499,7 @@ BOARD_WORKER = r'''
                 HandleGesture(gesture_detector_.OnWindow(s, now), "imu");
                 // V8 lullaby: resting windows (same noise floor as the detector).
                 if (care_motion_.load())
-                    care_window_.store(s.max_dev_mg < kid_app::GestureConfig{}.still_dev_mg ? 1 : 2);
+                    care_window_.store(kid_app::GestureDetector::IsRangeStill(s) ? 1 : 2);
                 // V4-07: the ball game rolls with the board's tilt.
                 if (motion_tilt_.load() && motion_enabled_.load()) {
                     const auto tilt = tilt_tracker_.OnWindow(s);
@@ -7471,6 +7613,7 @@ def patch_board(text: str) -> str:
         '#include <ctime>\n'
         '#include <esp_timer.h>\n'
         '#include <freertos/queue.h>\n'
+        '#include <freertos/idf_additions.h>\n'
         '#include "kid_app/waveshare_story_sd.h"\n'
         '#include "kid_app/sd_update.h"\n'
         '#include "kid_app/freertos_story_pcm_worker.h"\n'
@@ -7578,13 +7721,20 @@ def patch_board(text: str) -> str:
         // serial monitoring can attach following esptool hard_reset.
         // No NVS, networking, GPIO, audio or EPD changes.
         // No NVS, networking, audio or EPD changes; I2C reads only.
-        const BaseType_t pet_diag_started = xTaskCreate(
-            [](void* context) {
+        xTaskCreate(
+            [](void*) {
                 vTaskDelay(pdMS_TO_TICKS(5000));
                 ESP_LOGI(TAG, "PET_FIRMWARE_BOOT_MARKER phase=delay5s");
                 vTaskDelay(pdMS_TO_TICKS(7000));
                 ESP_LOGI(TAG, "PET_FIRMWARE_BOOT_MARKER phase=delay12s");
+                vTaskDelete(nullptr);
+            }, "pet_boot_mark", 2048, nullptr, 1, nullptr);
+        const BaseType_t pet_diag_started = xTaskCreate(
+            [](void* context) {
                 auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                const bool fast_boot = !self->BootHasSelfTestScript() &&
+                                       self->woke_by_alarm_.load() != 1;
+                vTaskDelay(pdMS_TO_TICKS(fast_boot ? 300 : 12050));
                 self->RunHardwareDiag();
                 self->LoadParentSettings();  // V3-06, before any rhythm use
                 self->StartSelfTestTask();
@@ -7594,6 +7744,15 @@ def patch_board(text: str) -> str:
         if (pet_diag_started != pdPASS)
             ESP_LOGW(TAG, "PET_BOOT_DIAG_TASK_FAILED");""",
         "board Pet boot diagnostic")
+    if "    void InitializeEpdDisplay() {" in text:
+        text = once(
+            text,
+            "                                        DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY, epd_spi_data);\n    }",
+            "                                        DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY, epd_spi_data);\n"
+            "        if (!BootHasSelfTestScript()) display_->HoldPetPreviewForBoot();\n"
+            "    }",
+            "board boot pet display hold",
+        )
     return text
 
 

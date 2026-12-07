@@ -63,6 +63,7 @@ def patch_display_h(text: str) -> str:
     bool ShowBookMono(const uint8_t* mono);
     bool ShowBookGrey(const uint8_t* ram24, const uint8_t* ram26, const uint8_t* mono);
     bool ShowBookPartial(const uint8_t* next, const uint8_t* previous);
+    void HoldPetPreviewForBoot();
     void ExitPetPreview();
 """, "display header book")
     return text
@@ -935,6 +936,15 @@ bool CustomEpdDisplay::ShowBookPartial(const uint8_t* next, const uint8_t* previ
         lvgl_port_unlock();
     }
     return okay;
+}
+
+void CustomEpdDisplay::HoldPetPreviewForBoot() {
+    if (!lvgl_port_lock(5000)) {
+        pet_preview_enabled_ = true;
+        return;
+    }
+    pet_preview_enabled_ = true;
+    lvgl_port_unlock();
 }
 
 void CustomEpdDisplay::ExitPetPreview() {
