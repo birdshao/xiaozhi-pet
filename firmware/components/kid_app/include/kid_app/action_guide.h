@@ -261,7 +261,7 @@ const MenuPromptPhrase* MenuPrompts(size_t* count);
 const MenuPromptPhrase* FindMenuPrompt(uint16_t id);
 constexpr bool IsMenuPromptClipId(uint16_t clip_id) {
     return (clip_id >= 801 && clip_id <= 808) ||
-           (clip_id >= 811 && clip_id <= 847) ||
+           (clip_id >= 811 && clip_id <= 853) ||
            (clip_id >= 861 && clip_id <= 879) ||
            (clip_id >= 881 && clip_id <= 911) ||
            (clip_id >= 915 && clip_id <= 932) ||

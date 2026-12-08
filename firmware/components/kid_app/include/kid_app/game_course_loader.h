@@ -55,17 +55,28 @@ private:
     char loaded_name_[kNameBytes] = "builtin";
 };
 
-// Open once before publishing the availability mask to other tasks. Each
-// available course owns or borrows a reader that stays open for this boot.
+// Validate all installed TF courses once before publishing the availability
+// mask to other tasks. Validated round/clip tables stay in RAM while at most
+// one shared FILE* handle is opened on demand (preserving FATFS max_files=8).
 class PilotCourseBank {
 public:
-    uint8_t LoadAtBoot(const char* games_directory, GameCourseLoader& boot);
+    PilotCourseBank();
+    ~PilotCourseBank();
+    PilotCourseBank(const PilotCourseBank&) = delete;
+    PilotCourseBank& operator=(const PilotCourseBank&) = delete;
+
+    uint16_t LoadAtBoot(const char* games_directory, GameCourseLoader& boot);
     GamePackReader* Pack(PilotCourse course) const;
+    void ReleaseFile();
 
 private:
-    std::unique_ptr<GameCourseLoader> owned_[kPilotCourseCount];
+    struct SharedFileCache;
+    struct CourseSlot;
+
+    std::unique_ptr<SharedFileCache> cache_;
+    std::unique_ptr<CourseSlot> owned_[kPilotCourseCount];
     GamePackReader* packs_[kPilotCourseCount]{};
-    uint8_t available_ = 0;
+    uint16_t available_ = 0;
     bool started_ = false;
 };
 

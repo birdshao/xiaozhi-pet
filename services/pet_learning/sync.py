@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import re
 import sqlite3
 import time
 from typing import Annotated, Any, Callable, Literal
@@ -23,7 +24,7 @@ from typing import Annotated, Any, Callable, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from . import commands
 from .pairing import device_auth
@@ -57,6 +58,9 @@ NO_STORE = {"Cache-Control": "no-store"}
 MAX_INVENTORY = 32
 MAX_AWAITING = 8
 MAX_RECEIPTS = 16
+MAX_ENGLISH_COUNT = 10000
+MAX_REVIEW_WORDS = 8
+REVIEW_WORD_RE = re.compile(r"[A-Za-z0-9 '-]{1,24}", re.ASCII)
 
 
 CommandId = Annotated[int, Field(ge=1, le=(1 << commands.ID_BITS) - 1)]
@@ -94,6 +98,36 @@ class Receipt(DeviceModel):
     result: Literal["applied", "rejected", "expired"]
 
 
+class EnglishProgress(DeviceModel):
+    learned: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
+    mastered: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
+    total: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
+    units_done: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
+    review_due: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
+    review_words: list[str] = Field(default_factory=list, max_length=MAX_REVIEW_WORDS)
+
+    @field_validator("review_words")
+    @classmethod
+    def _validate_review_words(cls, words: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for word in words:
+            trimmed = word.strip()
+            if not REVIEW_WORD_RE.fullmatch(trimmed):
+                raise ValueError("invalid review word")
+            cleaned.append(trimmed)
+        return cleaned
+
+
+def parse_english_json(raw: str | None) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 class StateSnapshot(DeviceModel):
     schema_version: Literal["2.0"]
     generation: int = Field(ge=1, le=(1 << 63) - 1)
@@ -111,6 +145,8 @@ class StateSnapshot(DeviceModel):
     applied_commands: list[Receipt] = Field(max_length=MAX_RECEIPTS)
     # V8: earned sticker ids, ascending; present exactly when ledger_schema >= 4.
     stickers: list[StickerId] | None = Field(default=None, max_length=MAX_STICKER_ID + 1)
+    # V12: optional 500-word English learning progress summary.
+    english: EnglishProgress | None = None
 
 
 class SyncError(Exception):
@@ -346,11 +382,14 @@ class StateSync:
         self._clear_results(db, changed, snap.generation)
         for hook in self.command_hooks:
             hook(db, device_id, changed, now)
+        tombstoned = self._tombstoned(db, device_id, snap.generation)
+        english_json = (None if (tombstoned or snap.english is None)
+                        else json.dumps(snap.english.model_dump(), sort_keys=True))
         db.execute(
             "INSERT INTO device_state(device_id,generation,state_sha,received_at,ledger_schema,fw_version,"
             "rtc_day,pet_json,battery_pct,charging,inventory_json,sd_free_kib,parent_settings_json,"
-            "parent_settings_rev,awaiting_json,temperament,upload_sha,stale_streak) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0) ON CONFLICT(device_id) DO UPDATE SET "
+            "parent_settings_rev,awaiting_json,temperament,upload_sha,stale_streak,english_json) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?) ON CONFLICT(device_id) DO UPDATE SET "
             "generation=excluded.generation,state_sha=excluded.state_sha,received_at=excluded.received_at,"
             "upload_sha=excluded.upload_sha,"
             "ledger_schema=excluded.ledger_schema,fw_version=excluded.fw_version,rtc_day=excluded.rtc_day,"
@@ -358,15 +397,19 @@ class StateSync:
             "inventory_json=excluded.inventory_json,sd_free_kib=excluded.sd_free_kib,"
             "parent_settings_json=excluded.parent_settings_json,"
             "parent_settings_rev=excluded.parent_settings_rev,awaiting_json=excluded.awaiting_json,"
-            "temperament=excluded.temperament,stale_streak=0",
+            "temperament=excluded.temperament,stale_streak=0,"
+            "english_json=CASE WHEN ? THEN NULL "
+            "WHEN excluded.english_json IS NOT NULL THEN excluded.english_json "
+            "ELSE device_state.english_json END",
             (device_id, snap.generation, state_sha, now, snap.ledger_schema, snap.fw_version,
              snap.rtc_day, json.dumps(snap.pet.model_dump(), sort_keys=True), snap.battery.pct,
              int(snap.battery.charging), json.dumps([i.model_dump() for i in snap.inventory]),
              snap.sd_free_kib, json.dumps(settings.as_dict(), sort_keys=True),
-             snap.parent_settings_rev, json.dumps(snap.awaiting_confirm), memory.trait, upload_sha))
+             snap.parent_settings_rev, json.dumps(snap.awaiting_confirm), memory.trait, upload_sha,
+             english_json, int(tombstoned)))
         for hook in self.hooks:
             hook(db, device_id, settings, snap.parent_settings_rev, now)
-        if project and not self._tombstoned(db, device_id, snap.generation):
+        if project and not tombstoned:
             self._project(db, device_id, snap.generation, memory, snap.stickers)
         return [r.command_id for r in snap.applied_commands]
 
@@ -418,6 +461,8 @@ class StateSync:
                 # wrote back in the meantime (late confirmation after expiry).
                 db.execute("DELETE FROM memory_current WHERE device_id=?", (command["device_id"],))
                 db.execute("DELETE FROM daily_summaries WHERE device_id=?", (command["device_id"],))
+                db.execute("UPDATE device_state SET english_json=NULL WHERE device_id=?",
+                           (command["device_id"],))
             # After "resume sync" (clear_state 'none') only an applied clear
             # changes anything: a late refusal must not freeze sync again.
             db.execute("UPDATE memory_clears SET clear_state=?, applied_generation=? "
@@ -493,6 +538,8 @@ class StateSync:
                 warnings.append("GENERATION_REGRESSED")
             if state is not None and (state["conflict_at"] or 0) > now - CONFLICT_WARNING_SECONDS:
                 warnings.append("GENERATION_CONFLICT")
+            english = (parse_english_json(state["english_json"])
+                       if (state is not None and "english_json" in state.keys()) else None)
             result = {
                 "device_id": device_id,
                 "trait": state["temperament"] if state else None,
@@ -500,6 +547,7 @@ class StateSync:
                 "warnings": warnings,
                 "memory_clear": self._clear_view(db, device_id, awaiting),
                 "memory": memory,
+                "english": english,
                 "days": history,
             }
             db.commit()
@@ -515,6 +563,7 @@ class StateSync:
             self._expire(db, now, device_id)
             db.execute("DELETE FROM memory_current WHERE device_id=?", (device_id,))
             db.execute("DELETE FROM daily_summaries WHERE device_id=?", (device_id,))
+            db.execute("UPDATE device_state SET english_json=NULL WHERE device_id=?", (device_id,))
             row = db.execute("SELECT * FROM memory_clears WHERE device_id=?", (device_id,)).fetchone()
             if row is not None and row["clear_state"] == "pending":
                 commands.audit(db, now, "parent", "memory.clear", device_id, "already_pending", ip)

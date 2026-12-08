@@ -661,6 +661,182 @@ bool EnglishProgressStore::Save(const char* dir) const {
     return true;
 }
 
+void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
+                             EnglishSyncSummary* out) {
+    if (!out) return;
+    *out = EnglishSyncSummary{};
+
+    // Pick up to kMaxReviewWords highest-priority review entries (mistakes first,
+    // then most recent) using tiny fixed stack storage.
+    uint8_t top_idx[EnglishSyncSummary::kMaxReviewWords]{};
+    bool resolved[EnglishSyncSummary::kMaxReviewWords]{};
+    char candidate_words[EnglishSyncSummary::kMaxReviewWords][24]{};
+    size_t top_count = 0;
+
+    auto better_review = [&](size_t a, size_t b) -> bool {
+        const auto* ea = store.ReviewAt(a);
+        const auto* eb = store.ReviewAt(b);
+        if (!ea || !eb) return ea != nullptr;
+        const bool ma = ea->mistake_count > 0;
+        const bool mb = eb->mistake_count > 0;
+        if (ma != mb) return ma > mb;
+        if (ea->mistake_count != eb->mistake_count) return ea->mistake_count > eb->mistake_count;
+        if (ea->rank != eb->rank) return ea->rank > eb->rank;
+        const int cmp = std::strcmp(ea->slug, eb->slug);
+        if (cmp != 0) return cmp < 0;
+        return ea->word_idx < eb->word_idx;
+    };
+
+    const size_t rev_n = store.ReviewWordCount();
+    for (size_t i = 0; i < rev_n; ++i) {
+        size_t pos = top_count;
+        while (pos > 0 && better_review(i, top_idx[pos - 1])) {
+            if (pos < EnglishSyncSummary::kMaxReviewWords) top_idx[pos] = top_idx[pos - 1];
+            --pos;
+        }
+        if (pos < EnglishSyncSummary::kMaxReviewWords) {
+            top_idx[pos] = static_cast<uint8_t>(i);
+            if (top_count < EnglishSyncSummary::kMaxReviewWords) ++top_count;
+        }
+    }
+
+    uint16_t kep_files = 0;
+    uint32_t kep_total_words = 0;
+    uint16_t units_done = 0;
+    uint32_t unit_words_done = 0;
+
+#ifndef _MSC_VER
+    if (dir && dir[0]) {
+        DIR* d = ::opendir(dir);
+        if (d) {
+            uint8_t hdr[kKepHeaderBytes];
+            char stem[64];
+            char slug[24];
+            uint8_t word_en_buf[24];
+            while (struct dirent* ent = ::readdir(d)) {
+                const char* name = ent->d_name;
+                const size_t len = std::strlen(name);
+                if (len <= 4 || std::strcmp(name + len - 4, ".kep") != 0) continue;
+                const size_t stem_len = len - 4;
+                if (!ValidPackStem(name, stem_len)) continue;
+                std::memcpy(stem, name, stem_len);
+                stem[stem_len] = '\0';
+
+                SoundPackFilePort file;
+                if (!file.Open(dir, stem, "kep")) continue;
+                const uint64_t fsize = file.Size();
+                if (fsize < kKepDirectoryOffset || fsize > kKepMaxPackBytes) continue;
+                if (!file.ReadAt(0, hdr, sizeof(hdr))) continue;
+                if (std::memcmp(hdr, "KEP1", 4) != 0) continue;
+                if (KepReadLe16(hdr + 4) != kKepVersion) continue;
+                const uint16_t word_count = KepReadLe16(hdr + 8);
+                if (word_count == 0 || word_count > kKepMaxWords) continue;
+                const uint64_t table_end = static_cast<uint64_t>(kKepDirectoryOffset) +
+                                           static_cast<uint64_t>(word_count) * kKepWordRecBytes;
+                if (fsize < table_end) continue;
+
+                CopyFixedAscii(slug, sizeof(slug), hdr + 16, 24);
+                ++kep_files;
+                kep_total_words += word_count;
+
+                const uint8_t ucount =
+                    static_cast<uint8_t>((word_count + kKepWordsPerUnit - 1u) / kKepWordsPerUnit);
+                const uint32_t mask = store.CompletedMask(slug);
+                const uint8_t limit = ucount > 32 ? 32 : ucount;
+                for (uint8_t u = 0; u < limit; ++u) {
+                    if (!(mask & (1u << u))) continue;
+                    ++units_done;
+                    const uint16_t u_start = static_cast<uint16_t>(u * kKepWordsPerUnit);
+                    const uint16_t u_rem = word_count > u_start ? (word_count - u_start) : 0;
+                    unit_words_done += (u_rem > kKepWordsPerUnit ? kKepWordsPerUnit : u_rem);
+                }
+
+                for (size_t s = 0; s < top_count; ++s) {
+                    if (resolved[s]) continue;
+                    const auto* re = store.ReviewAt(top_idx[s]);
+                    if (!re || re->word_idx >= word_count || std::strcmp(re->slug, slug) != 0)
+                        continue;
+                    const uint32_t rec_off =
+                        kKepDirectoryOffset + static_cast<uint32_t>(re->word_idx) * kKepWordRecBytes;
+                    if (file.ReadAt(rec_off, word_en_buf, sizeof(word_en_buf))) {
+                        CopyFixedAscii(candidate_words[s], sizeof(candidate_words[s]),
+                                       word_en_buf, sizeof(word_en_buf));
+                        resolved[s] = candidate_words[s][0] != '\0';
+                    }
+                }
+            }
+            ::closedir(d);
+        }
+    }
+#endif
+
+    const uint16_t words_per_unit = kep_files > 0 ? kKepWordsPerUnit : kEnglishWordsPerCategory;
+    if (kep_files == 0) {
+        out->total = static_cast<uint16_t>(kEnglishTotalWords);
+        for (size_t i = 0; i < store.EntryCount(); ++i) {
+            const auto* e = store.EntryAt(i);
+            if (!e) continue;
+            const uint8_t done = store.CompletedCount(e->slug, 32);
+            units_done = static_cast<uint16_t>(units_done + done);
+            unit_words_done += static_cast<uint32_t>(done) * kEnglishWordsPerCategory;
+        }
+    } else {
+        out->total = static_cast<uint16_t>(kep_total_words > 0xFFFFu ? 0xFFFFu : kep_total_words);
+    }
+
+    // Fallback to built-in 48-word ROM table for any review word not resolved via .kep.
+    for (size_t s = 0; s < top_count; ++s) {
+        if (resolved[s]) continue;
+        const auto* re = store.ReviewAt(top_idx[s]);
+        if (!re || re->word_idx >= kEnglishWordsPerCategory) continue;
+        for (uint8_t c = 0; c < kEnglishCategoryCount; ++c) {
+            const auto cat = static_cast<EnglishCategory>(c);
+            if (std::strcmp(EnglishCategoryName(cat), re->slug) == 0) {
+                const EnglishWordEntry* w = EnglishWordAt(cat, static_cast<uint8_t>(re->word_idx));
+                if (w && w->word_en && w->word_en[0]) {
+                    CopyStr(candidate_words[s], sizeof(candidate_words[s]), w->word_en);
+                    resolved[s] = true;
+                }
+                break;
+            }
+        }
+    }
+
+    for (size_t s = 0; s < top_count && out->review_word_count < EnglishSyncSummary::kMaxReviewWords;
+         ++s) {
+        if (!resolved[s] || !candidate_words[s][0]) continue;
+        std::memcpy(out->review_words[out->review_word_count], candidate_words[s],
+                    sizeof(out->review_words[out->review_word_count]));
+        out->review_words[out->review_word_count]
+                         [sizeof(out->review_words[out->review_word_count]) - 1] = '\0';
+        ++out->review_word_count;
+    }
+
+    uint32_t extra_studied = 0;
+    uint32_t mistakes_in_done_units = 0;
+    for (size_t i = 0; i < rev_n; ++i) {
+        const auto* re = store.ReviewAt(i);
+        if (!re) continue;
+        const uint32_t u = re->word_idx / words_per_unit;
+        const bool in_done_unit = (u < 32u) && ((store.CompletedMask(re->slug) & (1u << u)) != 0);
+        if (!in_done_unit) {
+            ++extra_studied;
+        } else if (re->mistake_count > 0) {
+            ++mistakes_in_done_units;
+        }
+    }
+
+    const uint32_t learned_raw = unit_words_done + extra_studied;
+    const uint32_t mastered_raw =
+        unit_words_done > mistakes_in_done_units ? (unit_words_done - mistakes_in_done_units) : 0;
+
+    out->units_done = units_done;
+    out->review_due = static_cast<uint16_t>(rev_n > 0xFFFFu ? 0xFFFFu : rev_n);
+    out->learned = static_cast<uint16_t>(learned_raw > out->total ? out->total : learned_raw);
+    out->mastered = static_cast<uint16_t>(mastered_raw > out->learned ? out->learned : mastered_raw);
+    out->present = (kep_files > 0) || (store.EntryCount() > 0) || (rev_n > 0);
+}
+
 // ---- EnglishCardClip ----
 
 bool EnglishCardClip::ResetAdpcm() {

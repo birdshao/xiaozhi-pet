@@ -826,9 +826,7 @@ void TestMenu() {
     // V9: walk every category page of the play menu: every card is a valid
     // picture and every game is reachable, in table order.
     GameMenu menu;
-    menu.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice) |
-                               PilotCourseBit(PilotCourse::AnimalSounds) |
-                               PilotCourseBit(PilotCourse::PictureCount));
+    menu.SetCourseAvailability(kAllPilotCoursesMask);
     uint32_t now = 1000;
     size_t reached = 0;
     for (uint8_t top = 0; top < 6; ++top) {  // no pick set: brain, english, courses, move, sound, album

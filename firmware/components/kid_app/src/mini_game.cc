@@ -207,7 +207,9 @@ constexpr Note kListen[] = {{523, 120}, {659, 120}};
 // V8 pictures have no hand-made melody: two notes derived from the picture id
 // (deterministic, distinct enough to tell cards apart by ear, no speech).
 bool GenericMotif(uint16_t art, Motif* out, Note* scratch) {
-    if (!PlayArtValid(art) && !(art >= 701 && art <= 719) && !(art >= 260 && art <= 265)) return false;
+    if (!PlayArtValid(art) && !CourseClueArtValid(art) && !CourseOptionArtValid(art) &&
+        !(art >= 701 && art <= 719) && !(art >= 260 && art <= 265))
+        return false;
     scratch[0] = {static_cast<uint16_t>(330 + (art * 37u) % 660), 110};
     scratch[1] = {static_cast<uint16_t>(330 + (art * 91u + 211u) % 660), 160};
     *out = {scratch, 2};

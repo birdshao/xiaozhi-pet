@@ -70,6 +70,27 @@ struct CommandReceipt {
     ReceiptResult result = ReceiptResult::Applied;
 };
 
+// Optional English flashcard learning summary attached to StateSnapshot when
+// present (omitted when !present so existing snapshot golden fixtures remain
+// byte-identical). Small POD (~156 B) safe on FreeRTOS task stacks.
+struct EnglishSyncSummary {
+    bool present = false;
+    uint16_t learned = 0;
+    uint16_t mastered = 0;
+    uint16_t total = 500;
+    uint16_t units_done = 0;
+    uint16_t review_due = 0;
+    static constexpr size_t kMaxReviewWords = 6;
+    uint8_t review_word_count = 0;
+    char review_words[kMaxReviewWords][24]{};
+};
+
+// Optional board-registered provider queried by EncodeStateSnapshot when no
+// explicit EnglishSyncSummary pointer is supplied. Must be fast and never
+// touch I2C, SD or the NVS ledger (copy a cached summary under a short lock).
+using EnglishSyncProvider = bool (*)(void* context, EnglishSyncSummary* out);
+void SetEnglishSyncProvider(EnglishSyncProvider provider, void* context);
+
 // Everything a snapshot carries. generation, pet, memory and parent must be
 // ONE consistent copy of the ledger (FreertosAtomicPetService::SyncViewNow):
 // the server hashes them per generation and calls a mismatch a conflict.
@@ -90,15 +111,19 @@ struct StateSnapshotInput {
     uint8_t awaiting_count = 0;
     CommandReceipt receipts[kMaxReceipts]{};
     uint8_t receipt_count = 0;
+    const EnglishSyncSummary* english = nullptr;
 };
 
 // Compact JSON exactly as the server's StateSnapshot model wants it (no
 // extra keys, integers only, empty inventory, no sd_free_kib until the TF
 // downloader exists). Returns the length, or 0 for invalid input (bad
 // generation, settings that do not encode, too many ids, unknown sticker
-// bits) or a short buffer. V8: "ledger_schema" is 4 and "stickers" (the
-// earned sticker ids) is appended last; every earlier field is unchanged.
-size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capacity);
+// bits) or a short buffer. V8: "ledger_schema" is 5 and "stickers" (the
+// earned sticker ids) is appended; when `english` (or `in.english` or a
+// registered provider) yields a present EnglishSyncSummary, `"english":{...}`
+// is appended last.
+size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capacity,
+                           const EnglishSyncSummary* english = nullptr);
 
 // ---- Downstream commands (S2 §5.3) -----------------------------------------
 

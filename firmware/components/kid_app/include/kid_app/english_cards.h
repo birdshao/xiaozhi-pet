@@ -3,6 +3,7 @@
 #include "kid_app/activity_list.h"
 #include "kid_app/game_view.h"
 #include "kid_app/mini_game.h"
+#include "kid_app/server_sync.h"
 #include "kid_app/sound_pack_reader.h"
 
 #include <array>
@@ -602,7 +603,12 @@ public:
     void RecordMistake(const char* slug, uint16_t word_idx);
     void ResolveMistake(const char* slug, uint16_t word_idx);
     uint8_t MistakeCount(const char* slug, uint16_t word_idx) const;
+    size_t EntryCount() const { return count_; }
+    const Entry* EntryAt(size_t i) const { return i < count_ ? &entries_[i] : nullptr; }
     size_t ReviewWordCount() const { return review_count_; }
+    const ReviewEntry* ReviewAt(size_t i) const {
+        return i < review_count_ ? &review_entries_[i] : nullptr;
+    }
     size_t CollectReviewWords(const std::vector<EnglishDeckSummary>& decks, ReviewWordRef* out,
                               size_t max_out) const;
 
@@ -618,6 +624,12 @@ private:
     std::array<ReviewEntry, kMaxReviewWords> review_entries_{};
     size_t review_count_ = 0;
 };
+
+// Builds a compact EnglishSyncSummary for parent-panel server upload using
+// < 512 B stack and zero heap (reads only 64 B headers and 24 B word_en fields
+// from `<dir>/*.kep`, or falls back to the 48 built-in ROM words).
+void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
+                             EnglishSyncSummary* out);
 
 // ---- Unified Audio Clip Handle (KEP1 IMA-ADPCM / KEP1 PCM16 / KPS1 / Synth) ----
 

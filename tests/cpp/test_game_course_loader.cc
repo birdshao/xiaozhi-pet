@@ -179,6 +179,11 @@ int main(int argc, char** argv) {
         GameCourseLoader invalid_root;
         assert(!invalid_root.LoadAtBoot("../games"));
         assert(invalid_root.State() == GameCourseLoader::Result::Builtin);
+        PilotCourseBank invalid_bank;
+        assert(invalid_bank.LoadAtBoot("../games", invalid_root) == 0);
+        assert(!invalid_bank.Pack(PilotCourse::GoodHabits));
+        static_assert(kPilotCourseCount == 9 && kAllPilotCoursesMask == 0x01FFu, "9 pilot courses");
+        static_assert(PilotCourseBit(PilotCourse::GoodHabits) == 0x0100u, "bit 8");
     }
     std::cout << "PASS LCP10: 3 boot-selected course IDs/5 rounds, stable no hot-swap, "
                  "PCM + 3-round play, default/invalid/corrupt/builtin fallback\n";

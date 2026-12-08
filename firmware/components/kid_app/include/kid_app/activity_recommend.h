@@ -77,6 +77,9 @@ struct RecommendInput {
     // V9-3C: bitmask of playable SoundGuess themes (bit 0..3 = Animals..Home;
     // bit 2 Music is always playable offline via InstrumentSynth).
     uint8_t sound_guess_mask = 0x0Fu;
+    // V12: when English review words are due in the daytime, pin English cards
+    // to slot 0 of Today's pick so Home -> Game surfaces them immediately.
+    bool english_review_due = false;
 };
 
 constexpr uint8_t kRecommendCount = 3;

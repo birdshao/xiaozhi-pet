@@ -1,5 +1,6 @@
 #include "kid_app/server_sync.h"
 
+#include <atomic>
 #include <cinttypes>
 #include <cstdarg>
 #include <cstdio>
@@ -152,7 +153,34 @@ bool ReadDigits(const char* s, int count, int* out) {
     return true;
 }
 
+std::atomic<EnglishSyncProvider> g_english_sync_provider{nullptr};
+std::atomic<void*> g_english_sync_context{nullptr};
+
+bool ValidReviewWordChar(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+           c == ' ' || c == '\'' || c == '-';
+}
+
+bool ValidReviewWord(const char* s) {
+    if (!s) return false;
+    size_t len = 0;
+    bool has_non_space = false;
+    for (; s[len]; ++len) {
+        if (len >= 24 || !ValidReviewWordChar(s[len])) return false;
+        if (s[len] != ' ') has_non_space = true;
+    }
+    return len >= 1 && has_non_space;
+}
+
+uint16_t ClampEnglishCount(uint16_t v) { return v > 10000u ? 10000u : v; }
+
 }  // namespace
+
+void SetEnglishSyncProvider(EnglishSyncProvider provider, void* context) {
+    g_english_sync_provider.store(nullptr, std::memory_order_release);
+    g_english_sync_context.store(context, std::memory_order_relaxed);
+    g_english_sync_provider.store(provider, std::memory_order_release);
+}
 
 size_t Base64Encode(const uint8_t* in, size_t size, char* out, size_t capacity) {
     static const char kAlphabet[] =
@@ -281,7 +309,8 @@ const char* ReceiptName(ReceiptResult result) {
     return "rejected";
 }
 
-size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capacity) {
+size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capacity,
+                           const EnglishSyncSummary* english) {
     if (!out || !capacity) return 0;
     out[0] = '\0';
     const char* mode = ModeName(in.pet.mode);
@@ -337,7 +366,36 @@ size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capac
         w.Format("%s%u", first ? "" : ",", static_cast<unsigned>(bit));
         first = false;
     }
-    w.Put("]}");
+    w.Put("]");
+    EnglishSyncSummary provider_eng{};
+    const EnglishSyncSummary* eng = english ? english : in.english;
+    if (!eng) {
+        EnglishSyncProvider fn = g_english_sync_provider.load(std::memory_order_acquire);
+        if (fn && fn(g_english_sync_context.load(std::memory_order_relaxed), &provider_eng) &&
+            provider_eng.present) {
+            eng = &provider_eng;
+        }
+    }
+    if (eng && eng->present) {
+        w.Format(",\"english\":{\"learned\":%u,\"mastered\":%u,\"total\":%u,"
+                 "\"units_done\":%u,\"review_due\":%u,\"review_words\":[",
+                 static_cast<unsigned>(ClampEnglishCount(eng->learned)),
+                 static_cast<unsigned>(ClampEnglishCount(eng->mastered)),
+                 static_cast<unsigned>(ClampEnglishCount(eng->total)),
+                 static_cast<unsigned>(ClampEnglishCount(eng->units_done)),
+                 static_cast<unsigned>(ClampEnglishCount(eng->review_due)));
+        const uint8_t wc = eng->review_word_count <= EnglishSyncSummary::kMaxReviewWords
+                               ? eng->review_word_count
+                               : static_cast<uint8_t>(EnglishSyncSummary::kMaxReviewWords);
+        bool first_word = true;
+        for (uint8_t i = 0; i < wc; ++i) {
+            if (!ValidReviewWord(eng->review_words[i])) continue;
+            w.Format("%s\"%s\"", first_word ? "" : ",", eng->review_words[i]);
+            first_word = false;
+        }
+        w.Put("]}");
+    }
+    w.Put("}");
     if (!w.ok || w.used > kSnapshotMaxBytes) {
         out[0] = '\0';
         return 0;

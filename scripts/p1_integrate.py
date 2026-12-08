@@ -643,9 +643,42 @@ BOARD_WORKER = r'''
         return pet_ledger_ready_;
     }
 
+    std::mutex english_sync_mutex_;
+    kid_app::EnglishSyncSummary english_sync_cache_{};
+    std::atomic<bool> english_review_due_{false};
+    bool english_progress_loaded_ = false;  // under rsnd_pack_mutex_
+
+    void RefreshEnglishSyncSummary(bool reload_from_sd = false) {
+        const bool sd_ready = (sound_sd_.load() == kSoundSdMounted);
+        kid_app::EnglishSyncSummary summary{};
+        {
+            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+            if (sd_ready && (reload_from_sd || !english_progress_loaded_)) {
+                english_progress_.Load("/sdcard/english");
+                english_progress_loaded_ = true;
+            }
+            kid_app::BuildEnglishSyncSummary(sd_ready ? "/sdcard/english" : nullptr,
+                                             english_progress_, &summary);
+        }
+        {
+            std::lock_guard<std::mutex> lock(english_sync_mutex_);
+            english_sync_cache_ = summary;
+        }
+        english_review_due_.store(summary.review_due > 0);
+    }
+
     // Once, with the ledger. Hooks only read atomics (Wi-Fi flag, RTC day,
     // last PMIC reading): the network task never touches I2C or the ledger.
     void StartServerSync() {
+        kid_app::SetEnglishSyncProvider(
+            [](void* context, kid_app::EnglishSyncSummary* out) -> bool {
+                auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                if (!self || !out) return false;
+                std::lock_guard<std::mutex> lock(self->english_sync_mutex_);
+                *out = self->english_sync_cache_;
+                return out->present;
+            },
+            this);
         kid_app::ServerSyncHooks hooks{};
         hooks.online = [](void*) { return WifiManager::GetInstance().IsConnected(); };
         hooks.local_day = &LocalDay;
@@ -3010,6 +3043,7 @@ BOARD_WORKER = r'''
     std::atomic<bool> napping_{false};          // drowsy face (no ambient)
     std::atomic<bool> on_battery_{false};       // PMIC discharging (heartbeat)
     std::atomic<bool> selftest_seen_{false};    // a script ran this boot
+    int last_wifi_ps_ = -1;                     // pet_input: cached wifi_ps_type_t (-1 = unset)
     // PCF85063 RAM byte, written at every sleep power-off.
     static constexpr uint8_t kSelfTestWakeMark = 0xA5;
     static constexpr int kMorningEnterTries = 45;  // x 2 s for Pet mode
@@ -3045,6 +3079,32 @@ BOARD_WORKER = r'''
         pet_mailbox_.Publish(drowsy ? scene : WithVoiceFace(scene));
     }
 
+    static const char* WifiPsModeName(wifi_ps_type_t mode) {
+        switch (mode) {
+            case WIFI_PS_NONE:      return "none";
+            case WIFI_PS_MIN_MODEM: return "min_modem";
+            case WIFI_PS_MAX_MODEM: return "max_modem";
+            default:                return "unknown";
+        }
+    }
+
+    // pet_input only. Safe no-op when Wi-Fi is not initialized; caches last
+    // applied mode to avoid redundant esp_wifi_set_ps calls on every tick.
+    void ApplyPetWifiPowerSave(wifi_ps_type_t mode, const char* reason) {
+        const int target = static_cast<int>(mode);
+        if (last_wifi_ps_ == target) return;
+        wifi_mode_t wifi_mode = WIFI_MODE_NULL;
+        if (esp_wifi_get_mode(&wifi_mode) != ESP_OK || wifi_mode == WIFI_MODE_NULL) return;
+        const esp_err_t err = esp_wifi_set_ps(mode);
+        if (err == ESP_OK) {
+            last_wifi_ps_ = target;
+            ESP_LOGI(TAG, "PET_POWER_PS mode=%s reason=%s", WifiPsModeName(mode), reason);
+        } else {
+            ESP_LOGW(TAG, "PET_POWER_PS_FAILED mode=%s reason=%s err=%d",
+                     WifiPsModeName(mode), reason, static_cast<int>(err));
+        }
+    }
+
     // pet_input only. True when this input ended a nap or the morning
     // window (the picture is restored, the input is not acted on).
     bool HandlePowerEvent(kid_app::PowerEvent event) {
@@ -3052,28 +3112,33 @@ BOARD_WORKER = r'''
             case kid_app::PowerEvent::None:
                 return false;
             case kid_app::PowerEvent::EnterIdle:
+                ApplyPetWifiPowerSave(WIFI_PS_MIN_MODEM, "idle");
                 ESP_LOGI(TAG, "PET_POWER state=idle");
                 LogWakeGuard("enter_idle", Application::GetInstance().GetDeviceState());
                 return false;
             case kid_app::PowerEvent::EnterNap:
                 napping_.store(true);
                 PublishPowerScene(true);
+                ApplyPetWifiPowerSave(WIFI_PS_MAX_MODEM, "nap");
                 ESP_LOGI(TAG, "PET_POWER state=nap phase=%s", PhaseName(day_phase_.load()));
                 LogWakeGuard("enter_nap", Application::GetInstance().GetDeviceState());
                 return false;
             case kid_app::PowerEvent::LeaveNap:
                 napping_.store(false);
                 PublishPowerScene(false);
+                ApplyPetWifiPowerSave(WIFI_PS_NONE, "wake");
                 ESP_LOGI(TAG, "PET_POWER state=active reason=wake");
                 return true;
             case kid_app::PowerEvent::StayAwake:
                 morning_shown_.store(false);
                 PublishPowerScene(false);
+                ApplyPetWifiPowerSave(WIFI_PS_NONE, "stay_awake");
                 ESP_LOGI(TAG, "PET_MORNING_STAYED");
                 return true;
             case kid_app::PowerEvent::Sleep:
                 napping_.store(false);
                 morning_shown_.store(false);
+                ApplyPetWifiPowerSave(WIFI_PS_NONE, "sleep");
                 ESP_LOGI(TAG, "PET_POWER_SLEEP reason=%s",
                          kid_app::SleepReasonName(power_.LastSleepReason()));
                 HandleSleepAction(sleep_flow_.Request(NowMs()));
@@ -3116,6 +3181,7 @@ BOARD_WORKER = r'''
             power_.Reset(now);
             napping_.store(false);
             morning_shown_.store(false);
+            ApplyPetWifiPowerSave(WIFI_PS_NONE, pet ? "pet_on" : "pet_off");
             ESP_LOGI(TAG, "PET_POWER state=active reason=%s", pet ? "pet_on" : "pet_off");
         }
         if (!pet) return;
@@ -3140,6 +3206,20 @@ BOARD_WORKER = r'''
         conditions.phase_known = phase >= 0;
         if (conditions.phase_known) conditions.phase = static_cast<kid_app::DayPhase>(phase);
         HandlePowerEvent(power_.Tick(now, conditions));
+        switch (power_.State()) {
+            case kid_app::PowerState::Active:
+                ApplyPetWifiPowerSave(WIFI_PS_NONE,
+                                      state != kDeviceStateIdle ? "voice" : "active");
+                break;
+            case kid_app::PowerState::Idle:
+                ApplyPetWifiPowerSave(WIFI_PS_MIN_MODEM, "idle");
+                break;
+            case kid_app::PowerState::Nap:
+                ApplyPetWifiPowerSave(WIFI_PS_MAX_MODEM, "nap");
+                break;
+            case kid_app::PowerState::Off:
+                break;
+        }
     }
 
     // ---- V9 wake guard (voice baseline C3 / C6 / U1) ----
@@ -4465,7 +4545,7 @@ BOARD_WORKER = r'''
     std::atomic<uint32_t> game_tokens_{0};
     kid_app::GameCourseLoader game_courses_;
     kid_app::PilotCourseBank pilot_courses_;
-    std::atomic<uint8_t> pilot_courses_available_{0};
+    std::atomic<uint16_t> pilot_courses_available_{0};
     kid_app::PilotCourse quiz_course_ = kid_app::PilotCourse::Builtin;  // pet_input
     uint16_t active_quiz_id_ = 0;               // pet_input: active game/course content id
     uint32_t quiz_retry_mask_ = 0;              // pet_input: gentle review mask this session
@@ -4508,11 +4588,12 @@ BOARD_WORKER = r'''
                  static_cast<unsigned>(NowMs() - started_ms));
         if (sound_sd_.load() == kSoundSdMounted) {
             const uint32_t pilot_started_ms = NowMs();
-            const uint8_t available = pilot_courses_.LoadAtBoot("/sdcard/games", game_courses_);
+            const uint16_t available = pilot_courses_.LoadAtBoot("/sdcard/games", game_courses_);
             pilot_courses_available_.store(available);
             ESP_LOGI(TAG, "PET_PILOT_COURSES mask=%u ms=%u", static_cast<unsigned>(available),
                      static_cast<unsigned>(NowMs() - pilot_started_ms));
         }
+        RefreshEnglishSyncSummary(/*reload_from_sd=*/true);
     }
 
     // pet_input. Low battery is for charging and active voice owns the speaker;
@@ -4628,6 +4709,7 @@ BOARD_WORKER = r'''
         in.motion_ok = motion_enabled_.load();
         in.mic_ok = care.MicEnabled();
         in.sound_guess_mask = SoundGuessMaskNow();
+        in.english_review_due = english_review_due_.load();
         game_menu_.SetRecommendation(kid_app::RecommendToday(in));
     }
 
@@ -7419,12 +7501,16 @@ BOARD_WORKER = r'''
         if (out.stop_audio || out.finished) StopRhythmSoundAudio();
         if (out.tone_clip) PostGameClip(out.tone_clip);
         if (out.finished) {
+            RefreshEnglishSyncSummary(/*reload_from_sd=*/false);
             const auto end = english_cards_.Result().end;
             const bool return_to_menu =
                 (end == kid_app::GameEnd::Home || end == kid_app::GameEnd::Completed);
             EndGame(kid_app::GameEndName(end), /*publish_home=*/!return_to_menu);
             if (return_to_menu) OpenGameMenuOn(english_choice_);
             return;
+        }
+        if (out.quiz_completed) {
+            RefreshEnglishSyncSummary(/*reload_from_sd=*/false);
         }
         if (out.start_follow_playback && out.play_clip != 0) {
             QueueEnglishFollowCompare(out.play_clip);
@@ -8210,6 +8296,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/memory_phrases.h"\n'
         '#include "kid_app/status_bar.h"\n'
         '#include <wifi_manager.h>\n'
+        '#include <esp_wifi.h>\n'
         '#include "assets/lang_config.h"\n'
         '#include "esp_attr.h"\n'
         '#include "esp_system.h"\n'
@@ -8521,6 +8608,21 @@ def patch_board_config(text: str, wake_word: "str | None" = None,
     return json.dumps(config, indent=4, ensure_ascii=False) + "\n"
 
 
+def compress_staged_prompt_wavs(prompts_dir: Path) -> tuple[int, int]:
+    """Transcode staged embedded prompt_*.wav files to 4-bit IMA-ADPCM WAV (~75% smaller)."""
+    from tools.make_prompt_audio import ITEMS, compress_wav_file
+
+    before_total = 0
+    after_total = 0
+    for item in ITEMS:
+        wav_path = prompts_dir / f"prompt_{item}.wav"
+        if wav_path.exists():
+            before, after = compress_wav_file(wav_path)
+            before_total += before
+            after_total += after
+    return before_total, after_total
+
+
 def run(source: Path, wake_word: "str | None" = None) -> None:
     git_head = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
     if git_head != MANIFEST["firmware"]["commit"]:
@@ -8566,6 +8668,7 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
     if not (src / "CMakeLists.txt").exists():
         raise RuntimeError("Missing kid_app CMakeLists.txt")
     shutil.copytree(src, dest)
+    compress_staged_prompt_wavs(dest / "assets/prompts")
     for path, content in patches.items():
         path.write_text(content, encoding="utf-8")
     print("P1 integration completed in disposable upstream checkout")

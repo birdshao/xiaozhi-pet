@@ -31,7 +31,7 @@ from ..pairing import DEVICE_RE, PAIRING_ID_RE, CODE_RE, PairingError
 from ..open_chat import LLM_ACTIONS as LLM_ACTION_LABELS
 from ..profile import InitBody, NotesError, PolicyBody, ProfileBody, ProfileError, validate_notes
 from ..routers.parent import check_origin, client_ip
-from ..sync import SyncError, TOMBSTONED  # noqa: F401  (TOMBSTONED documents the tombstone states shown)
+from ..sync import SyncError, TOMBSTONED, parse_english_json  # noqa: F401  (TOMBSTONED documents the tombstone states shown)
 from . import render
 from .render import e
 
@@ -188,6 +188,7 @@ class Panel:
         state = dict(row)
         state["pet"] = json.loads(state["pet_json"])
         state["awaiting"] = json.loads(state["awaiting_json"])
+        state["english"] = parse_english_json(state.get("english_json"))
         return state
 
     def overview_rows(self) -> list[dict]:

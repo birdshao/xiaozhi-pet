@@ -32,16 +32,23 @@ constexpr bool PlaySizedArtValid(uint16_t id) {
     return id >= 0x3000 && id < 0x3100 && (id & 3) < 3 && ((id >> 2) & 63) < 5;
 }
 
+// V10 KPG1 course clue / option pictures (content_pipeline/game_lessons.py):
+//   0x3E01..0x3E16: question-only clue icons (7 animal, 8 habit, 5 shape, 2 size)
+//   0x3E41..0x3E50: option icons (3 extended animals + 13 daily habit actions)
+constexpr bool CourseClueArtValid(uint16_t id) { return id >= 0x3E01 && id <= 0x3E16; }
+constexpr bool CourseOptionArtValid(uint16_t id) { return id >= 0x3E41 && id <= 0x3E50; }
+
 constexpr std::array<uint16_t, 21> kGameArtIds = {
     1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 21, 22, 23, 24, 25, 31, 32, 41, 42, 43, 44};
-// kGameArtIds lists the answer pictures; Listen may only be a question.
+// kGameArtIds lists the answer pictures; Listen and CourseClueArt may only be questions.
 constexpr bool GameArtIsOption(uint16_t id) {
     for (uint16_t known : kGameArtIds)
         if (known == id) return true;
-    return PlaySizedArtValid(id);
+    return PlaySizedArtValid(id) || CourseOptionArtValid(id);
 }
 constexpr bool GameArtIsQuestion(uint16_t id) {
-    return id == static_cast<uint16_t>(GameArt::Listen) || GameArtIsOption(id);
+    return id == static_cast<uint16_t>(GameArt::Listen) ||
+           CourseClueArtValid(id) || GameArtIsOption(id);
 }
 
 // V4-08 microphone games: pictures only they use (candles, the clapping

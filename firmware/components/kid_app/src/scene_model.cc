@@ -545,18 +545,19 @@ void DrawPlushCurve(MonoFrame& f, int x0, int y0, int xm, int ym, int x1, int y1
     }
 }
 
-void HalfBodyBehind(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose) {
+void HalfBodyBehind(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
+                    int max_bottom = 285) {
     auto s = [scale](int d) { return d * scale / 100; };
     const int w = std::max(3, s(7));
     const int chest_y = cy + s(96);
     const int chest_rx = s(44);
     const int chest_ry = s(28);
     const int haunch_ry = std::max(14, s(34));
-    const int haunch_y = std::min(cy + s(134), 274 - haunch_ry);
+    const int haunch_y = std::min(cy + s(134), (max_bottom - 11) - haunch_ry);
     const int haunch_rx = s(58);
     const int body_bot = haunch_y + haunch_ry;
     const int mat_ry = std::min(std::max(5, s(9)), 7);
-    const int mat_y = std::min(body_bot + 4, 285 - mat_ry);
+    const int mat_y = std::min(body_bot + 4, max_bottom - mat_ry);
 
     // 1. Soft two-tone halftone ground shadow strictly above kGameRailTop (296).
     FillEllipse(f, cx, mat_y, s(96), mat_ry, false);
@@ -607,11 +608,11 @@ void HalfBodyBehind(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose) 
 }
 
 void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
-                   bool draw_bell = true) {
+                   bool draw_bell = true, int max_bottom = 285) {
     auto s = [scale](int d) { return d * scale / 100; };
     const int chest_y = cy + s(96);
     const int haunch_ry = std::max(14, s(34));
-    const int haunch_y = std::min(cy + s(134), 274 - haunch_ry);
+    const int haunch_y = std::min(cy + s(134), (max_bottom - 11) - haunch_ry);
     const int body_bot = haunch_y + haunch_ry;
 
     // 1. Snug curved collar & white-haloed round bell hugging cleanly under the chin.
@@ -627,7 +628,7 @@ void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
 
     const int paw_w = std::max(3, s(6));
     const int paw_ry = std::max(6, s(12));
-    const int rest_y = std::min(body_bot - std::max(1, s(2)), 278 - paw_ry);
+    const int rest_y = std::min(body_bot - std::max(1, s(2)), (max_bottom - 7) - paw_ry);
 
     // Helper for a cute seated front leg & paw with subtle vertical chest-leg contour.
     auto draw_seated_front_leg = [&](int side) {
@@ -1742,8 +1743,13 @@ void SoundArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V8 sou
 bool SoundGuessArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V9-3C, below
 void EnglishArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // English cards, below
 void SoundScene(MonoFrame& f, const GameView& g);
+void CourseArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);
 
 void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
+    if (CourseClueArtValid(art) || CourseOptionArtValid(art)) {
+        CourseArtIcon(f, art, cx, cy, r);
+        return;
+    }
     if (MenuArtValid(art)) {  // V9 1A: play menu category cards
         MenuArtIcon(f, art, cx, cy, r);
         return;
@@ -2964,7 +2970,9 @@ void ReaderScene(MonoFrame& f, const SceneModel& model) {
         for (int i = 0; i < 2; ++i)
             Stroke(f, x + 18, 444 + i * 6, x + 334, 444 + i * 6, 1, false);
     }
-    CatHead(f, 220, 236, 62, model.emotion);
+    HalfBodyBehind(f, 220, 204, 58, HalfBodyPose::CozyRest, /*max_bottom=*/420);
+    CatHead(f, 220, 204, 58, model.emotion);
+    HalfBodyFront(f, 220, 204, 58, HalfBodyPose::CozyRest, /*draw_bell=*/true, /*max_bottom=*/420);
     Sparkle(f, 96, 86, 12);
     Sparkle(f, 340, 96, 8);
     Sparkle(f, 330, 360, 10);
@@ -3000,7 +3008,9 @@ void ReaderScene(MonoFrame& f, const SceneModel& model) {
 // card) or an open book with blank pages (no book); at the bottom the home
 // card that a press / long press goes back to.
 void BookMissingPicture(MonoFrame& f, BookMissing reason) {
-    CatHead(f, 190, 200, 82, Emotion::Curious);
+    HalfBodyBehind(f, 190, 166, 72, HalfBodyPose::PointRight, /*max_bottom=*/320);
+    CatHead(f, 190, 166, 72, Emotion::Curious);
+    HalfBodyFront(f, 190, 166, 72, HalfBodyPose::PointRight, /*draw_bell=*/true, /*max_bottom=*/320);
     QuestionMark(f, 318, 82, 26, 10);
     const int cx = 560;
     if (reason == BookMissing::NoCard) {
@@ -3209,6 +3219,7 @@ void PressCue(MonoFrame& f, int cx, int cy, bool filled) {
 
 #include "sound_draw_v9.inc"  // V9: the parrot's voice cards and scene
 #include "english_draw.inc"   // Categorized English flashcards & dedicated EnglishArt icons
+#include "course_art_v10.inc" // V10: KPG1 course clue & extended option icons (0x3E01..0x3E50)
 
 const char* SongTitleZh(uint8_t title_code, bool lullaby) {
     switch (title_code) {
@@ -3234,13 +3245,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
         return;
     }
     if (g.sound == kSoundParrot) {  // V9
-        const auto p_phase = static_cast<ParrotPhase>(g.sa);
-        const HalfBodyPose p_pose = p_phase == ParrotPhase::Recording ? HalfBodyPose::CupEar
-                                    : p_phase == ParrotPhase::Playing ? HalfBodyPose::CheerUp
-                                                                      : HalfBodyPose::PointRight;
-        HalfBodyBehind(f, 154, 168, 72, p_pose);
         ParrotScene(f, g);
-        HalfBodyFront(f, 154, 168, 72, p_pose);
         return;
     }
     if (g.sound == kSoundRhythm) {  // V9-3B

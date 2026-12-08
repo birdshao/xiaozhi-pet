@@ -62,7 +62,9 @@ def write_bytes_if_changed(path: Path, data: bytes) -> bool:
     return True
 
 
-def sync_tree_by_content(src: Path, dst: Path) -> dict[str, list[str]]:
+def sync_tree_by_content(
+    src: Path, dst: Path, file_transform=None
+) -> dict[str, list[str]]:
     """Mirror `src` into `dst`, only modifying files whose bytes changed."""
     dst.mkdir(parents=True, exist_ok=True)
     updated: list[str] = []
@@ -78,7 +80,10 @@ def sync_tree_by_content(src: Path, dst: Path) -> dict[str, list[str]]:
             target.mkdir(parents=True, exist_ok=True)
             continue
         expected.add(rel)
-        if write_bytes_if_changed(target, item.read_bytes()):
+        data = item.read_bytes()
+        if file_transform is not None:
+            data = file_transform(rel, data)
+        if write_bytes_if_changed(target, data):
             updated.append(rel.as_posix())
 
     for existing in sorted(dst.rglob("*"), reverse=True):
@@ -171,9 +176,30 @@ def sync_upstream_patches(
         if write_bytes_if_changed(upstream / rel, data):
             changed_upstream.append(rel)
 
+    from tools.make_prompt_audio import ITEMS as PROMPT_ITEMS, RATE as PROMPT_RATE, encode_ima_adpcm_wav
+    import io as _io
+    import struct as _struct
+    import wave as _wave
+
+    prompt_names = {f"assets/prompts/prompt_{item}.wav" for item in PROMPT_ITEMS}
+
+    def _transform_kid_app_file(rel: Path, data: bytes) -> bytes:
+        if rel.as_posix() not in prompt_names:
+            return data
+        if len(data) >= 22 and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+            if data[12:16] == b"fmt " and _struct.unpack_from("<H", data, 20)[0] == 0x0011:
+                return data
+        with _wave.open(_io.BytesIO(data), "rb") as w:
+            if (w.getnchannels(), w.getsampwidth(), w.getframerate()) != (1, 2, PROMPT_RATE):
+                return data
+            raw = w.readframes(w.getnframes())
+        samples = _struct.unpack(f"<{len(raw) // 2}h", raw)
+        return encode_ima_adpcm_wav(samples, sample_rate=PROMPT_RATE)
+
     kid_sync = sync_tree_by_content(
         source_repo / "firmware" / "components" / "kid_app",
         upstream / "components" / "kid_app",
+        file_transform=_transform_kid_app_file,
     )
 
     cmake_bytes = (source_repo / "firmware" / "components" / "kid_app" / "CMakeLists.txt").read_bytes()

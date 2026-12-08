@@ -291,6 +291,12 @@ const char* MenuEntryCardTitle(uint16_t art) {
         case static_cast<uint16_t>(SoundArt::Song): return "儿歌台";
         case static_cast<uint16_t>(MenuArt::Envelope): return "小邮局";
         case static_cast<uint16_t>(GameArt::Dog): return "听动物";
+        case PlaySizedArt(3, 2): return "小星星";
+        case PlayRankArt(0, false, 2): return "排大小";
+        case static_cast<uint16_t>(GameArt::Dots5): return "数一数";
+        case static_cast<uint16_t>(PlayArt::Rabbit): return "动物朋友";
+        case static_cast<uint16_t>(GameArt::Blocks5): return "比多少";
+        case static_cast<uint16_t>(PlayArt::CleanHands): return "好习惯";
         case static_cast<uint16_t>(SoundArt::AnimalEar): return "猜动物";
         case static_cast<uint16_t>(SoundArt::CarHorn): return "猜车声";
         case static_cast<uint16_t>(SoundArt::Xylophone): return "猜乐器";

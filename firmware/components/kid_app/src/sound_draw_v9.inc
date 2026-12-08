@@ -112,9 +112,9 @@ void ParrotVoiceIcon(MonoFrame& f, uint8_t choice, int cx, int cy, int r) {
     }
 }
 
-// TuanTuan's hat for the chosen voice, between the ears of CatHead(cx, 168, 72).
-void ParrotHat(MonoFrame& f, uint8_t choice, int cx) {
-    const int top = 92;  // the crown of the head (168 - 76, strictly y >= 52 > 40)
+// TuanTuan's hat for the chosen voice, between the ears of CatHead(cx, head_y, scale).
+// Caller passes top = head_y - scale (e.g. 156 - 68 = 88) so the tallest hat stays y >= 44.
+void ParrotHat(MonoFrame& f, uint8_t choice, int cx, int top) {
     switch (choice) {
         case 0:  // a feather plume
             for (int k : {-1, 0, 1}) Stroke(f, cx, top, cx + k * 12, top - 34 + (k ? 8 : 0), 5);
@@ -153,9 +153,14 @@ void ParrotScene(MonoFrame& f, const GameView& g) {
     const Emotion emotion = phase == ParrotPhase::Recording ? Emotion::Listening
                             : phase == ParrotPhase::Playing ? Emotion::Speaking
                                                             : Emotion::Curious;
-    constexpr int kHeadX = 154;
-    CatHead(f, kHeadX, 168, 72, emotion, Eyes::ByEmotion);
-    ParrotHat(f, choice, kHeadX);
+    constexpr int kHeadX = 154, kHeadY = 156, kHeadScale = 68;
+    const HalfBodyPose body_pose = phase == ParrotPhase::Recording ? HalfBodyPose::CupEar
+                                   : phase == ParrotPhase::Playing ? HalfBodyPose::CheerUp
+                                                                   : HalfBodyPose::PointRight;
+    HalfBodyBehind(f, kHeadX, kHeadY, kHeadScale, body_pose);
+    CatHead(f, kHeadX, kHeadY, kHeadScale, emotion, Eyes::ByEmotion);
+    ParrotHat(f, choice, kHeadX, kHeadY - kHeadScale);
+    HalfBodyFront(f, kHeadX, kHeadY, kHeadScale, body_pose);
     DrawCardPlate(f, kCardX, kCardY, kCardW, kCardH, 26, 4, 4, 4);
     ParrotVoiceIcon(f, choice, kCx, kCy, phase == ParrotPhase::Ready ? 100 : 88);
     const char* parrot_tip =
