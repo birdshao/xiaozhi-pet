@@ -5,32 +5,42 @@
 // clear of the status corner boxes and clear of the outer highlight frame).
 
 void DrawGameAnswerCard(MonoFrame& f, int x, uint16_t art, uint8_t raw_stars,
-                        const char* title_zh = nullptr) {
+                        const char* title_zh = nullptr, bool selected = false) {
     const uint8_t stars = std::min<uint8_t>(raw_stars, 3);
-    if (stars == 3) {
-        // Full-star "gold" frame: thickened outer ring + crisp inner ring.
-        RoundRectRing(f, x, kGameCardY, kGameCardW, kGameCardH, 24, 6);
-        RoundRectRing(f, x + 9, kGameCardY + 9, kGameCardW - 18, kGameCardH - 18, 16, 3);
-    } else {
-        RoundRectRing(f, x, kGameCardY, kGameCardW, kGameCardH, 24, 5);
-    }
     const int cx = x + kGameCardW / 2;
+    if (selected) {
+        // Playdate-style elevated card with tactile bottom-right drop shadow + focus chevron.
+        DrawCardPlate(f, x, kGameCardY, kGameCardW, kGameCardH, 22, 4, 5, 5);
+        FillTriangle(f, cx - 9, 298, cx + 9, 298, cx, 305);
+    } else {
+        DrawCardPlate(f, x, kGameCardY, kGameCardW, kGameCardH, 22, 3);
+    }
+    if (stars == 3) {
+        // Full-star celebratory certificate mat strictly inside [x+4..x+233] x [312..463]:
+        // airy Bayer halftone shimmer band + delicate 2 px inner hairline (no triple heavy rings).
+        RoundRectShadeRing(f, x + 4, kGameCardY + 4, kGameCardW - 8, kGameCardH - 8, 18, 5, 6);
+        RoundRectRing(f, x + 9, kGameCardY + 9, kGameCardW - 18, kGameCardH - 18, 14, 2);
+    }
     if (title_zh && *title_zh != '\0') {
-        GameArtIcon(f, art, cx, kGameCardY + 67, 62);
-        // Stay strictly inside y in [436..454], clear of the 3-star inner ring at y=456..458.
+        GameArtIcon(f, art, cx, kGameCardY + 64, 58);
         const int w = MeasureZhTextWidth(title_zh, 2, ZhSize::Medium);
-        FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 128, w + 8, kZhMediumHeight + 1, 4, false);
-        DrawZhText(f, cx - w / 2, kGameCardY + 129, title_zh, true, 2, ZhSize::Medium);
+        if (selected) {
+            const int pill_w = std::min(kGameCardW - 24, std::max(w + 26, 88));
+            FillRoundRect(f, cx - pill_w / 2, kGameCardY + 123, pill_w, 26, 12, true);
+            DrawZhText(f, cx - w / 2, kGameCardY + 127, title_zh, false, 2, ZhSize::Medium);
+        } else {
+            FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 126, w + 8, kZhMediumHeight + 2, 4, false);
+            DrawZhText(f, cx - w / 2, kGameCardY + 127, title_zh, true, 2, ZhSize::Medium);
+        }
     } else {
         GameArtIcon(f, art, cx, kGameCardY + kGameCardH / 2, 72);
     }
     if (stars == 0) return;
-    // 1..3 crisp stars in the card's top-right corner (right-aligned), each
-    // on a white halo so it stays legible over large card pictures without
-    // touching the inner 3-star ring.
-    const int sy = kGameCardY + 26;
+    // 1..3 crisp stars in the card's top-right corner (right-aligned), each on a white halo
+    // strictly inside [x + 130, x + 238) x [308, 362) for 1..2 stars.
+    const int sy = kGameCardY + 24;
     for (uint8_t s = 0; s < stars; ++s) {
-        const int sx = x + kGameCardW - 28 - static_cast<int>(s) * 24;
+        const int sx = x + kGameCardW - 26 - static_cast<int>(s) * 22;
         Disk(f, sx, sy, 12, false);
         FilledStar(f, sx, sy, 10, true);
     }

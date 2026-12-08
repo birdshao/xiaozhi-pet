@@ -26,23 +26,30 @@ void EachSpot(uint16_t mask, uint8_t skip, Draw draw) {
     }
 }
 
-// Bath: a splash of mud per spot still on the face.
+// Bath: a splash of mud per spot still on the face, each with a white knockout halo
+// so mud stays crisp even when overlapping dark ear/forehead stripes.
 void MudSpots(MonoFrame& f, const CareView& c, int hx, int hy) {
     if (!c.variant) {
-        // Classic undated flow: show up to 3 cute mud spots disappearing as progress grows.
         static const int kClassicSpots[3][2] = {{-58, -32}, {62, 6}, {42, 46}};
         for (uint8_t i = c.progress; i < 3; ++i) {
             const int x = hx + kClassicSpots[i][0], y = hy + kClassicSpots[i][1];
+            Disk(f, x, y, 13, false);
+            Disk(f, x + 10, y - 6, 7, false);
             Disk(f, x, y, 10);
             Disk(f, x + 10, y - 6, 4);
+            Disk(f, x - 3, y - 3, 2, false);
         }
         return;
     }
     EachSpot(c.variant, c.progress, [&](uint8_t i) {
         const int x = hx + kMudSpots[i][0], y = hy + kMudSpots[i][1];
+        Disk(f, x, y, 14, false);
+        Disk(f, x + 11, y - 7, 8, false);
+        Disk(f, x - 9, y + 9, 7, false);
         Disk(f, x, y, 11);
         Disk(f, x + 11, y - 7, 5);
         Disk(f, x - 9, y + 9, 4);
+        Disk(f, x - 3, y - 3, 2, false);
     });
 }
 
@@ -94,8 +101,9 @@ void DrawBathTubScene(MonoFrame& f, const CareView& c) {
     for (const auto& fm : kFoam) Disk(f, fm[0], fm[1], fm[2] + 4);
     for (const auto& fm : kFoam) Disk(f, fm[0], fm[1], fm[2], false);
 
-    // Mini rubber ducky companion on the right side of the foam.
-    constexpr int kDx = 472, kDy = 218;
+    // Mini rubber ducky companion lifted cleanly above the foam rim with white base halo.
+    constexpr int kDx = 472, kDy = 213;
+    FillEllipse(f, kDx - 4, kDy + 14, 25, 17, false);
     Blob(f, kDx - 4, kDy + 14, 22, 14, 4);
     Blob(f, kDx + 10, kDy - 4, 13, 13, 4);
     FillTriangle(f, kDx + 20, kDy - 7, kDx + 32, kDy - 3, kDx + 20, kDy + 1);
@@ -216,32 +224,42 @@ void TickleBody(MonoFrame& f, const CareView& c, int hx, int hy) {
 
 void GrowthBehind(MonoFrame& f, uint8_t stage, int cx, int cy) {
     if (!stage || stage > 3) return;
-    // Longer ears: the same ear triangles with the tips a little higher.
-    const int longer = 6 + 4 * (stage - 1);
-    for (int side : {-1, 1})
-        FillTriangle(f, cx + side * 118, cy - 10, cx + side * 102, cy - 138 - longer, cx + side * 22,
-                     cy - 84);
-    // A fluffier tail: tufts along the outside of the curl.
-    const int tufts = 3 + stage;
-    for (int k = 0; k < tufts; ++k) {
-        const double a = (-50 + 120.0 * k / (tufts - 1)) * kPi / 180.0;  // clear of the rail
-        const int x = cx + 100 + static_cast<int>(std::lround((56 + 12) * std::cos(a)));
-        const int y = cy + 150 + static_cast<int>(std::lround((46 + 12) * std::sin(a)));
-        Disk(f, x, y, 7 + 2 * stage);
+    // Slightly taller rounded ears as TuanTuan grows.
+    const int longer = 5 + 4 * (stage - 1);
+    for (int side : {-1, 1}) {
+        const int tx = cx + side * 100, ty = cy - 134 - longer;
+        FillTriangle(f, cx + side * 118, cy - 10, tx, ty, cx + side * 22, cy - 84);
+        Disk(f, tx, ty + 3, 6);
     }
-    // Bigger (stage 2+): a soft fur fringe around the body.
+    // Smoothly fuller continuous tail contour (no bumpy blobs or dashed aura).
+    const int tail_outer = 24 + 4 * stage;
+    const int tail_inner = tail_outer - 12;
+    Arc(f, cx + 102, cy + 146, 58, 46, -58, 92, tail_outer);
+    Arc(f, cx + 102, cy + 146, 58, 46, -54, 88, tail_inner, false);
+    // Stage 2+: soft white-filled fluffy shoulder tufts with clean white knockout halo
+    // so the right tuft never merges into the curved tail contour.
     if (stage >= 2) {
-        for (int deg = 160; deg < 380; deg += 22)
-            Arc(f, cx, cy + 140, 104 + 10, 76 + 8, deg, deg + 12, 5);
+        for (int side : {-1, 1}) {
+            FillEllipse(f, cx + side * 98, cy + 124, 21, 17, false);
+            FillEllipse(f, cx + side * 92, cy + 146, 19, 16, false);
+            Blob(f, cx + side * 98, cy + 124, 17, 13, 5);
+            Blob(f, cx + side * 92, cy + 146, 15, 12, 5);
+        }
     }
 }
 
 void GrowthFront(MonoFrame& f, uint8_t stage, int cx, int cy) {
     if (stage < 3) return;
-    // Captain TuanTuan: a little star badge on the chest.
-    Disk(f, cx - 58, cy + 132, 20, false);
-    Ring(f, cx - 58, cy + 132, 20, 20, 4);
-    FilledStar(f, cx - 58, cy + 133, 14);
+    // Captain TuanTuan: neat star emblem with white knockout halo & tiny V-ribbon on chest.
+    const int bx = cx + 44, by = cy + 136;
+    FillTriangle(f, bx - 12, by + 12, bx - 4, by + 12, bx - 14, by + 30, false);
+    FillTriangle(f, bx + 12, by + 12, bx + 4, by + 12, bx + 14, by + 30, false);
+    Disk(f, bx, by, 21, false);
+    FillTriangle(f, bx - 10, by + 13, bx - 3, by + 13, bx - 11, by + 27);
+    FillTriangle(f, bx + 10, by + 13, bx + 3, by + 13, bx + 11, by + 27);
+    Disk(f, bx, by, 18, false);
+    Ring(f, bx, by, 18, 18, 4);
+    FilledStar(f, bx, by + 1, 12);
 }
 
 // ---- S4: "a lullaby?" after the diary: the moon is up ----

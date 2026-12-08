@@ -146,7 +146,7 @@ void ParrotHat(MonoFrame& f, uint8_t choice, int cx) {
 }
 
 void ParrotScene(MonoFrame& f, const GameView& g) {
-    constexpr int kCardX = 336, kCardY = 28, kCardW = 292, kCardH = 250, kCx = 482, kCy = 152;
+    constexpr int kCardX = 336, kCardY = 34, kCardW = 292, kCardH = 244, kCx = 482, kCy = 156;
     const auto phase = static_cast<ParrotPhase>(g.sa);
     const auto hint = static_cast<ParrotHint>(g.sb);
     const uint8_t choice = g.sc > 5 ? 0 : g.sc;
@@ -156,7 +156,7 @@ void ParrotScene(MonoFrame& f, const GameView& g) {
     constexpr int kHeadX = 150;
     CatHead(f, kHeadX, 172, 62, emotion, Eyes::ByEmotion);
     ParrotHat(f, choice, kHeadX);
-    RoundRectRing(f, kCardX, kCardY, kCardW, kCardH, 28, 6);
+    DrawCardPlate(f, kCardX, kCardY, kCardW, kCardH, 26, 4, 4, 4);
     ParrotVoiceIcon(f, choice, kCx, kCy, phase == ParrotPhase::Ready ? 100 : 88);
     const char* parrot_tip =
         phase == ParrotPhase::Recording ? "正在听说话 · 松手学舌"
