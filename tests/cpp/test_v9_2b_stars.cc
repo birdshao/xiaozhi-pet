@@ -393,9 +393,9 @@ void TestMenuStarsAndDrawing() {
     menu.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice));
     menu.SetGameStars([&care](uint16_t id) { return care.GameStars(id); });
 
-    // Top level (Today, Brain, Courses, ... and Album leaf): always 0 stars.
+    // Top level (Today, Brain, English, Courses, ... and Album leaf): always 0 stars.
     menu.Start(0);
-    for (int step = 0; step < 6; ++step) {
+    for (int step = 0; step < 7; ++step) {
         assert((menu.View().option_stars == std::array<uint8_t, 3>{0, 0, 0}));
         menu.Input(GameInput::Down, static_cast<uint32_t>(10 + step));
     }
@@ -414,7 +414,7 @@ void TestMenuStarsAndDrawing() {
     assert((brain_view.option_stars == std::array<uint8_t, 3>{1, 2, 3}));
 
     // Courses page: external course packs always show 0 stars.
-    menu.Start(300, 2);
+    menu.Start(300, 3);
     menu.Input(GameInput::Press, 310);
     assert(menu.Category() == ActivityCategory::Courses);
     assert((menu.View().option_stars == std::array<uint8_t, 3>{0, 0, 0}));

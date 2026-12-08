@@ -73,6 +73,92 @@ void MenuArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             FillRoundRect(f, cx - px_p(58), cy, 2 * px_p(58), p(78), p(10));
             FillRoundRect(f, cx - px_p(18), cy + p(24), 2 * px_p(18), p(54), p(6), false);
             break;
+        case MenuArt::English: {
+            // Bold storybook ABC flashcard blocks for level-1 "学英语" card!
+            const int cw = px_p(156), ch = p(148);
+            RoundRectRing(f, cx - cw / 2, cy - ch / 2, cw, ch, p(22), w + 1);
+            ShadeRect(f, cx - cw / 2 + w + 2, cy + p(26), cw - 2 * w - 4, ch / 2 - p(26) - w - 1, 4);
+            DrawEngLargeCentered(f, cx, cy - p(54), "ABC", true, 2);
+            Sparkle(f, cx - px_p(58), cy - p(54), p(14));
+            Sparkle(f, cx + px_p(60), cy + p(42), p(14));
+            break;
+        }
+        case MenuArt::EngAnimals: {
+            // Cute cat + top-right ABC badge with clean white separation from right ear
+            CatHead(f, cx - px_p(22), cy + p(14), r * 64 / 100, Emotion::Happy);
+            const int bx = cx + px_p(34), by = cy - p(84), bw = px_p(56), bh = std::max(26, p(46));
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, p(12), false);
+            FillRoundRect(f, bx, by, bw, bh, p(10), true);
+            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
+            break;
+        }
+        case MenuArt::EngFood: {
+            // Plump apple + ABC badge for "美味食物"
+            Blob(f, cx - px_p(18), cy + p(14), p(52), p(48), w + 1);
+            Stroke(f, cx - px_p(18), cy - p(34), cx - px_p(8), cy - p(62), w);
+            FillEllipse(f, cx + px_p(4), cy - p(50), p(18), p(10));
+            const int bx = cx + px_p(34), by = cy - p(84), bw = px_p(56), bh = std::max(26, p(46));
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, p(12), false);
+            FillRoundRect(f, bx, by, bw, bh, p(10), true);
+            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
+            break;
+        }
+        case MenuArt::EngVehicles: {
+            // Bold cute car silhouette + ABC badge for "交通工具"
+            FillRoundRect(f, cx - px_p(80), cy + p(4), px_p(134), p(44), p(14), true);
+            FillRoundRect(f, cx - px_p(56), cy - p(34), px_p(82), p(44), p(14), true);
+            FillRoundRect(f, cx - px_p(44), cy - p(24), px_p(26), p(24), p(6), false);
+            FillRoundRect(f, cx - px_p(10), cy - p(24), px_p(28), p(24), p(6), false);
+            Disk(f, cx - px_p(46), cy + p(50), p(19), true);
+            Disk(f, cx - px_p(46), cy + p(50), p(8), false);
+            Disk(f, cx + px_p(20), cy + p(50), p(19), true);
+            Disk(f, cx + px_p(20), cy + p(50), p(8), false);
+            const int bx = cx + px_p(34), by = cy - p(84), bw = px_p(56), bh = std::max(26, p(46));
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, p(12), false);
+            FillRoundRect(f, bx, by, bw, bh, p(10), true);
+            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
+            break;
+        }
+        case MenuArt::EngDaily: {
+            // Cozy umbrella + ABC badge for "日常物品"
+            const int ux = cx - px_p(18), uy = cy + p(8);
+            Arc(f, ux, uy, p(60), p(52), 180, 360, w + 2);
+            Stroke(f, ux - p(60), uy, ux + p(60), uy, w);
+            Stroke(f, ux, uy, ux, uy + p(54), w);
+            Arc(f, ux + p(12), uy + p(52), p(12), p(12), 0, 180, w);
+            const int bx = cx + px_p(34), by = cy - p(84), bw = px_p(56), bh = std::max(26, p(46));
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, p(12), false);
+            FillRoundRect(f, bx, by, bw, bh, p(10), true);
+            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
+            break;
+        }
+        case MenuArt::EngNature: {
+            // Smiling sun + ABC badge for "自然天气"
+            const int sx = cx - px_p(24), sy = cy + p(10);
+            Blob(f, sx, sy, p(34), p(34), w);
+            for (int a = 0; a < 360; a += 45) {
+                const double rad = a * kPi / 180.0;
+                Stroke(f, sx + static_cast<int>(std::lround(p(42) * std::cos(rad))),
+                       sy + static_cast<int>(std::lround(p(42) * std::sin(rad))),
+                       sx + static_cast<int>(std::lround(p(60) * std::cos(rad))),
+                       sy + static_cast<int>(std::lround(p(60) * std::sin(rad))), std::max(3, w - 1));
+            }
+            const int bx = cx + px_p(34), by = cy - p(84), bw = px_p(56), bh = std::max(26, p(46));
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, p(12), false);
+            FillRoundRect(f, bx, by, bw, bh, p(10), true);
+            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
+            break;
+        }
+        case MenuArt::EngNumShape: {
+            // Bold "123" + star + ABC badge for "数字形状"
+            DrawEngLargeCentered(f, cx - px_p(14), cy - p(6), "123", true, 1);
+            FilledStar(f, cx - px_p(54), cy - p(48), p(20), true);
+            const int bx = cx + px_p(34), by = cy - p(84), bw = px_p(56), bh = std::max(26, p(46));
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, p(12), false);
+            FillRoundRect(f, bx, by, bw, bh, p(10), true);
+            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
+            break;
+        }
     }
 }
 
@@ -167,6 +253,13 @@ const char* MenuEntryCardTitle(uint16_t art) {
         case static_cast<uint16_t>(MenuArt::Move): return "动一动";
         case static_cast<uint16_t>(MenuArt::Sound): return "听声音";
         case static_cast<uint16_t>(MenuArt::Courses): return "小课堂";
+        case static_cast<uint16_t>(MenuArt::English): return "学英语";
+        case static_cast<uint16_t>(MenuArt::EngAnimals): return "动物朋友";
+        case static_cast<uint16_t>(MenuArt::EngFood): return "美味食物";
+        case static_cast<uint16_t>(MenuArt::EngVehicles): return "交通工具";
+        case static_cast<uint16_t>(MenuArt::EngDaily): return "日常物品";
+        case static_cast<uint16_t>(MenuArt::EngNature): return "自然天气";
+        case static_cast<uint16_t>(MenuArt::EngNumShape): return "数字形状";
         case static_cast<uint16_t>(CareArt::Sticker): return "贴纸册";
         case static_cast<uint16_t>(MenuArt::Replay): return "再玩一次";
         case static_cast<uint16_t>(MenuArt::Home): return "回主页";

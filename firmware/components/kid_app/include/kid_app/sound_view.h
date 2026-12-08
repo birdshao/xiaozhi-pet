@@ -29,7 +29,7 @@ constexpr bool SoundArtValid(uint16_t id) { return id >= 701 && id <= 712; }
 
 // GameView::sound values.
 constexpr uint8_t kSoundParrot = 1, kSoundSongs = 2, kSoundBrush = 3, kSoundWash = 4,
-                  kSoundRhythm = 5;
+                  kSoundRhythm = 5, kSoundEnglish = 6;
 
 // What each field means (the scene code and these builders share this table):
 //   parrot  sa = ParrotPhase, sb = ParrotHint, sc = choice (voice 0..4, 5 = home)

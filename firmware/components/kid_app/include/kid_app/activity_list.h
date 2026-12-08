@@ -47,10 +47,16 @@ enum class GameChoice : uint8_t {
     // V10 cognitive, math, logic, emotion & daily safety card games (56..63, memory ids 60..67).
     AddSub = 56, CountCompare = 57, OddOneOut = 58, HalfMatch = 59,
     SequenceNext = 60, WhereIsIt = 61, EmotionMatch = 62, DailySafety = 63,
+    // English picture-audio flashcards & per-category quiz (64..69, memory ids 70..75).
+    EngAnimals = 64, EngFood = 65, EngVehicles = 66,
+    EngDaily = 67, EngNature = 68, EngNumShape = 69,
 };
 
 constexpr bool IsSoundGuessChoice(GameChoice choice) {
     return choice >= GameChoice::SoundAnimals && choice <= GameChoice::SoundHome;
+}
+constexpr bool IsEnglishChoice(GameChoice choice) {
+    return choice >= GameChoice::EngAnimals && choice <= GameChoice::EngNumShape;
 }
 
 enum class ActivityGroup : uint8_t { Play, Care };
@@ -60,7 +66,7 @@ enum class ActivityNeeds : uint8_t { None, Motion, Mic };
 // listed on (Care rows: None). Today is the virtual first page, the games
 // recommend picks (activity_recommend.h): no row belongs to it. Album is a
 // page of one: its card opens the sticker album directly.
-enum class ActivityCategory : uint8_t { None, Today, Brain, Move, Sound, Album, Courses };
+enum class ActivityCategory : uint8_t { None, Today, Brain, Move, Sound, Album, Courses, English };
 
 constexpr const char* ActivityCategoryName(ActivityCategory c) {
     switch (c) {
@@ -70,17 +76,23 @@ constexpr const char* ActivityCategoryName(ActivityCategory c) {
         case ActivityCategory::Sound: return "sound";
         case ActivityCategory::Album: return "album";
         case ActivityCategory::Courses: return "courses";
+        case ActivityCategory::English: return "english";
         case ActivityCategory::None: break;
     }
     return "none";
 }
 
 // Menu card pictures drawn by menu_draw.inc next to the other game pictures.
+// Note: 210..249 is reserved exclusively for ActionHint badges (action_guide.h).
 enum class MenuArt : uint16_t {
     Today = 201, Brain = 202, Move = 203, Sound = 204, Courses = 205, Envelope = 206,
-    Replay = 207, Home = 208,
+    Replay = 207, Home = 208, English = 209,
+    EngAnimals = 250, EngFood = 251, EngVehicles = 252,
+    EngDaily = 253, EngNature = 254, EngNumShape = 255,
 };
-constexpr bool MenuArtValid(uint16_t id) { return id >= 201 && id <= 208; }
+constexpr bool MenuArtValid(uint16_t id) {
+    return (id >= 201 && id <= 209) || (id >= 250 && id <= 255);
+}
 
 // Picture id ranges (one per session, docs/V8_CARE_AND_GROWTH.md §5):
 //   1..99 GameArt (KPG1 catalogue)   101..199 MicArt (V4-08)
@@ -208,6 +220,19 @@ constexpr Activity kActivities[] = {
      ActivityNeeds::None, "sequence_next", ActivityCategory::Brain},
     {GameChoice::AddSub, ActivityGroup::Play, PlayAddSubArt(2, false, 1, 0),
      ActivityNeeds::None, "add_sub", ActivityCategory::Brain},
+    // Categorized English picture-audio flashcards & listen-and-pick quiz (64..69).
+    {GameChoice::EngAnimals, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngAnimals),
+     ActivityNeeds::None, "eng_animals", ActivityCategory::English},
+    {GameChoice::EngFood, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngFood),
+     ActivityNeeds::None, "eng_food", ActivityCategory::English},
+    {GameChoice::EngVehicles, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngVehicles),
+     ActivityNeeds::None, "eng_vehicles", ActivityCategory::English},
+    {GameChoice::EngDaily, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngDaily),
+     ActivityNeeds::None, "eng_daily", ActivityCategory::English},
+    {GameChoice::EngNature, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngNature),
+     ActivityNeeds::None, "eng_nature", ActivityCategory::English},
+    {GameChoice::EngNumShape, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngNumShape),
+     ActivityNeeds::None, "eng_num_shape", ActivityCategory::English},
     // ---- other sessions: append Play rows above this line ----
     {GameChoice::Feed, ActivityGroup::Care, static_cast<uint16_t>(CareArt::Fish),
      ActivityNeeds::None, "feed"},

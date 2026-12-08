@@ -1,5 +1,7 @@
 #include "kid_app/refresh_planner.h"
 
+#include "kid_app/sound_view.h"
+
 #include <cassert>
 #include <iostream>
 
@@ -12,7 +14,10 @@ int main() {
     const SceneModel page1{SceneKind::Reader, Emotion::Curious, 1, 1};
     const SceneModel page2{SceneKind::Reader, Emotion::Curious, 2, 1};
 
-    static_assert(RefreshPlanner::kDefaultSoftPartials == 40, "5x the V2 budget of 8");
+    static_assert(RefreshPlanner::kDefaultSoftPartials == 12,
+                  "optically calibrated soft cleanup cadence");
+    static_assert(RefreshPlanner::kDefaultHardPartials == 24,
+                  "optically calibrated hard full-refresh ceiling");
     static_assert(RefreshPlanner::kDefaultHardPartials > RefreshPlanner::kDefaultSoftPartials,
                   "hard budget above soft");
 
@@ -187,6 +192,46 @@ int main() {
         planner.Completed(home_story, RefreshMode::Full, true);
         planner.ForceFull();
         assert(planner.Plan(home_feed) == RefreshMode::Full);
+    }
+
+    // English flashcard sub-mode transitions force clean full refresh, and
+    // full-card flips carry weighted cost (kHeavyPartialCost = 2) vs +1 for
+    // toggling the Chinese meaning pill.
+    {
+        RefreshPlanner planner;
+        SceneModel menu{SceneKind::Game};
+        menu.game.option_count = 3;
+        planner.Completed(menu, RefreshMode::Full, true);
+
+        SceneModel card0{SceneKind::Game};
+        card0.game.sound = kSoundEnglish;
+        card0.game.sa = 1;
+        card0.game.sb = 0;
+        card0.game.sc = 0;
+        assert(planner.Plan(card0) == RefreshMode::Full);
+        planner.Completed(card0, RefreshMode::Full, true);
+
+        // Toggle Chinese pill on same card: cost = 1.
+        SceneModel card0_zh = card0;
+        card0_zh.game.sc = 1;
+        assert(planner.Plan(card0_zh) == RefreshMode::Partial);
+        planner.Completed(card0_zh, RefreshMode::Partial, true);
+        assert(planner.PetPartials() == 1 && planner.RailPartials() == 1);
+
+        // Flip to next flashcard: cost = 2.
+        SceneModel card1 = card0;
+        card1.game.sb = 1;
+        card1.game.sc = 0;
+        assert(planner.Plan(card1) == RefreshMode::Partial);
+        planner.Completed(card1, RefreshMode::Partial, true);
+        assert(planner.PetPartials() == 3 && planner.RailPartials() == 3);
+
+        // Entering Quiz sub-mode from Browse forces clean full refresh.
+        SceneModel quiz{SceneKind::Game};
+        quiz.game.rounds = 3;
+        quiz.game.round = 1;
+        quiz.game.option_count = 3;
+        assert(planner.Plan(quiz) == RefreshMode::Full);
     }
 
     std::cout << "PASS: refresh planner keeps per-region budgets and defers cleanup\n";

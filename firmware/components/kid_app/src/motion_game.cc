@@ -45,6 +45,12 @@ uint16_t GameMemoryIdOfChoice(GameChoice choice) {
         case GameChoice::SoundMusic: return 42;
         case GameChoice::SoundHome: return 43;
         case GameChoice::RhythmBand: return 44;
+        case GameChoice::EngAnimals: return 70;
+        case GameChoice::EngFood: return 71;
+        case GameChoice::EngVehicles: return 72;
+        case GameChoice::EngDaily: return 73;
+        case GameChoice::EngNature: return 74;
+        case GameChoice::EngNumShape: return 75;
         default: break;
     }
     if (GameChoiceIsPlay(choice)) {
@@ -243,7 +249,8 @@ GameView MotionGameSession::View() const {
 namespace {
 // Level one, in card order (today's pick first, when there is one).
 constexpr ActivityCategory kTopPages[] = {ActivityCategory::Today, ActivityCategory::Brain,
-                                          ActivityCategory::Courses, ActivityCategory::Move, ActivityCategory::Sound,
+                                          ActivityCategory::English, ActivityCategory::Courses,
+                                          ActivityCategory::Move, ActivityCategory::Sound,
                                           ActivityCategory::Album};
 constexpr uint8_t kTopPageCount = sizeof(kTopPages) / sizeof(kTopPages[0]);
 
@@ -251,6 +258,7 @@ uint16_t PageArt(ActivityCategory page) {
     switch (page) {
         case ActivityCategory::Today: return static_cast<uint16_t>(MenuArt::Today);
         case ActivityCategory::Brain: return static_cast<uint16_t>(MenuArt::Brain);
+        case ActivityCategory::English: return static_cast<uint16_t>(MenuArt::English);
         case ActivityCategory::Move: return static_cast<uint16_t>(MenuArt::Move);
         case ActivityCategory::Sound: return static_cast<uint16_t>(MenuArt::Sound);
         case ActivityCategory::Courses: return static_cast<uint16_t>(MenuArt::Courses);

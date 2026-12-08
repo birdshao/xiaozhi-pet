@@ -313,6 +313,8 @@ def extract_cpp_non_ascii_strings(src_dir: Path) -> list[str]:
         src_dir / "rhythm_draw.inc",
         src_dir / "sound_draw_v9.inc",
         src_dir / "shelf_draw.inc",
+        src_dir / "english_draw.inc",
+        src_dir.parent / "include" / "kid_app" / "english_cards.h",
     ]
     found: list[str] = []
     for path in target_files:
