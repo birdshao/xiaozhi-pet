@@ -108,6 +108,20 @@ def patch_audio_cc(source: str) -> str:
         "    playback_drained_notified_ = false;\n"
         "    audio_decode_queue_.push_back(std::move(packet));",
         "server voice PCM preemption at packet ingress")
+    if "void AudioService::EnableDeviceAec(bool enable)" in source:
+        source = once(
+            source,
+            'void AudioService::EnableDeviceAec(bool enable) {\n'
+            '    ESP_LOGI(TAG, "%s device AEC", enable ? "Enabling" : "Disabling");\n'
+            '    device_aec_enabled_ = enable;',
+            'void AudioService::EnableDeviceAec(bool enable) {\n'
+            '    ESP_LOGI(TAG, "%s device AEC", enable ? "Enabling" : "Disabling");\n'
+            '    device_aec_enabled_ = enable;\n'
+            '    if (codec_ != nullptr && codec_->input_reference()) {\n'
+            '        codec_->SetInputGain(enable ? 12.0f : 30.0f);\n'
+            '    }',
+            "AudioService speaking AEC mic headroom",
+        )
     return source
 
 
@@ -177,7 +191,7 @@ def patch_afe_engine_cc(source: str) -> str:
     source = once(source,
         "    afe_config->aec_mode = AEC_MODE_FD_LOW_COST;\n"
         "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;",
-        "    afe_config->aec_mode = AEC_MODE_SR_LOW_COST;\n"
+        "    afe_config->aec_mode = AEC_MODE_SR_HIGH_PERF;\n"
         "    afe_config->aec_filter_length = 5;\n"
         "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_NORMAL;",
         "AfeAudioEngine SR AEC config")
@@ -187,4 +201,68 @@ def patch_afe_engine_cc(source: str) -> str:
         "        const bool enable_aec = device_aec_enabled_.load() &&\n"
         "                                ((bits & kWakeWordEnabled) || (bits & kVoiceProcessingEnabled));",
         "AfeAudioEngine speaking-only AEC gate")
+    if "custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));" in source:
+        source = once(
+            source,
+            "    if (wake_detector_ == WakeDetector::kMultiNet) {\n"
+            "        custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));\n"
+            "        return;\n"
+            "    }",
+            "    if (wake_detector_ == WakeDetector::kMultiNet) {\n"
+            "        static bool was_aec = false;\n"
+            "        static size_t aec_out_n = 0;\n"
+            "        static int32_t aec_out_pk = 0;\n"
+            "        static int32_t aec_boost_pk = 0;\n"
+            "        static uint64_t aec_out_sq = 0;\n"
+            "        const bool now_aec = device_aec_enabled_.load();\n"
+            "        if (now_aec != was_aec) {\n"
+            "            was_aec = now_aec;\n"
+            "            aec_out_n = 0;\n"
+            "            aec_out_pk = 0;\n"
+            "            aec_boost_pk = 0;\n"
+            "            aec_out_sq = 0;\n"
+            "        }\n"
+            "        const size_t samples = result->data_size / sizeof(int16_t);\n"
+            "        if (now_aec && samples > 0) {\n"
+            "            int16_t boosted[512];\n"
+            "            size_t offset = 0;\n"
+            "            while (offset < samples) {\n"
+            "                const size_t chunk = (samples - offset > 512) ? 512 : (samples - offset);\n"
+            "                for (size_t i = 0; i < chunk; ++i) {\n"
+            "                    const int32_t raw = static_cast<int32_t>(result->data[offset + i]);\n"
+            "                    const int32_t araw = raw < 0 ? -raw : raw;\n"
+            "                    if (araw > aec_out_pk) aec_out_pk = araw;\n"
+            "                    aec_out_sq += static_cast<uint64_t>(araw) * static_cast<uint64_t>(araw);\n"
+            "                    int32_t v = raw * 16;\n"
+            "                    if (v > 32767) v = 32767;\n"
+            "                    if (v < -32768) v = -32768;\n"
+            "                    const int32_t av = v < 0 ? -v : v;\n"
+            "                    if (av > aec_boost_pk) aec_boost_pk = av;\n"
+            "                    boosted[i] = static_cast<int16_t>(v);\n"
+            "                }\n"
+            "                custom_wake_word_->FeedMono(boosted, chunk);\n"
+            "                aec_out_n += chunk;\n"
+            "                offset += chunk;\n"
+            "            }\n"
+            "            if (aec_out_n >= 16000) {\n"
+            "                const unsigned out_rms = static_cast<unsigned>(\n"
+            "                    __builtin_sqrtf(static_cast<float>(aec_out_sq) / static_cast<float>(aec_out_n)));\n"
+            "                ESP_LOGI(TAG, \"PET_AEC_OUT out_pk=%d out_rms=%u boost_pk=%d\",\n"
+            "                         static_cast<int>(aec_out_pk), out_rms, static_cast<int>(aec_boost_pk));\n"
+            "                aec_out_n = 0;\n"
+            "                aec_out_pk = 0;\n"
+            "                aec_boost_pk = 0;\n"
+            "                aec_out_sq = 0;\n"
+            "            }\n"
+            "        } else {\n"
+            "            aec_out_n = 0;\n"
+            "            aec_out_pk = 0;\n"
+            "            aec_boost_pk = 0;\n"
+            "            aec_out_sq = 0;\n"
+            "            custom_wake_word_->FeedMono(result->data, samples);\n"
+            "        }\n"
+            "        return;\n"
+            "    }",
+            "AfeAudioEngine post-AEC MultiNet makeup gain",
+        )
     return source

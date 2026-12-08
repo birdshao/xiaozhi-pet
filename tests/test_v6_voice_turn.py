@@ -18,7 +18,13 @@ from fastapi.testclient import TestClient
 
 from services.pet_learning.api import create_app
 from services.pet_learning.config import Settings
-from services.pet_learning.intent import ACTIONS, match_fixed, normalize_speech
+from services.pet_learning.intent import (
+    ACTIONS,
+    match_fixed,
+    match_goodbye,
+    match_social,
+    normalize_speech,
+)
 from services.pet_learning.store import PetStore
 from services.pet_learning.voice import ContextCache
 
@@ -185,10 +191,20 @@ class WakeAndAliasTests(VoiceBase):
 
     def test_confirmed_misrecognitions_hit_commands(self):
         for phrase, action in (("团睡觉", "SLEEP_REQUEST"), ("打开书下", "OPEN_READER"),
+                               ("团讲个笑话", "TELL_JOKE"), ("团讲故事", "OPEN_READER"),
                                ("书架", "OPEN_READER"), ("打开书架", "OPEN_READER"),
                                ("去书架。", "OPEN_READER"), ("看书架", "OPEN_READER")):
             data = self.say(phrase)
             self.assertEqual((data["kind"], data["action"]), ("local_command", action), phrase)
+        self.assertEqual(match_fixed("团现在几点了").reason, "tell_time")
+        self.assertEqual(match_social("团好可爱")[0], "social_affection")
+        self.assertEqual(match_social("团团好可")[0], "social_affection")
+        self.assertEqual(match_social("团团你在干什么")[0], "social_status")
+        self.assertEqual(match_social("团你在干什么")[0], "social_status")
+        self.assertEqual(match_social("团团你在干嘛")[0], "social_status")
+        self.assertIsNotNone(match_goodbye("团拜拜"))
+        self.assertIsNotNone(match_goodbye("团团下次再聊"))
+        self.assertIsNotNone(match_goodbye("团下次再聊"))
 
     def test_how_many_times_is_not_the_battery(self):
         # "还有多少遍" is a plausible real question (brushing, games): never answer it with the battery.

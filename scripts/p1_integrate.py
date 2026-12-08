@@ -904,88 +904,150 @@ BOARD_WORKER = r'''
         uint32_t at_ms;
     };
 
-    // Single-ES8311 clock-synchronous software playback reference for ESP-SR
-    // AFE AEC ("MR": channel 0 = mic, channel 1 = recent TX PCM). Ring buffer
-    // lives in PSRAM so internal SRAM headroom is untouched.
+    // Single-ES8311 hardware-synchronous DACL+ADC loopback for ESP-SR AFE AEC
+    // ("MR": channel 0 = mic, channel 1 = ES8311 internal DACL reference via
+    // REG44=0x48 on stereo I2S RX). During Speaking/Notifying, analog PGA
+    // REG14 ducks 30 dB -> 12 dB (0x1A -> 0x14) and digital ADC scale REG16
+    // ducks 30 dB -> 24 dB (0x05 -> 0x04) for -24 dB linear headroom.
     class SoftRefEs8311AudioCodec : public Es8311AudioCodec {
     public:
         using Es8311AudioCodec::Es8311AudioCodec;
 
-        void InitSoftRef() {
-            if (!ref_ring_) {
-                ref_ring_ = static_cast<int16_t*>(
-                    heap_caps_calloc(kRefCap, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-                if (!ref_ring_) {
-                    ref_ring_ = static_cast<int16_t*>(calloc(kRefCap, sizeof(int16_t)));
-                }
+        void InitSoftRef(void* i2c_bus = nullptr) {
+            if (i2c_bus && !gain_ctrl_) {
+                audio_codec_i2c_cfg_t i2c_cfg = {
+                    .port = I2C_NUM_0,
+                    .addr = AUDIO_CODEC_ES8311_ADDR,
+                    .bus_handle = i2c_bus,
+                };
+                gain_ctrl_ = audio_codec_new_i2c_ctrl(&i2c_cfg);
             }
-            if (ref_ring_) {
-                input_reference_ = true;
-                input_channels_ = 2;
-                ESP_LOGI(TAG, "PET_SOFT_AEC_REF enabled cap=%u", static_cast<unsigned>(kRefCap));
+            input_reference_ = (gain_ctrl_ != nullptr);
+            input_channels_ = input_reference_ ? 2 : 1;
+            input_gain_ = 30.0f;
+            ESP_LOGI(TAG, "PET_SOFT_AEC_REF mode=hw_dacl_adc ctrl=%d",
+                     gain_ctrl_ != nullptr ? 1 : 0);
+        }
+
+        void SetInputGain(float gain) override {
+            AudioCodec::SetInputGain(gain);
+            const bool duck = (gain < 24.0f);
+            const bool changed = (aec_active_.exchange(duck) != duck);
+            if (changed) {
+                aec_stat_reset_.store(true);
             }
+            std::lock_guard<std::mutex> lock(hw_mutex_);
+            ApplyMicGainLocked(duck, changed);
         }
 
         void EnableInput(bool enable) override {
-            if (!enable || !input_enabled_) ClearRef();
+            std::lock_guard<std::mutex> lock(hw_mutex_);
+            const bool was_open = input_enabled_ || output_enabled_;
             Es8311AudioCodec::EnableInput(enable);
+            const bool now_open = input_enabled_ || output_enabled_;
+            if (!was_open && now_open && input_reference_) {
+                ConfigureHardwareLoopbackLocked();
+                ApplyMicGainLocked(aec_active_.load(), false);
+            } else if (enable) {
+                ApplyMicGainLocked(aec_active_.load(), false);
+            }
         }
 
         void EnableOutput(bool enable) override {
-            if (!enable) ClearRef();
+            std::lock_guard<std::mutex> lock(hw_mutex_);
+            const bool was_open = input_enabled_ || output_enabled_;
             Es8311AudioCodec::EnableOutput(enable);
-        }
-
-        void OutputData(std::vector<int16_t>& data) override {
-            Es8311AudioCodec::OutputData(data);
-            if (!ref_ring_ || !input_reference_ || !input_enabled_ || data.empty()) return;
-            std::lock_guard<std::mutex> lock(ref_mutex_);
-            for (int16_t s : data) {
-                if (ref_count_ == kRefCap) {
-                    ref_head_ = (ref_head_ + 1) % kRefCap;
-                    --ref_count_;
-                }
-                ref_ring_[(ref_head_ + ref_count_) % kRefCap] = static_cast<int16_t>(s >> 1);
-                ++ref_count_;
+            const bool now_open = input_enabled_ || output_enabled_;
+            if (!was_open && now_open && input_reference_) {
+                ConfigureHardwareLoopbackLocked();
+                ApplyMicGainLocked(aec_active_.load(), false);
             }
         }
 
         bool InputData(std::vector<int16_t>& data) override {
-            if (!ref_ring_ || !input_reference_ || input_channels_ != 2) {
+            if (!input_reference_ || input_channels_ != 2) {
                 return Es8311AudioCodec::InputData(data);
             }
+            if (!Es8311AudioCodec::InputData(data)) return false;
             const size_t frames = data.size() / 2;
-            if (frames == 0) return false;
-            mono_scratch_.resize(frames);
-            if (!Es8311AudioCodec::InputData(mono_scratch_)) return false;
-            data.resize(frames * 2);
-            std::lock_guard<std::mutex> lock(ref_mutex_);
+            const bool use_ref = aec_active_.load();
+            if (aec_stat_reset_.exchange(false)) {
+                stat_frames_ = 0;
+                stat_mic_pk_ = 0;
+                stat_ref_pk_ = 0;
+                stat_mic_sq_ = 0;
+                stat_ref_sq_ = 0;
+            }
             for (size_t i = 0; i < frames; ++i) {
-                int16_t ref = 0;
-                if (ref_count_ > 0) {
-                    ref = ref_ring_[ref_head_];
-                    ref_head_ = (ref_head_ + 1) % kRefCap;
-                    --ref_count_;
+                const int16_t dac_ref = static_cast<int16_t>(data[2 * i] >> 3);
+                const int16_t mic_val = data[2 * i + 1];
+                data[2 * i] = mic_val;
+                data[2 * i + 1] = use_ref ? dac_ref : 0;
+                if (use_ref) {
+                    const int32_t m = mic_val < 0 ? -static_cast<int32_t>(mic_val) : static_cast<int32_t>(mic_val);
+                    const int32_t r = dac_ref < 0 ? -static_cast<int32_t>(dac_ref) : static_cast<int32_t>(dac_ref);
+                    if (m > stat_mic_pk_) stat_mic_pk_ = m;
+                    if (r > stat_ref_pk_) stat_ref_pk_ = r;
+                    stat_mic_sq_ += static_cast<uint64_t>(m) * static_cast<uint64_t>(m);
+                    stat_ref_sq_ += static_cast<uint64_t>(r) * static_cast<uint64_t>(r);
+                    ++stat_frames_;
                 }
-                data[2 * i] = mono_scratch_[i];
-                data[2 * i + 1] = ref;
+            }
+            if (use_ref && stat_frames_ >= 24000) {
+                const unsigned mic_rms = static_cast<unsigned>(
+                    __builtin_sqrtf(static_cast<float>(stat_mic_sq_) / static_cast<float>(stat_frames_)));
+                const unsigned ref_rms = static_cast<unsigned>(
+                    __builtin_sqrtf(static_cast<float>(stat_ref_sq_) / static_cast<float>(stat_frames_)));
+                ESP_LOGI(TAG, "PET_AEC_IN mic_pk=%d mic_rms=%u ref_pk=%d ref_rms=%u",
+                         static_cast<int>(stat_mic_pk_), mic_rms,
+                         static_cast<int>(stat_ref_pk_), ref_rms);
+                stat_frames_ = 0;
+                stat_mic_pk_ = 0;
+                stat_ref_pk_ = 0;
+                stat_mic_sq_ = 0;
+                stat_ref_sq_ = 0;
             }
             return true;
         }
 
-        void ClearRef() {
-            std::lock_guard<std::mutex> lock(ref_mutex_);
-            ref_head_ = 0;
-            ref_count_ = 0;
+    private:
+        void ConfigureHardwareLoopbackLocked() {
+            if (gain_ctrl_) {
+                uint8_t reg44 = 0x48;  // ES8311 ADCDATSEL=4: Left=DACL, Right=ADC
+                gain_ctrl_->write_reg(gain_ctrl_, 0x44, 1, &reg44, 1);
+            }
+            if (rx_handle_) {
+                i2s_channel_disable(rx_handle_);
+                i2s_std_slot_config_t rx_slot = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(
+                    I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+                rx_slot.slot_mask = I2S_STD_SLOT_BOTH;
+                const esp_err_t err = i2s_channel_reconfig_std_slot(rx_handle_, &rx_slot);
+                i2s_channel_enable(rx_handle_);
+                ESP_LOGI(TAG, "PET_HW_AEC_LOOPBACK reg44=0x48 err=%d", static_cast<int>(err));
+            }
         }
 
-    private:
-        static constexpr size_t kRefCap = 4800;  // 200 ms @ 24 kHz
-        std::mutex ref_mutex_;
-        int16_t* ref_ring_ = nullptr;
-        size_t ref_head_ = 0;
-        size_t ref_count_ = 0;
-        std::vector<int16_t> mono_scratch_;
+        void ApplyMicGainLocked(bool duck, bool log_change) {
+            uint8_t reg14 = duck ? 0x14 : 0x1A;  // LINSEL=MIC1P/N + analog PGA 12 dB : 30 dB
+            uint8_t reg16 = duck ? 0x04 : 0x05;  // ADC digital scale 24 dB : 30 dB
+            if (log_change) {
+                ESP_LOGI(TAG, "PET_SOFT_AEC_GAIN db=%d reg14=0x%02x reg16=0x%02x",
+                         duck ? 12 : 30, reg14, reg16);
+            }
+            if (!gain_ctrl_ || (!input_enabled_ && !output_enabled_)) return;
+            gain_ctrl_->write_reg(gain_ctrl_, 0x14, 1, &reg14, 1);
+            gain_ctrl_->write_reg(gain_ctrl_, 0x16, 1, &reg16, 1);
+        }
+
+        std::mutex hw_mutex_;
+        const audio_codec_ctrl_if_t* gain_ctrl_ = nullptr;
+        std::atomic<bool> aec_active_{false};
+        std::atomic<bool> aec_stat_reset_{false};
+        size_t stat_frames_ = 0;
+        int32_t stat_mic_pk_ = 0;
+        int32_t stat_ref_pk_ = 0;
+        uint64_t stat_mic_sq_ = 0;
+        uint64_t stat_ref_sq_ = 0;
     };
 
     static uint32_t NowMs() {
@@ -7884,7 +7946,7 @@ def patch_board(text: str) -> str:
             "            AUDIO_I2S_GPIO_DIN, AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR);\n"
             "        static bool soft_ref_ready = false;\n"
             "        if (!soft_ref_ready) {\n"
-            "            audio_codec.InitSoftRef();\n"
+            "            audio_codec.InitSoftRef(i2c_bus_);\n"
             "            soft_ref_ready = true;\n"
             "        }\n"
             "        return &audio_codec;",
