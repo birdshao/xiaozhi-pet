@@ -746,6 +746,87 @@ class GlmProviderTests(unittest.TestCase):
             s = Settings.load(env_file="nonexistent.env")
             self.assertEqual(s.glm_api_key, explicit)
 
+    def test_glm_provider_includes_multi_turn_history_in_messages(self):
+        seen = []
+
+        def handler(request):
+            seen.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "长颈鹿吃树叶。"}}]})
+
+        self.provider(handler).complete(
+            "SYS", "那长颈鹿呢", [],
+            history=(("大象喜欢吃什么", "大象喜欢吃草和水果。"),),
+        )
+        self.assertEqual(seen[0]["messages"], [
+            {"role": "system", "content": "SYS"},
+            {"role": "user", "content": "大象喜欢吃什么"},
+            {"role": "assistant", "content": "大象喜欢吃草和水果。"},
+            {"role": "user", "content": "那长颈鹿呢"},
+        ])
+
+
+class MultiTurnMemoryTests(ChatBase):
+    def setUp(self):
+        super().setUp()
+        self.enable()
+
+    def test_followup_carries_prior_turns_and_caps_at_four(self):
+        for i in range(6):
+            self.provider.script(ChatReply(text=f"回答第{i}句。"))
+            self.say(f"问题第{i}句")
+        self.assertEqual(self.provider.histories[0], ())
+        self.assertEqual(self.provider.histories[1], (("问题第0句", "回答第0句。"),))
+        self.assertEqual(len(self.provider.histories[5]), open_chat.HISTORY_MAX_TURNS)
+        self.assertEqual(self.provider.histories[5][0], ("问题第1句", "回答第1句。"))
+        self.assertEqual(self.provider.histories[5][-1], ("问题第4句", "回答第4句。"))
+
+    def test_history_expires_after_ttl_and_clears_on_goodbye_quiet_and_disable(self):
+        self.provider.script(ChatReply(text="大象爱吃草。"), ChatReply(text="长颈鹿爱吃树叶。"))
+        self.say("大象吃什么")
+        self.now += 181
+        self.say("那长颈鹿呢")
+        self.assertEqual(self.provider.histories[-1], ())
+
+        # Goodbye clears immediately
+        self.say("拜拜")
+        self.provider.script(ChatReply(text="新的话题。"))
+        self.say("小猫吃什么")
+        self.assertEqual(self.provider.histories[-1], ())
+
+        # Quiet hours clears immediately
+        with patch.object(self.app.state.pet_store, "snapshot", return_value={"quiet": True}):
+            self.assertEqual(self.say("天上有什么")["reason"], "quiet_hours")
+        self.provider.script(ChatReply(text="太阳和月亮。"))
+        self.say("天上有什么")
+        self.assertEqual(self.provider.histories[-1], ())
+
+        # Turning open_chat off clears history
+        view = self.policy_view()
+        self.parent("PUT", f"{BASE_URL}/policy", json={"base_rev": view["rev"], "open_chat": False})
+        self.say("随便问一句")
+        self.enable()
+        self.provider.script(ChatReply(text="重启话题。"))
+        self.say("继续聊吗")
+        self.assertEqual(self.provider.histories[-1], ())
+
+    def test_blocked_and_errored_turns_never_enter_history_or_db(self):
+        self.provider.script(
+            ChatReply(text="大象喜欢吃水果。"),
+            ChatReply(text="你家住在哪里呀？"),
+            ProviderError("timeout"),
+            ChatReply(text="长颈鹿喜欢吃树叶。"),
+        )
+        self.say("大象吃什么")
+        self.say("我家电话是13812345678")
+        self.say("秘密话题")
+        self.say("超时的提问")
+        self.say("那长颈鹿呢")
+        self.assertEqual(self.provider.histories[-1], (("大象吃什么", "大象喜欢吃水果。"),))
+        with connect(self.path) as db:
+            dump = "\n".join(db.iterdump())
+        self.assertNotIn("大象吃什么", dump)
+        self.assertNotIn("13812345678", dump)
+
 
 if __name__ == "__main__":
     unittest.main()

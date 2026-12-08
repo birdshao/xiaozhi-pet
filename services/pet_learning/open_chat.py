@@ -19,8 +19,10 @@ can turn it back on (which starts the count afresh).
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import sqlite3
+import threading
 import time
 from datetime import datetime
 from typing import Any, Callable
@@ -52,6 +54,9 @@ BLOCKS_PER_DAY = 5
 OUTCOME_RETENTION_S = 2 * 86400
 REASON_ERRORS = "model_errors"
 REASON_BLOCKS = "output_blocked"
+HISTORY_MAX_TURNS = 4
+HISTORY_TTL_S = 180.0
+HISTORY_MAX_DEVICES = 256
 
 CHAT_ERROR = "团团现在答不上来，我们可以问问爸爸妈妈。"
 BLOCKED = "这个问题我们去问问爸爸妈妈吧。"
@@ -74,6 +79,52 @@ def tool_schema(actions: list[str]) -> list[dict[str, Any]]:
     }}]
 
 
+class SessionHistory:
+    """Short-lived per-device multi-turn context in RAM only: 180 s TTL, never persisted."""
+
+    def __init__(self, clock: Callable[[], float] = time.time,
+                 ttl: float = HISTORY_TTL_S, max_turns: int = HISTORY_MAX_TURNS) -> None:
+        self._clock, self._ttl, self._max_turns = clock, ttl, max_turns
+        self._items: dict[str, tuple[float, list[tuple[str, str]]]] = {}
+        self._lock = threading.Lock()
+
+    def get(self, device_id: str) -> tuple[tuple[str, str], ...]:
+        with self._lock:
+            entry = self._items.get(device_id)
+            if entry is None:
+                return ()
+            if entry[0] <= self._clock():
+                del self._items[device_id]
+                return ()
+            return tuple(entry[1])
+
+    def append(self, device_id: str, user_text: str, assistant_text: str) -> None:
+        with self._lock:
+            now = self._clock()
+            self._items = {k: v for k, v in self._items.items() if v[0] > now}
+            if len(self._items) >= HISTORY_MAX_DEVICES and device_id not in self._items:
+                self._items.pop(min(self._items, key=lambda k: self._items[k][0]))
+            turns = list(self._items[device_id][1]) if device_id in self._items else []
+            turns.append((user_text, assistant_text))
+            self._items[device_id] = (now + self._ttl, turns[-self._max_turns:])
+
+    def clear(self, device_id: str) -> None:
+        with self._lock:
+            self._items.pop(device_id, None)
+
+
+def _supports_history(complete_fn: Callable[..., Any]) -> bool:
+    try:
+        params = inspect.signature(complete_fn).parameters
+    except (ValueError, TypeError):
+        return False
+    return (
+        "history" in params
+        or any(p.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+               for p in params.values())
+    )
+
+
 class OpenChat:
     def __init__(self, filename, settings, provider: Callable[[], Any], *,
                  summary: Callable[[str], dict[str, Any]] | None = None,
@@ -81,6 +132,10 @@ class OpenChat:
         self.filename, self.settings, self.clock = filename, settings, clock
         self._provider = provider
         self.summary = summary
+        self._history = SessionHistory(clock=lambda: self.clock())
+
+    def clear_session(self, device_id: str) -> None:
+        self._history.clear(device_id)
 
     @property
     def provider(self):
@@ -111,6 +166,7 @@ class OpenChat:
             return None
         enabled, actions = self._state(device_id)
         if not enabled:
+            self.clear_session(device_id)
             return None
         blocked = chat_rules.check_input(text)
         if blocked:
@@ -118,8 +174,13 @@ class OpenChat:
                          "open_chat_input_blocked")
         system = persona.system_prompt(self._summary(device_id), self._page(page_text),
                                        [LLM_ACTIONS[a] for a in actions])
+        prior = self._history.get(device_id)
         try:
-            result = provider.complete(system, text, tool_schema(actions))
+            tools = tool_schema(actions)
+            if prior and _supports_history(provider.complete):
+                result = provider.complete(system, text, tools, history=prior)
+            else:
+                result = provider.complete(system, text, tools)
         except Exception as error:  # noqa: BLE001 - any provider failure counts towards the breaker
             log.warning("open_chat provider_error kind=%s",
                         error.kind if isinstance(error, ProviderError) else "unexpected")
@@ -129,6 +190,7 @@ class OpenChat:
         # their switch wins, so nothing the model produced is spoken or done.
         enabled, actions = self._state(device_id)
         if not enabled:
+            self.clear_session(device_id)
             log.info("open_chat closed_mid_turn")
             return None
         if result.filtered == "input":
@@ -145,6 +207,7 @@ class OpenChat:
                 return reply("fallback", CHAT_ERROR, "open_chat_error")
             self._note(device_id, "ok")
             spoken = joke() if action == "TELL_JOKE" else ACTION_REPLIES[action]
+            self._history.append(device_id, text, spoken)
             return reply("local_command", spoken, "open_chat_tool", action)
         spoken, why = chat_rules.check_output(result.text or "", truncated=result.truncated)
         if spoken is None:
@@ -156,6 +219,7 @@ class OpenChat:
             self._note(device_id, "block")
             return reply("fallback", BLOCKED, "open_chat_output_blocked")
         self._note(device_id, "ok")
+        self._history.append(device_id, text, spoken)
         return reply("open_chat", spoken, "open_chat")
 
     @staticmethod
@@ -203,6 +267,7 @@ class OpenChat:
                 if reason and db.execute(
                         "UPDATE policies SET open_chat=0, open_chat_disabled_reason=?, open_chat_disabled_at=? "
                         "WHERE device_id=? AND open_chat=1", (reason, now, device_id)).rowcount:
+                    self.clear_session(device_id)
                     commands.audit(db, now, "server", "open_chat.breaker", device_id, reason)
                     log.warning("open_chat breaker_tripped reason=%s", reason)
                 db.commit()

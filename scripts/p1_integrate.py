@@ -904,6 +904,90 @@ BOARD_WORKER = r'''
         uint32_t at_ms;
     };
 
+    // Single-ES8311 clock-synchronous software playback reference for ESP-SR
+    // AFE AEC ("MR": channel 0 = mic, channel 1 = recent TX PCM). Ring buffer
+    // lives in PSRAM so internal SRAM headroom is untouched.
+    class SoftRefEs8311AudioCodec : public Es8311AudioCodec {
+    public:
+        using Es8311AudioCodec::Es8311AudioCodec;
+
+        void InitSoftRef() {
+            if (!ref_ring_) {
+                ref_ring_ = static_cast<int16_t*>(
+                    heap_caps_calloc(kRefCap, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+                if (!ref_ring_) {
+                    ref_ring_ = static_cast<int16_t*>(calloc(kRefCap, sizeof(int16_t)));
+                }
+            }
+            if (ref_ring_) {
+                input_reference_ = true;
+                input_channels_ = 2;
+                ESP_LOGI(TAG, "PET_SOFT_AEC_REF enabled cap=%u", static_cast<unsigned>(kRefCap));
+            }
+        }
+
+        void EnableInput(bool enable) override {
+            if (!enable || !input_enabled_) ClearRef();
+            Es8311AudioCodec::EnableInput(enable);
+        }
+
+        void EnableOutput(bool enable) override {
+            if (!enable) ClearRef();
+            Es8311AudioCodec::EnableOutput(enable);
+        }
+
+        void OutputData(std::vector<int16_t>& data) override {
+            Es8311AudioCodec::OutputData(data);
+            if (!ref_ring_ || !input_reference_ || !input_enabled_ || data.empty()) return;
+            std::lock_guard<std::mutex> lock(ref_mutex_);
+            for (int16_t s : data) {
+                if (ref_count_ == kRefCap) {
+                    ref_head_ = (ref_head_ + 1) % kRefCap;
+                    --ref_count_;
+                }
+                ref_ring_[(ref_head_ + ref_count_) % kRefCap] = static_cast<int16_t>(s >> 1);
+                ++ref_count_;
+            }
+        }
+
+        bool InputData(std::vector<int16_t>& data) override {
+            if (!ref_ring_ || !input_reference_ || input_channels_ != 2) {
+                return Es8311AudioCodec::InputData(data);
+            }
+            const size_t frames = data.size() / 2;
+            if (frames == 0) return false;
+            mono_scratch_.resize(frames);
+            if (!Es8311AudioCodec::InputData(mono_scratch_)) return false;
+            data.resize(frames * 2);
+            std::lock_guard<std::mutex> lock(ref_mutex_);
+            for (size_t i = 0; i < frames; ++i) {
+                int16_t ref = 0;
+                if (ref_count_ > 0) {
+                    ref = ref_ring_[ref_head_];
+                    ref_head_ = (ref_head_ + 1) % kRefCap;
+                    --ref_count_;
+                }
+                data[2 * i] = mono_scratch_[i];
+                data[2 * i + 1] = ref;
+            }
+            return true;
+        }
+
+        void ClearRef() {
+            std::lock_guard<std::mutex> lock(ref_mutex_);
+            ref_head_ = 0;
+            ref_count_ = 0;
+        }
+
+    private:
+        static constexpr size_t kRefCap = 4800;  // 200 ms @ 24 kHz
+        std::mutex ref_mutex_;
+        int16_t* ref_ring_ = nullptr;
+        size_t ref_head_ = 0;
+        size_t ref_count_ = 0;
+        std::vector<int16_t> mono_scratch_;
+    };
+
     static uint32_t NowMs() {
         return static_cast<uint32_t>(esp_timer_get_time() / 1000);
     }
@@ -970,6 +1054,22 @@ BOARD_WORKER = r'''
         if (event.kind == kid_app::InputKind::SleepRequest && pet_mode_.load()) {
             HandleSleepAction(sleep_flow_.Request(NowMs()));
             return;
+        }
+        if (pet_mode_.load() && !selftest_seen_.load() &&
+            event.kind == kid_app::InputKind::DialPress) {
+            const auto voice_state = Application::GetInstance().GetDeviceState();
+            if (voice_state == kDeviceStateSpeaking) {
+                ESP_LOGI(TAG, "PET_DIAL_BARGE_IN");
+                Application::GetInstance().ToggleChatState();
+                return;
+            }
+            if (voice_state == kDeviceStateListening && !GameActive() &&
+                kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
+                home_menu_.Selected() == kid_app::HomeItem::Chat) {
+                ESP_LOGI(TAG, "PET_HOME_CHAT_STOP");
+                Application::GetInstance().ToggleChatState();
+                return;
+            }
         }
         if (pet_mode_.load()) ObserveGuideInput(event.kind);
         // V4-06: a running mini game takes the dial (long press = home).
@@ -7770,6 +7870,26 @@ def patch_board(text: str) -> str:
             "    }",
             "board boot pet display hold",
         )
+    if "        static Es8311AudioCodec audio_codec(\n" in text:
+        text = once(
+            text,
+            "        static Es8311AudioCodec audio_codec(\n"
+            "            i2c_bus_, I2C_NUM_0, AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,\n"
+            "            AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS, AUDIO_I2S_GPIO_DOUT,\n"
+            "            AUDIO_I2S_GPIO_DIN, AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR);\n"
+            "        return &audio_codec;",
+            "        static SoftRefEs8311AudioCodec audio_codec(\n"
+            "            i2c_bus_, I2C_NUM_0, AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,\n"
+            "            AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS, AUDIO_I2S_GPIO_DOUT,\n"
+            "            AUDIO_I2S_GPIO_DIN, AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR);\n"
+            "        static bool soft_ref_ready = false;\n"
+            "        if (!soft_ref_ready) {\n"
+            "            audio_codec.InitSoftRef();\n"
+            "            soft_ref_ready = true;\n"
+            "        }\n"
+            "        return &audio_codec;",
+            "board software AEC reference codec",
+        )
     return text
 
 
@@ -7883,7 +8003,7 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
     # Import the pinned audio queue patch from this repository, not upstream.
     sys.path.insert(0, str(ROOT))
     from scripts.p4_audio_queue_patch import (
-        patch_audio_h, patch_audio_cc, patch_application_cc,
+        patch_audio_h, patch_audio_cc, patch_application_cc, patch_afe_engine_cc,
     )
     from scripts import v4_mic_tap_patch  # V4-08: loudness-only microphone tap
     from scripts import v8_mic_frame_tap_patch  # V8 parrot: raw frames, RAM-only buffer
@@ -7895,6 +8015,7 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
     board_config = source / BOARD_REL / "config.json"
     audio_h = source / "main/audio/audio_service.h"
     audio_cc = source / "main/audio/audio_service.cc"
+    afe_engine_cc = source / "main/audio/engines/afe_audio_engine.cc"
     application_cc = source / "main/application.cc"
     # Calculate all changes before writing anything so an anchor mismatch
     # cannot leave half a patched source tree.
@@ -7909,6 +8030,7 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
             patch_audio_h(audio_h.read_text(encoding="utf-8")))),
         audio_cc: v8_mic_frame_tap_patch.patch_audio_cc(v4_mic_tap_patch.patch_audio_cc(
             patch_audio_cc(audio_cc.read_text(encoding="utf-8")))),
+        afe_engine_cc: patch_afe_engine_cc(afe_engine_cc.read_text(encoding="utf-8")),
         application_cc: patch_application_cc(application_cc.read_text(encoding="utf-8")),
     }
     src = ROOT / "firmware/components/kid_app"

@@ -2042,6 +2042,36 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('PET_HOME_CHAT_START', handle)
         self.assertIn('Application::GetInstance().ToggleChatState();', handle)
 
+    def test_soft_aec_reference_codec_and_dial_barge_in(self):
+        patched = patch_board(
+            '#include <stdio.h>\n'
+            'class Board {\n'
+            '    void InitializeButtons() {\n'
+            '        boot_button_.OnClick([this]() {\n'
+            '            app.ToggleChatState();\n'
+            '        });\n'
+            '        pwr_button_.OnClick([this]() {\n'
+            '        });\n'
+            '    }\n'
+            '    virtual AudioCodec* GetAudioCodec() override {\n'
+            '        static Es8311AudioCodec audio_codec(\n'
+            '            i2c_bus_, I2C_NUM_0, AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,\n'
+            '            AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS, AUDIO_I2S_GPIO_DOUT,\n'
+            '            AUDIO_I2S_GPIO_DIN, AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR);\n'
+            '        return &audio_codec;\n'
+            '    }\n'
+            '};\n'
+        )
+        self.assertIn('class SoftRefEs8311AudioCodec : public Es8311AudioCodec', patched)
+        self.assertIn('heap_caps_calloc(kRefCap, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)', patched)
+        self.assertIn('input_reference_ = true;', patched)
+        self.assertIn('input_channels_ = 2;', patched)
+        self.assertIn('audio_codec.InitSoftRef();', patched)
+        handle = self._body(patched, 'void HandleInputEvent(')
+        self.assertLess(handle.index('PET_DIAL_BARGE_IN'), handle.index('HandleGameInput(event.kind)'))
+        self.assertIn('voice_state == kDeviceStateSpeaking', handle)
+        self.assertIn('PET_HOME_CHAT_STOP', handle)
+
 
 if __name__ == "__main__":
     unittest.main()
