@@ -178,6 +178,43 @@ def battery_text(state: dict | None) -> str:
     return f"{state['battery_pct']}%" + ("（充电中）" if state["charging"] else "")
 
 
+def english_summary(state: dict | None) -> Safe:
+    eng = state.get("english") if state else None
+    if not eng:
+        return Safe('<span class="muted">尚未同步</span>')
+    learned = int(eng.get("learned", 0) or 0)
+    mastered = int(eng.get("mastered", 0) or 0)
+    total = int(eng.get("total", 0) or 0)
+    review_due = int(eng.get("review_due", 0) or 0)
+    pct = min(100, round(learned * 100 / total)) if total > 0 else 0
+    return Safe(f'已学 {e(learned)} / {e(total)} 词（{e(pct)}%） | 已掌握 {e(mastered)} 词 | 待复习 {e(review_due)} 词')
+
+
+def english_progress_card(english: dict | None) -> Safe:
+    if not english:
+        return Safe('<div class="card"><h2>英语学习进度</h2>'
+                    '<p class="muted">设备尚未同步英语学习进度。</p></div>')
+    learned = int(english.get("learned", 0) or 0)
+    mastered = int(english.get("mastered", 0) or 0)
+    total = int(english.get("total", 0) or 0)
+    units_done = int(english.get("units_done", 0) or 0)
+    review_due = int(english.get("review_due", 0) or 0)
+    pct = min(100, round(learned * 100 / total)) if total > 0 else 0
+    bar_max = total if total > 0 else 1
+    bar_val = min(learned, bar_max) if total > 0 else 0
+    review_words = english.get("review_words") or []
+    chips = " ".join(str(badge(w, "wait")) for w in review_words) \
+        or '<span class="muted">暂无待复习词</span>'
+    return Safe(
+        '<div class="card"><h2>英语学习进度</h2>'
+        f'<p><progress value="{e(bar_val)}" max="{e(bar_max)}">{e(pct)}%</progress> '
+        f'<strong>已学 {e(learned)} / {e(total)} 词</strong>（{e(pct)}%）</p>'
+        f'<dl><dt>学习概况</dt><dd>已掌握 {e(mastered)} 词 | 已完成 {e(units_done)} 单元 | '
+        f'待复习 {e(review_due)} 词</dd></dl>'
+        f'<h3>今日待复习词</h3><p>{chips}</p></div>'
+    )
+
+
 def is_online(device: dict, now: int) -> bool:
     return device["status"] == "active" and bool(device["last_seen_at"]) and now - device["last_seen_at"] <= ONLINE_SECONDS
 
@@ -234,6 +271,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str) -> Safe:
 <dt>最近快照</dt><dd>{e(snap)}</dd>
 <dt>电量</dt><dd>{e(battery_text(state))}</dd>
 <dt>宠物状态</dt><dd>{pet}</dd>
+<dt>英语进度</dt><dd>{english_summary(state)}</dd>
 <dt>固件版本</dt><dd>{e(device['fw_version'] or (state or {}).get('fw_version') or '—')}</dd></dl></div>
 <div class="card"><h2>命令回执</h2>
 <p class="hint">「修改性格」「清空记忆」需要在设备上由家长确认后才会生效。</p>{command_table(d['commands'], tz)}</div>
@@ -431,9 +469,10 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str) -> Safe:
                        for d in view["days"])
         days = ('<div class="card"><h2>每日摘要</h2><div class="scroll"><table><thead><tr><th>日期</th><th>喂食</th>'
                 f'<th>问候</th><th>读书</th><th>游戏</th></tr></thead><tbody>{rows}</tbody></table></div></div>')
+    english_card = english_progress_card(view.get("english"))
     return Safe(f"""{device_tabs(device_id, 'memory')}{warnings}
 <div class="card"><h2>清空记忆</h2><p class="hint">清空需要在设备上由家长确认后才会真正生效。</p>
-<p>{state_line}</p>{actions}</div>{body}{days}""")
+<p>{state_line}</p>{actions}</div>{body}{english_card}{days}""")
 
 
 # -- notes -------------------------------------------------------------------

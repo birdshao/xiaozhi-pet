@@ -58,8 +58,10 @@ Pool BuildPool(ActivityCategory page, const RecommendInput& in) {
 }  // namespace
 
 Recommendation RecommendToday(const RecommendInput& in) {
-    constexpr ActivityCategory kDefault[4] = {ActivityCategory::Brain, ActivityCategory::Move,
-                                              ActivityCategory::Sound, ActivityCategory::English};
+    constexpr ActivityCategory kDefault[4] = {ActivityCategory::English, ActivityCategory::Brain,
+                                              ActivityCategory::Move, ActivityCategory::Sound};
+    constexpr ActivityCategory kNonEnglish[3] = {ActivityCategory::Brain, ActivityCategory::Move,
+                                                 ActivityCategory::Sound};
     ActivityCategory order[3] = {};
     size_t pages = 0;
     bool sequential = true;  // one page fills the slots; false: one from each in turn
@@ -69,6 +71,11 @@ Recommendation RecommendToday(const RecommendInput& in) {
         order[pages++] = ActivityCategory::Move;
         order[pages++] = ActivityCategory::Brain;
         order[pages++] = ActivityCategory::Sound;
+    } else if (in.english_review_due) {
+        sequential = false;
+        order[pages++] = ActivityCategory::English;
+        order[pages++] = kNonEnglish[in.day % 3];
+        order[pages++] = kNonEnglish[(in.day + 1) % 3];
     } else {
         sequential = false;
         for (size_t i = 0; i < 3; ++i) order[pages++] = kDefault[(i + in.day % 4) % 4];

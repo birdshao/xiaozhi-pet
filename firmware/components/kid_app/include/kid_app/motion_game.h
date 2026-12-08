@@ -153,7 +153,7 @@ public:
     // as its page. Empty (all None, the default) hides that card. Survives
     // Start; a stale pick is the board's to refresh before opening.
     void SetRecommendation(const std::array<GameChoice, kPickCount>& pick) { pick_ = pick; }
-    void SetCourseAvailability(uint8_t available) { courses_available_ = available; }
+    void SetCourseAvailability(uint16_t available) { courses_available_ = available; }
     // V9 G2: earned game stars (0..3 per built-in game id), shown on level-two
     // play game cards (categories, album, courses, parrot/songs and care = 0).
     void ClearGameStars() { stars_.fill(0); }
@@ -216,7 +216,7 @@ private:
 
     std::array<GameChoice, kPickCount> pick_{};
     std::array<uint8_t, kMaxStarGameId> stars_{};
-    uint8_t courses_available_ = 0;
+    uint16_t courses_available_ = 0;
     uint8_t index_ = 0;  // 0-based card in the current list
     ActivityGroup group_ = ActivityGroup::Play;
     MenuLevel level_ = MenuLevel::Top;

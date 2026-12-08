@@ -12,8 +12,10 @@ void DiaryPageDots(MonoFrame& f, uint8_t page) {
 
 void WeekDiaryScene(MonoFrame& f, const CareView& c) {
     DrawZhCentered(f, 192, 54, "本周陪伴回顾", true, false, 1, ZhSize::Large);
-    CatHead(f, 150, 190, 60, Emotion::Happy, Eyes::Laugh);
-    Accessories(f, c.worn, 0, 150, 190, 60);
+    HalfBodyBehind(f, 150, 182, 60, HalfBodyPose::PointRight);
+    CatHead(f, 150, 182, 60, Emotion::Happy, Eyes::Laugh);
+    Accessories(f, c.worn, 0, 150, 182, 60);
+    HalfBodyFront(f, 150, 182, 60, HalfBodyPose::PointRight, c.worn[kSlotNeck] == 0);
     // Notebook frame (stays strictly at y >= 44, clear of y < 40 status boxes).
     RoundRectRing(f, 300, 44, 468, 396, 24, 6);
     Stroke(f, 368, 52, 368, 432, 2);

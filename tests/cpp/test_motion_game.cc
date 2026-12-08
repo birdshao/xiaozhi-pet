@@ -419,9 +419,7 @@ void TestMenuStartOn() {
     m.StartOn(3000, GameChoice::Stickers);
     assert(m.Level() == MenuLevel::Top && m.View().options[m.View().highlight] == kStickerArt);
     // Every Play row can be reopened on its own card.
-    m.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice) |
-                            PilotCourseBit(PilotCourse::AnimalSounds) |
-                            PilotCourseBit(PilotCourse::PictureCount));
+    m.SetCourseAvailability(kAllPilotCoursesMask);
     for (size_t i = 0; i < ActivityCount(ActivityGroup::Play); ++i) {
         const Activity* a = ActivityAt(ActivityGroup::Play, i);
         m.StartOn(0, a->id);
@@ -477,8 +475,10 @@ void TestMenuCourses() {
     GameMenu menu;
     menu.Start(0, 2);
     assert(menu.View().options[menu.View().highlight] == M(MenuArt::Move));
-    const uint8_t post = PilotCourseBit(PilotCourse::PostOffice);
-    const uint8_t count = PilotCourseBit(PilotCourse::PictureCount);
+    const uint16_t post = PilotCourseBit(PilotCourse::PostOffice);
+    const uint16_t count = PilotCourseBit(PilotCourse::PictureCount);
+    const uint16_t good_habits = PilotCourseBit(PilotCourse::GoodHabits);
+    assert(good_habits == 0x0100u && kAllPilotCoursesMask == 0x01FFu);
     menu.SetCourseAvailability(post | count);
     menu.Start(0);
     menu.Input(GameInput::Down, 1);
@@ -493,10 +493,15 @@ void TestMenuCourses() {
     menu.Input(GameInput::Down, 3);
     assert(menu.Input(GameInput::Press, 4).chosen == GameChoice::PictureCount);
     assert(menu.StartOn(5, GameChoice::AnimalSounds).finished && !menu.Active());
+    assert(menu.StartOn(5, GameChoice::GoodHabits).finished && !menu.Active());
+    menu.SetCourseAvailability(post | good_habits);
+    assert(menu.StartOn(6, GameChoice::GoodHabits).redraw);
+    assert(menu.View().option_count == 2);
+    assert(menu.Input(GameInput::Press, 7).chosen == GameChoice::GoodHabits);
     menu.SetCourseAvailability(post);
-    assert(menu.StartOn(6, GameChoice::PostOffice).redraw);
+    assert(menu.StartOn(8, GameChoice::PostOffice).redraw);
     assert(menu.View().option_count == 1);
-    assert(menu.Input(GameInput::Long, 7).level_changed);
+    assert(menu.Input(GameInput::Long, 9).level_changed);
     assert(menu.View().options[menu.View().highlight] == M(MenuArt::Courses));
 }
 
@@ -529,7 +534,7 @@ void TestCategories() {
     assert(ActivityCountIn(ActivityCategory::Brain) == brain && brain == 22);
     assert(ActivityCountIn(ActivityCategory::English) == english && english == 6);
     assert(move == 7 && sound == 9 && album == 1);
-    assert(courses == 3);
+    assert(courses == 9);
     // Motion games live under "move", the album alone under "album".
     for (const Activity& a : kActivities)
         if (a.group == ActivityGroup::Play && a.needs == ActivityNeeds::Motion)
@@ -578,9 +583,7 @@ void TestActivityList() {
     assert(std::string(GameChoiceName(GameChoice::None)) == "none");
     // Every Play row is reachable from the menu (reopened on its own card).
     GameMenu m;
-    m.SetCourseAvailability(PilotCourseBit(PilotCourse::PostOffice) |
-                            PilotCourseBit(PilotCourse::AnimalSounds) |
-                            PilotCourseBit(PilotCourse::PictureCount));
+    m.SetCourseAvailability(kAllPilotCoursesMask);
     for (size_t i = 0; i < ActivityCount(ActivityGroup::Play); ++i) {
         const Activity* a = ActivityAt(ActivityGroup::Play, i);
         m.StartOn(0, a->id);

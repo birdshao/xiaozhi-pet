@@ -129,6 +129,36 @@ int main() {
         bad = r;
         bad.question_art = 7;
         assert(!GameRoundValid(bad));
+
+        // V10 KPG1 course clue (0x3E01..0x3E16, question-only) and option (0x3E41..0x3E50) art.
+        assert(CourseClueArtValid(0x3E01) && CourseClueArtValid(0x3E16));
+        assert(!CourseClueArtValid(0x3E00) && !CourseClueArtValid(0x3E17));
+        assert(CourseOptionArtValid(0x3E41) && CourseOptionArtValid(0x3E50));
+        assert(!CourseOptionArtValid(0x3E40) && !CourseOptionArtValid(0x3E51));
+        for (uint16_t art = 0x3E01; art <= 0x3E16; ++art) {
+            assert(GameArtIsQuestion(art) && !GameArtIsOption(art));
+            assert(GameToneSamples(GameArtTone(art)) > 0);
+        }
+        for (uint16_t art = 0x3E41; art <= 0x3E50; ++art) {
+            assert(GameArtIsOption(art) && GameArtIsQuestion(art));
+            assert(GameToneSamples(GameArtTone(art)) > 0);
+        }
+        GameRound v10 = r;
+        v10.kind = GameKind::MatchShape;
+        v10.question_art = 0x3E01;
+        v10.option_count = 3;
+        v10.option_art = {0x3E41, 0x3E42, 0x3E43};
+        assert(GameRoundValid(v10));
+        v10.question_art = 0x3E15;
+        v10.kind = GameKind::BigSmall;
+        v10.option_count = 2;
+        v10.correct = 0;
+        v10.option_art = {PlaySizedArt(4, 2), PlaySizedArt(4, 0), 0};
+        v10.option_clip[2] = 0;
+        assert(GameRoundValid(v10));
+        bad = r;
+        bad.option_art[0] = 0x3E01;  // clue art is question-only, never an option
+        assert(!GameRoundValid(bad));
     }
 
     // Start: bad input changes nothing; round count is clamped.

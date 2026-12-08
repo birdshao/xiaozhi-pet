@@ -41,6 +41,9 @@ enum class GameChoice : uint8_t {
     // V8 sound (session 3, sound_view.h): ids 31..34, pictures SoundArt 701..705.
     Parrot = 31, Songs = 32, ToothBrush = 33, HandWash = 34,
     PostOffice = 35, AnimalSounds = 36, PictureCount = 37,
+    // V10 TF-card enlightenment courses (reserved course block 38..50).
+    ShapesStars = 38, SizeCompare = 39, CountPlus = 40,
+    AnimalHabits = 41, BlockTower = 42, GoodHabits = 43,
     // V9-3BC: sound guess (51..54) and rhythm band (55).
     SoundAnimals = 51, SoundVehicles = 52, SoundMusic = 53, SoundHome = 54,
     RhythmBand = 55,
@@ -233,6 +236,19 @@ constexpr Activity kActivities[] = {
      ActivityNeeds::None, "eng_nature", ActivityCategory::English},
     {GameChoice::EngNumShape, ActivityGroup::Play, static_cast<uint16_t>(MenuArt::EngNumShape),
      ActivityNeeds::None, "eng_num_shape", ActivityCategory::English},
+    // V10 TF-card enlightenment courses (content_id 20031..20036).
+    {GameChoice::ShapesStars, ActivityGroup::Play, PlaySizedArt(3, 2),
+     ActivityNeeds::None, "shapes_stars", ActivityCategory::Courses},
+    {GameChoice::SizeCompare, ActivityGroup::Play, PlayRankArt(0, false, 2),
+     ActivityNeeds::None, "size_compare", ActivityCategory::Courses},
+    {GameChoice::CountPlus, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Dots5),
+     ActivityNeeds::None, "count_plus", ActivityCategory::Courses},
+    {GameChoice::AnimalHabits, ActivityGroup::Play, static_cast<uint16_t>(PlayArt::Rabbit),
+     ActivityNeeds::None, "animal_habits", ActivityCategory::Courses},
+    {GameChoice::BlockTower, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Blocks5),
+     ActivityNeeds::None, "block_tower", ActivityCategory::Courses},
+    {GameChoice::GoodHabits, ActivityGroup::Play, static_cast<uint16_t>(PlayArt::CleanHands),
+     ActivityNeeds::None, "good_habits", ActivityCategory::Courses},
     // ---- other sessions: append Play rows above this line ----
     {GameChoice::Feed, ActivityGroup::Care, static_cast<uint16_t>(CareArt::Fish),
      ActivityNeeds::None, "feed"},
@@ -328,6 +344,12 @@ constexpr PilotCourse PilotCourseOf(GameChoice choice) {
         case GameChoice::PostOffice: return PilotCourse::PostOffice;
         case GameChoice::AnimalSounds: return PilotCourse::AnimalSounds;
         case GameChoice::PictureCount: return PilotCourse::PictureCount;
+        case GameChoice::ShapesStars: return PilotCourse::ShapesStars;
+        case GameChoice::SizeCompare: return PilotCourse::SizeCompare;
+        case GameChoice::CountPlus: return PilotCourse::CountPlus;
+        case GameChoice::AnimalHabits: return PilotCourse::AnimalHabits;
+        case GameChoice::BlockTower: return PilotCourse::BlockTower;
+        case GameChoice::GoodHabits: return PilotCourse::GoodHabits;
         default: return PilotCourse::Boot;
     }
 }

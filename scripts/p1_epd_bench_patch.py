@@ -762,7 +762,7 @@ bool CustomEpdDisplay::ShowPetScene(const kid_app::SceneModel& scene) {
         // Only one producer touches the physical display at a time.
         if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
             pet_preview_enabled_ = true;
-            if (kPetHomeWindowEnabled && scene.kind == kid_app::SceneKind::Home) {
+            if (kPetHomeWindowEnabled) {
                 okay = ShowPetHomeWindow(frame->Data().data(), false, started_us, composed_us);
             } else if (RestorePetRamWindow()) {
                 pet_home_base_valid_ = false;
@@ -795,7 +795,7 @@ bool CustomEpdDisplay::ShowPetSceneFast(const kid_app::SceneModel& scene) {
     if (lvgl_port_lock(5000)) {
         if (buffer && epd_spi_data.buffer_len >= static_cast<int>(kid_app::MonoFrame::kSize)) {
             pet_preview_enabled_ = true;
-            if (kPetHomeWindowEnabled && scene.kind == kid_app::SceneKind::Home) {
+            if (kPetHomeWindowEnabled) {
                 okay = ShowPetHomeWindow(frame->Data().data(), true, started_us, composed_us);
             } else if (RestorePetRamWindow()) {
                 const int64_t locked_us = esp_timer_get_time();
@@ -968,6 +968,7 @@ def patch_display_cc(text: str) -> str:
         lv_disp_flush_ready(disp);
         return;
     }
+    driver->pet_home_base_valid_ = false;
     driver->EPD_Clear();""",
         "display LVGL flush",
     )

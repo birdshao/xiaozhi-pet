@@ -45,22 +45,26 @@ void CheckGamePcm(GamePackReader& pack, uint16_t id, GameClip::Source expected) 
 void CheckPilotBank(const fs::path& games, const std::string& root) {
     const auto canonical = games / "post_office.kpg";
     assert(fs::copy_file(games / "animal_listen.kpg", canonical));
-    constexpr uint8_t all = PilotCourseBit(PilotCourse::PostOffice) |
-                            PilotCourseBit(PilotCourse::AnimalSounds) |
-                            PilotCourseBit(PilotCourse::PictureCount);
+    constexpr uint16_t all_pilot3 = PilotCourseBit(PilotCourse::PostOffice) |
+                                    PilotCourseBit(PilotCourse::AnimalSounds) |
+                                    PilotCourseBit(PilotCourse::PictureCount);
+    static_assert(kPilotCourseCount == 9 && kAllPilotCoursesMask == 0x01FFu, "9 courses");
     SetActive(games, "animal_listen");
     {
         GameCourseLoader boot;
         PilotCourseBank bank;
         assert(boot.LoadAtBoot(root.c_str()));
-        assert(bank.LoadAtBoot(root.c_str(), boot) == all);
+        const uint16_t mask = bank.LoadAtBoot(root.c_str(), boot);
+        assert((mask & all_pilot3) == all_pilot3);
         assert(bank.Pack(PilotCourse::AnimalSounds) == boot.Pack());
         assert(bank.Pack(PilotCourse::PostOffice)->ContentId() == 20021);
         assert(bank.Pack(PilotCourse::PictureCount)->ContentId() == 20023);
         assert(!bank.Pack(PilotCourse::Boot));
+        assert(!bank.Pack(PilotCourse::Builtin));
 
         // Both packages reuse a round clip id. An already queued request
-        // still points to the animal clip after the next course is chosen.
+        // still points to the animal clip after the next course is chosen,
+        // and ReleaseFile() closes the cached handle without breaking reads.
         const auto id = bank.Pack(PilotCourse::AnimalSounds)->Rounds()[0].prompt_clip;
         PromptRequest queued{};
         queued.game = id;
@@ -68,9 +72,10 @@ void CheckPilotBank(const fs::path& games, const std::string& root) {
         GameClip animal{}, count{};
         assert(LoadGameClip(bank.Pack(PilotCourse::PictureCount), id, &count));
         SetActive(games, "picture_count");
-        assert(bank.LoadAtBoot(root.c_str(), boot) == all);
+        assert(bank.LoadAtBoot(root.c_str(), boot) == mask);
         assert(LoadGameClip(bank.Pack(queued.game_course), queued.game, &animal));
         assert(animal.source == GameClip::Source::Pack && count.source == GameClip::Source::Pack);
+        bank.ReleaseFile();
         std::array<int16_t, 512> a{}, b{};
         assert(animal.Copy(0, a.data(), a.size()) > 0);
         assert(count.Copy(0, b.data(), b.size()) > 0);
@@ -83,7 +88,7 @@ void CheckPilotBank(const fs::path& games, const std::string& root) {
         GameCourseLoader boot;
         PilotCourseBank bank;
         assert(boot.LoadAtBoot(root.c_str()));
-        assert(bank.LoadAtBoot(root.c_str(), boot) == all);
+        assert((bank.LoadAtBoot(root.c_str(), boot) & all_pilot3) == all_pilot3);
         assert(bank.Pack(PilotCourse::PostOffice) == boot.Pack());
     }
     assert(fs::remove(canonical));
@@ -332,8 +337,10 @@ int main(int argc, char** argv) {
     assert(fallback.State() == GameCourseLoader::Result::FallbackDefault);
     assert(fallback.ContentId() == 20021);
     PilotCourseBank available;
-    assert(available.LoadAtBoot(root.c_str(), fallback) ==
-           (PilotCourseBit(PilotCourse::PostOffice) | PilotCourseBit(PilotCourse::PictureCount)));
+    const uint16_t expected_avail =
+        PilotCourseBit(PilotCourse::PostOffice) | PilotCourseBit(PilotCourse::PictureCount);
+    assert((available.LoadAtBoot(root.c_str(), fallback) &
+            (expected_avail | PilotCourseBit(PilotCourse::AnimalSounds))) == expected_avail);
     assert(!available.Pack(PilotCourse::AnimalSounds));
 
     const std::string book_root = DevicePath(card / "books");

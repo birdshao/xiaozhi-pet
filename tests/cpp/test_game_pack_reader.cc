@@ -130,6 +130,38 @@ int main(int argc, char** argv) {
         assert(!Opens(with_completion));
     }
 
+    // V10 KPG1 course clue (0x3E01..0x3E16) and option (0x3E41..0x3E50) art
+    // open cleanly in KPG1 packs, while clue art in option_art fails closed.
+    {
+        auto v10 = golden;
+        const size_t round0 = 32;
+        const size_t data = 32 + 24 * U16At(golden, 6) + 16 * U16At(golden, 8);
+        auto set_u16 = [&](size_t at, uint16_t value) {
+            v10[at] = static_cast<uint8_t>(value & 0xFFu);
+            v10[at + 1] = static_cast<uint8_t>(value >> 8);
+        };
+        auto resign = [&]() {
+            StoreU32(v10, 24, SoundPackReader::Crc32(v10.data() + 32, data - 32));
+            StoreU32(v10, 28, SoundPackReader::Crc32(v10.data(), 28));
+        };
+        v10[round0 + 0] = static_cast<uint8_t>(GameKind::MatchShape);
+        set_u16(round0 + 4, 0x3E08);  // habit clue question
+        set_u16(round0 + 6, 0x3E44);  // habit option 0
+        set_u16(round0 + 8, 0x3E4C);  // habit option 1
+        set_u16(round0 + 10, 0x3E50); // habit option 2
+        resign();
+        MemoryFile v10_file(v10);
+        GamePackReader v10_pack;
+        assert(v10_pack.Open(v10_file));
+        assert(v10_pack.Rounds()[0].question_art == 0x3E08 &&
+               v10_pack.Rounds()[0].option_art[0] == 0x3E44 &&
+               v10_pack.Rounds()[0].option_art[2] == 0x3E50);
+        // Clue art is question-only: placing it in an option slot must be rejected.
+        set_u16(round0 + 6, 0x3E08);
+        resign();
+        assert(!Opens(v10));
+    }
+
     // A game from the pack plays like the built-in one.
     {
         GameSession s;
