@@ -89,9 +89,9 @@ void DrawAddSubPlate(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             const int r_in = std::min(px_p(20), py_p(29));
             BrainTinyItem(f, item, ix, cy_b + py_p(10), r_in);
         } else {
-            const int r_in = std::min(px_p(17), py_p(23));
+            const int r_in = std::min(px_p(16), py_p(22));
             for (int k = 0; k < delta; ++k) {
-                const int dy = k == 0 ? -py_p(22) : py_p(26);
+                const int dy = k == 0 ? -py_p(34) : py_p(24);
                 BrainTinyItem(f, item, ix, cy_b + dy, r_in);
             }
         }
