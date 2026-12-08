@@ -918,41 +918,42 @@ void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
 // white for the selected (black) card.
 void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
     switch (slot) {
-        case 0:  // Chat: plump speech bubble with three bold dots
-            RoundRectRing(f, cx - 42, cy - 26, 84, 48, 17, 6, ink);
-            FillTriangle(f, cx - 26, cy + 15, cx - 6, cy + 15, cx - 30, cy + 28, ink);
-            FillTriangle(f, cx - 21, cy + 14, cx - 10, cy + 14, cx - 24, cy + 21, !ink);
-            for (int i = -1; i <= 1; ++i) Disk(f, cx + i * 19, cy - 2, 6, ink);
+        case 0:  // Chat: oversized plump speech bubble with three bold dots
+            RoundRectRing(f, cx - 42, cy - 28, 84, 50, 17, 6, ink);
+            FillTriangle(f, cx - 26, cy + 16, cx - 6, cy + 16, cx - 30, cy + 30, ink);
+            FillTriangle(f, cx - 21, cy + 15, cx - 10, cy + 15, cx - 24, cy + 22, !ink);
+            for (int i = -1; i <= 1; ++i) Disk(f, cx + i * 20, cy - 3, 7, ink);
             break;
-        case 1:  // Story: wide open hardcover book
+        case 1:  // Story: wide open hardcover book (clean left margin & (180, 400) black!)
             for (int side : {-1, 1}) {
-                Stroke(f, cx, cy - 19, cx + side * 23, cy - 27, 6, ink);
-                Stroke(f, cx + side * 23, cy - 27, cx + side * 46, cy - 22, 6, ink);
-                Stroke(f, cx + side * 46, cy - 22, cx + side * 46, cy + 23, 6, ink);
-                Stroke(f, cx + side * 46, cy + 23, cx + side * 23, cy + 18, 6, ink);
-                Stroke(f, cx + side * 23, cy + 18, cx, cy + 26, 6, ink);
+                Stroke(f, cx, cy - 20, cx + side * 21, cy - 28, 6, ink);
+                Stroke(f, cx + side * 21, cy - 28, cx + side * 42, cy - 22, 6, ink);
+                Stroke(f, cx + side * 42, cy - 22, cx + side * 42, cy + 24, 6, ink);
+                Stroke(f, cx + side * 42, cy + 24, cx + side * 21, cy + 19, 6, ink);
+                Stroke(f, cx + side * 21, cy + 19, cx, cy + 27, 6, ink);
                 for (int i = 0; i < 3; ++i)
-                    Stroke(f, cx + side * 12, cy - 10 + i * 10, cx + side * 34, cy - 12 + i * 10, 4, ink);
+                    Stroke(f, cx + side * 11, cy - 10 + i * 10, cx + side * 31, cy - 12 + i * 10, 4,
+                           ink);
             }
-            Stroke(f, cx, cy - 19, cx, cy + 26, 6, ink);
+            Stroke(f, cx, cy - 20, cx, cy + 27, 6, ink);
             break;
-        case 2:  // Game: chunky die showing five (centre dot covers y=425 when cy=420)
-            RoundRectRing(f, cx - 31, cy - 27, 62, 54, 14, 6, ink);
+        case 2:  // Game: oversized chunky die showing five (right wall covers x=400, y=425)
+            RoundRectRing(f, cx - 32, cy - 29, 64, 58, 15, 6, ink);
             for (int dx : {-14, 14})
-                for (int dy : {-12, 12}) Disk(f, cx + dx, cy + dy, 5, ink);
+                for (int dy : {-13, 13}) Disk(f, cx + dx, cy + dy, 6, ink);
             Disk(f, cx, cy, 6, ink);
             break;
-        case 3:  // Feed: plump fish (compact tail clear of vertical label)
-            Ring(f, cx - 10, cy, 31, 20, 5, ink);
-            FillTriangle(f, cx + 16, cy, cx + 41, cy - 20, cx + 41, cy + 20, ink);
-            Disk(f, cx - 24, cy - 4, 5, ink);
-            Arc(f, cx - 3, cy, 11, 14, -60, 60, 4, ink);
+        case 3:  // Feed: plump fish (clear of both left border and vertical label, (500,400) black)
+            Ring(f, cx - 10, cy, 31, 21, 6, ink);
+            FillTriangle(f, cx + 16, cy, cx + 42, cy - 21, cx + 42, cy + 21, ink);
+            Disk(f, cx - 24, cy - 5, 5, ink);
+            Arc(f, cx - 2, cy, 11, 15, -60, 60, 4, ink);
             break;
         case 4:  // Sleep: bold crescent moon and twinkling stars
-            Disk(f, cx - 9, cy + 1, 25, ink);
-            Disk(f, cx + 5, cy - 7, 20, !ink);
-            Sparkle(f, cx + 24, cy - 18, 9, ink);
-            Sparkle(f, cx + 31, cy + 12, 6, ink);
+            Disk(f, cx - 9, cy + 1, 28, ink);
+            Disk(f, cx + 6, cy - 8, 22, !ink);
+            Sparkle(f, cx + 26, cy - 20, 10, ink);
+            Sparkle(f, cx + 33, cy + 14, 7, ink);
             break;
         default:
             break;
@@ -961,7 +962,7 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
 
 void ActionRail(MonoFrame& f, uint8_t selection) {
     static constexpr const char* kHomeRailLabels[5] = {"对话", "绘本", "游戏", "照顾", "晚安"};
-    static constexpr int kIconOffsetX[5] = {58, 61, 52, 60, 58};
+    static constexpr int kIconOffsetX[5] = {60, 63, 52, 62, 58};
     static constexpr int kIconCenterY[5] = {429, 432, 429, 429, 429};
     static constexpr int kTextOffsetX[5] = {125, 128, 118, 128, 125};
     const int top = SceneComposer::kRailTop, slot_w = SceneComposer::kRailSlotWidth;
@@ -1473,6 +1474,15 @@ void DrawTopSafeHintZh(MonoFrame& f, int cx, int y, const char* utf8, int tracki
     DrawZhText(f, x0, Clamp(y, 3, 17), utf8, true, tracking, ZhSize::Large);
 }
 
+// Landscape horizontal half-span for card (r=64..76 -> rx=94..98) and stage (r>=100 -> rx=132)
+// canvases; stays isotropic (rx == r) for small inline sub-icons (r < 56).
+inline int CardWideRx(int r) {
+    if (r < 56) return r;
+    if (r <= 68) return r * 148 / 100;
+    if (r <= 84) return r * 130 / 100;
+    return r * 118 / 100;
+}
+
 // Eye-friendly oversized dice-style dot positions in units of r / 100.
 void GameDots(MonoFrame& f, int n, int cx, int cy, int r) {
     static const int kPos[5][5][2] = {
@@ -1481,11 +1491,12 @@ void GameDots(MonoFrame& f, int n, int cx, int cy, int r) {
         {{-52, -48}, {0, 0}, {52, 48}},
         {{-46, -44}, {46, -44}, {-46, 44}, {46, 44}},
         {{-50, -48}, {50, -48}, {0, 0}, {-50, 48}, {50, 48}}};
-    static const int kDotPct[5] = {36, 30, 27, 28, 25};
+    static const int kDotPct[5] = {40, 33, 30, 30, 27};
     const int idx = Clamp(n, 1, 5) - 1;
+    const int rx_mid = (r + CardWideRx(r)) / 2;
     const int dot = std::max(5, r * kDotPct[idx] / 100);
     for (int i = 0; i < Clamp(n, 1, 5); ++i) {
-        const int dx = cx + kPos[idx][i][0] * r / 100;
+        const int dx = cx + kPos[idx][i][0] * rx_mid / 100;
         const int dy = cy + kPos[idx][i][1] * r / 100;
         Disk(f, dx, dy, dot);
         if (dot >= 10) {
@@ -1496,7 +1507,7 @@ void GameDots(MonoFrame& f, int n, int cx, int cy, int r) {
 
 // Building blocks: tactile outlined toy blocks with halftone shading & pip.
 void GameBlocks(MonoFrame& f, int n, int cx, int cy, int r) {
-    const int b = n <= 1 ? r * 72 / 100 : n == 2 ? r * 60 / 100 : r * 52 / 100;
+    const int b = n <= 1 ? r * 78 / 100 : n == 2 ? r * 66 / 100 : r * 56 / 100;
     const int gap = std::max(4, r / 10);
     const int rad = std::max(3, b / 7);
     const int sw = std::max(3, b / 10);
@@ -1839,9 +1850,9 @@ void GameScene(MonoFrame& f, const GameView& g) {
                                    : g.feedback == GameFeedback::TryAgain ? HalfBodyPose::ChinThink
                                    : listen_prompt                        ? HalfBodyPose::CupEar
                                                                           : HalfBodyPose::PointRight;
-    HalfBodyBehind(f, 150, 168, 62, body_pose);
-    CatHead(f, 150, 168, 62, emotion, eyes);
-    HalfBodyFront(f, 150, 168, 62, body_pose);
+    HalfBodyBehind(f, 154, 164, 72, body_pose);
+    CatHead(f, 154, 164, 72, emotion, eyes);
+    HalfBodyFront(f, 154, 164, 72, body_pose);
     if (g.feedback == GameFeedback::Right) {
         Heart(f, 52, 64, 22);
         Heart(f, 254, 54, 16);
@@ -2297,8 +2308,8 @@ void CareArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             }
             return;
         }
-        const int scale = r * 100 / 154;
-        const int hy = cy + p(26);
+        const int scale = r * 110 / 146;
+        const int hy = cy + p(16);
         CatHead(f, cx, hy, scale, Emotion::Happy);
         std::array<uint8_t, 5> worn{};
         worn[kSlot[i]] = kItem[i];
@@ -2675,21 +2686,22 @@ void CareScene(MonoFrame& f, const CareView& c) {
         }
         const char* card_title = CareOptionCardTitle(c, c.options[i]);
         if (card_title && *card_title != '\0') {
-            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 64, 58))  // V9 C4
-                GameArtIcon(f, c.options[i], cx, kGameCardY + 64, 58);
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 67, 64))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + 67, 64);
             const int w = MeasureZhTextWidth(card_title, 2, ZhSize::Medium);
             if (selected) {
-                const int pill_w = std::min(kGameCardW - 24, std::max(w + 26, 88));
-                FillRoundRect(f, cx - pill_w / 2, kGameCardY + 123, pill_w, 26, 12, true);
-                DrawZhText(f, cx - w / 2, kGameCardY + 127, card_title, false, 2, ZhSize::Medium);
+                const int pill_w = std::min(kGameCardW - 28, std::max(w + 24, 86));
+                FillRoundRect(f, cx - pill_w / 2 - 2, kGameCardY + 123, pill_w + 4, 25, 12, false);
+                FillRoundRect(f, cx - pill_w / 2, kGameCardY + 125, pill_w, 23, 11, true);
+                DrawZhText(f, cx - w / 2, kGameCardY + 128, card_title, false, 2, ZhSize::Medium);
             } else {
-                FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 126, w + 8, kZhMediumHeight + 2, 4,
+                FillRoundRect(f, cx - w / 2 - 5, kGameCardY + 126, w + 10, kZhMediumHeight + 3, 5,
                               false);
-                DrawZhText(f, cx - w / 2, kGameCardY + 127, card_title, true, 2, ZhSize::Medium);
+                DrawZhText(f, cx - w / 2, kGameCardY + 128, card_title, true, 2, ZhSize::Medium);
             }
         } else {
-            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + kGameCardH / 2, 70))  // V9 C4
-                GameArtIcon(f, c.options[i], cx, kGameCardY + kGameCardH / 2, 70);
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + kGameCardH / 2, 76))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + kGameCardH / 2, 76);
         }
     }
 }
@@ -2990,9 +3002,9 @@ void SoundScene(MonoFrame& f, const GameView& g) {
         const HalfBodyPose p_pose = p_phase == ParrotPhase::Recording ? HalfBodyPose::CupEar
                                     : p_phase == ParrotPhase::Playing ? HalfBodyPose::CheerUp
                                                                       : HalfBodyPose::PointRight;
-        HalfBodyBehind(f, 150, 172, 62, p_pose);
+        HalfBodyBehind(f, 154, 168, 72, p_pose);
         ParrotScene(f, g);
-        HalfBodyFront(f, 150, 172, 62, p_pose);
+        HalfBodyFront(f, 154, 168, 72, p_pose);
         return;
     }
     if (g.sound == kSoundRhythm) {  // V9-3B
@@ -3000,7 +3012,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
         return;
     }
     constexpr int kCardX = 324, kCardY = 34, kCardW = 316, kCardH = 246, kCx = 482, kCy = 157;
-    int head_x = 150;
+    int head_x = 154;
     Emotion emotion = Emotion::Neutral;
     Eyes eyes = Eyes::ByEmotion;
     HalfBodyPose body_pose = HalfBodyPose::PointRight;
@@ -3038,9 +3050,9 @@ void SoundScene(MonoFrame& f, const GameView& g) {
             break;
         }
     }
-    HalfBodyBehind(f, head_x, 168, 62, body_pose);
-    CatHead(f, head_x, 168, 62, emotion, eyes);
-    HalfBodyFront(f, head_x, 168, 62, body_pose);
+    HalfBodyBehind(f, head_x, 164, 72, body_pose);
+    CatHead(f, head_x, 164, 72, emotion, eyes);
+    HalfBodyFront(f, head_x, 164, 72, body_pose);
     DrawCardPlate(f, kCardX, kCardY, kCardW, kCardH, 30, 4, 4, 4);
 
     if (g.sound == kSoundSongs) {

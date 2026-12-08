@@ -5,153 +5,155 @@
 // tailored for 3-5 yo visual recognition without fine clutter.
 
 void MenuArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int percent) { return rx * percent / 100; };
     auto p = [r](int percent) { return r * percent / 100; };
     const int w = std::max(4, r / 9);
     switch (static_cast<MenuArt>(art)) {
         case MenuArt::Today:
-            CatHead(f, cx - p(6), cy + p(20), r * 90 / 150, Emotion::Happy);
-            Disk(f, cx + p(78), cy - p(66), p(18), false);
-            Sparkle(f, cx + p(78), cy - p(66), p(20));
-            Disk(f, cx - p(82), cy - p(64), p(14), false);
-            Sparkle(f, cx - p(82), cy - p(64), p(15));
+            CatHead(f, cx - p(4), cy + p(18), r * 106 / 150, Emotion::Happy);
+            Disk(f, cx + px_p(68), cy - p(54), p(18), false);
+            Sparkle(f, cx + px_p(68), cy - p(54), p(21));
+            Disk(f, cx - px_p(72), cy - p(58), p(15), false);
+            Sparkle(f, cx - px_p(72), cy - p(58), p(17));
             break;
         case MenuArt::Brain: {
-            // Large rounded flashcard with a bold five-point wisdom star inside.
-            const int cw = p(154), ch = p(172);
+            // Wide landscape wisdom card with oversized five-point star inside.
+            const int cw = px_p(148), ch = p(168);
             RoundRectRing(f, cx - cw / 2, cy - ch / 2, cw, ch, p(24), w + 1);
-            FilledStar(f, cx, cy - p(10), p(52), true);
-            Disk(f, cx - p(28), cy + p(54), std::max(4, p(9)));
-            Disk(f, cx, cy + p(54), std::max(4, p(9)));
-            Disk(f, cx + p(28), cy + p(54), std::max(4, p(9)));
+            FilledStar(f, cx, cy - p(12), p(56), true);
+            Disk(f, cx - px_p(26), cy + p(54), std::max(4, p(10)));
+            Disk(f, cx, cy + p(54), std::max(4, p(10)));
+            Disk(f, cx + px_p(26), cy + p(54), std::max(4, p(10)));
             break;
         }
         case MenuArt::Move:
-            GameBall(f, cx + p(22), cy - p(2), p(62));
-            for (int k = -1; k <= 1; ++k)  // bold motion speed lines
-                Stroke(f, cx - p(90), cy - p(2) + k * p(32), cx - p(46) + (k == 0 ? 0 : p(10)),
-                       cy - p(2) + k * p(32), w + 1);
-            Stroke(f, cx - p(78), cy + p(74), cx + p(88), cy + p(74), w + 1);
+            GameBall(f, cx + px_p(24), cy - p(2), p(72));
+            for (int k = -1; k <= 1; ++k)  // bold motion speed lines across the wide card
+                Stroke(f, cx - px_p(86), cy - p(2) + k * p(34),
+                       cx - px_p(34) + (k == 0 ? 0 : px_p(8)), cy - p(2) + k * p(34), w + 1);
+            Stroke(f, cx - px_p(78), cy + p(76), cx + px_p(84), cy + p(76), w + 1);
             break;
         case MenuArt::Sound:
-            FillEllipse(f, cx - p(38), cy + p(52), p(38), p(28));
-            FillRoundRect(f, cx - p(10), cy - p(74), std::max(6, p(14)), p(130), p(5));
-            FillTriangle(f, cx - p(10), cy - p(74), cx + p(52), cy - p(42), cx - p(10), cy - p(8));
-            for (int k = 1; k <= 2; ++k)
-                Arc(f, cx + p(24), cy - p(4), p(30 + 26 * k), p(30 + 26 * k), -45, 45, w + 1);
+            FillEllipse(f, cx - px_p(36), cy + p(50), px_p(32), p(28));
+            FillRoundRect(f, cx - px_p(12), cy - p(76), std::max(7, p(16)), p(130), p(5));
+            FillTriangle(f, cx - px_p(12), cy - p(76), cx + px_p(42), cy - p(42), cx - px_p(12),
+                         cy - p(8));
+            for (int k = 1; k <= 3; ++k)
+                Arc(f, cx + px_p(16), cy - p(2), px_p(22 + 20 * k), p(28 + 22 * k), -45, 45, w + 1);
             break;
         case MenuArt::Courses: {
-            // Oversized hardcover stacked lesson book with clean white occlusion & star emblem.
-            const int width = p(148), height = p(136);
-            const int left = cx - p(84), top = cy - p(50);
-            FillRoundRect(f, left + p(22), top - p(26), width, height, p(16), false);
-            RoundRectRing(f, left + p(22), top - p(26), width, height, p(16), w);
+            // Wide hardcover stacked lesson book with clean white occlusion & big star emblem.
+            const int width = px_p(136), height = p(142);
+            const int left = cx - px_p(78), top = cy - p(52);
+            FillRoundRect(f, left + px_p(20), top - p(24), width, height, p(16), false);
+            RoundRectRing(f, left + px_p(20), top - p(24), width, height, p(16), w);
             FillRoundRect(f, left - 3, top - 3, width + 6, height + 6, p(18), false);
             RoundRectRing(f, left, top, width, height, p(16), w + 1);
-            Stroke(f, left + p(24), top + p(10), left + p(24), top + height - p(10), std::max(3, w));
-            FilledStar(f, left + p(86), top + p(68), p(38), true);
+            Stroke(f, left + px_p(22), top + p(10), left + px_p(22), top + height - p(10),
+                   std::max(3, w));
+            FilledStar(f, left + width * 58 / 100, top + height / 2, p(44), true);
             break;
         }
         case MenuArt::Envelope: {
-            const int width = p(176), height = p(122);
+            const int width = px_p(156), height = p(132);
             const int left = cx - width / 2, top = cy - height / 2;
             RoundRectRing(f, left, top, width, height, p(16), w + 1);
-            Stroke(f, left + p(10), top + p(10), cx, cy + p(14), w + 1);
-            Stroke(f, left + width - p(10), top + p(10), cx, cy + p(14), w + 1);
+            Stroke(f, left + p(10), top + p(10), cx, cy + p(16), w + 1);
+            Stroke(f, left + width - p(10), top + p(10), cx, cy + p(16), w + 1);
             break;
         }
         case MenuArt::Replay:
-            Arc(f, cx, cy + p(4), p(68), p(68), 35, 300, std::max(6, p(18)));
-            FillTriangle(f, cx + p(24), cy - p(84), cx + p(74), cy - p(34),
-                         cx + p(18), cy - p(40));
+            Arc(f, cx, cy + p(4), p(74), p(74), 35, 300, std::max(7, p(20)));
+            FillTriangle(f, cx + p(26), cy - p(88), cx + p(80), cy - p(34),
+                         cx + p(20), cy - p(40));
             break;
         case MenuArt::Home:
-            FillTriangle(f, cx - p(90), cy, cx, cy - p(80), cx + p(90), cy);
-            FillRoundRect(f, cx - p(64), cy - 2, 2 * p(64), p(76), p(10));
-            FillRoundRect(f, cx - p(20), cy + p(22), 2 * p(20), p(54), p(6), false);
+            FillTriangle(f, cx - px_p(82), cy + p(2), cx, cy - p(82), cx + px_p(82), cy + p(2));
+            FillRoundRect(f, cx - px_p(58), cy, 2 * px_p(58), p(78), p(10));
+            FillRoundRect(f, cx - px_p(18), cy + p(24), 2 * px_p(18), p(54), p(6), false);
             break;
     }
 }
 
 // Storybook playroom vignette rendered inside the Menu stage box (324, 34, 316, 246)
-// instead of a giant notched solid-black heart placeholder.
+// sized boldly to fill ~272 x 212 px for effortless toddler viewing.
 void DrawMenuShowcaseStage(MonoFrame& f, int cx, int cy) {
-    // 1. Festive bunting garland curved gently across the top of the stage card.
-    const int gx[7] = {cx - 126, cx - 84, cx - 42, cx, cx + 42, cx + 84, cx + 126};
-    const int gy[7] = {cy - 98, cy - 86, cy - 78, cy - 75, cy - 78, cy - 86, cy - 98};
+    // 1. Festive bunting garland curved boldly across the top of the stage card.
+    const int gx[7] = {cx - 134, cx - 89, cx - 44, cx, cx + 44, cx + 89, cx + 134};
+    const int gy[7] = {cy - 102, cy - 88, cy - 79, cy - 76, cy - 79, cy - 88, cy - 102};
     for (int i = 0; i < 6; ++i) {
-        Stroke(f, gx[i], gy[i], gx[i + 1], gy[i + 1], 3);
+        Stroke(f, gx[i], gy[i], gx[i + 1], gy[i + 1], 4);
     }
     for (int i = 0; i < 5; ++i) {
-        const int x0 = (gx[i] + gx[i + 1]) / 2 + 4;
-        const int x1 = (gx[i + 1] + gx[i + 2]) / 2 - 4;
+        const int x0 = (gx[i] + gx[i + 1]) / 2 + 3;
+        const int x1 = (gx[i + 1] + gx[i + 2]) / 2 - 3;
         const int y0 = (gy[i] + gy[i + 1]) / 2 + 1;
         const int y1 = (gy[i + 1] + gy[i + 2]) / 2 + 1;
         const int mx = (x0 + x1) / 2;
-        const int my = std::max(y0, y1) + 21;
+        const int my = std::max(y0, y1) + 27;
         if (i % 2 == 0) {
             FillTriangle(f, x0, y0, x1, y1, mx, my, true, 16);
         } else {
             FillTriangle(f, x0, y0, x1, y1, mx, my, false);
             FillTriangle(f, x0, y0, x1, y1, mx, my, true, 5);
-            Stroke(f, x0, y0, mx, my, 2);
-            Stroke(f, x1, y1, mx, my, 2);
+            Stroke(f, x0, y0, mx, my, 3);
+            Stroke(f, x1, y1, mx, my, 3);
         }
     }
 
     // 2. Soft halftone rug grounding the open pop-up storybook below.
-    Shade(f, cx, cy + 84, 112, 13, 4);
-    Shade(f, cx, cy + 84, 72, 7, 7);
+    Shade(f, cx, cy + 94, 128, 14, 4);
+    Shade(f, cx, cy + 94, 84, 8, 7);
 
-    // 3. Open illustrated storybook at bottom-center with clean gutter shading.
-    FillRoundRect(f, cx - 96, cy + 36, 192, 46, 10, true);
-    FillRoundRect(f, cx - 90, cy + 40, 180, 36, 7, false);
+    // 3. Large open illustrated storybook at bottom-center with clean gutter shading.
+    FillRoundRect(f, cx - 116, cy + 36, 232, 56, 12, true);
+    FillRoundRect(f, cx - 109, cy + 41, 218, 44, 8, false);
     for (int side : {-1, 1}) {
-        const int bx = cx + side * 86;
-        Stroke(f, cx, cy + 72, cx + side * 42, cy + 66, 3);
-        Stroke(f, cx + side * 42, cy + 66, bx, cy + 70, 3);
-        Stroke(f, cx, cy + 40, cx + side * 42, cy + 34, 3);
-        Stroke(f, cx + side * 42, cy + 34, bx, cy + 38, 3);
-        Stroke(f, bx, cy + 38, bx, cy + 70, 3);
+        const int bx = cx + side * 104;
+        Stroke(f, cx, cy + 80, cx + side * 52, cy + 73, 4);
+        Stroke(f, cx + side * 52, cy + 73, bx, cy + 78, 4);
+        Stroke(f, cx, cy + 40, cx + side * 52, cy + 33, 4);
+        Stroke(f, cx + side * 52, cy + 33, bx, cy + 38, 4);
+        Stroke(f, bx, cy + 38, bx, cy + 78, 4);
     }
-    Stroke(f, cx, cy + 40, cx, cy + 72, 4);
-    ShadeRect(f, cx - 10, cy + 42, 8, 26, 5);
-    ShadeRect(f, cx + 3, cy + 42, 8, 26, 5);
+    Stroke(f, cx, cy + 40, cx, cy + 80, 5);
+    ShadeRect(f, cx - 12, cy + 43, 10, 32, 5);
+    ShadeRect(f, cx + 3, cy + 43, 10, 32, 5);
 
-    // 4. Three airy white-knockout play emblems rising out of the book:
-    // (a) Left: beveled star toy block.
+    // 4. Three oversized white-knockout play emblems rising out of the book:
+    // (a) Left: chunky beveled star toy block (62 x 62 px).
     {
-        const int bx = cx - 72, by = cy + 2;
-        FillRoundRect(f, bx - 26, by - 26, 52, 52, 11, false);
-        FillRoundRect(f, bx - 22, by - 22, 44, 44, 9, true);
-        FillRoundRect(f, bx - 18, by - 18, 36, 36, 6, false);
-        ShadeRect(f, bx - 16, by + 6, 32, 10, 4);
-        FilledStar(f, bx, by - 1, 13, true);
+        const int bx = cx - 86, by = cy - 4;
+        FillRoundRect(f, bx - 35, by - 35, 70, 70, 14, false);
+        FillRoundRect(f, bx - 31, by - 31, 62, 62, 12, true);
+        FillRoundRect(f, bx - 25, by - 25, 50, 50, 8, false);
+        ShadeRect(f, bx - 23, by + 8, 46, 14, 4);
+        FilledStar(f, bx, by - 2, 19, true);
     }
-    // (b) Center: smooth shiny heart balloon floating on a delicate string.
+    // (b) Center: plump glossy heart balloon (74 px wide) floating on a delicate string.
     {
-        const int hx = cx, hy = cy - 18;
-        Arc(f, hx - 5, hy + 46, 7, 11, -70, 85, 2);
-        Arc(f, hx + 5, hy + 62, 7, 10, 105, 260, 2);
-        Heart(f, hx, hy, 31, false);
-        ShinyHeart(f, hx, hy, 27);
-        FillTriangle(f, hx - 5, hy + 38, hx + 5, hy + 38, hx, hy + 33, true);
+        const int hx = cx, hy = cy - 22;
+        Arc(f, hx - 5, hy + 52, 7, 11, -70, 85, 3);
+        Arc(f, hx + 5, hy + 68, 7, 10, 105, 260, 3);
+        Heart(f, hx, hy, 41, false);
+        ShinyHeart(f, hx, hy, 37);
+        FillTriangle(f, hx - 6, hy + 49, hx + 6, hy + 49, hx, hy + 43, true);
     }
-    // (c) Right: beamed double eighth-note.
+    // (c) Right: oversized beamed double eighth-note (62 x 64 px).
     {
-        const int nx = cx + 72, ny = cy + 2;
-        FillRoundRect(f, nx - 28, ny - 28, 56, 56, 14, false);
-        FillEllipse(f, nx - 13, ny + 15, 11, 8, true);
-        FillEllipse(f, nx + 13, ny + 10, 11, 8, true);
-        Stroke(f, nx - 4, ny + 13, nx - 4, ny - 18, 4);
-        Stroke(f, nx + 22, ny + 8, nx + 22, ny - 23, 4);
-        Stroke(f, nx - 4, ny - 18, nx + 22, ny - 23, 7);
-        Stroke(f, nx - 4, ny - 9, nx + 22, ny - 14, 3);
+        const int nx = cx + 84, ny = cy - 4;
+        FillRoundRect(f, nx - 35, ny - 35, 70, 70, 16, false);
+        FillEllipse(f, nx - 17, ny + 19, 14, 10, true);
+        FillEllipse(f, nx + 16, ny + 13, 14, 10, true);
+        Stroke(f, nx - 5, ny + 17, nx - 5, ny - 24, 5);
+        Stroke(f, nx + 28, ny + 11, nx + 28, ny - 30, 5);
+        Stroke(f, nx - 5, ny - 24, nx + 28, ny - 30, 8);
+        Stroke(f, nx - 5, ny - 13, nx + 28, ny - 19, 4);
     }
-    // (d) Twinkling sparkles in the open air.
-    Sparkle(f, cx - 108, cy - 34, 10);
-    Sparkle(f, cx + 108, cy - 36, 11);
-    Sparkle(f, cx + 44, cy - 50, 7);
-    Sparkle(f, cx - 46, cy - 48, 6);
+    // (d) Crisp outer twinkling sparkles (clear of bunting flag tips).
+    Sparkle(f, cx - 122, cy - 44, 12);
+    Sparkle(f, cx + 122, cy - 44, 12);
 }
 
 // Short parent-legible title (2..4 Chinese chars) for level-1 category cards,
