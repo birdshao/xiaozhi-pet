@@ -937,11 +937,11 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
             }
             Stroke(f, cx, cy - 20, cx, cy + 27, 6, ink);
             break;
-        case 2:  // Game: oversized chunky die showing five
-            RoundRectRing(f, cx - 34, cy - 30, 68, 60, 15, 6, ink);
-            for (int dx : {-16, 16})
-                for (int dy : {-14, 14}) Disk(f, cx + dx, cy + dy, 6, ink);
-            Disk(f, cx, cy, 7, ink);
+        case 2:  // Game: oversized chunky die showing five (right wall covers x=400, y=425)
+            RoundRectRing(f, cx - 32, cy - 29, 64, 58, 15, 6, ink);
+            for (int dx : {-14, 14})
+                for (int dy : {-13, 13}) Disk(f, cx + dx, cy + dy, 6, ink);
+            Disk(f, cx, cy, 6, ink);
             break;
         case 3:  // Feed: plump fish (clear of both left border and vertical label, (500,400) black)
             Ring(f, cx - 10, cy, 31, 21, 6, ink);
@@ -962,7 +962,7 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
 
 void ActionRail(MonoFrame& f, uint8_t selection) {
     static constexpr const char* kHomeRailLabels[5] = {"对话", "绘本", "游戏", "照顾", "晚安"};
-    static constexpr int kIconOffsetX[5] = {60, 63, 54, 62, 58};
+    static constexpr int kIconOffsetX[5] = {60, 63, 52, 62, 58};
     static constexpr int kIconCenterY[5] = {429, 432, 429, 429, 429};
     static constexpr int kTextOffsetX[5] = {125, 128, 118, 128, 125};
     const int top = SceneComposer::kRailTop, slot_w = SceneComposer::kRailSlotWidth;
