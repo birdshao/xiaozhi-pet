@@ -4,109 +4,117 @@
 
 void DrumArtIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 11);
+    const int w = std::max(4, r / 10);
     // Two crossed drumsticks above the drum head.
-    Stroke(f, cx - p(66), cy - p(78), cx - p(8), cy - p(24), w);
-    Disk(f, cx - p(6), cy - p(22), std::max(4, p(10)));
-    Stroke(f, cx + p(66), cy - p(78), cx + p(8), cy - p(24), w);
-    Disk(f, cx + p(6), cy - p(22), std::max(4, p(10)));
+    Stroke(f, cx - p(74), cy - p(84), cx - p(10), cy - p(24), w);
+    Disk(f, cx - p(8), cy - p(22), std::max(5, p(12)));
+    Stroke(f, cx + p(74), cy - p(84), cx + p(10), cy - p(24), w);
+    Disk(f, cx + p(8), cy - p(22), std::max(5, p(12)));
     // Drum body + oval head + zigzag lacing.
-    FillRoundRect(f, cx - p(68), cy - p(10), 2 * p(68), p(78), p(12));
-    FillRect(f, cx - p(58), cy + p(4), 2 * p(58), p(52), false);
-    FillEllipse(f, cx, cy - p(10), p(68), p(20), false);
-    Ring(f, cx, cy - p(10), p(68), p(20), w);
+    FillRoundRect(f, cx - p(78), cy - p(10), 2 * p(78), p(88), p(14));
+    FillRect(f, cx - p(66), cy + p(6), 2 * p(66), p(58), false);
+    FillEllipse(f, cx, cy - p(10), p(78), p(22), false);
+    Ring(f, cx, cy - p(10), p(78), p(22), w);
     for (int k = -2; k <= 1; ++k) {
-        const int x0 = cx + k * p(26), x1 = cx + (k + 1) * p(26);
-        Stroke(f, x0, cy + p(8), (x0 + x1) / 2, cy + p(54), std::max(2, w - 1));
-        Stroke(f, (x0 + x1) / 2, cy + p(54), x1, cy + p(8), std::max(2, w - 1));
+        const int x0 = cx + k * p(30), x1 = cx + (k + 1) * p(30);
+        Stroke(f, x0, cy + p(10), (x0 + x1) / 2, cy + p(60), std::max(3, w - 1));
+        Stroke(f, (x0 + x1) / 2, cy + p(60), x1, cy + p(10), std::max(3, w - 1));
     }
 }
 
 void MaracaArtIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 11);
+    const int w = std::max(4, r / 10);
     // Tilted shaker bulb, striped band, handle and shake arcs.
-    Stroke(f, cx - p(10), cy + p(18), cx - p(46), cy + p(80), std::max(5, p(16)));
-    Disk(f, cx - p(48), cy + p(82), std::max(4, p(11)));
-    FillEllipse(f, cx + p(10), cy - p(20), p(46), p(54));
-    FillRect(f, cx - p(34), cy - p(26), p(88), p(12), false);
-    Disk(f, cx - p(8), cy - p(44), std::max(2, p(7)), false);
-    Disk(f, cx + p(24), cy - p(42), std::max(2, p(7)), false);
-    Disk(f, cx + p(12), cy + p(6), std::max(2, p(7)), false);
-    Arc(f, cx + p(10), cy - p(20), p(66), p(66), -55, 25, w);
-    Arc(f, cx + p(10), cy - p(20), p(66), p(66), 135, 215, w);
+    Stroke(f, cx - p(10), cy + p(20), cx - p(52), cy + p(86), std::max(6, p(18)));
+    Disk(f, cx - p(54), cy + p(88), std::max(5, p(13)));
+    FillEllipse(f, cx + p(10), cy - p(20), p(52), p(60));
+    FillRect(f, cx - p(38), cy - p(26), p(96), p(14), false);
+    Disk(f, cx - p(10), cy - p(48), std::max(3, p(8)), false);
+    Disk(f, cx + p(26), cy - p(44), std::max(3, p(8)), false);
+    Disk(f, cx + p(12), cy + p(8), std::max(3, p(8)), false);
+    Arc(f, cx + p(10), cy - p(20), p(74), p(74), -55, 25, w);
+    Arc(f, cx + p(10), cy - p(20), p(74), p(74), 135, 215, w);
 }
 
 void HornArtIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 11);
+    const int w = std::max(4, r / 10);
     // Mouthpiece, tubing, three valves and flared bell with sound arcs.
-    FillRect(f, cx - p(80), cy - p(8), p(18), p(16));
-    Stroke(f, cx - p(64), cy, cx + p(20), cy, std::max(4, p(12)));
-    RoundRectRing(f, cx - p(42), cy + p(2), p(54), p(28), p(10), w);
+    FillRect(f, cx - p(88), cy - p(10), p(20), p(20));
+    Stroke(f, cx - p(70), cy, cx + p(22), cy, std::max(5, p(14)));
+    RoundRectRing(f, cx - p(46), cy + p(2), p(60), p(32), p(12), w);
     for (int k = -1; k <= 1; ++k) {
-        const int vx = cx - p(16) + k * p(16);
-        Stroke(f, vx, cy - p(28), vx, cy, std::max(3, w));
-        Disk(f, vx, cy - p(30), std::max(3, p(7)));
+        const int vx = cx - p(18) + k * p(18);
+        Stroke(f, vx, cy - p(32), vx, cy, std::max(3, w));
+        Disk(f, vx, cy - p(34), std::max(4, p(8)));
     }
-    FillTriangle(f, cx + p(12), cy - p(8), cx + p(60), cy - p(44), cx + p(60), cy + p(44));
+    FillTriangle(f, cx + p(14), cy - p(10), cx + p(68), cy - p(50), cx + p(68), cy + p(50));
     for (int k = 1; k <= 2; ++k)
-        Arc(f, cx + p(58), cy, p(18) * k, p(22) * k, -42, 42, std::max(2, w - 1));
+        Arc(f, cx + p(66), cy, p(18) * k, p(24) * k, -42, 42, std::max(3, w - 1));
 }
 
 void BellArtIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 11);
-    Ring(f, cx, cy - p(68), p(14), p(14), w);
-    Disk(f, cx, cy - p(16), p(48));
-    FillTriangle(f, cx - p(48), cy - p(12), cx - p(70), cy + p(42), cx + p(70), cy + p(42));
-    FillTriangle(f, cx - p(48), cy - p(12), cx + p(48), cy - p(12), cx + p(70), cy + p(42));
-    FillRoundRect(f, cx - p(76), cy + p(34), 2 * p(76), p(18), p(8));
-    Stroke(f, cx - p(44), cy + p(24), cx + p(44), cy + p(24), std::max(2, w - 1), false);
-    Disk(f, cx, cy + p(60), p(16));
-    Arc(f, cx, cy - p(6), p(76), p(60), -35, 25, w);
-    Arc(f, cx, cy - p(6), p(76), p(60), 155, 215, w);
+    const int w = std::max(4, r / 10);
+    Ring(f, cx, cy - p(74), p(16), p(16), w);
+    Disk(f, cx, cy - p(16), p(54));
+    FillTriangle(f, cx - p(54), cy - p(12), cx - p(78), cy + p(46), cx + p(78), cy + p(46));
+    FillTriangle(f, cx - p(54), cy - p(12), cx + p(54), cy - p(12), cx + p(78), cy + p(46));
+    FillRoundRect(f, cx - p(84), cy + p(38), 2 * p(84), p(20), p(9));
+    Stroke(f, cx - p(50), cy + p(26), cx + p(50), cy + p(26), std::max(3, w - 1), false);
+    Disk(f, cx, cy + p(66), p(18));
+    Arc(f, cx, cy - p(6), p(84), p(66), -35, 25, w);
+    Arc(f, cx, cy - p(6), p(84), p(66), 155, 215, w);
 }
 
 void XylophoneArtIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 12);
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    const int w = std::max(4, r / 11);
     // Rails behind five graduated tone bars, plus a mallet above.
-    Stroke(f, cx - p(78), cy - p(20), cx + p(78), cy - p(8), w);
-    Stroke(f, cx - p(78), cy + p(46), cx + p(78), cy + p(34), w);
+    Stroke(f, cx - px_p(84), cy - p(20), cx + px_p(84), cy - p(8), w);
+    Stroke(f, cx - px_p(84), cy + p(50), cx + px_p(84), cy + p(38), w);
     for (int i = 0; i < 5; ++i) {
-        const int bx = cx - p(64) + i * p(32);
-        const int bh = p(88) - i * p(10);
-        const int by = cy + p(12) - bh / 2;
-        FillRoundRect(f, bx - p(11), by, p(22), bh, p(5));
-        Disk(f, bx, by + p(12), std::max(2, p(4)), false);
-        Disk(f, bx, by + bh - p(12), std::max(2, p(4)), false);
+        const int bx = cx - px_p(66) + i * px_p(33);
+        const int bh = p(98) - i * p(10);
+        const int by = cy + p(14) - bh / 2;
+        FillRoundRect(f, bx - px_p(12), by, px_p(24), bh, p(6));
+        Disk(f, bx, by + p(13), std::max(3, p(5)), false);
+        Disk(f, bx, by + bh - p(13), std::max(3, p(5)), false);
     }
-    Stroke(f, cx - p(40), cy - p(76), cx + p(18), cy - p(46), w);
-    Disk(f, cx + p(24), cy - p(44), std::max(4, p(11)));
+    Stroke(f, cx - px_p(42), cy - p(82), cx + px_p(20), cy - p(50), w);
+    Disk(f, cx + px_p(26), cy - p(48), std::max(5, p(13)));
 }
 
 void AnimalSoundCardIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 11);
-    CatHead(f, cx - p(22), cy + p(18), r * 78 / 165, Emotion::Happy);
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    const int w = std::max(4, r / 10);
+    CatHead(f, cx - px_p(26), cy + p(18), r * 104 / 150, Emotion::Happy);
     for (int k = 1; k <= 3; ++k)
-        Arc(f, cx + p(26), cy - p(6), p(18) * k, p(22) * k, -42, 42, std::max(2, w - (k == 3)));
+        Arc(f, cx + px_p(24), cy - p(4), px_p(18) * k, p(24) * k, -42, 42,
+            std::max(3, w - (k == 3)));
 }
 
 void VehicleSoundCardIcon(MonoFrame& f, int cx, int cy, int r) {
     auto p = [r](int pct) { return r * pct / 100; };
-    const int w = std::max(3, r / 11);
-    FillRoundRect(f, cx - p(82), cy + p(4), p(128), p(38), p(10));
-    FillRoundRect(f, cx - p(56), cy - p(28), p(76), p(38), p(10));
-    FillRect(f, cx - p(44), cy - p(20), p(24), p(18), false);
-    FillRect(f, cx - p(12), cy - p(20), p(22), p(18), false);
-    for (int wx : {cx - p(50), cx + p(14)}) {
-        Disk(f, wx, cy + p(44), p(18));
-        Disk(f, wx, cy + p(44), p(7), false);
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    const int w = std::max(4, r / 10);
+    FillRoundRect(f, cx - px_p(86), cy + p(4), px_p(128), p(44), p(12));
+    FillRoundRect(f, cx - px_p(60), cy - p(34), px_p(78), p(44), p(12));
+    FillRect(f, cx - px_p(48), cy - p(24), px_p(24), p(22), false);
+    FillRect(f, cx - px_p(14), cy - p(24), px_p(22), p(22), false);
+    for (int wx : {cx - px_p(52), cx + px_p(12)}) {
+        Disk(f, wx, cy + p(50), p(22), false);
+        Disk(f, wx, cy + p(50), p(19));
+        Disk(f, wx, cy + p(50), p(7), false);
     }
     for (int k = 1; k <= 2; ++k)
-        Arc(f, cx + p(48), cy - p(6), p(18) * k, p(22) * k, -42, 42, w);
+        Arc(f, cx + px_p(46), cy - p(6), px_p(18) * k, p(24) * k, -42, 42, w);
 }
 
 void RhythmScene(MonoFrame& f, const GameView& g) {
@@ -125,14 +133,14 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
     const HalfBodyPose body_pose = cheer    ? HalfBodyPose::CheerUp
                                    : listen ? HalfBodyPose::CupEar
                                             : HalfBodyPose::PointRight;
-    const int head_x = 150;
-    const int head_y = cheer ? 172 : 166;
-    HalfBodyBehind(f, head_x, head_y, 62, body_pose);
-    CatHead(f, head_x, head_y, 62, emotion, eyes);
-    HalfBodyFront(f, head_x, head_y, 62, body_pose);
+    const int head_x = 154;
+    const int head_y = cheer ? 168 : 164;
+    HalfBodyBehind(f, head_x, head_y, 72, body_pose);
+    CatHead(f, head_x, head_y, 72, emotion, eyes);
+    HalfBodyFront(f, head_x, head_y, 72, body_pose);
     // Band headband across TuanTuan's forehead (stays well below y = 40).
-    Stroke(f, head_x - 42, head_y - 44, head_x + 42, head_y - 44, 6);
-    Disk(f, head_x + 46, head_y - 40, 6);
+    Stroke(f, head_x - 48, head_y - 51, head_x + 48, head_y - 51, 6);
+    Disk(f, head_x + 52, head_y - 47, 7);
 
     if (cheer) {
         Heart(f, 52, 64, 22);
@@ -156,8 +164,8 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
                       : listen ? "按拨轮或轻摇跟拍"
                                : "先听团团打节奏",
                       1);
-    const int pitch = beats == 2 ? 116 : beats == 3 ? 84 : 64;
-    const int icon_r = beats == 2 ? 42 : beats == 3 ? 34 : 27;
+    const int pitch = beats == 2 ? 122 : beats == 3 ? 88 : 66;
+    const int icon_r = beats == 2 ? 52 : beats == 3 ? 41 : 32;
     const int x0 = 482 - (beats - 1) * pitch / 2;
     for (uint8_t i = 0; i < beats; ++i) {
         const int bx = x0 + i * pitch;

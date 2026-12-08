@@ -43,148 +43,170 @@ void BrainTinyItem(MonoFrame& f, int item, int cx, int cy, int ir) {
 
 void DrawAddSubPlate(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
-    auto p = [r](int pct) { return r * pct / 100; };
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    auto py_p = [r](int pct) { return r * pct / 100; };
     const int item = (art >> 6) & 3;
     const bool sub = (art & 0x20) != 0;
     const int delta = (art >> 3) & 3;
     const int base = art & 7;
 
     if (!sub) {
-        // Left wide bowl with `base` items + white-haloed '+' + well-spaced incoming `delta` items.
-        const int px = cx - p(46), py = cy + p(46);
-        Arc(f, px, py, p(48), p(16), 10, 170, w);
-        Stroke(f, px - p(46), py, px + p(46), py, w);
+        // Landscape-aware wide bowl + bold white-haloed '+' + oversized incoming items.
+        // On titled menu cards (r <= 68), nudge slightly lower so right-side items stay
+        // 100% below the top-right 1..3 star badges.
+        const int cy_b = (r <= 68) ? cy + 4 : cy;
+        const int bx = cx - px_p(44), by = cy_b + py_p(52);
+        Arc(f, bx, by, px_p(49), py_p(18), 10, 170, w + 1);
+        Stroke(f, bx - px_p(47), by, bx + px_p(47), by, w + 1);
         if (base <= 2) {
-            const int ir = p(18);
+            const int ir = std::min(px_p(20), py_p(29));
             for (int i = 0; i < base; ++i) {
-                const int x = px + (2 * i - (base - 1)) * p(22);
-                BrainTinyItem(f, item, x, cy + p(10), ir);
+                const int x = bx + (2 * i - (base - 1)) * px_p(24);
+                BrainTinyItem(f, item, x, cy_b + py_p(10), ir);
             }
         } else {
-            const int ir = base == 3 ? p(17) : p(16);
+            const int ir = base == 3 ? std::min(px_p(17), py_p(24)) : std::min(px_p(16), py_p(22));
             const int top = base - 2;
             for (int i = 0; i < 2; ++i) {
-                BrainTinyItem(f, item, px + (2 * i - 1) * p(21), cy + p(18), ir);
+                BrainTinyItem(f, item, bx + (2 * i - 1) * px_p(22), cy_b + py_p(24), ir);
             }
             for (int i = 0; i < top; ++i) {
-                const int x = px + (2 * i - (top - 1)) * p(21);
-                BrainTinyItem(f, item, x, cy - p(20), ir);
+                const int x = bx + (2 * i - (top - 1)) * px_p(22);
+                BrainTinyItem(f, item, x, cy_b - py_p(34), ir);
             }
         }
-        // White-haloed '+' strictly separated from both left bowl items and right incoming items.
-        const int sx = cx + p(20), sy = cy + p(6);
-        const int arm = p(13);
-        Stroke(f, sx - arm - 3, sy, sx + arm + 3, sy, w + 6, false);
-        Stroke(f, sx, sy - arm - 3, sx, sy + arm + 3, w + 6, false);
-        Stroke(f, sx - arm, sy, sx + arm, sy, w + 1);
-        Stroke(f, sx, sy - arm, sx, sy + arm, w + 1);
+        // Bold white-haloed '+' cleanly separated from both sides.
+        const int sx = cx + px_p(22), sy = cy_b + py_p(8);
+        const int arm = std::max(10, py_p(21));
+        Stroke(f, sx - arm - 3, sy, sx + arm + 3, sy, w + 7, false);
+        Stroke(f, sx, sy - arm - 3, sx, sy + arm + 3, w + 7, false);
+        Stroke(f, sx - arm, sy, sx + arm, sy, w + 2);
+        Stroke(f, sx, sy - arm, sx, sy + arm, w + 2);
 
-        const int r_in = p(18);
-        const int rx = cx + p(66);
-        for (int k = 0; k < delta; ++k) {
-            const int dy = delta == 1 ? p(6) : (k == 0 ? -p(20) : p(24));
-            BrainTinyItem(f, item, rx, cy + dy, r_in);
+        const int ix = cx + px_p(68);
+        if (delta == 1) {
+            const int r_in = std::min(px_p(20), py_p(29));
+            BrainTinyItem(f, item, ix, cy_b + py_p(10), r_in);
+        } else {
+            const int r_in = std::min(px_p(17), py_p(23));
+            for (int k = 0; k < delta; ++k) {
+                const int dy = k == 0 ? -py_p(22) : py_p(26);
+                BrainTinyItem(f, item, ix, cy_b + dy, r_in);
+            }
         }
-        // Subtle grounding line under the incoming side so it never looks unanchored.
-        Stroke(f, rx - p(18), py, rx + p(18), py, std::max(3, w - 1));
+        Stroke(f, ix - px_p(21), by, ix + px_p(21), by, w);
         return;
     }
 
-    // Subtraction: wide full-span plate holding `base` items; rightmost `delta` clearly crossed out.
-    Stroke(f, cx - p(26), cy - p(62), cx + p(26), cy - p(62), w + 2);
-    Arc(f, cx, cy + p(52), p(86), p(18), 10, 170, w);
-    Stroke(f, cx - p(82), cy + p(52), cx + p(82), cy + p(52), w);
-    const int ir = base <= 3 ? p(19) : base == 4 ? p(17) : p(15);
-    const int step = base <= 3 ? p(50) : base == 4 ? p(42) : p(35);
+    // Subtraction: wide full-span plate holding oversized items; rightmost `delta` crossed out.
+    Stroke(f, cx - px_p(26), cy - py_p(64), cx + px_p(26), cy - py_p(64), w + 2);
+    Arc(f, cx, cy + py_p(54), px_p(88), py_p(20), 10, 170, w + 1);
+    Stroke(f, cx - px_p(84), cy + py_p(54), cx + px_p(84), cy + py_p(54), w + 1);
+    const int ir = base <= 3 ? std::min(px_p(21), py_p(27))
+                   : base == 4 ? std::min(px_p(18), py_p(24))
+                               : std::min(px_p(15), py_p(20));
+    const int step = base <= 3 ? px_p(54) : base == 4 ? px_p(44) : px_p(36);
     const int remain = base - delta;
     for (int i = 0; i < base; ++i) {
         const int x = cx + (2 * i - (base - 1)) * step / 2;
-        const int y = cy + p(8);
+        const int y = cy + py_p(10);
         if (i < remain) {
             BrainTinyItem(f, item, x, y, ir);
         } else {
             Ring(f, x, y, ir, ir, std::max(3, w - 1));
-            Cross(f, x, y, ir + p(4), std::max(3, w - 1), true);
+            Cross(f, x, y, ir + py_p(4), std::max(3, w - 1), true);
         }
     }
 }
 
 void DrawCountBasket(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
-    auto p = [r](int pct) { return r * pct / 100; };
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    auto py_p = [r](int pct) { return r * pct / 100; };
     const int item = (art >> 3) & 3;
     const int count = art & 7;
 
-    // Large rounded basket + thick arched handle filling 88% of the card.
-    Arc(f, cx, cy - p(42), p(46), p(30), 195, 345, w + 1);
-    RoundRectRing(f, cx - p(86), cy - p(42), 2 * p(86), p(120), p(20), w + 1);
+    // Wide rounded basket + arched handle filling the landscape card boldly.
+    Arc(f, cx, cy - py_p(42), px_p(46), py_p(30), 195, 345, w + 1);
+    RoundRectRing(f, cx - px_p(84), cy - py_p(42), 2 * px_p(84), py_p(122), py_p(20), w + 1);
 
-    const int ir = count <= 3 ? p(21) : p(18);
+    const int ir = count <= 3 ? std::min(px_p(22), py_p(25)) : std::min(px_p(19), py_p(21));
     if (count <= 3) {
         for (int i = 0; i < count; ++i) {
-            const int x = cx + (2 * i - (count - 1)) * p(26);
-            BrainTinyItem(f, item, x, cy + p(16), ir);
+            const int x = cx + (2 * i - (count - 1)) * px_p(27);
+            BrainTinyItem(f, item, x, cy + py_p(18), ir);
         }
     } else {
         const int row0 = (count + 1) / 2;
         const int row1 = count - row0;
         for (int i = 0; i < row0; ++i) {
-            const int x = cx + (2 * i - (row0 - 1)) * p(25);
-            BrainTinyItem(f, item, x, cy - p(6), ir);
+            const int x = cx + (2 * i - (row0 - 1)) * px_p(26);
+            BrainTinyItem(f, item, x, cy - py_p(6), ir);
         }
         for (int i = 0; i < row1; ++i) {
-            const int x = cx + (2 * i - (row1 - 1)) * p(25);
-            BrainTinyItem(f, item, x, cy + p(38), ir);
+            const int x = cx + (2 * i - (row1 - 1)) * px_p(26);
+            BrainTinyItem(f, item, x, cy + py_p(40), ir);
         }
     }
 }
 
 void DrawOddOneOutRow(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
-    auto p = [r](int pct) { return r * pct / 100; };
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    auto py_p = [r](int pct) { return r * pct / 100; };
     uint16_t items[3] = {};
     uint8_t odd_pos = 0;
     PlayOddRowDecode(art, items, &odd_pos);
 
     if (r <= 68) {
-        // Level-2 menu entry card (r = 62): huge bold trio spanning 88% of card!
+        // Level-2 menu entry card: 3 oversized icons spanning the full card width.
+        const int ir = std::min(px_p(31), py_p(44));
+        const int y_row = cy + py_p(6);
         for (int i = 0; i < 3; ++i) {
-            const int x = cx + (i - 1) * p(62);
-            GameArtIcon(f, items[i], x, cy - p(2), p(33));
+            const int x = cx + (i - 1) * px_p(66);
+            GameArtIcon(f, items[i], x, y_row, ir);
         }
-        const int ox = cx + (static_cast<int>(odd_pos) - 1) * p(62);
-        Stroke(f, ox - p(24), cy + p(48), ox + p(24), cy + p(48), w + 1);
-        Sparkle(f, ox, cy - p(54), p(17));
+        const int ox = cx + (static_cast<int>(odd_pos) - 1) * px_p(66);
+        Stroke(f, ox - px_p(22), y_row + py_p(54), ox + px_p(22), y_row + py_p(54), w + 1);
+        Sparkle(f, ox, y_row - py_p(54), py_p(18));
         return;
     }
 
-    QuestionMark(f, cx, cy - p(62), p(16), std::max(4, p(7)));
+    QuestionMark(f, cx, cy - py_p(64), py_p(17), std::max(4, py_p(7)));
+    const int ir = std::min(px_p(32), py_p(38));
     for (int i = 0; i < 3; ++i) {
-        const int x = cx + (i - 1) * p(68);
-        GameArtIcon(f, items[i], x, cy + p(16), p(29));
+        const int x = cx + (i - 1) * px_p(68);
+        GameArtIcon(f, items[i], x, cy + py_p(18), ir);
     }
     for (int s : {-1, 1}) {
-        const int dx = cx + s * p(34);
+        const int dx = cx + s * px_p(34);
         for (int k = -1; k <= 1; ++k) {
-            Disk(f, dx, cy + p(16) + k * p(20), std::max(2, p(3)));
+            Disk(f, dx, cy + py_p(18) + k * py_p(22), std::max(2, py_p(3)));
         }
     }
 }
 
 void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
-    auto p = [r](int pct) { return r * pct / 100; };
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    auto py_p = [r](int pct) { return r * pct / 100; };
+    auto p = py_p;
     const int motif = art & 0x1F;
     const bool right_half = (art & 0x20) != 0;
     const int s = right_half ? 1 : -1;
-    const int cut = cx - s * p(10);
+    // Center the half-object on answer cards (right_half), and balance half + '?' on left-half cards.
+    const int cut = right_half ? (cx - px_p(34)) : (cx + px_p(2));
 
     switch (motif) {
         case 0: {  // Smooth Heart half (clipped cleanly along cut)
-            const int hr = p(76);
+            const int hr = std::min(px_p(80), py_p(84));
             const int rl = std::max(2, hr * 52 / 100);
             const int off = std::max(1, hr - rl);
-            const int hy = cy - p(24);
+            const int hy = cy - py_p(26);
             for (int dy = -rl; dy <= 0; ++dy) {
                 const int hw = HalfWidth(dy, rl, rl);
                 if (hw < 0) continue;
@@ -204,7 +226,7 @@ void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             break;
         }
         case 1: {  // Clean five-point star half (exact solid half with no core hole)
-            const int outer = p(88), inner = p(39), sy = cy + p(4);
+            const int outer = std::min(px_p(84), py_p(90)), inner = outer * 44 / 100, sy = cy + p(4);
             int ox[5], oy[5], ix[5], iy[5];
             for (int k = 0; k < 5; ++k) {
                 const double a = (-90 + 72 * k) * kPi / 180.0, b = a + 36 * kPi / 180.0;
@@ -229,152 +251,166 @@ void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             break;
         }
         case 2:  // Pine tree half
-            FillTriangle(f, cut, cy - p(84), cut + s * p(50), cy - p(28), cut, cy - p(28));
-            FillTriangle(f, cut, cy - p(48), cut + s * p(68), cy + p(12), cut, cy + p(12));
-            FillTriangle(f, cut, cy - p(8), cut + s * p(84), cy + p(52), cut, cy + p(52));
-            if (s > 0) FillRect(f, cut, cy + p(52), p(22), p(32));
-            else FillRect(f, cut - p(22), cy + p(52), p(22), p(32));
+            FillTriangle(f, cut, cy - p(84), cut + s * px_p(46), cy - p(28), cut, cy - p(28));
+            FillTriangle(f, cut, cy - p(48), cut + s * px_p(64), cy + p(12), cut, cy + p(12));
+            FillTriangle(f, cut, cy - p(8), cut + s * px_p(80), cy + p(52), cut, cy + p(52));
+            if (s > 0) FillRect(f, cut, cy + p(52), px_p(22), p(32));
+            else FillRect(f, cut - px_p(22), cy + p(52), px_p(22), p(32));
             break;
-        case 3: {  // Graceful outlined picture-book butterfly wing half (also "拼一半" menu icon!)
-            const int bw = std::max(3, w);
-            // Sweeping outlined upper forewing with soft halftone shading & crisp ocellus dot.
-            FillEllipse(f, cut + s * p(46), cy - p(28), p(44), p(34), true);
-            FillEllipse(f, cut + s * p(46), cy - p(28), std::max(6, p(44) - bw),
-                        std::max(5, p(34) - bw), false);
-            Shade(f, cut + s * p(46), cy - p(28), std::max(4, p(40) - bw),
-                  std::max(4, p(30) - bw), 4);
-            Disk(f, cut + s * p(54), cy - p(30), p(12), true);
-            Disk(f, cut + s * p(54), cy - p(30), p(5), false);
+        case 3: {  // Big bold picture-book butterfly wing half (also "拼一半" menu icon!)
+            const int bw = std::max(4, w);
+            // Sweeping outlined upper forewing with soft halftone shading & big ocellus dot.
+            FillEllipse(f, cut + s * px_p(45), cy - p(26), px_p(42), p(40), true);
+            FillEllipse(f, cut + s * px_p(45), cy - p(26), std::max(6, px_p(42) - bw),
+                        std::max(5, p(40) - bw), false);
+            Shade(f, cut + s * px_p(45), cy - p(26), std::max(4, px_p(38) - bw),
+                  std::max(4, p(36) - bw), 4);
+            Disk(f, cut + s * px_p(52), cy - p(28), p(15), true);
+            Disk(f, cut + s * px_p(52), cy - p(28), p(6), false);
             // Rounded outlined lower hindwing with crisp white core & dot.
-            FillEllipse(f, cut + s * p(34), cy + p(30), p(32), p(28), true);
-            FillEllipse(f, cut + s * p(34), cy + p(30), std::max(5, p(32) - bw),
-                        std::max(5, p(28) - bw), false);
-            Disk(f, cut + s * p(38), cy + p(32), p(9), true);
-            // Slender butterfly half-body & delicate curved antenna along the cut axis.
-            FillEllipse(f, cut + s * p(4), cy + p(4), p(11), p(46), true);
-            Stroke(f, cut + s * p(6), cy - p(42), cut + s * p(28), cy - p(76), std::max(3, w - 1));
-            Disk(f, cut + s * p(30), cy - p(78), p(7));
+            FillEllipse(f, cut + s * px_p(34), cy + p(34), px_p(32), p(32), true);
+            FillEllipse(f, cut + s * px_p(34), cy + p(34), std::max(5, px_p(32) - bw),
+                        std::max(5, p(32) - bw), false);
+            Disk(f, cut + s * px_p(38), cy + p(36), p(11), true);
+            // Plump butterfly half-body & curved antenna along the cut axis.
+            FillEllipse(f, cut + s * px_p(4), cy + p(4), px_p(11), p(50), true);
+            Stroke(f, cut + s * px_p(6), cy - p(46), cut + s * px_p(28), cy - p(80),
+                   std::max(3, w));
+            Disk(f, cut + s * px_p(30), cy - p(82), p(8));
             // Clip anything that accidentally spilled past the symmetry line.
-            if (s > 0) FillRect(f, cut - p(24), cy - p(92), p(24), p(184), false);
-            else FillRect(f, cut + 1, cy - p(92), p(24), p(184), false);
+            if (s > 0) FillRect(f, cut - px_p(24), cy - p(94), px_p(24), p(188), false);
+            else FillRect(f, cut + 1, cy - p(94), px_p(24), p(188), false);
             break;
         }
         case 4:  // Watermelon / apple slice half
-            FillTriangle(f, cut, cy - p(80), cut + s * p(80), cy, cut, cy + p(80));
-            Arc(f, cut, cy, p(80), p(80), s > 0 ? -90 : 90, s > 0 ? 90 : 270, w + 2);
-            Disk(f, cut + s * p(28), cy - p(26), p(7), false);
-            Disk(f, cut + s * p(44), cy, p(7), false);
-            Disk(f, cut + s * p(28), cy + p(26), p(7), false);
+            FillTriangle(f, cut, cy - p(82), cut + s * px_p(76), cy, cut, cy + p(82));
+            Arc(f, cut, cy, px_p(76), p(82), s > 0 ? -90 : 90, s > 0 ? 90 : 270, w + 2);
+            Disk(f, cut + s * px_p(26), cy - p(26), p(8), false);
+            Disk(f, cut + s * px_p(42), cy, p(8), false);
+            Disk(f, cut + s * px_p(26), cy + p(26), p(8), false);
             break;
         case 5:  // Flower half
             for (int dy : {-p(38), 0, p(38)}) {
-                const int dx = dy == 0 ? p(56) : p(40);
-                Disk(f, cut + s * dx, cy - p(14) + dy, p(23));
+                const int dx = dy == 0 ? px_p(54) : px_p(38);
+                Disk(f, cut + s * dx, cy - p(14) + dy, p(25));
             }
-            Disk(f, cut + s * p(10), cy - p(14), p(14), false);
-            Stroke(f, cut, cy + p(28), cut, cy + p(82), w + 1);
-            FillEllipse(f, cut + s * p(32), cy + p(58), p(24), p(11));
+            Disk(f, cut + s * px_p(10), cy - p(14), p(15), false);
+            Stroke(f, cut, cy + p(28), cut, cy + p(84), w + 1);
+            FillEllipse(f, cut + s * px_p(32), cy + p(58), px_p(24), p(12));
             break;
         case 6:  // Little house half
-            FillTriangle(f, cut, cy - p(82), cut + s * p(80), cy - p(18), cut, cy - p(18));
+            FillTriangle(f, cut, cy - p(82), cut + s * px_p(78), cy - p(18), cut, cy - p(18));
             if (s > 0) {
-                FillRect(f, cut, cy - p(18), p(66), p(94));
-                FillRect(f, cut + p(26), cy + p(4), p(26), p(26), false);
-                FillRect(f, cut, cy + p(34), p(16), p(42), false);
+                FillRect(f, cut, cy - p(18), px_p(66), p(96));
+                FillRect(f, cut + px_p(26), cy + p(4), px_p(26), p(28), false);
+                FillRect(f, cut, cy + p(34), px_p(16), p(44), false);
             } else {
-                FillRect(f, cut - p(66), cy - p(18), p(66), p(94));
-                FillRect(f, cut - p(52), cy + p(4), p(26), p(26), false);
-                FillRect(f, cut - p(16), cy + p(34), p(16), p(42), false);
+                FillRect(f, cut - px_p(66), cy - p(18), px_p(66), p(96));
+                FillRect(f, cut - px_p(52), cy + p(4), px_p(26), p(28), false);
+                FillRect(f, cut - px_p(16), cy + p(34), px_p(16), p(44), false);
             }
             break;
         case 7:  // Bell half
-            Disk(f, cut + s * p(18), cy - p(38), p(30));
-            FillTriangle(f, cut, cy - p(62), cut + s * p(76), cy + p(48), cut, cy + p(48));
-            Stroke(f, cut, cy + p(48), cut + s * p(80), cy + p(48), w + 3);
-            Disk(f, cut + s * p(10), cy + p(68), p(15));
+            Disk(f, cut + s * px_p(18), cy - p(38), p(32));
+            FillTriangle(f, cut, cy - p(64), cut + s * px_p(74), cy + p(48), cut, cy + p(48));
+            Stroke(f, cut, cy + p(48), cut + s * px_p(78), cy + p(48), w + 3);
+            Disk(f, cut + s * px_p(10), cy + p(68), p(16));
             break;
         case 8:  // Kite half
-            Stroke(f, cut, cy - p(82), cut + s * p(74), cy - p(6), w + 2);
-            Stroke(f, cut + s * p(74), cy - p(6), cut, cy + p(62), w + 2);
-            Stroke(f, cut, cy - p(6), cut + s * p(72), cy - p(6), w + 1);
-            FillTriangle(f, cut, cy - p(82), cut + s * p(68), cy - p(6), cut, cy - p(6), true, 6);
-            FillTriangle(f, cut + s * p(16), cy + p(74), cut + s * p(40), cy + p(62),
-                         cut + s * p(40), cy + p(86));
+            Stroke(f, cut, cy - p(84), cut + s * px_p(72), cy - p(6), w + 2);
+            Stroke(f, cut + s * px_p(72), cy - p(6), cut, cy + p(64), w + 2);
+            Stroke(f, cut, cy - p(6), cut + s * px_p(70), cy - p(6), w + 1);
+            FillTriangle(f, cut, cy - p(84), cut + s * px_p(66), cy - p(6), cut, cy - p(6), true, 6);
+            FillTriangle(f, cut + s * px_p(16), cy + p(74), cut + s * px_p(40), cy + p(62),
+                         cut + s * px_p(40), cy + p(86));
             break;
         default:  // 9: Cat badge half
-            FillTriangle(f, cut + s * p(12), cy - p(46), cut + s * p(56), cy - p(84),
-                         cut + s * p(64), cy - p(26));
-            Arc(f, cut, cy + p(6), p(66), p(60), s > 0 ? -90 : 90, s > 0 ? 90 : 270, w + 2);
-            Disk(f, cut + s * p(30), cy - p(4), p(10));
-            Stroke(f, cut + s * p(46), cy + p(14), cut + s * p(82), cy + p(6), w);
-            Stroke(f, cut + s * p(46), cy + p(30), cut + s * p(82), cy + p(38), w);
+            FillTriangle(f, cut + s * px_p(12), cy - p(46), cut + s * px_p(54), cy - p(84),
+                         cut + s * px_p(62), cy - p(26));
+            Arc(f, cut, cy + p(6), px_p(64), p(62), s > 0 ? -90 : 90, s > 0 ? 90 : 270, w + 2);
+            Disk(f, cut + s * px_p(30), cy - p(4), p(11));
+            Stroke(f, cut + s * px_p(44), cy + p(14), cut + s * px_p(78), cy + p(6), w);
+            Stroke(f, cut + s * px_p(44), cy + p(30), cut + s * px_p(78), cy + p(38), w);
             break;
     }
 
     // Clear a crisp white vertical lane along `cut` so the dashed symmetry axis never
-    // vanishes into dark fills (e.g. half-house wall, half-heart, half-star).
-    FillRect(f, cut - 3, cy - p(88), 7, p(176), false);
+    // vanishes into dark fills.
+    FillRect(f, cut - 3, cy - p(90), 7, p(180), false);
     for (int k = -3; k <= 3; ++k)
-        Stroke(f, cut, cy + k * p(24) - p(6), cut, cy + k * p(24) + p(6), std::max(2, w - 1));
-    if (!right_half) QuestionMark(f, cut + p(50), cy - p(6), p(18), w);
+        Stroke(f, cut, cy + k * p(25) - p(7), cut, cy + k * p(25) + p(7), std::max(3, w - 1));
+    if (!right_half) {
+        // Bold oversized '?' positioned safely below top-right stars on menu cards.
+        QuestionMark(f, cut + px_p(48), cy + p(6), p(26), w + 1);
+    }
 }
 
 void DrawSeqStripIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
-    auto p = [r](int pct) { return r * pct / 100; };
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
+    auto py_p = [r](int pct) { return r * pct / 100; };
     if (r <= 68) {
-        // Level-2 menu entry card ("排顺序"): charming 3-panel story growth strip
-        // (angled V-leaf sprout -> blooming flower -> centered [?] card).
-        const int py = cy + p(4);
-        // Panel 1: cute V-leaf sprout rising from soil mound
-        const int x0 = cx - p(72);
-        Arc(f, x0, py + p(28), p(20), p(9), 185, 355, std::max(3, w - 1));
-        Stroke(f, x0 - p(20), py + p(28), x0 + p(20), py + p(28), std::max(3, w - 1));
-        Stroke(f, x0, py + p(26), x0, py - p(2), std::max(3, w - 1));
-        Stroke(f, x0, py - p(2), x0 - p(13), py - p(18), std::max(3, w - 1));
-        Stroke(f, x0, py - p(2), x0 + p(13), py - p(18), std::max(3, w - 1));
-        Disk(f, x0 - p(14), py - p(18), p(9));
-        Disk(f, x0 + p(14), py - p(18), p(9));
+        // Level-2 menu entry card ("排顺序"): oversized 3-panel story growth strip
+        // spanning the wide card (plump sprout -> big 5-petal flower -> bold [?] card),
+        // keeping the right card cleanly below y = 341 (clear of any 1..3 stars).
+        const int py = cy + py_p(8);
+        // Panel 1: plump V-leaf sprout rising from soil mound
+        const int x0 = cx - px_p(68);
+        Arc(f, x0, py + py_p(48), px_p(22), py_p(14), 185, 355, w);
+        Stroke(f, x0 - px_p(22), py + py_p(48), x0 + px_p(22), py + py_p(48), w);
+        Stroke(f, x0, py + py_p(46), x0, py - py_p(6), w + 1);
+        Stroke(f, x0, py - py_p(4), x0 - px_p(14), py - py_p(24), w);
+        Stroke(f, x0, py - py_p(4), x0 + px_p(14), py - py_p(24), w);
+        FillEllipse(f, x0 - px_p(16), py - py_p(26), px_p(13), py_p(16));
+        FillEllipse(f, x0 + px_p(16), py - py_p(26), px_p(13), py_p(16));
+        Stroke(f, x0 - px_p(11), py - py_p(22), x0 - px_p(20), py - py_p(31), 2, false);
+        Stroke(f, x0 + px_p(11), py - py_p(22), x0 + px_p(20), py - py_p(31), 2, false);
         // Arrow 1 -> 2
-        Stroke(f, cx - p(44), py + p(4), cx - p(34), py + p(4), std::max(3, w - 1));
-        FillTriangle(f, cx - p(27), py + p(4), cx - p(36), py - p(6), cx - p(36), py + p(14));
-        // Panel 2: blooming little flower
-        const int x1 = cx - p(2);
-        Stroke(f, x1, py - p(2), x1, py + p(28), std::max(3, w - 1));
+        Stroke(f, cx - px_p(42), py + py_p(6), cx - px_p(30), py + py_p(6), w);
+        FillTriangle(f, cx - px_p(22), py + py_p(6), cx - px_p(33), py - py_p(10), cx - px_p(33),
+                     py + py_p(22));
+        // Panel 2: big blooming 5-petal flower
+        const int x1 = cx - px_p(2);
+        Stroke(f, x1, py - py_p(2), x1, py + py_p(48), w + 1);
+        FillEllipse(f, x1 + px_p(12), py + py_p(30), px_p(10), py_p(8));
         for (int k = 0; k < 5; ++k) {
             const double a = (-90 + 72 * k) * kPi / 180.0;
-            Disk(f, x1 + static_cast<int>(std::lround(p(15) * std::cos(a))),
-                 py - p(12) + static_cast<int>(std::lround(p(15) * std::sin(a))), p(9));
+            Disk(f, x1 + static_cast<int>(std::lround(py_p(25) * std::cos(a))),
+                 py - py_p(18) + static_cast<int>(std::lround(py_p(25) * std::sin(a))), py_p(17));
         }
-        Disk(f, x1, py - p(12), p(7), false);
-        Ring(f, x1, py - p(12), p(7), p(7), 2);
+        Disk(f, x1, py - py_p(18), py_p(12), false);
+        Ring(f, x1, py - py_p(18), py_p(12), py_p(12), 3);
+        Disk(f, x1, py - py_p(18), py_p(5), true);
         // Arrow 2 -> 3
-        Stroke(f, cx + p(24), py + p(4), cx + p(34), py + p(4), std::max(3, w - 1));
-        FillTriangle(f, cx + p(41), py + p(4), cx + p(32), py - p(6), cx + p(32), py + p(14));
-        // Panel 3: generously padded rounded '?' mystery card
-        const int x2 = cx + p(70);
-        RoundRectRing(f, x2 - p(26), py - p(34), p(52), p(68), p(12), std::max(3, w - 1));
-        QuestionMark(f, x2, py + p(3), p(10), std::max(3, w - 2));
+        Stroke(f, cx + px_p(23), py + py_p(6), cx + px_p(35), py + py_p(6), w);
+        FillTriangle(f, cx + px_p(43), py + py_p(6), cx + px_p(32), py - py_p(10), cx + px_p(32),
+                     py + py_p(22));
+        // Panel 3: large rounded '?' mystery card (top >= 344, clear of top-right stars)
+        const int x2 = cx + px_p(69);
+        RoundRectRing(f, x2 - px_p(27), py - py_p(52), 2 * px_p(27), py_p(106), py_p(16), w);
+        QuestionMark(f, x2, py + py_p(4), py_p(19), std::max(4, w - 1));
         return;
     }
 
     const uint8_t story = static_cast<uint8_t>((art >> 2) & 0x0F);
     const uint8_t hidden = static_cast<uint8_t>(art & 3);
-    const int box_t = std::max(3, p(5));
+    const int box_t = std::max(4, py_p(5));
+    const int step_r = std::min(px_p(33), py_p(39));
     for (uint8_t i = 0; i < 3; ++i) {
-        const int x = cx + (static_cast<int>(i) - 1) * p(69);
+        const int x = cx + (static_cast<int>(i) - 1) * px_p(66);
         if (i == hidden) {
-            RoundRectRing(f, x - p(28), cy - p(44), 2 * p(28), p(88), p(12), box_t);
-            QuestionMark(f, x, cy - p(2), p(14), std::max(4, p(6)));
+            RoundRectRing(f, x - px_p(27), cy - py_p(49), 2 * px_p(27), py_p(98), py_p(14), box_t);
+            QuestionMark(f, x, cy - py_p(2), py_p(18), std::max(5, py_p(7)));
         } else {
-            GameArtIcon(f, PlaySeqStepArt(story, i), x, cy, p(30));
+            GameArtIcon(f, PlaySeqStepArt(story, i), x, cy, step_r);
         }
     }
     // Crisp rightward flow arrows with clean air gap between panels.
     for (int a : {-1, 1}) {
-        const int ax = cx + a * p(34);
-        Stroke(f, ax - p(6), cy, ax + p(1), cy, std::max(3, p(4)));
-        FillTriangle(f, ax + p(7), cy, ax, cy - p(7), ax, cy + p(7));
+        const int ax = cx + a * px_p(33);
+        Stroke(f, ax - px_p(6), cy, ax + px_p(1), cy, std::max(4, py_p(4)));
+        FillTriangle(f, ax + px_p(7), cy, ax, cy - py_p(9), ax, cy + py_p(9));
     }
 }
 
@@ -436,47 +472,49 @@ void DrawWhereWoodenBoxFront(MonoFrame& f, int bx, int by, int bw, int bh, int w
 
 void DrawWhereArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int pct) { return rx * pct / 100; };
     auto p = [r](int pct) { return r * pct / 100; };
     const int pos = art & 7;
     const bool cue = art < 0x3D40;
     const int actor = (art >> 3) & 7;
 
-    int bx = cx, by = cy, bw = p(54), bh = p(33);
-    int ax = cx, ay = cy, ar = p(30);
+    int bx = cx, by = cy, bw = px_p(52), bh = p(36);
+    int ax = cx, ay = cy, ar = p(33);
     switch (pos) {
         case 0:  // On top (above box)
-            by = cy + p(42);
-            ay = by - bh - ar - p(6);
+            by = cy + p(44);
+            ay = by - bh - ar - p(5);
             break;
         case 1:  // Under (below table/crate on sturdy legs with generous ear clearance!)
-            by = cy - p(44);
+            by = cy - p(46);
             bh = p(26);
-            ar = p(26);
-            ay = cy + p(34);
+            ar = p(28);
+            ay = cy + p(36);
             break;
         case 2:  // Inside box
-            by = cy + p(20);
-            bw = p(64);
-            bh = p(42);
-            ar = p(31);
-            ay = by - p(16);
+            by = cy + p(22);
+            bw = px_p(58);
+            bh = p(44);
+            ar = p(34);
+            ay = by - p(18);
             break;
         case 3:  // Left of box
-            bw = p(44);
-            bh = p(34);
-            ar = p(28);
-            bx = cx + p(36);
+            bw = px_p(40);
+            bh = p(38);
+            ar = p(32);
+            bx = cx + px_p(36);
             by = cy + p(12);
-            ax = cx - p(54);
+            ax = cx - px_p(52);
             ay = by + bh - ar;
             break;
         default:  // 4: Right of box
-            bw = p(44);
-            bh = p(34);
-            ar = p(28);
-            bx = cx - p(36);
+            bw = px_p(40);
+            bh = p(38);
+            ar = p(32);
+            bx = cx - px_p(36);
             by = cy + p(12);
-            ax = cx + p(54);
+            ax = cx + px_p(52);
             ay = by + bh - ar;
             break;
     }
@@ -484,9 +522,9 @@ void DrawWhereArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     if (pos == 1) {
         // Anchor crate as a low table/shelf with two sturdy legs resting on a ground line
         // so "under" reads immediately with >= 14 px white clearance above the actor's ears.
-        Stroke(f, bx - bw + p(4), by + bh, bx - bw + p(4), cy + p(72), w + 1);
-        Stroke(f, bx + bw - p(4), by + bh, bx + bw - p(4), cy + p(72), w + 1);
-        Stroke(f, cx - p(76), cy + p(72), cx + p(76), cy + p(72), std::max(3, w - 1));
+        Stroke(f, bx - bw + p(4), by + bh, bx - bw + p(4), cy + p(74), w + 1);
+        Stroke(f, bx + bw - p(4), by + bh, bx + bw - p(4), cy + p(74), w + 1);
+        Stroke(f, cx - px_p(76), cy + p(74), cx + px_p(76), cy + p(74), std::max(3, w - 1));
     }
 
     DrawWhereWoodenBoxBack(f, bx, by, bw, bh, w);
@@ -720,16 +758,20 @@ bool BrainArtV10Icon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         case PlayArt::CompareMore:
         case PlayArt::CompareLess: {
             const bool more = art == static_cast<uint16_t>(PlayArt::CompareMore);
-            RoundRectRing(f, cx - p(88), cy - p(12), p(76), p(76), p(14), w);
-            Disk(f, cx - p(50), cy + p(26), p(13));
-            RoundRectRing(f, cx + p(12), cy - p(12), p(76), p(76), p(14), w);
-            for (int dx : {-17, 17})
-                for (int dy : {-17, 17}) Disk(f, cx + p(50) + p(dx), cy + p(26) + p(dy), p(9));
-            Disk(f, cx + p(50), cy + p(26), p(9));
-            const int tx = more ? cx + p(50) : cx - p(50);
-            Stroke(f, tx, cy - p(78), tx, cy - p(34), w + 2);
-            FillTriangle(f, tx, cy - p(20), tx - p(19), cy - p(42), tx + p(19), cy - p(42));
-            FilledStar(f, tx + (more ? -p(34) : p(34)), cy - p(60), p(16), true);
+            const int rx = CardWideRx(r);
+            auto px_p = [rx](int pct) { return rx * pct / 100; };
+            const int box_w = px_p(78), box_h = p(84);
+            const int lx = cx - px_p(48), rx_c = cx + px_p(48);
+            RoundRectRing(f, lx - box_w / 2, cy - p(8), box_w, box_h, p(14), w);
+            Disk(f, lx, cy + p(34), p(16));
+            RoundRectRing(f, rx_c - box_w / 2, cy - p(8), box_w, box_h, p(14), w);
+            for (int dx : {-21, 21})
+                for (int dy : {-20, 20}) Disk(f, rx_c + px_p(dx), cy + p(34) + p(dy), p(11));
+            Disk(f, rx_c, cy + p(34), p(11));
+            const int tx = more ? rx_c : lx;
+            Stroke(f, tx, cy - p(78), tx, cy - p(32), w + 2);
+            FillTriangle(f, tx, cy - p(16), tx - p(21), cy - p(40), tx + p(21), cy - p(40));
+            FilledStar(f, tx + (more ? -px_p(34) : px_p(34)), cy - p(58), p(17), true);
             return true;
         }
         case PlayArt::Banana:

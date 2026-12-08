@@ -19,9 +19,18 @@ void DiceDots(MonoFrame& f, int n, int cx, int cy, int r) {
         GameDots(f, n, cx, cy, r);
         return;
     }
-    const int dot = std::max(5, r * 22 / 100);
-    for (int col : {-1, 1})
-        for (int row : {-1, 0, 1}) Disk(f, cx + col * r * 46 / 100, cy + row * r * 54 / 100, dot);
+    const int rx_mid = (r + CardWideRx(r)) / 2;
+    const int dot = std::max(5, r * 24 / 100);
+    for (int col : {-1, 1}) {
+        for (int row : {-1, 0, 1}) {
+            const int dx = cx + col * rx_mid * 46 / 100;
+            const int dy = cy + row * r * 54 / 100;
+            Disk(f, dx, dy, dot);
+            if (dot >= 10) {
+                Disk(f, dx - dot * 32 / 100, dy - dot * 32 / 100, std::max(2, dot / 5), false);
+            }
+        }
+    }
 }
 
 // The six animals that have a mama and a baby: 0 cat 1 dog 2 bird 3 fish
@@ -164,33 +173,38 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
     auto p = [r](int percent) { return r * percent / 100; };
     if (PlayPatternArtValid(art)) {
+        const int rx = CardWideRx(r);
+        auto px_p = [rx](int pct) { return rx * pct / 100; };
         const int type = (art >> 9) & 3, a = (art >> 6) & 7, b = (art >> 3) & 7, c = art & 7;
         int seq[6], n = 0;
         if (type == 0) { seq[n++] = a; seq[n++] = b; seq[n++] = a; seq[n++] = b; }
         else if (type == 1) { seq[n++] = a; seq[n++] = a; seq[n++] = b; seq[n++] = a; seq[n++] = a; }
         else { seq[n++] = a; seq[n++] = b; seq[n++] = c; seq[n++] = a; seq[n++] = b; }
         const int total = n + 1;
-        const int step = total <= 5 ? r * 36 / 100 : r * 30 / 100;
-        const int sr = total <= 5 ? p(22) : p(19);
+        const int step = total <= 5 ? px_p(38) : px_p(31);
+        const int sr = total <= 5 ? std::min(px_p(18), p(29)) : std::min(px_p(15), p(25));
         for (int i = 0; i < total; ++i) {
             const int x = cx + (2 * i - (total - 1)) * step / 2;
             if (i < n) SmallShape(f, seq[i], x, cy, sr);
-            else QuestionMark(f, x, cy - p(6), p(16), w);
+            else QuestionMark(f, x, cy - p(4), std::min(px_p(14), p(20)), w);
         }
         return;
     }
     if (PlaySpotArtValid(art)) {
+        const int rx = CardWideRx(r);
+        auto px_p = [rx](int pct) { return rx * pct / 100; };
         const int s[3] = {(art >> 8) & 3, (art >> 6) & 3, (art >> 4) & 3};
         const int idx = (art >> 2) & 3, delta = art & 3;
-        const int step = r * 62 / 96;
+        const int step = px_p(62);
+        const int sr = std::min(px_p(26), p(33));
         for (int row = 0; row < 2; ++row) {
             for (int i = 0; i < 3; ++i) {
                 int shape = s[i];
                 if (row == 1 && i == idx) shape = (s[i] + 1 + delta) % 4;
-                SmallShape(f, shape, cx + (i - 1) * step, cy + (row ? 1 : -1) * p(48), p(28));
+                SmallShape(f, shape, cx + (i - 1) * step, cy + (row ? 1 : -1) * p(48), sr);
             }
         }
-        Stroke(f, cx - p(88), cy, cx + p(88), cy, std::max(3, w - 1));
+        Stroke(f, cx - px_p(88), cy, cx + px_p(88), cy, std::max(3, w - 1));
         return;
     }
     if (PlaySizedArtValid(art)) {
@@ -199,14 +213,16 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         return;
     }
     if (PlayRankArtValid(art)) {
-        static const int kScale[3] = {28, 48, 70};
+        static const int kScale[3] = {34, 56, 78};
+        const int rx = CardWideRx(r);
+        auto px_p = [rx](int pct) { return rx * pct / 100; };
         const int shape = (art >> 3) & 31, hidden = art & 3;
         const bool desc = (art & 4) != 0;
-        const int step = r * 62 / 96;
+        const int step = px_p(62);
         for (int i = 0; i < 3; ++i) {
             const int x = cx + (i - 1) * step;
-            if (i == hidden) QuestionMark(f, x, cy - p(6), p(22), w + 1);
-            else SmallShape(f, shape, x, cy, p(kScale[desc ? 2 - i : i]));
+            if (i == hidden) QuestionMark(f, x, cy - p(4), p(25), w + 1);
+            else SmallShape(f, shape, x, cy, std::min(px_p(30), p(kScale[desc ? 2 - i : i])));
         }
         return;
     }
@@ -244,9 +260,11 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         return;
     }
     if (PlaySideArtValid(art)) {
+        const int rx = CardWideRx(r);
+        auto px_p = [rx](int pct) { return rx * pct / 100; };
         const int side = (art >> 3) & 31, shape = art & 7;
-        RoundRectRing(f, cx - p(90), cy - p(52), 2 * p(90), p(104), p(20), w);
-        SideObjectIcon(f, shape, cx + (side - 1) * p(54), cy, p(32));
+        RoundRectRing(f, cx - px_p(86), cy - p(54), 2 * px_p(86), p(108), p(20), w);
+        SideObjectIcon(f, shape, cx + (side - 1) * px_p(52), cy, std::min(px_p(30), p(40)));
         return;
     }
     if (PlayDiceArtValid(art)) {
@@ -407,11 +425,12 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             FillRoundRect(f, cx - p(13), cy + p(16), 2 * p(13), p(62), p(4));
             break;
         case PlayArt::Pos1: case PlayArt::Pos2: case PlayArt::Pos3: {
+            const int rx = CardWideRx(r);
             const int mark = art - static_cast<int>(PlayArt::Pos1);
             for (int i = 0; i < 3; ++i) {
-                const int x = cx + (i - 1) * p(60);
-                if (i == mark) Disk(f, x, cy, p(26));
-                else Ring(f, x, cy, p(26), p(26), w);
+                const int x = cx + (i - 1) * (rx * 60 / 100);
+                if (i == mark) Disk(f, x, cy, p(30));
+                else Ring(f, x, cy, p(30), p(30), w);
             }
             break;
         }
@@ -438,7 +457,7 @@ constexpr int kPlayRailTop = 300;  // a few px under SceneComposer::kGameRailTop
 // Memory flip: cards face down (solid with a dot), face up (the picture),
 // matched (the picture with a ring); the dial cursor is a thick frame.
 void MemoryBoard(MonoFrame& f, const GameView& g) {
-    const int cw = 168, ch = 76, gx = 24, gy = 12;
+    const int cw = g.cols == 2 ? 204 : 172, ch = 76, gx = 24, gy = 12;
     const int total_w = g.cols * cw + (g.cols - 1) * gx;
     const int x0 = 400 - total_w / 2, y0 = kPlayRailTop + 6;
     for (int i = 0; i < g.cols * g.rows; ++i) {
@@ -447,7 +466,7 @@ void MemoryBoard(MonoFrame& f, const GameView& g) {
         const bool up = (cell & 0x80) || (cell & 0x40);
         if (up) {
             RoundRectRing(f, x, y, cw, ch, 18, (cell & 0x40) ? 8 : 5);
-            GameArtIcon(f, kMemoryFaceArt[(cell & 0x1F) - 1], x + cw / 2, y + ch / 2, 33);
+            GameArtIcon(f, kMemoryFaceArt[(cell & 0x1F) - 1], x + cw / 2, y + ch / 2, 35);
         } else {
             FillRoundRect(f, x, y, cw, ch, 18);
             Disk(f, x + cw / 2, y + ch / 2, 9, false);

@@ -112,9 +112,9 @@ void ParrotVoiceIcon(MonoFrame& f, uint8_t choice, int cx, int cy, int r) {
     }
 }
 
-// TuanTuan's hat for the chosen voice, between the ears of CatHead(cx, 172, 62).
+// TuanTuan's hat for the chosen voice, between the ears of CatHead(cx, 168, 72).
 void ParrotHat(MonoFrame& f, uint8_t choice, int cx) {
-    const int top = 106;  // the crown of the head
+    const int top = 92;  // the crown of the head (168 - 76, strictly y >= 52 > 40)
     switch (choice) {
         case 0:  // a feather plume
             for (int k : {-1, 0, 1}) Stroke(f, cx, top, cx + k * 12, top - 34 + (k ? 8 : 0), 5);
@@ -153,8 +153,8 @@ void ParrotScene(MonoFrame& f, const GameView& g) {
     const Emotion emotion = phase == ParrotPhase::Recording ? Emotion::Listening
                             : phase == ParrotPhase::Playing ? Emotion::Speaking
                                                             : Emotion::Curious;
-    constexpr int kHeadX = 150;
-    CatHead(f, kHeadX, 172, 62, emotion, Eyes::ByEmotion);
+    constexpr int kHeadX = 154;
+    CatHead(f, kHeadX, 168, 72, emotion, Eyes::ByEmotion);
     ParrotHat(f, choice, kHeadX);
     DrawCardPlate(f, kCardX, kCardY, kCardW, kCardH, 26, 4, 4, 4);
     ParrotVoiceIcon(f, choice, kCx, kCy, phase == ParrotPhase::Ready ? 100 : 88);
