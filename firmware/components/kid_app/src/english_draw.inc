@@ -357,11 +357,18 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
     const uint8_t card_idx = snap ? snap->deck_cursor : (g.sb <= deck_words ? g.sb : 0);
     const bool is_quiz_card = snap ? snap->is_quiz_card : (card_idx >= deck_words);
     const bool zh_active = snap ? snap->zh_active : ((g.sc != 0) && !is_quiz_card);
+    const bool follow_allowed = snap && snap->follow_allowed && !is_quiz_card;
+    const EnglishFollowState follow_state =
+        (snap && !is_quiz_card) ? snap->follow_state : EnglishFollowState::Idle;
     const EnglishWordEntry* fallback_entry =
         (!snap && !is_quiz_card) ? EnglishWordAt(cat, card_idx) : nullptr;
 
     // 1. Top Safe Header (strictly inside x in [250..630], y < 38, ZERO U+00B7)
-    if (is_quiz_card) {
+    if (follow_state == EnglishFollowState::Recording) {
+        DrawTopSafeHintZh(f, 486, 6, "正在录音 松手对比", 1);
+    } else if (follow_state == EnglishFollowState::PlayingCompare) {
+        DrawTopSafeHintZh(f, 486, 6, "先听自己 再听示范", 1);
+    } else if (is_quiz_card) {
         const char* cat_zh = snap ? snap->title_zh_fallback : EnglishCategoryTitleZh(cat);
         const char* q_tag = "听音挑战";
         const bool use_bits = snap && snap->has_title_zh_bits && snap->title_zh_w > 0;
@@ -390,14 +397,27 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
     }
 
     // 2. Left Companion TuanTuan (y < 285, cute seated lower body)
-    const Emotion emotion = is_quiz_card ? Emotion::Happy
-                          : zh_active    ? Emotion::Curious
-                                         : Emotion::Speaking;
-    const Eyes eyes = is_quiz_card ? Eyes::Laugh : Eyes::ByEmotion;
-    const HalfBodyPose pose = is_quiz_card ? HalfBodyPose::CheerUp : HalfBodyPose::PointRight;
+    const Emotion emotion = follow_state == EnglishFollowState::Recording      ? Emotion::Listening
+                          : follow_state == EnglishFollowState::PlayingCompare ? Emotion::Happy
+                          : is_quiz_card                                       ? Emotion::Happy
+                          : zh_active                                          ? Emotion::Curious
+                                                                               : Emotion::Speaking;
+    const Eyes eyes = (is_quiz_card || follow_state == EnglishFollowState::PlayingCompare)
+                          ? Eyes::Laugh
+                          : Eyes::ByEmotion;
+    const HalfBodyPose pose = follow_state == EnglishFollowState::Recording      ? HalfBodyPose::CupEar
+                            : follow_state == EnglishFollowState::PlayingCompare ? HalfBodyPose::CheerUp
+                            : is_quiz_card                                       ? HalfBodyPose::CheerUp
+                                                                                 : HalfBodyPose::PointRight;
     HalfBodyBehind(f, 146, 152, 70, pose);
     CatHead(f, 146, 152, 70, emotion, eyes);
     HalfBodyFront(f, 146, 152, 70, pose);
+    if (follow_state == EnglishFollowState::Recording) {
+        Arc(f, 224, 134, 12, 14, -45, 45, 3, true);
+        Arc(f, 224, 134, 22, 24, -45, 45, 3, true);
+    } else if (follow_state == EnglishFollowState::PlayingCompare) {
+        Sparkle(f, 238, 110, 11);
+    }
 
     // Speech bubble badge (y >= 42, clear of InStatusBox)
     {
@@ -484,6 +504,18 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
             if (art_id) GameArtIcon(f, art_id, kCx, 150, 86);
         }
 
+        if (follow_state == EnglishFollowState::Recording) {
+            const char* badge = "跟读对比";
+            const int bw_txt = MeasureZhTextWidth(badge, 1, ZhSize::Medium);
+            const int bw = std::max(94, bw_txt + 22);
+            const int bh = 28;
+            const int bx = kCardX + kCardW - 14 - bw;
+            const int by = kCardY + 12;
+            FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, 16, false);
+            FillRoundRect(f, bx, by, bw, bh, 14, true);
+            DrawZhText(f, bx + (bw - bw_txt) / 2, by + 5, badge, false, 1, ZhSize::Medium);
+        }
+
         // Dotted divider
         for (int dx = kCardX + 34; dx <= kCardX + kCardW - 34; dx += 12) {
             FillRect(f, dx, 256, 6, 2, true);
@@ -532,5 +564,12 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
     }
 
     // 5. Right-side dial coach
-    DrawEnglishRightCoach(f, "拨轮翻卡", is_quiz_card ? "短按开始" : "短按中文", "长按返回");
+    if (follow_state == EnglishFollowState::Recording) {
+        DrawEnglishRightCoach(f, "按住侧键", "跟读对比", "长按返回");
+    } else if (follow_state == EnglishFollowState::PlayingCompare) {
+        DrawEnglishRightCoach(f, "跟读对比", "拨轮翻卡", "长按返回");
+    } else {
+        DrawEnglishRightCoach(f, "拨轮翻卡", is_quiz_card ? "短按开始" : "短按中文",
+                              follow_allowed ? "按住跟读" : "长按返回");
+    }
 }

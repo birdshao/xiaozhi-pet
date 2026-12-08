@@ -718,20 +718,22 @@ void ShinyHeart(MonoFrame& f, int cx, int cy, int r) {
     }
 }
 
-// Good-morning stretch (ScenePose::Sunrise): both arms up beside the head.
+// Good-morning stretch (ScenePose::Sunrise): both plush arms up beside the head.
 // Arms go behind the head, the paws are drawn on top of it.
 void StretchArms(MonoFrame& f, int cx, int cy) {
     for (int side : {-1, 1}) {
-        Stroke(f, cx + side * 64, cy + 118, cx + side * 150, cy - 26, 34);
-        Stroke(f, cx + side * 64, cy + 118, cx + side * 150, cy - 26, 20, false);
+        DrawPlushCurve(f, cx + side * 56, cy + 120,
+                       cx + side * 124, cy + 54,
+                       cx + side * 152, cy - 30,
+                       15, 16, 7);
     }
 }
 
 void StretchPaws(MonoFrame& f, int cx, int cy) {
     for (int side : {-1, 1}) {
         const int px = cx + side * 156, py = cy - 42;
-        Blob(f, px, py, 28, 30, 6);
-        for (int dx : {-10, 0, 10}) Stroke(f, px + dx, py - 22, px + dx, py - 12, 4);
+        FillEllipse(f, px, py, 31, 33, false);
+        DrawCutePaw(f, px, py, 28, 30, 6, /*pads_top=*/true);
         // Little "stretch" lines above the paws.
         Arc(f, px, py, 50, 50, side < 0 ? 215 : 285, side < 0 ? 255 : 325, 5);
     }
@@ -796,8 +798,10 @@ void Bolt(MonoFrame& f, int cx, int cy, int h, bool ink = true, int level = 16,
 // a chunky outlined bolt like an ice lolly, a bite out of the side facing
 // the mouth, zaps around it. The arm goes behind the head.
 void ChargingArm(MonoFrame& f, int cx, int cy) {
-    Stroke(f, cx - 70, cy + 120, cx - 162, cy + 56, 34);
-    Stroke(f, cx - 70, cy + 120, cx - 162, cy + 56, 20, false);
+    DrawPlushCurve(f, cx - 58, cy + 122,
+                   cx - 122, cy + 104,
+                   cx - 164, cy + 56,
+                   15, 15, 7);
 }
 
 void ChargingSnack(MonoFrame& f, int cx, int cy) {
@@ -809,8 +813,8 @@ void ChargingSnack(MonoFrame& f, int cx, int cy) {
     Bolt(f, bx, by + 1, 62, true, 5, wide);
     Disk(f, bx + 6, by - 26, 10, false);  // the bite
     const int px = cx - 168, py = cy + 52;
-    Blob(f, px, py, 26, 22, 6);
-    for (int dx : {-9, 0, 9}) Stroke(f, px + dx, py - 18, px + dx, py - 9, 4);
+    FillEllipse(f, px, py, 29, 25, false);
+    DrawCutePaw(f, px, py, 26, 22, 6, /*pads_top=*/true);
     Sparkle(f, bx + 66, by - 62, 9);  // zaps
     Sparkle(f, bx - 62, by + 56, 9);
 }
@@ -875,39 +879,69 @@ void TipFace(MonoFrame& f, int cx, int cy, bool hot) {
     }
 }
 
-// Sitting pose for the home screen: tail, body, paws, collar bell, head,
-// plus the animation pose overlays (all above the action rail).
-void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
+// Sitting pose for the home screen: cohesive A-line plush pear body, curved
+// tabby-tipped left tail (x >= 248), rounded toe-bean front paws, collar bell,
+// head, and animation pose overlays (strictly above y = kRailTop - 2 = 378).
+void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose,
+                bool draw_bell = true) {
     // Battery poses bring their own face and no expression ornaments.
     const bool charging = pose == ScenePose::Charging, yawn = pose == ScenePose::Yawn;
     const bool tip_hot = pose == ScenePose::TipHot, tip_cold = pose == ScenePose::TipCold;
     if (tip_hot || tip_cold) emotion = Emotion::Neutral;  // the bubble speaks, no ornaments
     if (charging) emotion = Emotion::Happy;
     if (yawn) emotion = Emotion::Neutral;
-    // Tail curling up on the right.
-    Arc(f, cx + 100, cy + 150, 56, 46, -60, 100, 22);
-    Arc(f, cx + 100, cy + 150, 56, 46, -60, 100, 10, false);
-    Blob(f, cx, cy + 140, 104, 76, 7);
-    Shade(f, cx, cy + 156, 46, 36, 2);  // lighter belly fur
-    for (int side : {-1, 1}) {
-        const int px = cx + side * 44, py = cy + 196;
-        Blob(f, px, py, 30, 18, 6);
-        Stroke(f, px - 8, py + 4, px - 8, py + 14, 4);
-        Stroke(f, px + 8, py + 4, px + 8, py + 14, 4);
-    }
+
+    const int w = 7;
+    const int chest_y = cy + 100;   // 258: tucks cleanly under chin
+    const int chest_rx = 66, chest_ry = 38;
+    const int haunch_y = cy + 162;  // 320: bottom 320 + 44 + 7 = 371 < 378
+    const int haunch_rx = 94, haunch_ry = 44;
+
+    // 1. Curved tabby-tipped plush tail rising organically on the open side (flips right when Charging raises left arm).
+    const int tail_side = charging ? 1 : -1;
+    DrawPlushCurve(f, cx + tail_side * 76, haunch_y + 12,
+                   cx + tail_side * 134, haunch_y + 10,
+                   cx + tail_side * 122, haunch_y - 44,
+                   10, 15, 6, /*knockout_start=*/false, /*tabby_tip=*/true);
+
+    // 2. Raised plush Bezier arms behind the torso/head.
     const bool wave = pose == ScenePose::Wave || pose == ScenePose::Morning;
-    if (wave) {  // arm raised from the body, behind the head
-        Stroke(f, cx + 70, cy + 120, cx + 138, cy + 62, 34);
-        Stroke(f, cx + 70, cy + 120, cx + 138, cy + 62, 20, false);
+    if (wave) {
+        DrawPlushCurve(f, cx + 58, chest_y + 24,
+                       cx + 122, chest_y + 12,
+                       cx + 154, cy + 58,
+                       14, 15, 7);
     }
     const bool stretch = pose == ScenePose::Sunrise;
     if (stretch) StretchArms(f, cx, cy);
     const bool listening = emotion == Emotion::Listening && !wave && !stretch;
-    if (listening) {  // arm up to the perked ear, behind the head
-        Stroke(f, cx + 84, cy + 112, cx + 142, cy - 8, 44);
-        Stroke(f, cx + 84, cy + 112, cx + 142, cy - 8, 30, false);
+    if (listening) {  // plush arm up beside the perked ear, clear of cheek/whiskers
+        DrawPlushCurve(f, cx + 62, chest_y + 18,
+                       cx + 138, cy + 56,
+                       cx + 156, cy - 18,
+                       15, 16, 7);
     }
     if (charging) ChargingArm(f, cx, cy);
+
+    // 3. Classic picture-book A-line / pear-shaped seated kitten torso.
+    FillEllipse(f, cx, chest_y, chest_rx + w, chest_ry + w, true);
+    FillEllipse(f, cx, haunch_y, haunch_rx + w, haunch_ry + w, true);
+    FillTriangle(f, cx - chest_rx - w, chest_y, cx + chest_rx + w, chest_y,
+                 cx - haunch_rx - w, haunch_y, true);
+    FillTriangle(f, cx + chest_rx + w, chest_y, cx + haunch_rx + w, haunch_y,
+                 cx - haunch_rx - w, haunch_y, true);
+
+    FillEllipse(f, cx, chest_y, chest_rx, chest_ry, false);
+    FillEllipse(f, cx, haunch_y, haunch_rx, haunch_ry, false);
+    FillTriangle(f, cx - chest_rx, chest_y, cx + chest_rx, chest_y,
+                 cx - haunch_rx, haunch_y, false);
+    FillTriangle(f, cx + chest_rx, chest_y, cx + haunch_rx, haunch_y,
+                 cx - haunch_rx, haunch_y, false);
+
+    // Warm dotted tummy bib centered low on the belly.
+    Shade(f, cx, haunch_y + 4, 46, 26, 3);
+
+    // 4. Head.
     const bool dizzy = pose == ScenePose::Dizzy1 || pose == ScenePose::Dizzy2;
     Eyes eyes = Eyes::ByEmotion;
     if (pose == ScenePose::Blink || stretch || yawn) eyes = Eyes::Closed;
@@ -917,6 +951,36 @@ void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
     if (dizzy) eyes = Eyes::Spiral;
     // Stretching TuanTuan yawns: the round "O" mouth.
     CatHead(f, cx, cy, 100, stretch ? Emotion::Surprised : emotion, eyes);
+
+    // 5. Rounded front paws with toe-bean pads resting gently on the ground shadow (y <= 374 < 378).
+    const int rest_y = cy + 198;  // 356, bottom 356 + 18 = 374 < 378
+    const bool left_raised = stretch || charging;
+    const bool right_raised = wave || stretch || listening;
+    if (!left_raised) {
+        Stroke(f, cx - 19, haunch_y + 14, cx - 22, rest_y - 16, 4);
+        DrawCutePaw(f, cx - 38, rest_y, 26, 18, 6, /*pads_top=*/true);
+    } else {
+        DrawCutePaw(f, cx - 64, rest_y, 22, 15, 6, /*pads_top=*/false);
+    }
+    if (!right_raised) {
+        Stroke(f, cx + 19, haunch_y + 14, cx + 22, rest_y - 16, 4);
+        DrawCutePaw(f, cx + 38, rest_y, 26, 18, 6, /*pads_top=*/true);
+    } else {
+        DrawCutePaw(f, cx + 64, rest_y, 22, 15, 6, /*pads_top=*/false);
+    }
+
+    // 6. Snug curved collar & centered double-ring bell when no neck accessory is worn.
+    if (draw_bell) {
+        Arc(f, cx, cy + 74, 62, 34, 24, 156, 6);
+        const int bell_r = 16;
+        const int bell_y = cy + 112;
+        Disk(f, cx, bell_y, bell_r + 3, false);
+        Ring(f, cx, bell_y, bell_r, bell_r, 4);
+        Ring(f, cx, bell_y, bell_r - 5, bell_r - 5, 2);
+        Stroke(f, cx - bell_r + 5, bell_y - 1, cx + bell_r - 5, bell_y - 1, 3);
+        Disk(f, cx, bell_y + 5, 3);
+    }
+
     if (stretch) StretchPaws(f, cx, cy);
     if (charging) ChargingSnack(f, cx, cy);
     if (yawn) {
@@ -944,17 +1008,17 @@ void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
             Sparkle(f, sx, sy, 20);
         }
     }
-    if (wave) {  // paw pads up, with motion lines
-        const int px = cx + 142, py = cy + 48;
-        Blob(f, px, py, 28, 30, 6);
-        for (int dx : {-10, 0, 10}) Stroke(f, px + dx, py - 22, px + dx, py - 12, 4);
+    if (wave) {  // plush paw pads up, with motion lines
+        const int px = cx + 144, py = cy + 46;
+        FillEllipse(f, px, py, 31, 33, false);
+        DrawCutePaw(f, px, py, 28, 30, 6, /*pads_top=*/true);
         Arc(f, px, py, 48, 48, -70, -20, 5);
         Arc(f, px, py, 62, 62, -66, -24, 5);
     }
-    if (listening) {  // paw cupped at the ear, sound waves coming in
-        const int px = cx + 146, py = cy - 30;
-        Blob(f, px, py, 30, 34, 6);
-        for (int dy : {-12, 0, 12}) Stroke(f, px + 14, py + dy, px + 24, py + dy, 4);
+    if (listening) {  // plush paw cupped at the ear, sound waves coming in
+        const int px = cx + 148, py = cy - 28;
+        FillEllipse(f, px, py, 33, 36, false);
+        DrawCutePaw(f, px, py, 30, 33, 6, /*pads_top=*/true);
         for (int i = 0; i < 3; ++i) Arc(f, px, py, 58 + i * 20, 62 + i * 20, -40, 40, 6);
     }
     if (emotion == Emotion::Thinking) {  // bubbles rising to a thought cloud
@@ -975,10 +1039,6 @@ void SittingCat(MonoFrame& f, int cx, int cy, Emotion emotion, ScenePose pose) {
         Heart(f, cx + 136, cy - 40, 12);
         Heart(f, cx - 166, cy - 86, 16);
     }
-    // Bell on the collar, just under the chin.
-    Blob(f, cx, cy + 110, 14, 13, 4);
-    Shade(f, cx, cy + 110, 10, 9, 8);
-    Stroke(f, cx, cy + 112, cx, cy + 122, 3);
     if (emotion == Emotion::Curious) QuestionMark(f, cx + 168, cy - 96, 20, 9);
     if (emotion == Emotion::Surprised) {
         Stroke(f, cx - 150, cy - 110, cx - 136, cy - 82, 8);
@@ -1393,8 +1453,15 @@ void ParentRow(MonoFrame& f, const ParentView& view, uint8_t row) {
                 LinkGlyph(f, view.link.state, kParentValueX + 40, cy, 1, ink);
             break;
         case ParentItem::Habit:
-            if (view.care.habit) HabitIcon(f, view.care.habit, kParentValueX + 20, cy, 18);
-            else FillRect(f, kParentValueX, cy - 3, 40, 6, ink);
+            if (view.care.habit) {
+                HabitIcon(f, view.care.habit, kParentValueX + 20, cy, 18);
+                if (const char* habit_zh = ParentHabitNameZh(view.care.habit)) {
+                    DrawZhText(f, kParentValueX + 52, cy - kZhMediumHeight / 2, habit_zh, ink, 2,
+                               ZhSize::Medium);
+                }
+            } else {
+                FillRect(f, kParentValueX, cy - 3, 40, 6, ink);
+            }
             break;
         case ParentItem::BirthMonth: TwoDigits(f, kParentValueX, cy, view.care.birth_month, ink); break;
         case ParentItem::BirthDay: TwoDigits(f, kParentValueX, cy, view.care.birth_day, ink); break;
@@ -1475,12 +1542,15 @@ void RequestPage(MonoFrame& f, const RequestView& r) {
     Envelope(f, 44, 32, 2);
     ParentHeader(f);
     for (int i = 0; i < std::min<int>(r.more, 7); ++i) Disk(f, 340 + i * 20, 32, 6);
+    DrawZhCentered(f, 400, 74,
+                   r.kind == RequestKind::MemoryClear ? "清空成长记忆" : "切换团团性格", true,
+                   false, 2, ZhSize::Large);
     if (r.kind == RequestKind::MemoryClear) {
-        Heart(f, 400, 160, 70);
-        Stroke(f, 300, 90, 500, 290, 26, false);
-        Stroke(f, 300, 90, 500, 290, 12);
+        Heart(f, 400, 180, 68);
+        Stroke(f, 306, 114, 494, 294, 26, false);
+        Stroke(f, 306, 114, 494, 294, 12);
     } else {
-        TemperamentFace(f, 400, 190, r.temperament);
+        TemperamentFace(f, 400, 198, r.temperament);
     }
     ChoiceCard(f, 150, r.confirm, true);
     ChoiceCard(f, 430, !r.confirm, false);
@@ -1491,6 +1561,7 @@ void RequestPage(MonoFrame& f, const RequestView& r) {
 void LinkPage(MonoFrame& f, const LinkView& link) {
     Cloud(f, 44, 32, 1, true);
     ParentHeader(f);
+    DrawZhCentered(f, 400, 20, "服务配对", true, false, 2, ZhSize::Large);
     Cloud(f, 400, 150, 4, true);
     if (link.state == LinkState::ShowCode) {
         constexpr int w = 64, h = 110, t = 14, gap = 22;
@@ -1515,12 +1586,14 @@ void ParentScene(MonoFrame& f, const ParentView& view) {
     Disk(f, 44, 32, 7, false);
     ParentHeader(f);
     // V9: three pages (page 1..2 settings, page 3 weekly overview); dots under
-    // the header say which one.
+    // the header say which one. Page title stays strictly inside x in [248..631]
+    // so InStatusBox pixels remain invariant across all pages.
     const uint8_t page = ParentMenuPage(view.cursor);
     for (uint8_t p = 0; p < kParentPageCount; ++p) {
         if (p == page) Disk(f, 376 + p * 24, 36, 7);
         else Ring(f, 376 + p * 24, 36, 7, 7, 3);
     }
+    DrawZhText(f, 456, 21, ParentPageTitleZh(page), true, 1, ZhSize::Large);
     if (page >= 2) {
         ParentOverviewBody(f, view.overview);
         return;
@@ -2632,25 +2705,60 @@ void DiaryScene(MonoFrame& f, const CareView& c) {
     CatHead(f, 150, 182, 60, Emotion::Happy, Eyes::Laugh);
     Accessories(f, c.worn, 0, 150, 182, 60);
     HalfBodyFront(f, 150, 182, 60, HalfBodyPose::PointRight, c.worn[kSlotNeck] == 0);
-    // The page: one row per thing that happened today.
+    // The page: one milestone badge row per thing that happened today.
     RoundRectRing(f, 300, 40, 460, 400, 24, 6);
-    Stroke(f, 330, 40, 330, 440, 3);
-    int y = 92;
-    auto row = [&]() { const int at = y; y += 76; return at; };
-    if (c.food) FoodIcon(f, c.food, 420, row(), 34);
-    if (c.book) RailIcon(f, 1, 420, row(), true);
-    if (c.game) RailIcon(f, 2, 420, row(), true);
+    Stroke(f, 330, 44, 330, 436, 3);
+    int y = 86;
+    auto row = [&](const char* label) {
+        const int at = y;
+        y += 66;
+        RoundRectRing(f, 348, at - 26, 394, 52, 14, 2);
+        DrawZhText(f, 452, at - kZhLargeHeight / 2, label, true, 2, ZhSize::Large);
+        return at;
+    };
+    auto draw_badge_done = [&](int at) {
+        Ring(f, 706, at, 15, 15, 3);
+        CheckMark(f, 706, at, 8, 3, true);
+    };
+    if (c.food) {
+        const int at = row("开心喂食");
+        FoodIcon(f, c.food, 396, at, 20);
+        draw_badge_done(at);
+    }
+    if (c.book) {
+        const int at = row("听读绘本");
+        RoundRectRing(f, 375, at - 14, 21, 28, 3, 3);
+        RoundRectRing(f, 396, at - 14, 21, 28, 3, 3);
+        FillRect(f, 381, at - 6, 9, 3);
+        FillRect(f, 381, at + 2, 9, 3);
+        FillRect(f, 402, at - 6, 9, 3);
+        FillRect(f, 402, at + 2, 9, 3);
+        draw_badge_done(at);
+    }
+    if (c.game) {
+        const int at = row("互动游戏");
+        RoundRectRing(f, 379, at - 17, 34, 34, 8, 3);
+        for (int dx : {-8, 8})
+            for (int dy : {-8, 8}) Disk(f, 396 + dx, at + dy, 3);
+        Disk(f, 396, at, 3);
+        FilledStar(f, 706, at + 1, 13, true);
+    }
     if (c.cares) {
-        const int at = row();
-        for (int k = 0; k < c.cares && k < 4; ++k) Heart(f, 390 + k * 64, at - 12, 18);
+        const int at = row("洗护照顾");
+        Heart(f, 396, at - 6, 15);
+        const int hearts_shown = std::min<int>(c.cares, 3);
+        for (int k = 0; k < hearts_shown; ++k) Heart(f, 710 - k * 28, at - 5, 10);
     }
     if (c.habit_done) {
-        const int at = row();
-        CheckMark(f, 420, at, 28, 10, true);
+        const int at = row("习惯打卡");
+        CheckMark(f, 396, at, 15, 6, true);
+        FilledStar(f, 706, at + 1, 13, true);
     }
-    if (y == 92) {  // a quiet day: a calm moon
-        Moon(f, 530, 220, 60, true);
-        Sparkle(f, 640, 140, 16);
+    if (y == 86) {  // a quiet day: warm heart and invitation
+        ShinyHeart(f, 540, 186, 54);
+        Sparkle(f, 456, 144, 14);
+        Sparkle(f, 628, 138, 12);
+        DrawZhCentered(f, 540, 294, "今天一起去玩吧", true, false, 2, ZhSize::Large);
     }
     if (c.pages == 2) DiaryPageDots(f, 0);
 }
@@ -2824,7 +2932,7 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
     if (resting && bubble && look.need == 2) emotion = Emotion::Sleepy;   // Need::Sleepy
     if (resting && bubble && look.need == 4) emotion = Emotion::Curious;  // Need::Bored
     GrowthBehind(f, look.stage, 400, 158);  // V9 C3: longer ears, fluffier tail, bigger
-    SittingCat(f, 400, 158, emotion, model.pose);
+    SittingCat(f, 400, 158, emotion, model.pose, look.worn[kSlotNeck] == 0);
     GrowthFront(f, look.stage, 400, 158);
     Accessories(f, look.worn, look.festival, 400, 158, 100);
     if (bubble && model.pose == ScenePose::Still) NeedBubble(f, look.need, look.need_level, look.wish);
@@ -2957,24 +3065,43 @@ void SleepScene(MonoFrame& f, ScenePose pose) {
                            {520, 230}, {500, 20}, {190, 30}};
     for (const auto& d : dots) Disk(f, d[0], d[1], 2, false);
 
-    // Cushion.
-    FillEllipse(f, 420, 352, 240, 24, false);
-    Shade(f, 420, 352, 240, 24, 6);
-    Ring(f, 420, 352, 240, 24, 4);
+    // Cozy quilted cushion (strictly y <= 373 < kRailTop = 380).
+    FillEllipse(f, 420, 348, 236, 25, false);
+    Shade(f, 420, 348, 236, 25, 5);
+    Ring(f, 420, 348, 236, 25, 5);
+    Arc(f, 420, 348, 218, 17, 15, 165, 2);
+    for (int side : {-1, 1}) {
+        Disk(f, 420 + side * 238, 348, 7);
+        Disk(f, 420 + side * 238, 348, 3, false);
+    }
 
-    // Curled-up body, tail wrapped along the front, head resting on paws.
-    const int bx = 480, by = 290;
-    FillEllipse(f, bx, by, 150, 74, false);  // white halo against the sky
-    Blob(f, bx, by, 142, 66, 7);
-    Stroke(f, bx + 10, by - 60, bx + 4, by - 38, 9);  // back stripes
-    Stroke(f, bx + 44, by - 56, bx + 36, by - 34, 9);
-    Stroke(f, bx + 78, by - 44, bx + 70, by - 24, 9);
-    Arc(f, bx - 20, by + 18, 140, 42, 0, 118, 22);
-    Arc(f, bx - 20, by + 18, 140, 42, 3, 115, 10, false);
-    const int hx = 330, hy = 280;
+    // Sculpted curled-up plush back & haunch, belly dither, tucked paws, and striped curled tail.
+    const int bx = 468, by = 288;
+    const int hx_haunch = 546, hy_haunch = 310;
+    FillEllipse(f, bx, by, 146, 76, false);  // white halo against the night sky
+    FillEllipse(f, hx_haunch, hy_haunch, 76, 54, false);
+    // Outer black silhouette combining arched back and fuller curled haunch.
+    FillEllipse(f, bx, by, 136, 66, true);
+    FillEllipse(f, hx_haunch, hy_haunch, 68, 46, true);
+    // Continuous white inner plush fill.
+    FillEllipse(f, bx, by, 129, 59, false);
+    FillEllipse(f, hx_haunch, hy_haunch, 61, 39, false);
+    // Soft belly dither accent tucked low in the curl.
+    Shade(f, 456, 326, 76, 20, 3);
+    // Curved tabby back stripes along the arched spine.
+    Stroke(f, bx - 6, by - 58, bx - 14, by - 36, 8);
+    Stroke(f, bx + 28, by - 56, bx + 20, by - 34, 8);
+    Stroke(f, bx + 64, by - 46, bx + 54, by - 26, 8);
+
+    // Sleeping head with tucked toe-bean paw beneath cheek and plush curled tail wrapping front.
+    const int hx = 326, hy = 278;
     CatHead(f, hx, hy, 72, Emotion::Neutral, Eyes::Closed, /*halo=*/true);
-    Blob(f, hx - 32, hy + 70, 26, 14, 5);
-    Blob(f, hx + 32, hy + 70, 26, 14, 5);
+    DrawCutePaw(f, hx - 26, hy + 64, 24, 15, 5, /*pads_top=*/true);
+    DrawCutePaw(f, hx + 36, hy + 70, 24, 14, 5, /*pads_top=*/false);
+    // Plush striped curled tail wrapping smoothly along the cushion front (y <= 371 < 380).
+    DrawPlushCurve(f, 596, 334, 512, 364, 416, 344, 11, 14, 6,
+                   /*knockout_start=*/true, /*tabby_tip=*/true);
+    Stroke(f, 514, 340, 510, 360, 4);
 
     // Zzz rising into the sky; the falling-asleep animation adds one at a time.
     const int letters = pose == ScenePose::Zzz1 ? 1 : pose == ScenePose::Zzz2 ? 2 : 3;
@@ -3083,6 +3210,24 @@ void PressCue(MonoFrame& f, int cx, int cy, bool filled) {
 #include "sound_draw_v9.inc"  // V9: the parrot's voice cards and scene
 #include "english_draw.inc"   // Categorized English flashcards & dedicated EnglishArt icons
 
+const char* SongTitleZh(uint8_t title_code, bool lullaby) {
+    switch (title_code) {
+        case 1: return "小星星";
+        case 2: return "两只老虎";
+        case 3: return "小羊羔";
+        case 4: return "小鸭子";
+        case 5: return "轻柔摇篮曲";
+        case 6: return "伦敦桥";
+        case 7: return "欢乐颂";
+        case 8: return "划小船";
+        case 9: return "王老先生";
+        case 10: return "晚安摇篮曲";
+        case 11: return "精选儿歌";
+        case 12: return "伴睡摇篮曲";
+        default: return lullaby ? "伴睡摇篮曲" : "精选儿歌";
+    }
+}
+
 void SoundScene(MonoFrame& f, const GameView& g) {
     if (g.sound == kSoundEnglish) {
         EnglishCardScene(f, g);
@@ -3148,22 +3293,42 @@ void SoundScene(MonoFrame& f, const GameView& g) {
 
     if (g.sound == kSoundSongs) {
         const bool lullaby = (g.sb & 0x0F) == static_cast<uint8_t>(SongKind::Lullaby);
-        SoundArtIcon(f, static_cast<uint16_t>(lullaby ? SoundArt::Lullaby : SoundArt::Song), kCx,
-                     kCy, 114);
         const auto sp = static_cast<SongPhase>(g.sa);
         const char* song_tip =
-            sp == SongPhase::Playing ? (lullaby ? "摇篮曲轻柔伴睡中" : "儿歌播放中 · 短按选歌")
-            : sp == SongPhase::Timer ? "拨轮选时长 · 短按开始"
+            sp == SongPhase::Playing ? (lullaby ? "摇篮曲轻柔伴睡中" : "儿歌播放中 短按选歌")
+            : sp == SongPhase::Timer ? "拨轮选时长 短按开始"
             : sp == SongPhase::Loading ? "正在打开儿歌"
-                                       : "上下选儿歌 · 短按播放";
+                                       : "上下选儿歌 短按播放";
         DrawTopSafeHintZh(f, kCx, 3, song_tip, 1);
-        if (g.sa == static_cast<uint8_t>(SongPhase::Playing)) {
+
+        if (sp == SongPhase::List || sp == SongPhase::Loading || sp == SongPhase::Playing) {
+            const char* title = SongTitleZh(g.round, lullaby);
+            const int tw = MeasureZhTextWidth(title, 2, ZhSize::Large);
+            const int cap_w = Clamp(tw + 40, 148, 268);
+            FillRoundRect(f, kCx - cap_w / 2, 48, cap_w, 34, 17, false);
+            RoundRectRing(f, kCx - cap_w / 2, 48, cap_w, 34, 17, 3);
+            DrawZhCentered(f, kCx, 54, title, true, false, 2, ZhSize::Large);
+            SoundArtIcon(f, static_cast<uint16_t>(lullaby ? SoundArt::Lullaby : SoundArt::Song),
+                         kCx, 158, 74);
+            const int clamped_n = std::min<int>(g.option_count, static_cast<int>(kMaxSongs));
+            if (clamped_n > 0) {
+                const int idx = Clamp(static_cast<int>(g.highlight) + 1, 1, clamped_n);
+                char track_buf[16];
+                std::snprintf(track_buf, sizeof(track_buf), "%d / %d", idx, clamped_n);
+                DrawEngSmallCentered(f, kCx, 236, track_buf, true, 1);
+            }
+        } else {
+            SoundArtIcon(f, static_cast<uint16_t>(lullaby ? SoundArt::Lullaby : SoundArt::Song),
+                         kCx, kCy, 110);
+        }
+
+        if (sp == SongPhase::Playing) {
             Sparkle(f, 268, 96, 14);
             Sparkle(f, 40, 120, 10);
             if (g.sd) GameDots(f, g.sd, 400, 392, 62);  // bedtime: 10 / 20 / 30 minutes
-        } else if (g.sa == static_cast<uint8_t>(SongPhase::Timer)) {
+        } else if (sp == SongPhase::Timer) {
             GameDots(f, std::max<int>(1, g.sd), 400, 392, 62);
-        } else if (g.sa == static_cast<uint8_t>(SongPhase::List)) {
+        } else if (sp == SongPhase::List) {
             // One dot per song, the chosen one big and ringed.
             const int n = std::min<int>(g.option_count, static_cast<int>(kMaxSongs));
             const int pitch = n > 1 ? std::min(64, 640 / n) : 0;

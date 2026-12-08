@@ -213,6 +213,26 @@ const char* ParentRowTitleZh(ParentItem item) {
     }
 }
 
+const char* ParentPageTitleZh(uint8_t page) {
+    if (page == 0) return "时间与音量";
+    if (page == 1) return "成长与存档";
+    return "七天统计";
+}
+
+const char* ParentHabitNameZh(uint8_t habit) {
+    switch (habit) {
+        case 1: return "刷牙";
+        case 2: return "洗手";
+        case 3: return "整理";
+        case 4: return "喝水";
+        case 5: return "穿衣";
+        case 6: return "蔬菜";
+        case 7: return "早睡";
+        case 8: return "阅读";
+        default: return nullptr;
+    }
+}
+
 void ParentOverviewBody(MonoFrame& f, const ParentOverview& ov) {
     // Upper band (y 78..251): 4 row icons + 18x18 Bold Chinese row legends + 7 daily columns.
     Disk(f, 24, 104, 10);

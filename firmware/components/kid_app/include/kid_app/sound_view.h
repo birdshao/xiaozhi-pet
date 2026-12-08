@@ -35,7 +35,7 @@ constexpr uint8_t kSoundParrot = 1, kSoundSongs = 2, kSoundBrush = 3, kSoundWash
 //   parrot  sa = ParrotPhase, sb = ParrotHint, sc = choice (voice 0..4, 5 = home)
 //   songs   sa = SongPhase, sb = SongKind | SongMissing << 4, sc = sway 0..3,
 //           sd = timer choice 1..3 (10/20/30 min) or 0; highlight = list
-//           cursor, option_count = songs in the list
+//           cursor, option_count = songs in the list, round = title_code
 //   brush / wash  sa = RoutinePhase, sb = sand step, sc = steps
 //   rhythm  sa = RhythmPhase, sb = beat_count, sc = shaker voice_mask, sd = retried
 GameView ParrotGameView(const ParrotView& view);

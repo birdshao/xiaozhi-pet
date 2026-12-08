@@ -77,6 +77,8 @@ ACTIONS = frozenset({
     "PET_FEED", "PET_GROOM", "GO_HOME",
     # V8-03: proposals only; the device decides, voice never rewards.
     "ASK_NEEDS", "PLAY_SONG", "TELL_JOKE", "START_BRUSH", "START_WASH",
+    # V11: English flashcards shelf proposal.
+    "OPEN_ENGLISH",
 })
 # Spoken as a question on purpose ("团团饿了吗？"): the question mark is allowed.
 QUESTION_OK = frozenset({"ASK_NEEDS"})
@@ -160,6 +162,13 @@ def _commands() -> dict[str, FixedMatch]:
         ("START_WASH", NEUTRAL): (
             "洗手", "洗手吧", "团团洗手", "我们洗手", "去洗手",
             "去洗手吧", "我要洗手", "我想洗手", "我们洗手吧", "一起洗手", "洗洗手",
+        ),
+        ("OPEN_ENGLISH", "好呀，我们一起学英语。"): (
+            "我要学英语", "学英语", "学英语吧", "我想学英语", "团团学英语",
+            "打开英语", "英语卡片", "看英语卡片", "打开英语卡片",
+            "背单词", "读英语", "学单词", "团团学单词", "玩英语",
+            "学英文", "读英文", "打开英文",
+            "english", "learn english", "english cards",
         ),
     }
     table = {}

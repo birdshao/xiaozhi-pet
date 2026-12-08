@@ -1635,6 +1635,9 @@ BOARD_WORKER = r'''
             case kid_app::VoiceProposal::OpenGame:
                 OpenGameMenu(0);
                 break;
+            case kid_app::VoiceProposal::OpenEnglish:
+                StartEnglishCards(kid_app::GameChoice::EngAnimals);
+                break;
             case kid_app::VoiceProposal::PlaySong:
                 StartSound(SoundKind::Songs);  // quiet hours: lullabies only, quietly
                 break;
@@ -1766,6 +1769,11 @@ BOARD_WORKER = r'''
                 // that key meanwhile (no 1 s long press, no parent combo).
                 if (key == kid_app::InputKey::DialPress && parrot_holding_.load()) {
                     HandleParrotEdge(edge.down);
+                    continue;
+                }
+                if (key == kid_app::InputKey::Boot &&
+                    (eng_follow_armed_.load() || eng_follow_recording_.load())) {
+                    HandleEnglishFollowBootEdge(edge.down);
                     continue;
                 }
                 if (edge.down) input_hub_.Press(key, edge.at_ms);
@@ -5118,6 +5126,7 @@ BOARD_WORKER = r'''
         else if (game_mode_ == GameMode::SoundGuess)
             ApplySoundGuessOutput(sound_guess_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::English) {
+            StopEnglishFollowCapture(/*free_buf=*/false);
             kid_app::EnglishCardOutput out{};
             {
                 std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
@@ -5261,9 +5270,28 @@ BOARD_WORKER = r'''
                 ApplySoundGuessOutput(sound_guess_.Tick(NowMs()));
                 break;
             case GameMode::English: {
+                if (eng_follow_recording_.load()) {
+                    bool full = false;
+                    {
+                        std::lock_guard<std::mutex> flock(eng_follow_mutex_);
+                        full = eng_follow_samples_ >= kEngFollowMaxSamples;
+                    }
+                    if (full) HandleEnglishFollowBootEdge(false);
+                }
+                if (eng_follow_done_.exchange(false)) {
+                    kid_app::EnglishCardOutput done_out{};
+                    {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        done_out = english_cards_.FinishFollowPlayback(NowMs());
+                    }
+                    ApplyEnglishCardsOutput(done_out);
+                }
                 kid_app::EnglishCardOutput out{};
                 {
                     std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                    english_cards_.SetFollowReadAllowed(
+                        eng_follow_buf_ != nullptr && MicEnabledNow() &&
+                        !quiet_hours_.load() && !battery_.LowPower());
                     out = english_cards_.Tick(NowMs());
                 }
                 ApplyEnglishCardsOutput(out);
@@ -5322,6 +5350,7 @@ BOARD_WORKER = r'''
                 mode = kid_app::SoundGuessCategoryName(sound_guess_.Category());
                 break;
             case GameMode::English:
+                StopEnglishFollowCapture(/*free_buf=*/true);
                 StopRhythmSoundAudio();
                 CloseSoundGuessPack();
                 {
@@ -6471,6 +6500,20 @@ BOARD_WORKER = r'''
         sound_published_ = kid_app::GameView{};
     }
 
+    static constexpr size_t kEngFollowMaxSamples = 16000u * 4u;  // 4 s @ 16 kHz in PSRAM
+
+    int16_t* AllocEnglishFollowBuffer() {
+        return static_cast<int16_t*>(heap_caps_calloc(
+            kEngFollowMaxSamples, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    }
+
+    void FreeEnglishFollowBuffer(int16_t*& buf) {
+        if (!buf) return;
+        std::memset(buf, 0, kEngFollowMaxSamples * sizeof(int16_t));
+        heap_caps_free(buf);
+        buf = nullptr;
+    }
+
     // ---- parrot ----
     // pet_input: the raw dial-centre edge (InputTaskLoop does not give it to
     // InputHub while the parrot is open, so its 1 s "home" long press and the
@@ -6925,7 +6968,8 @@ BOARD_WORKER = r'''
 
     // ---- V9-3BC rhythm band, sound guess & English flashcards ----
     enum class RsndKind : uint8_t {
-        None = 0, DrumHit = 1, DrumDemo = 2, GuessSound = 3, EnglishClip = 4
+        None = 0, DrumHit = 1, DrumDemo = 2, GuessSound = 3, EnglishClip = 4,
+        EnglishFollowCompare = 5
     };
     struct RhythmSoundJob {
         RsndKind kind = RsndKind::None;
@@ -6942,6 +6986,12 @@ BOARD_WORKER = r'''
     kid_app::EnglishCardSession english_cards_;   // pet_input (pack I/O under rsnd_pack_mutex_)
     kid_app::EnglishProgressStore english_progress_;
     kid_app::GameChoice english_choice_ = kid_app::GameChoice::EngAnimals;
+    std::mutex eng_follow_mutex_;
+    int16_t* eng_follow_buf_ = nullptr;           // PSRAM recording buffer (never stored/uploaded)
+    size_t eng_follow_samples_ = 0;
+    std::atomic<bool> eng_follow_armed_{false};
+    std::atomic<bool> eng_follow_recording_{false};
+    std::atomic<bool> eng_follow_done_{false};
     kid_app::PercussionSynth perc_synth_;         // pet_rsnd only
     kid_app::SoundPackFilePort guess_file_;       // under rsnd_pack_mutex_
     kid_app::SoundPackReader guess_pack_;         // under rsnd_pack_mutex_
@@ -7043,6 +7093,101 @@ BOARD_WORKER = r'''
         job.guess_clip = clip_id;
         job.after_clip = after_clip;
         xQueueOverwrite(rsnd_queue_, &job);
+    }
+
+    void QueueEnglishFollowCompare(uint16_t clip_id) {
+        if (!rsnd_queue_ || !clip_id || quiet_hours_.load() || !PromptAllowed(false)) {
+            eng_follow_done_.store(true);
+            return;
+        }
+        RhythmSoundJob job{};
+        job.kind = RsndKind::EnglishFollowCompare;
+        job.gen = rsnd_gen_.fetch_add(1) + 1;
+        job.guess_clip = clip_id;
+        xQueueOverwrite(rsnd_queue_, &job);
+    }
+
+    static void EnglishFollowMicSink(void* context, const int16_t* mono, size_t samples) {
+        auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+        if (!self || !mono || samples == 0 || !self->eng_follow_recording_.load()) return;
+        std::lock_guard<std::mutex> lock(self->eng_follow_mutex_);
+        if (!self->eng_follow_buf_ || self->eng_follow_samples_ >= kEngFollowMaxSamples) return;
+        const size_t room = kEngFollowMaxSamples - self->eng_follow_samples_;
+        const size_t take = samples < room ? samples : room;
+        std::memcpy(self->eng_follow_buf_ + self->eng_follow_samples_, mono, take * sizeof(int16_t));
+        self->eng_follow_samples_ += take;
+    }
+
+    void SyncEnglishFollowArmed() {
+        bool armed = false;
+        if (game_active_.load() && game_mode_ == GameMode::English) {
+            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+            armed = english_cards_.CanFollowRead();
+        }
+        eng_follow_armed_.store(armed);
+    }
+
+    void StopEnglishFollowCapture(bool free_buf) {
+        if (eng_follow_recording_.exchange(false)) {
+            Application::GetInstance().GetAudioService().SetMicFrameTap(false, nullptr, nullptr);
+        }
+        eng_follow_armed_.store(false);
+        eng_follow_done_.store(false);
+        std::lock_guard<std::mutex> lock(eng_follow_mutex_);
+        if (eng_follow_buf_) {
+            if (free_buf) {
+                FreeEnglishFollowBuffer(eng_follow_buf_);
+            } else {
+                std::memset(eng_follow_buf_, 0, kEngFollowMaxSamples * sizeof(int16_t));
+            }
+        }
+        eng_follow_samples_ = 0;
+    }
+
+    void HandleEnglishFollowBootEdge(bool down) {
+        const uint32_t now = NowMs();
+        if (down) {
+            if (!eng_follow_armed_.load() || eng_follow_recording_.load()) return;
+            StopRhythmSoundAudio();
+            {
+                std::lock_guard<std::mutex> lock(eng_follow_mutex_);
+                if (!eng_follow_buf_) return;
+                std::memset(eng_follow_buf_, 0, kEngFollowMaxSamples * sizeof(int16_t));
+                eng_follow_samples_ = 0;
+            }
+            eng_follow_recording_.store(true);
+            Application::GetInstance().GetAudioService().SetMicFrameTap(
+                true, &EnglishFollowMicSink, this);
+            kid_app::EnglishCardOutput out{};
+            {
+                std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                out = english_cards_.BeginFollowRecord(now);
+            }
+            ApplyEnglishCardsOutput(out);
+            return;
+        }
+        if (!eng_follow_recording_.exchange(false)) return;
+        Application::GetInstance().GetAudioService().SetMicFrameTap(false, nullptr, nullptr);
+        size_t samples = 0;
+        {
+            std::lock_guard<std::mutex> lock(eng_follow_mutex_);
+            samples = eng_follow_samples_;
+        }
+        const uint32_t recorded_ms = static_cast<uint32_t>((samples * 1000u) / 16000u);
+        ESP_LOGI(TAG, "PET_ENGLISH_FOLLOW samples=%u ms=%u",
+                 static_cast<unsigned>(samples), static_cast<unsigned>(recorded_ms));
+        kid_app::EnglishCardOutput out{};
+        {
+            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+            out = english_cards_.EndFollowRecord(recorded_ms, now);
+        }
+        if (!out.start_follow_playback) {
+            std::lock_guard<std::mutex> lock(eng_follow_mutex_);
+            if (eng_follow_buf_)
+                std::memset(eng_follow_buf_, 0, kEngFollowMaxSamples * sizeof(int16_t));
+            eng_follow_samples_ = 0;
+        }
+        ApplyEnglishCardsOutput(out);
     }
 
     void LogRhythmRound() {
@@ -7195,8 +7340,16 @@ BOARD_WORKER = r'''
 
     void StartEnglishCards(kid_app::GameChoice chosen) {
         english_choice_ = chosen;
+        StopEnglishFollowCapture(/*free_buf=*/false);
         StopRhythmSoundAudio();
         EnsureRhythmSoundWorker();
+        {
+            std::lock_guard<std::mutex> flock(eng_follow_mutex_);
+            if (!eng_follow_buf_) {
+                eng_follow_buf_ = AllocEnglishFollowBuffer();
+            }
+            eng_follow_samples_ = 0;
+        }
         const bool sd_ready = (sound_sd_.load() == kSoundSdMounted);
         uint32_t seed = game_seed_.exchange(0);
         if (!seed) seed = esp_random();
@@ -7215,10 +7368,14 @@ BOARD_WORKER = r'''
                 guess_pack_.Close();
                 guess_file_.Close();
             }
+            english_cards_.SetFollowReadAllowed(
+                eng_follow_buf_ != nullptr && MicEnabledNow() &&
+                !quiet_hours_.load() && !battery_.LowPower());
             started = english_cards_.StartShelf(sd_ready ? "/sdcard/english" : nullptr,
                                                 &english_progress_, seed, NowMs(), &out);
         }
         if (!started) {
+            StopEnglishFollowCapture(/*free_buf=*/true);
             CloseSoundGuessPack();
             EndGame("start_failed");
             return;
@@ -7252,7 +7409,12 @@ BOARD_WORKER = r'''
             if (return_to_menu) OpenGameMenuOn(english_choice_);
             return;
         }
-        if (out.play_clip != 0) QueueEnglishClip(out.play_clip, out.clip_after_tone);
+        if (out.start_follow_playback && out.play_clip != 0) {
+            QueueEnglishFollowCompare(out.play_clip);
+        } else if (out.play_clip != 0) {
+            QueueEnglishClip(out.play_clip, out.clip_after_tone);
+        }
+        SyncEnglishFollowArmed();
         if (!out.redraw) return;
         if (!published) {
             SceneStateLock lock(scene_state_mutex_);
@@ -7440,6 +7602,115 @@ BOARD_WORKER = r'''
                     offset += got;
                 }
                 rsnd_playing_.store(false);
+            }
+
+            if (job.kind == RsndKind::EnglishFollowCompare) {
+                bool begun = false;
+                for (int i = 0; i < 400 && !begun; ++i) {
+                    if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                        !PromptAllowed(false))
+                        break;
+                    begun = audio.BeginLocalStoryPcm(session);
+                    if (!begun) vTaskDelay(pdMS_TO_TICKS(15));
+                }
+                if (!begun) {
+                    eng_follow_done_.store(true);
+                    continue;
+                }
+                rsnd_playing_.store(true);
+                // 1) Play child's local 16 kHz recording upsampled 3:2 to 24 kHz, then scrub RAM.
+                size_t in_total = 0;
+                {
+                    std::lock_guard<std::mutex> flock(eng_follow_mutex_);
+                    in_total = eng_follow_samples_;
+                }
+                const size_t out_total = (in_total * 3u) / 2u;
+                size_t out_pos = 0;
+                bool aborted = false;
+                while (out_pos < out_total && rsnd_gen_.load() == job.gen &&
+                       !quiet_hours_.load() && PromptAllowed(false)) {
+                    const size_t n = (out_total - out_pos < 480u) ? (out_total - out_pos) : 480u;
+                    {
+                        std::lock_guard<std::mutex> flock(eng_follow_mutex_);
+                        if (!eng_follow_buf_ || in_total > eng_follow_samples_) {
+                            aborted = true;
+                        } else {
+                            for (size_t i = 0; i < n; ++i) {
+                                const size_t dst_idx = out_pos + i;
+                                const size_t num = dst_idx * 2u;
+                                const size_t src0 = num / 3u;
+                                const size_t rem = num % 3u;
+                                const int32_t s0 = src0 < in_total ? eng_follow_buf_[src0] : 0;
+                                const int32_t s1 = (src0 + 1u) < in_total ? eng_follow_buf_[src0 + 1u] : s0;
+                                pcm_chunk[i] = static_cast<int16_t>((s0 * static_cast<int32_t>(3u - rem) +
+                                                                     s1 * static_cast<int32_t>(rem)) / 3);
+                            }
+                        }
+                    }
+                    if (aborted) break;
+                    kid_app::ScalePcm(pcm_chunk, n, PromptVolumePct());
+                    int stalls = 0;
+                    while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, n)) {
+                        if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                            !PromptAllowed(false) || ++stalls > 50) {
+                            aborted = true;
+                            break;
+                        }
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                    }
+                    if (aborted) break;
+                    out_pos += n;
+                }
+                {
+                    std::lock_guard<std::mutex> flock(eng_follow_mutex_);
+                    if (eng_follow_buf_)
+                        std::memset(eng_follow_buf_, 0, kEngFollowMaxSamples * sizeof(int16_t));
+                    eng_follow_samples_ = 0;
+                }
+                // 2) Short pause, then stream the standard English neural clip for direct comparison.
+                if (!aborted && rsnd_gen_.load() == job.gen &&
+                    !quiet_hours_.load() && PromptAllowed(false)) {
+                    vTaskDelay(pdMS_TO_TICKS(180));
+                    kid_app::EnglishCardClip clip{};
+                    bool loaded = false;
+                    {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        if (rsnd_gen_.load() == job.gen) {
+                            loaded = kid_app::LoadEnglishCardClip(
+                                job.guess_clip, &guess_pack_, english_cards_.ActivePack(), &clip);
+                        }
+                    }
+                    size_t offset = 0;
+                    while (loaded && offset < clip.samples && rsnd_gen_.load() == job.gen &&
+                           !quiet_hours_.load() && PromptAllowed(false)) {
+                        size_t got = 0;
+                        if (clip.source != kid_app::EnglishCardClip::Source::Synth) {
+                            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                            if (rsnd_gen_.load() == job.gen)
+                                got = clip.Copy(offset, pcm_chunk, 480);
+                        } else {
+                            got = clip.Copy(offset, pcm_chunk, 480);
+                        }
+                        if (got == 0) break;
+                        kid_app::ScalePcm(pcm_chunk, got, PromptVolumePct());
+                        int stalls = 0;
+                        while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
+                            if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                                !PromptAllowed(false) || ++stalls > 50) {
+                                aborted = true;
+                                break;
+                            }
+                            vTaskDelay(pdMS_TO_TICKS(10));
+                        }
+                        if (aborted) break;
+                        offset += got;
+                    }
+                }
+                rsnd_playing_.store(false);
+                if (!aborted && rsnd_gen_.load() == job.gen) {
+                    PostGameClip(kid_app::kGameClipRight);
+                }
+                eng_follow_done_.store(true);
             }
         }
     }
@@ -7994,6 +8265,7 @@ def patch_board(text: str) -> str:
         """            if (epd_bench_active_.load()) return;
             if (DialPressHeld()) return;  // BOOT + dial = parent combo
             if (ParentMenuOpen()) return;  // V3-06: BOOT does nothing in the parent menu
+            if (eng_follow_armed_.load() || eng_follow_recording_.load()) return;
             if (pet_mode_.load()) {
                 // V6-01: on the pet home screen BOOT talks to XiaoZhi (press
                 // to start, press again to stop); TuanTuan listens, thinks
@@ -8013,6 +8285,7 @@ def patch_board(text: str) -> str:
             app.ToggleChatState();""", "board click hook")
     text = once(text, "        pwr_button_.OnClick([this]() {",
         """        boot_button_.OnLongPress([this]() {
+            if (eng_follow_armed_.load() || eng_follow_recording_.load()) return;
             if (!DialPressHeld()) RequestPetModeToggle();
         });
 

@@ -16,15 +16,15 @@ namespace kid_app {
 // child: it only orders three cards.
 //
 // Rules, in order:
-//  - Candidates are the thinking, moving and sound games that the parents'
-//    switches allow (motion off: no game that needs the board to move; mic
-//    off: none that needs the microphone), that suit the age band, minus
-//    the song player (not a game) and the sticker album.
+//  - Candidates are the thinking, moving, sound, and English activities that
+//    the parents' switches allow (motion off: no game that needs the board to
+//    move; mic off: none that needs the microphone), that suit the age band,
+//    minus the song player (not a game) and the sticker album.
 //  - After dusk (`evening`): quiet games only, the thinking cards (cards,
 //    memory flips). Quiet wins over boredom.
 //  - Bored (level >= 2) in the daytime: moving games.
-//  - Otherwise one game from each of thinking / moving / sound, the order
-//    of the three rotating with the day.
+//  - Otherwise one activity from each of 3 distinct categories rotating across
+//    thinking / moving / sound / English with the day.
 //  - Inside a category the day shuffles the games; the game played last is
 //    only offered again when nothing else is left.
 //  - A category that cannot fill its slots is topped up from the next one.
@@ -87,7 +87,8 @@ Recommendation RecommendToday(const RecommendInput& in);
 
 // The menu card of a growth memory game id (GAME_COMPLETED option, as stored
 // in memory today.last_game): 1 quiz, 2 candles, 3 clap, 4 ball, 5 peekaboo,
-// then the V8 games by their own ids. None for 0 and unknown ids.
+// 40..44 sound guess/rhythm, 70..75 English categories, plus the V8/V10 play
+// games by their own ids. None for 0 and unknown ids.
 GameChoice GameChoiceOfMemoryId(uint16_t id);
 
 }  // namespace kid_app

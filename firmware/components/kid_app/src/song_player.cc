@@ -36,6 +36,23 @@ const char* SongHintName(SongHint hint) {
     return "none";
 }
 
+uint8_t SongTitleCodeForStem(const char* stem) {
+    if (!stem || !stem[0]) return 0;
+    if (std::strcmp(stem, "song_xiaoxingxing") == 0) return 1;
+    if (std::strcmp(stem, "song_liangzhilaohu") == 0) return 2;
+    if (std::strcmp(stem, "song_xiaoyanggao") == 0) return 3;
+    if (std::strcmp(stem, "song_xiaoyazi") == 0) return 4;
+    if (std::strcmp(stem, "lullaby_bolamusi") == 0) return 5;
+    if (std::strcmp(stem, "song_lundunqiao") == 0) return 6;
+    if (std::strcmp(stem, "song_huanlesong") == 0) return 7;
+    if (std::strcmp(stem, "song_huaxiaochuan") == 0) return 8;
+    if (std::strcmp(stem, "song_wanglaoxiansheng") == 0) return 9;
+    if (std::strcmp(stem, "lullaby_shubote") == 0) return 10;
+    if (StartsWith(stem, kSongPrefix)) return 11;
+    if (StartsWith(stem, kLullabyPrefix)) return 12;
+    return 0;
+}
+
 bool SongCatalog::Offer(const char* stem) { return Insert(stem, 0); }
 
 bool SongCatalog::OfferBuiltin(uint8_t index, const char* id) {
@@ -345,7 +362,10 @@ SongView SongPlayer::View(uint32_t now_ms) const {
     v.missing = missing_;
     v.selected = selected_;
     v.count = static_cast<uint8_t>(catalog_.Count());
-    if (catalog_.Count() != 0) v.kind = catalog_.At(selected_).kind;
+    if (selected_ < catalog_.Count()) {
+        v.kind = catalog_.At(selected_).kind;
+        v.title_code = SongTitleCodeForStem(catalog_.At(selected_).id);
+    }
     if (phase_ == SongPhase::Timer) v.timer_minutes = kTimerMinutes[timer_choice_];
     if (phase_ == SongPhase::Playing) {
         v.timer_minutes = timer_minutes_;

@@ -48,14 +48,23 @@ void TestDeterministic() {
 
 void TestDaytimeMixesCategories() {
     RecommendInput in;
+    int english_days = 0;
+    std::set<ActivityCategory> seen_over_four;
     for (uint32_t d = 0; d < 30; ++d) {
         in.day = 20400 + d;
         const Recommendation r = RecommendToday(in);
         CheckWellFormed(r);
         std::set<ActivityCategory> cats;
         for (GameChoice c : r) cats.insert(CategoryOf(c));
-        assert(cats.size() == 3);  // one from each of brain / move / sound
+        assert(cats.size() == 3);  // 3 distinct categories rotating across brain / move / sound / english
+        if (d < 4) {
+            for (ActivityCategory cat : cats) seen_over_four.insert(cat);
+            if (cats.count(ActivityCategory::English)) ++english_days;
+        }
     }
+    assert(seen_over_four.size() == 4);
+    assert(seen_over_four.count(ActivityCategory::English) == 1);
+    assert(english_days == 3);  // English appears on 3 of every 4 daytime days
 }
 
 void TestEveningIsQuiet() {
@@ -163,6 +172,12 @@ void TestMemoryIdMapping() {
     assert(GameChoiceOfMemoryId(3) == GameChoice::Clap);
     assert(GameChoiceOfMemoryId(4) == GameChoice::Ball);
     assert(GameChoiceOfMemoryId(5) == GameChoice::Peekaboo);
+    assert(GameChoiceOfMemoryId(70) == GameChoice::EngAnimals);
+    assert(GameChoiceOfMemoryId(71) == GameChoice::EngFood);
+    assert(GameChoiceOfMemoryId(72) == GameChoice::EngVehicles);
+    assert(GameChoiceOfMemoryId(73) == GameChoice::EngDaily);
+    assert(GameChoiceOfMemoryId(74) == GameChoice::EngNature);
+    assert(GameChoiceOfMemoryId(75) == GameChoice::EngNumShape);
     size_t n = 0;
     const PlayGameInfo* games = PlayGames(&n);
     assert(n == kPlayGameCount);

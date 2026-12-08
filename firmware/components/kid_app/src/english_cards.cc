@@ -278,7 +278,8 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
         if (!file.ReadAt(0, hdr, sizeof(hdr)) || !file.ReadAt(kKepHeaderBytes, meta_head, 4))
             continue;
 
-        EnglishDeckSummary sum{};
+        out->emplace_back();
+        EnglishDeckSummary& sum = out->back();
         sum.is_kep = true;
         CopyStr(sum.pack_id, sizeof(sum.pack_id), stem);
         CopyFixedAscii(sum.slug, sizeof(sum.slug), hdr + 16, 24);
@@ -287,11 +288,12 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
         sum.word_count = KepReadLe16(hdr + 8);
         sum.unit_count = static_cast<uint8_t>((sum.word_count + kKepWordsPerUnit - 1) / kKepWordsPerUnit);
         sum.title_zh_w = KepReadLe16(meta_head);
-        if (!file.ReadAt(kKepHeaderBytes + 4, sum.title_zh_bits, kKepTitleZhBytes)) continue;
-        if (!file.ReadAt(kKepHeaderBytes + 4 + static_cast<uint32_t>(kKepTitleZhBytes + kKepHeroBytes),
-                         sum.cover_card_bits, kKepCardBytes))
+        if (!file.ReadAt(kKepHeaderBytes + 4, sum.title_zh_bits, kKepTitleZhBytes) ||
+            !file.ReadAt(kKepHeaderBytes + 4 + static_cast<uint32_t>(kKepTitleZhBytes + kKepHeroBytes),
+                         sum.cover_card_bits, kKepCardBytes)) {
+            out->pop_back();
             continue;
-        out->push_back(sum);
+        }
     }
     ::closedir(d);
 
@@ -309,6 +311,8 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
 void EnglishProgressStore::Clear() {
     count_ = 0;
     entries_ = {};
+    review_count_ = 0;
+    review_entries_ = {};
 }
 
 int EnglishProgressStore::FindIndex(const char* slug) const {
@@ -328,6 +332,77 @@ int EnglishProgressStore::EnsureIndex(const char* slug) {
     e = Entry{};
     CopyStr(e.slug, sizeof(e.slug), slug);
     return static_cast<int>(count_++);
+}
+
+int EnglishProgressStore::FindReviewIndex(const char* slug, uint16_t word_idx) const {
+    if (!slug || !slug[0]) return -1;
+    for (size_t i = 0; i < review_count_; ++i) {
+        if (review_entries_[i].word_idx == word_idx &&
+            std::strcmp(review_entries_[i].slug, slug) == 0) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+void EnglishProgressStore::TouchReviewRank(int idx) {
+    if (idx < 0 || static_cast<size_t>(idx) >= review_count_) return;
+    uint8_t max_rank = 0;
+    for (size_t i = 0; i < review_count_; ++i) {
+        if (review_entries_[i].rank > max_rank) max_rank = review_entries_[i].rank;
+    }
+    if (max_rank >= 250) {
+        std::array<uint8_t, kMaxReviewWords> order{};
+        for (size_t i = 0; i < review_count_; ++i) order[i] = static_cast<uint8_t>(i);
+        std::sort(order.begin(), order.begin() + review_count_, [&](uint8_t a, uint8_t b) {
+            if (review_entries_[a].rank != review_entries_[b].rank) {
+                return review_entries_[a].rank < review_entries_[b].rank;
+            }
+            return a < b;
+        });
+        for (size_t i = 0; i < review_count_; ++i) {
+            review_entries_[order[i]].rank = static_cast<uint8_t>(i + 1);
+        }
+        max_rank = static_cast<uint8_t>(review_count_);
+    }
+    review_entries_[idx].rank = static_cast<uint8_t>(max_rank + 1);
+}
+
+int EnglishProgressStore::EnsureReviewIndex(const char* slug, uint16_t word_idx,
+                                            bool allow_evict_mistake) {
+    if (!slug || !slug[0] || std::strcmp(slug, "__review__") == 0) return -1;
+    const int existing = FindReviewIndex(slug, word_idx);
+    if (existing >= 0) return existing;
+    if (review_count_ < kMaxReviewWords) {
+        ReviewEntry& e = review_entries_[review_count_];
+        e = ReviewEntry{};
+        CopyStr(e.slug, sizeof(e.slug), slug);
+        e.word_idx = word_idx;
+        return static_cast<int>(review_count_++);
+    }
+    int victim = -1;
+    for (size_t i = 0; i < review_count_; ++i) {
+        if (review_entries_[i].mistake_count != 0) continue;
+        if (victim < 0 || review_entries_[i].rank < review_entries_[victim].rank) {
+            victim = static_cast<int>(i);
+        }
+    }
+    if (victim < 0 && allow_evict_mistake) {
+        for (size_t i = 0; i < review_count_; ++i) {
+            if (victim < 0 ||
+                review_entries_[i].mistake_count < review_entries_[victim].mistake_count ||
+                (review_entries_[i].mistake_count == review_entries_[victim].mistake_count &&
+                 review_entries_[i].rank < review_entries_[victim].rank)) {
+                victim = static_cast<int>(i);
+            }
+        }
+    }
+    if (victim < 0) return -1;
+    ReviewEntry& e = review_entries_[victim];
+    e = ReviewEntry{};
+    CopyStr(e.slug, sizeof(e.slug), slug);
+    e.word_idx = word_idx;
+    return victim;
 }
 
 uint8_t EnglishProgressStore::LastUnit(const char* slug) const {
@@ -366,33 +441,158 @@ void EnglishProgressStore::MarkUnitCompleted(const char* slug, uint8_t unit, uin
     }
 }
 
+void EnglishProgressStore::RecordStudied(const char* slug, uint16_t word_idx) {
+    const int idx = EnsureReviewIndex(slug, word_idx, /*allow_evict_mistake=*/false);
+    if (idx >= 0) TouchReviewRank(idx);
+}
+
+void EnglishProgressStore::RecordMistake(const char* slug, uint16_t word_idx) {
+    const int idx = EnsureReviewIndex(slug, word_idx, /*allow_evict_mistake=*/true);
+    if (idx < 0) return;
+    if (review_entries_[idx].mistake_count < 5) {
+        ++review_entries_[idx].mistake_count;
+    }
+    TouchReviewRank(idx);
+}
+
+void EnglishProgressStore::ResolveMistake(const char* slug, uint16_t word_idx) {
+    const int idx = FindReviewIndex(slug, word_idx);
+    if (idx < 0) return;
+    review_entries_[idx].mistake_count = 0;
+    TouchReviewRank(idx);
+}
+
+uint8_t EnglishProgressStore::MistakeCount(const char* slug, uint16_t word_idx) const {
+    const int idx = FindReviewIndex(slug, word_idx);
+    return idx >= 0 ? review_entries_[idx].mistake_count : 0;
+}
+
+size_t EnglishProgressStore::CollectReviewWords(const std::vector<EnglishDeckSummary>& decks,
+                                                ReviewWordRef* out, size_t max_out) const {
+    if (!out || max_out == 0 || review_count_ == 0 || decks.empty()) return 0;
+
+    std::array<uint8_t, kMaxReviewWords> order{};
+    std::array<uint8_t, kMaxReviewWords> deck_map{};
+    size_t valid_n = 0;
+    for (size_t i = 0; i < review_count_; ++i) {
+        const ReviewEntry& re = review_entries_[i];
+        int found_deck = -1;
+        for (size_t d = 0; d < decks.size(); ++d) {
+            if (decks[d].is_review_deck) continue;
+            if (std::strcmp(decks[d].slug, re.slug) == 0 && re.word_idx < decks[d].word_count) {
+                found_deck = static_cast<int>(d);
+                break;
+            }
+        }
+        if (found_deck >= 0) {
+            order[valid_n] = static_cast<uint8_t>(i);
+            deck_map[i] = static_cast<uint8_t>(found_deck);
+            ++valid_n;
+        }
+    }
+    if (valid_n == 0) return 0;
+
+    std::sort(order.begin(), order.begin() + valid_n, [&](uint8_t a, uint8_t b) {
+        const ReviewEntry& ea = review_entries_[a];
+        const ReviewEntry& eb = review_entries_[b];
+        const bool ma = ea.mistake_count > 0;
+        const bool mb = eb.mistake_count > 0;
+        if (ma != mb) return ma > mb;
+        if (ea.mistake_count != eb.mistake_count) return ea.mistake_count > eb.mistake_count;
+        if (ea.rank != eb.rank) return ea.rank > eb.rank;
+        const int cmp = std::strcmp(ea.slug, eb.slug);
+        if (cmp != 0) return cmp < 0;
+        return ea.word_idx < eb.word_idx;
+    });
+
+    const size_t emit = valid_n < max_out ? valid_n : max_out;
+    for (size_t i = 0; i < emit; ++i) {
+        const uint8_t ridx = order[i];
+        const ReviewEntry& re = review_entries_[ridx];
+        const uint8_t didx = deck_map[ridx];
+        const EnglishDeckSummary& deck = decks[didx];
+        ReviewWordRef& dst = out[i];
+        dst = ReviewWordRef{};
+        dst.source_deck_idx = didx;
+        CopyStr(dst.source_file, sizeof(dst.source_file), deck.pack_id);
+        CopyStr(dst.source_slug, sizeof(dst.source_slug), deck.slug);
+        dst.source_word_idx = re.word_idx;
+        dst.mistake_count = re.mistake_count;
+    }
+    return emit;
+}
+
 bool EnglishProgressStore::Load(const char* dir) {
     if (!dir || !dir[0]) return false;
     char path[224];
     std::snprintf(path, sizeof(path), "%s/progress.dat", dir);
     FILE* f = std::fopen(path, "rb");
     if (!f) return false;
-    uint8_t buf[8 + kMaxSlugs * 32 + 4];
-    const size_t got = std::fread(buf, 1, sizeof(buf), f);
-    std::fclose(f);
-    if (got < 12 || std::memcmp(buf, "KEPR", 4) != 0) return false;
-    const uint16_t ver = KepReadLe16(buf + 4);
-    const uint16_t cnt = KepReadLe16(buf + 6);
-    if (ver != 1 || cnt > kMaxSlugs) return false;
-    const size_t expected = 8u + static_cast<size_t>(cnt) * 32u + 4u;
-    if (got != expected) return false;
-    const uint32_t stored = KepReadLe32(buf + expected - 4);
-    if (EnglishPackCrc32(buf, expected - 4) != stored) return false;
-
-    Clear();
-    for (uint16_t i = 0; i < cnt; ++i) {
-        const uint8_t* p = buf + 8 + i * 32;
-        Entry& e = entries_[count_++];
-        CopyFixedAscii(e.slug, sizeof(e.slug), p, 24);
-        e.last_unit = p[24];
-        e.completed_mask = KepReadLe32(p + 28);
+    constexpr size_t kMaxFileBytes = 12u + kMaxSlugs * 32u + kMaxReviewWords * 28u + 4u;
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[kMaxFileBytes + 4u]);
+    if (!buf) {
+        std::fclose(f);
+        return false;
     }
-    return true;
+    const size_t got = std::fread(buf.get(), 1, kMaxFileBytes + 4u, f);
+    std::fclose(f);
+    if (got < 12) return false;
+
+    const bool is_v1 = (std::memcmp(buf.get(), "KEPR", 4) == 0 ||
+                        std::memcmp(buf.get(), "EPG1", 4) == 0);
+    if (is_v1) {
+        const uint16_t ver = KepReadLe16(buf.get() + 4);
+        const uint16_t cnt = KepReadLe16(buf.get() + 6);
+        if (ver != 1 || cnt > kMaxSlugs) return false;
+        const size_t expected = 8u + static_cast<size_t>(cnt) * 32u + 4u;
+        if (got != expected) return false;
+        const uint32_t stored = KepReadLe32(buf.get() + expected - 4);
+        if (EnglishPackCrc32(buf.get(), expected - 4) != stored) return false;
+
+        Clear();
+        for (uint16_t i = 0; i < cnt; ++i) {
+            const uint8_t* p = buf.get() + 8u + static_cast<size_t>(i) * 32u;
+            Entry& e = entries_[count_++];
+            CopyFixedAscii(e.slug, sizeof(e.slug), p, 24);
+            e.last_unit = p[24];
+            e.completed_mask = KepReadLe32(p + 28);
+        }
+        return true;
+    }
+
+    if (std::memcmp(buf.get(), "EPG2", 4) == 0) {
+        if (got < 16) return false;
+        const uint16_t ver = KepReadLe16(buf.get() + 4);
+        const uint16_t slug_cnt = KepReadLe16(buf.get() + 6);
+        const uint16_t rev_cnt = KepReadLe16(buf.get() + 8);
+        if (ver != 2 || slug_cnt > kMaxSlugs || rev_cnt > kMaxReviewWords) return false;
+        const size_t expected = 12u + static_cast<size_t>(slug_cnt) * 32u +
+                                static_cast<size_t>(rev_cnt) * 28u + 4u;
+        if (got != expected) return false;
+        const uint32_t stored = KepReadLe32(buf.get() + expected - 4);
+        if (EnglishPackCrc32(buf.get(), expected - 4) != stored) return false;
+
+        Clear();
+        for (uint16_t i = 0; i < slug_cnt; ++i) {
+            const uint8_t* p = buf.get() + 12u + static_cast<size_t>(i) * 32u;
+            Entry& e = entries_[count_++];
+            CopyFixedAscii(e.slug, sizeof(e.slug), p, 24);
+            e.last_unit = p[24];
+            e.completed_mask = KepReadLe32(p + 28);
+        }
+        const size_t rev_off = 12u + static_cast<size_t>(slug_cnt) * 32u;
+        for (uint16_t i = 0; i < rev_cnt; ++i) {
+            const uint8_t* p = buf.get() + rev_off + static_cast<size_t>(i) * 28u;
+            ReviewEntry& re = review_entries_[review_count_++];
+            CopyFixedAscii(re.slug, sizeof(re.slug), p, 24);
+            re.word_idx = KepReadLe16(p + 24);
+            re.mistake_count = p[26] > 5 ? 5 : p[26];
+            re.rank = p[27];
+        }
+        return true;
+    }
+
+    return false;
 }
 
 bool EnglishProgressStore::Save(const char* dir) const {
@@ -401,14 +601,24 @@ bool EnglishProgressStore::Save(const char* dir) const {
     char dst_path[224];
     std::snprintf(tmp_path, sizeof(tmp_path), "%s/progress.tmp", dir);
     std::snprintf(dst_path, sizeof(dst_path), "%s/progress.dat", dir);
-    uint8_t buf[8 + kMaxSlugs * 32 + 4]{};
-    std::memcpy(buf, "KEPR", 4);
-    buf[4] = 1;
+
+    const size_t body = 12u + count_ * 32u + review_count_ * 28u;
+    const size_t total = body + 4u;
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[total]{});
+    if (!buf) return false;
+
+    std::memcpy(buf.get(), "EPG2", 4);
+    buf[4] = 2;
     buf[5] = 0;
     buf[6] = static_cast<uint8_t>(count_ & 0xFF);
     buf[7] = static_cast<uint8_t>((count_ >> 8) & 0xFF);
+    buf[8] = static_cast<uint8_t>(review_count_ & 0xFF);
+    buf[9] = static_cast<uint8_t>((review_count_ >> 8) & 0xFF);
+    buf[10] = 0;
+    buf[11] = 0;
+
     for (size_t i = 0; i < count_; ++i) {
-        uint8_t* p = buf + 8 + i * 32;
+        uint8_t* p = buf.get() + 12u + i * 32u;
         std::memcpy(p, entries_[i].slug, 24);
         p[24] = entries_[i].last_unit;
         const uint32_t m = entries_[i].completed_mask;
@@ -417,8 +627,19 @@ bool EnglishProgressStore::Save(const char* dir) const {
         p[30] = static_cast<uint8_t>((m >> 16) & 0xFF);
         p[31] = static_cast<uint8_t>((m >> 24) & 0xFF);
     }
-    const size_t body = 8u + count_ * 32u;
-    const uint32_t crc = EnglishPackCrc32(buf, body);
+
+    const size_t rev_off = 12u + count_ * 32u;
+    for (size_t i = 0; i < review_count_; ++i) {
+        uint8_t* p = buf.get() + rev_off + i * 28u;
+        std::memcpy(p, review_entries_[i].slug, 24);
+        const uint16_t wi = review_entries_[i].word_idx;
+        p[24] = static_cast<uint8_t>(wi & 0xFF);
+        p[25] = static_cast<uint8_t>((wi >> 8) & 0xFF);
+        p[26] = review_entries_[i].mistake_count;
+        p[27] = review_entries_[i].rank;
+    }
+
+    const uint32_t crc = EnglishPackCrc32(buf.get(), body);
     buf[body] = static_cast<uint8_t>(crc & 0xFF);
     buf[body + 1] = static_cast<uint8_t>((crc >> 8) & 0xFF);
     buf[body + 2] = static_cast<uint8_t>((crc >> 16) & 0xFF);
@@ -426,7 +647,7 @@ bool EnglishProgressStore::Save(const char* dir) const {
 
     FILE* f = std::fopen(tmp_path, "wb");
     if (!f) return false;
-    const bool ok = std::fwrite(buf, 1, body + 4, f) == body + 4 && std::fflush(f) == 0;
+    const bool ok = std::fwrite(buf.get(), 1, total, f) == total && std::fflush(f) == 0;
     const bool closed = std::fclose(f) == 0;
     if (!ok || !closed) {
         std::remove(tmp_path);
@@ -643,6 +864,7 @@ void EnglishCardSession::ClosePack() {
     if (open_pack_) open_pack_->Close();
     if (open_file_) open_file_->Close();
     opened_deck_idx_ = -1;
+    opened_file_name_[0] = '\0';
 }
 
 const char* EnglishCardSession::ActiveSlug() const {
@@ -652,11 +874,32 @@ const char* EnglishCardSession::ActiveSlug() const {
     return EnglishCategoryName(category_);
 }
 
+bool EnglishCardSession::IsReviewDeck() const {
+    return shelf_mode_ && deck_idx_ < decks_.size() && decks_[deck_idx_].is_review_deck;
+}
+
+const char* EnglishCardSession::ActiveWordSlug(uint8_t unit_local_idx) const {
+    if (IsReviewDeck()) {
+        return unit_local_idx < review_words_.size() ? review_words_[unit_local_idx].source_slug
+                                                     : "";
+    }
+    return ActiveSlug();
+}
+
 uint16_t EnglishCardSession::ActiveWordIndex(uint8_t unit_local_idx) const {
+    if (IsReviewDeck()) {
+        return unit_local_idx < review_words_.size() ? review_words_[unit_local_idx].source_word_idx
+                                                     : 0;
+    }
     return static_cast<uint16_t>(static_cast<uint16_t>(unit_idx_) * kKepWordsPerUnit + unit_local_idx);
 }
 
 uint16_t EnglishCardSession::WordEnClipId(uint8_t unit_local_idx) const {
+    if (IsReviewDeck()) {
+        if (unit_local_idx >= review_words_.size()) return 0;
+        return static_cast<uint16_t>(kEngKepClipEnBase +
+                                     review_words_[unit_local_idx].source_word_idx);
+    }
     if (UsingKepPack()) {
         return static_cast<uint16_t>(kEngKepClipEnBase + ActiveWordIndex(unit_local_idx));
     }
@@ -665,6 +908,11 @@ uint16_t EnglishCardSession::WordEnClipId(uint8_t unit_local_idx) const {
 }
 
 uint16_t EnglishCardSession::WordZhClipId(uint8_t unit_local_idx) const {
+    if (IsReviewDeck()) {
+        if (unit_local_idx >= review_words_.size()) return 0;
+        return static_cast<uint16_t>(kEngKepClipZhBase +
+                                     review_words_[unit_local_idx].source_word_idx);
+    }
     if (UsingKepPack()) {
         return static_cast<uint16_t>(kEngKepClipZhBase + ActiveWordIndex(unit_local_idx));
     }
@@ -673,6 +921,11 @@ uint16_t EnglishCardSession::WordZhClipId(uint8_t unit_local_idx) const {
 }
 
 uint16_t EnglishCardSession::WordQuizClipId(uint8_t unit_local_idx) const {
+    if (IsReviewDeck()) {
+        if (unit_local_idx >= review_words_.size()) return 0;
+        return static_cast<uint16_t>(kEngKepClipQuizBase +
+                                     review_words_[unit_local_idx].source_word_idx);
+    }
     if (UsingKepPack()) {
         return static_cast<uint16_t>(kEngKepClipQuizBase + ActiveWordIndex(unit_local_idx));
     }
@@ -680,31 +933,119 @@ uint16_t EnglishCardSession::WordQuizClipId(uint8_t unit_local_idx) const {
     return w ? w->quiz_clip_id : 0;
 }
 
-bool EnglishCardSession::OpenDeckPack(uint8_t idx) {
-    if (idx >= decks_.size()) return false;
-    if (opened_deck_idx_ == static_cast<int>(idx) &&
-        (!decks_[idx].is_kep || (open_pack_ && open_pack_->Ready()))) {
+bool EnglishCardSession::OpenPackFile(const char* pack_id) {
+    if (!pack_id || !pack_id[0] || !english_dir_[0]) return false;
+    if (open_pack_ && open_pack_->Ready() && std::strcmp(opened_file_name_, pack_id) == 0) {
         return true;
     }
     ClosePack();
+    if (!open_file_) open_file_.reset(new (std::nothrow) SoundPackFilePort());
+    if (!open_pack_) open_pack_.reset(new (std::nothrow) EnglishPackReader());
+    if (!open_file_ || !open_pack_) return false;
+    if (!open_file_->Open(english_dir_, pack_id, "kep") || !open_pack_->Open(*open_file_)) {
+        ClosePack();
+        return false;
+    }
+    CopyStr(opened_file_name_, sizeof(opened_file_name_), pack_id);
+    return true;
+}
+
+bool EnglishCardSession::OpenDeckPack(uint8_t idx) {
+    if (idx >= decks_.size()) return false;
     const EnglishDeckSummary& d = decks_[idx];
+    if (d.is_review_deck) {
+        ClosePack();
+        unit_count_ = 1;
+        unit_words_ = static_cast<uint8_t>(review_words_.size());
+        opened_deck_idx_ = idx;
+        return true;
+    }
     if (!d.is_kep) {
+        ClosePack();
         category_ = d.fallback_cat;
         unit_count_ = 1;
         unit_words_ = kEnglishWordsPerCategory;
         opened_deck_idx_ = idx;
         return true;
     }
-    if (!open_file_) open_file_.reset(new (std::nothrow) SoundPackFilePort());
-    if (!open_pack_) open_pack_.reset(new (std::nothrow) EnglishPackReader());
-    if (!open_file_ || !open_pack_) return false;
-    if (!open_file_->Open(english_dir_, d.pack_id, "kep") || !open_pack_->Open(*open_file_)) {
-        ClosePack();
-        return false;
-    }
+    if (!OpenPackFile(d.pack_id)) return false;
     unit_count_ = open_pack_->UnitCount();
     opened_deck_idx_ = idx;
     return true;
+}
+
+bool EnglishCardSession::EnsureWordPackOpen(uint8_t unit_local_idx) {
+    if (IsReviewDeck()) {
+        if (unit_local_idx >= review_words_.size()) return false;
+        return OpenPackFile(review_words_[unit_local_idx].source_file);
+    }
+    return OpenDeckPack(deck_idx_);
+}
+
+void EnglishCardSession::FlushProgress() {
+    if (progress_dirty_ && progress_ && english_dir_[0]) {
+        progress_->Save(english_dir_);
+        progress_dirty_ = false;
+    }
+}
+
+void EnglishCardSession::SetFollowReadAllowed(bool allowed) {
+    if (follow_allowed_ == allowed) return;
+    follow_allowed_ = allowed;
+    if (!follow_allowed_) {
+        follow_state_ = EnglishFollowState::Idle;
+    }
+    if (mode_ == Mode::Browse) {
+        PublishSnap();
+    }
+}
+
+bool EnglishCardSession::CanFollowRead() const {
+    return mode_ == Mode::Browse && card_index_ < unit_words_ && follow_allowed_;
+}
+
+EnglishCardOutput EnglishCardSession::BeginFollowRecord(uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (!CanFollowRead()) return out;
+    follow_state_ = EnglishFollowState::Recording;
+    last_input_ms_ = now_ms;
+    out.stop_audio = true;
+    out.redraw = true;
+    PublishSnap();
+    return out;
+}
+
+EnglishCardOutput EnglishCardSession::EndFollowRecord(uint32_t recorded_ms, uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (follow_state_ != EnglishFollowState::Recording) return out;
+    last_input_ms_ = now_ms;
+    if (recorded_ms < 280) {
+        follow_state_ = EnglishFollowState::Idle;
+        out.tone_clip = kGameClipTryAgain;
+        out.redraw = true;
+        PublishSnap();
+        return out;
+    }
+    follow_state_ = EnglishFollowState::PlayingCompare;
+    follow_until_ms_ = now_ms + recorded_ms + 4000u;
+    if (IsReviewDeck()) {
+        EnsureWordPackOpen(card_index_);
+    }
+    out.start_follow_playback = true;
+    out.play_clip = WordEnClipId(card_index_);
+    out.redraw = true;
+    PublishSnap();
+    return out;
+}
+
+EnglishCardOutput EnglishCardSession::FinishFollowPlayback(uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (follow_state_ != EnglishFollowState::PlayingCompare) return out;
+    follow_state_ = EnglishFollowState::Idle;
+    last_input_ms_ = now_ms;
+    out.redraw = true;
+    PublishSnap();
+    return out;
 }
 
 bool EnglishCardSession::Start(EnglishCategory category, uint32_t seed, uint32_t now_ms,
@@ -713,9 +1054,11 @@ bool EnglishCardSession::Start(EnglishCategory category, uint32_t seed, uint32_t
     EnsureSnapRing();
     ClosePack();
     decks_.clear();
+    review_words_.clear();
     shelf_mode_ = false;
     english_dir_[0] = '\0';
     progress_ = &local_progress_;
+    progress_dirty_ = false;
     category_ = category;
     deck_idx_ = static_cast<uint8_t>(category);
     unit_idx_ = 0;
@@ -724,9 +1067,11 @@ bool EnglishCardSession::Start(EnglishCategory category, uint32_t seed, uint32_t
     mode_ = Mode::Browse;
     card_index_ = 0;
     zh_shown_ = false;
+    follow_state_ = EnglishFollowState::Idle;
     intro_pending_ = false;
     rng_ = seed ? seed : 0x517CC1B7u;
     last_input_ms_ = now_ms;
+    quiz_round_count_ = kQuizRounds;
     quiz_round_idx_ = 0;
     quiz_phase_ = QuizPhase::Asking;
     quiz_feedback_ = GameFeedback::None;
@@ -747,6 +1092,8 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
     EnsureSnapRing();
     ClosePack();
     shelf_mode_ = true;
+    follow_state_ = EnglishFollowState::Idle;
+    progress_dirty_ = false;
     CopyStr(english_dir_, sizeof(english_dir_), english_dir ? english_dir : "");
     progress_ = progress ? progress : &local_progress_;
     if (english_dir_[0]) {
@@ -754,14 +1101,41 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
     }
 
     decks_.clear();
+    review_words_.clear();
     if (english_dir_[0]) {
         ScanEnglishDecks(english_dir_, &decks_);
     }
+    if (!decks_.empty() && progress_) {
+        review_words_.resize(kKepWordsPerUnit);
+        const size_t nref =
+            progress_->CollectReviewWords(decks_, review_words_.data(), kKepWordsPerUnit);
+        if (nref >= 3) {
+            review_words_.resize(nref);
+            for (auto& ref : review_words_) {
+                ++ref.source_deck_idx;
+            }
+            decks_.emplace(decks_.begin());
+            EnglishDeckSummary& rev = decks_.front();
+            rev.is_kep = false;
+            rev.is_review_deck = true;
+            CopyStr(rev.pack_id, sizeof(rev.pack_id), "__review__");
+            CopyStr(rev.slug, sizeof(rev.slug), "__review__");
+            CopyStr(rev.title_en, sizeof(rev.title_en), "Today Review");
+            rev.category_order = 0;
+            rev.word_count = static_cast<uint16_t>(review_words_.size());
+            rev.unit_count = 1;
+            rev.fallback_art = static_cast<uint16_t>(MenuArt::Today);
+        } else {
+            review_words_.clear();
+        }
+    }
     if (decks_.empty()) {
         // Offline / no-SD fallback: populate shelf from the 6 built-in ROM categories.
+        decks_.reserve(kEnglishCategoryCount);
         for (uint8_t c = 0; c < kEnglishCategoryCount; ++c) {
             const auto cat = static_cast<EnglishCategory>(c);
-            EnglishDeckSummary s{};
+            decks_.emplace_back();
+            EnglishDeckSummary& s = decks_.back();
             s.is_kep = false;
             s.fallback_cat = cat;
             s.category_order = static_cast<uint16_t>(c + 1);
@@ -770,13 +1144,13 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
             CopyStr(s.pack_id, sizeof(s.pack_id), EnglishCategoryName(cat));
             CopyStr(s.slug, sizeof(s.slug), EnglishCategoryName(cat));
             CopyStr(s.title_en, sizeof(s.title_en), EnglishCategoryTitleEn(cat));
-            decks_.push_back(s);
         }
     }
 
     if (deck_idx_ >= decks_.size()) deck_idx_ = 0;
     rng_ = seed ? seed : 0x517CC1B7u;
     last_input_ms_ = now_ms;
+    quiz_round_count_ = kQuizRounds;
     result_ = GameResult{};
     result_.game_id = kEnglishBaseGameId;
     EnterCategorySelect(now_ms, out);
@@ -785,6 +1159,7 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
 
 void EnglishCardSession::EnterCategorySelect(uint32_t now_ms, EnglishCardOutput* out) {
     mode_ = Mode::CategorySelect;
+    follow_state_ = EnglishFollowState::Idle;
     last_input_ms_ = now_ms;
     OpenDeckPack(deck_idx_);
     intro_pending_ = false;
@@ -798,7 +1173,12 @@ void EnglishCardSession::EnterCategorySelect(uint32_t now_ms, EnglishCardOutput*
 }
 
 void EnglishCardSession::EnterUnitSelect(uint32_t now_ms, EnglishCardOutput* out) {
+    follow_state_ = EnglishFollowState::Idle;
     OpenDeckPack(deck_idx_);
+    if (IsReviewDeck()) {
+        EnterBrowseUnit(0, now_ms, out);
+        return;
+    }
     const char* slug = ActiveSlug();
     unit_count_ = UsingKepPack() ? open_pack_->UnitCount() : 1;
     if (unit_count_ <= 1) {
@@ -821,21 +1201,38 @@ void EnglishCardSession::EnterUnitSelect(uint32_t now_ms, EnglishCardOutput* out
 }
 
 void EnglishCardSession::EnterBrowseUnit(uint8_t unit_idx, uint32_t now_ms, EnglishCardOutput* out) {
-    OpenDeckPack(deck_idx_);
-    if (UsingKepPack()) {
-        unit_count_ = open_pack_->UnitCount();
-        unit_idx_ = unit_idx < unit_count_ ? unit_idx : 0;
-        const size_t start = static_cast<size_t>(unit_idx_) * kKepWordsPerUnit;
-        const size_t rem = open_pack_->WordCount() > start ? (open_pack_->WordCount() - start) : 0;
-        unit_words_ = static_cast<uint8_t>(rem > kKepWordsPerUnit ? kKepWordsPerUnit : rem);
-        if (progress_) {
-            progress_->SetLastUnit(ActiveSlug(), unit_idx_);
-            if (english_dir_[0]) progress_->Save(english_dir_);
-        }
-    } else {
+    follow_state_ = EnglishFollowState::Idle;
+    if (IsReviewDeck()) {
         unit_count_ = 1;
         unit_idx_ = 0;
-        unit_words_ = kEnglishWordsPerCategory;
+        unit_words_ = static_cast<uint8_t>(review_words_.size());
+        if (unit_words_ > 0) {
+            EnsureWordPackOpen(0);
+        }
+    } else {
+        OpenDeckPack(deck_idx_);
+        if (UsingKepPack()) {
+            unit_count_ = open_pack_->UnitCount();
+            unit_idx_ = unit_idx < unit_count_ ? unit_idx : 0;
+            const size_t start = static_cast<size_t>(unit_idx_) * kKepWordsPerUnit;
+            const size_t rem =
+                open_pack_->WordCount() > start ? (open_pack_->WordCount() - start) : 0;
+            unit_words_ = static_cast<uint8_t>(rem > kKepWordsPerUnit ? kKepWordsPerUnit : rem);
+            if (progress_) {
+                progress_->SetLastUnit(ActiveSlug(), unit_idx_);
+                if (unit_words_ > 0) {
+                    progress_->RecordStudied(ActiveWordSlug(0), ActiveWordIndex(0));
+                }
+                if (english_dir_[0]) {
+                    progress_->Save(english_dir_);
+                    progress_dirty_ = false;
+                }
+            }
+        } else {
+            unit_count_ = 1;
+            unit_idx_ = 0;
+            unit_words_ = kEnglishWordsPerCategory;
+        }
     }
     mode_ = Mode::Browse;
     card_index_ = 0;
@@ -852,7 +1249,10 @@ void EnglishCardSession::EnterBrowseUnit(uint8_t unit_idx, uint32_t now_ms, Engl
 }
 
 void EnglishCardSession::StartQuiz(uint32_t now_ms, EnglishCardOutput* out) {
+    FlushProgress();
+    follow_state_ = EnglishFollowState::Idle;
     const uint8_t n = unit_words_ >= 3 ? unit_words_ : 3;
+    quiz_round_count_ = (unit_words_ > 0 && unit_words_ < kQuizRounds) ? unit_words_ : kQuizRounds;
     std::array<uint8_t, kKepWordsPerUnit> pool{};
     for (uint8_t i = 0; i < n; ++i) pool[i] = i;
     for (size_t i = n - 1; i > 0; --i) {
@@ -861,7 +1261,7 @@ void EnglishCardSession::StartQuiz(uint32_t now_ms, EnglishCardOutput* out) {
         pool[i] = pool[j];
         pool[j] = tmp;
     }
-    for (uint8_t r = 0; r < kQuizRounds; ++r) {
+    for (uint8_t r = 0; r < quiz_round_count_; ++r) {
         const uint8_t target = pool[r % n];
         uint8_t d1 = static_cast<uint8_t>((target + 1 + (NextRng() % (n - 1))) % n);
         uint8_t d2 = static_cast<uint8_t>((target + 1 + (NextRng() % (n - 1))) % n);
@@ -884,7 +1284,7 @@ void EnglishCardSession::StartQuiz(uint32_t now_ms, EnglishCardOutput* out) {
     result_ = GameResult{};
     result_.game_id = shelf_mode_ ? static_cast<uint16_t>(kEnglishBaseGameId + (deck_idx_ % 6))
                                   : EnglishGameId(category_);
-    result_.rounds = kQuizRounds;
+    result_.rounds = quiz_round_count_;
     BeginQuizRound(now_ms, out);
 }
 
@@ -896,6 +1296,9 @@ void EnglishCardSession::BeginQuizRound(uint32_t now_ms, EnglishCardOutput* out)
     quiz_choice_.Reset(3);
     last_input_ms_ = now_ms;
     phase_until_ms_ = now_ms + SelfTestClock::Scaled(kRepeatPromptMs);
+    if (IsReviewDeck()) {
+        EnsureWordPackOpen(quiz_rounds_[quiz_round_idx_].target_word);
+    }
     PublishSnap();
     if (out) {
         out->redraw = true;
@@ -905,7 +1308,9 @@ void EnglishCardSession::BeginQuizRound(uint32_t now_ms, EnglishCardOutput* out)
 }
 
 void EnglishCardSession::Finish(GameEnd end, EnglishCardOutput* out) {
+    FlushProgress();
     mode_ = Mode::Done;
+    follow_state_ = EnglishFollowState::Idle;
     intro_pending_ = false;
     result_.end = end;
     if (out) {
@@ -937,7 +1342,9 @@ void EnglishCardSession::PublishSnap() {
             CopyStr(s.hero_title_en, sizeof(s.hero_title_en), cur.title_en);
             std::snprintf(s.hero_sub_en, sizeof(s.hero_sub_en), "%u Words",
                           static_cast<unsigned>(cur.word_count));
-            if (cur.is_kep && UsingKepPack()) {
+            if (cur.is_review_deck) {
+                s.hero_fallback_art = cur.fallback_art;
+            } else if (cur.is_kep && UsingKepPack()) {
                 s.has_hero_bits = true;
                 std::memcpy(s.hero_bits, open_pack_->CoverHeroBits(), kKepHeroBytes);
             } else {
@@ -956,22 +1363,30 @@ void EnglishCardSession::PublishSnap() {
             const EnglishDeckSummary& d = decks_[first + i];
             EnglishCardThumb& c = s.rail_cards[i];
             c.present = true;
-            const uint8_t done = progress_ ? progress_->CompletedCount(d.slug, d.unit_count) : 0;
-            c.starred = (d.unit_count > 0 && done >= d.unit_count);
-            if (d.unit_count > 1) {
-                std::snprintf(c.top_ascii, sizeof(c.top_ascii), "%u/%u",
-                              static_cast<unsigned>(done), static_cast<unsigned>(d.unit_count));
-            }
-            if (d.is_kep) {
-                c.has_art_bits = true;
-                std::memcpy(c.art_bits, d.cover_card_bits, kKepCardBytes);
-                c.has_zh_bits = true;
-                c.zh_w = d.title_zh_w;
-                std::memcpy(c.zh_bits, d.title_zh_bits, kKepTitleZhBytes);
+            if (d.is_review_deck) {
+                c.starred = false;
+                c.fallback_art = d.fallback_art;
+                CopyStr(c.zh_fallback, sizeof(c.zh_fallback), "今日复习");
+                std::snprintf(c.top_ascii, sizeof(c.top_ascii), "%uW",
+                              static_cast<unsigned>(d.word_count));
             } else {
-                c.fallback_art = FallbackMenuArtForCategory(d.fallback_cat);
-                CopyStr(c.zh_fallback, sizeof(c.zh_fallback),
-                        EnglishCategoryTitleZh(d.fallback_cat));
+                const uint8_t done = progress_ ? progress_->CompletedCount(d.slug, d.unit_count) : 0;
+                c.starred = (d.unit_count > 0 && done >= d.unit_count);
+                if (d.unit_count > 1) {
+                    std::snprintf(c.top_ascii, sizeof(c.top_ascii), "%u/%u",
+                                  static_cast<unsigned>(done), static_cast<unsigned>(d.unit_count));
+                }
+                if (d.is_kep) {
+                    c.has_art_bits = true;
+                    std::memcpy(c.art_bits, d.cover_card_bits, kKepCardBytes);
+                    c.has_zh_bits = true;
+                    c.zh_w = d.title_zh_w;
+                    std::memcpy(c.zh_bits, d.title_zh_bits, kKepTitleZhBytes);
+                } else {
+                    c.fallback_art = FallbackMenuArtForCategory(d.fallback_cat);
+                    CopyStr(c.zh_fallback, sizeof(c.zh_fallback),
+                            EnglishCategoryTitleZh(d.fallback_cat));
+                }
             }
         }
         cur_snap_ = &s;
@@ -1039,7 +1454,11 @@ void EnglishCardSession::PublishSnap() {
         s.deck_cursor = card_index_;
         s.is_quiz_card = (card_index_ >= unit_words_);
         s.zh_active = zh_shown_ && !s.is_quiz_card;
-        if (UsingKepPack()) {
+        s.follow_allowed = follow_allowed_;
+        s.follow_state = s.is_quiz_card ? EnglishFollowState::Idle : follow_state_;
+        if (IsReviewDeck()) {
+            CopyStr(s.title_zh_fallback, sizeof(s.title_zh_fallback), "今日复习");
+        } else if (UsingKepPack()) {
             s.has_title_zh_bits = true;
             s.title_zh_w = open_pack_->TitleZhW();
             std::memcpy(s.title_zh_bits, open_pack_->TitleZhBits(), kKepTitleZhBytes);
@@ -1048,6 +1467,9 @@ void EnglishCardSession::PublishSnap() {
                     EnglishCategoryTitleZh(category_));
         }
         if (!s.is_quiz_card) {
+            if (IsReviewDeck()) {
+                EnsureWordPackOpen(card_index_);
+            }
             if (unit_count_ > 1) {
                 std::snprintf(s.header_ascii, sizeof(s.header_ascii), "U%u  %u / %u",
                               static_cast<unsigned>(unit_idx_ + 1),
@@ -1089,12 +1511,34 @@ void EnglishCardSession::PublishSnap() {
         s.view_mode = EnglishViewMode::Quiz;
         const QuizRound& qr = quiz_rounds_[quiz_round_idx_];
         s.quiz_round = static_cast<uint8_t>(quiz_round_idx_ + 1);
-        s.quiz_rounds = kQuizRounds;
+        s.quiz_rounds = quiz_round_count_;
         s.quiz_feedback = quiz_feedback_;
         s.rail_count = 3;
         s.rail_highlight = quiz_choice_.Index();
         std::snprintf(s.header_ascii, sizeof(s.header_ascii), "Quiz  %u / %u",
                       static_cast<unsigned>(s.quiz_round), static_cast<unsigned>(s.quiz_rounds));
+
+        for (uint8_t i = 0; i < 3; ++i) {
+            EnglishCardThumb& c = s.rail_cards[i];
+            c.present = true;
+            if (IsReviewDeck()) {
+                const uint8_t opt = qr.option_words[i];
+                if (EnsureWordPackOpen(opt) && UsingKepPack()) {
+                    c.has_art_bits = open_pack_->ReadWordCardArt(ActiveWordIndex(opt), c.art_bits);
+                }
+            } else if (UsingKepPack()) {
+                const uint16_t wi = ActiveWordIndex(qr.option_words[i]);
+                c.has_art_bits = open_pack_->ReadWordCardArt(wi, c.art_bits);
+            } else {
+                const EnglishWordEntry* ow = EnglishWordAt(category_, qr.option_words[i]);
+                c.fallback_art = ow ? ow->art : 0;
+            }
+        }
+
+        // Restore open_pack_ to the target word's .kep file so ActivePack() always matches its audio!
+        if (IsReviewDeck()) {
+            EnsureWordPackOpen(qr.target_word);
+        }
 
         // On Right or Reveal, populate target word's English & Chinese so upper card reveals it!
         if (quiz_feedback_ == GameFeedback::Right || quiz_feedback_ == GameFeedback::Reveal) {
@@ -1117,17 +1561,6 @@ void EnglishCardSession::PublishSnap() {
             }
         }
 
-        for (uint8_t i = 0; i < 3; ++i) {
-            EnglishCardThumb& c = s.rail_cards[i];
-            c.present = true;
-            if (UsingKepPack()) {
-                const uint16_t wi = ActiveWordIndex(qr.option_words[i]);
-                c.has_art_bits = open_pack_->ReadWordCardArt(wi, c.art_bits);
-            } else {
-                const EnglishWordEntry* ow = EnglishWordAt(category_, qr.option_words[i]);
-                c.fallback_art = ow ? ow->art : 0;
-            }
-        }
         cur_snap_ = &s;
     }
 }
@@ -1136,6 +1569,10 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
     EnglishCardOutput out{};
     if (!Active()) return out;
     last_input_ms_ = now_ms;
+    if (follow_state_ != EnglishFollowState::Idle) {
+        follow_state_ = EnglishFollowState::Idle;
+        out.stop_audio = true;
+    }
 
     if (mode_ == Mode::CategorySelect) {
         const uint8_t n = static_cast<uint8_t>(decks_.size());
@@ -1199,6 +1636,17 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
                                   ? static_cast<uint8_t>((card_index_ + slots - 1) % slots)
                                   : static_cast<uint8_t>((card_index_ + 1) % slots);
                 zh_shown_ = false;
+                if (card_index_ < unit_words_) {
+                    if (IsReviewDeck()) {
+                        EnsureWordPackOpen(card_index_);
+                    } else if (UsingKepPack() && progress_) {
+                        progress_->RecordStudied(ActiveWordSlug(card_index_),
+                                                 ActiveWordIndex(card_index_));
+                        progress_dirty_ = true;
+                    }
+                } else {
+                    FlushProgress();
+                }
                 PublishSnap();
                 out.redraw = true;
                 out.stop_audio = true;
@@ -1211,6 +1659,9 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
                     StartQuiz(now_ms, &out);
                 } else {
                     zh_shown_ = !zh_shown_;
+                    if (IsReviewDeck()) {
+                        EnsureWordPackOpen(card_index_);
+                    }
                     PublishSnap();
                     out.redraw = true;
                     out.stop_audio = true;
@@ -1220,6 +1671,7 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
                 break;
             }
             case GameInput::Long:
+                FlushProgress();
                 if (shelf_mode_) {
                     if (unit_count_ >= 2) EnterUnitSelect(now_ms, &out);
                     else EnterCategorySelect(now_ms, &out);
@@ -1233,9 +1685,13 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
 
     // Quiz mode
     if (input == GameInput::Long) {
+        FlushProgress();
         mode_ = Mode::Browse;
         card_index_ = 0;
         zh_shown_ = false;
+        if (IsReviewDeck() && unit_words_ > 0) {
+            EnsureWordPackOpen(0);
+        }
         PublishSnap();
         out.redraw = true;
         out.stop_audio = true;
@@ -1262,7 +1718,17 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
     }
 
     // Short Press: submit answer
-    if (quiz_choice_.Index() == qr.correct_slot) {
+    const uint8_t pick = quiz_choice_.Index();
+    const bool track_kep_word = IsReviewDeck() || UsingKepPack();
+    if (pick == qr.correct_slot) {
+        if (quiz_tries_ == 0 && track_kep_word && progress_) {
+            progress_->ResolveMistake(ActiveWordSlug(qr.target_word),
+                                      ActiveWordIndex(qr.target_word));
+            if (english_dir_[0]) {
+                progress_->Save(english_dir_);
+                progress_dirty_ = false;
+            }
+        }
         ++result_.correct;
         ++result_.played;
         quiz_phase_ = QuizPhase::Right;
@@ -1279,6 +1745,14 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
         return out;
     }
 
+    if (quiz_tries_ == 0 && track_kep_word && progress_) {
+        progress_->RecordMistake(ActiveWordSlug(qr.target_word),
+                                 ActiveWordIndex(qr.target_word));
+        if (english_dir_[0]) {
+            progress_->Save(english_dir_);
+            progress_dirty_ = false;
+        }
+    }
     ++quiz_tries_;
     if (quiz_tries_ < kMaxTries) {
         quiz_feedback_ = GameFeedback::TryAgain;
@@ -1314,6 +1788,10 @@ EnglishCardOutput EnglishCardSession::Tick(uint32_t now_ms) {
     EnglishCardOutput out{};
     if (!Active()) return out;
 
+    if (follow_state_ == EnglishFollowState::PlayingCompare && Reached(now_ms, follow_until_ms_)) {
+        return FinishFollowPlayback(now_ms);
+    }
+
     if (mode_ == Mode::CategorySelect && intro_pending_ && Reached(now_ms, intro_due_ms_)) {
         intro_pending_ = false;
         if (UsingKepPack()) {
@@ -1325,10 +1803,15 @@ EnglishCardOutput EnglishCardSession::Tick(uint32_t now_ms) {
     if (mode_ == Mode::Quiz && (quiz_phase_ == QuizPhase::Right || quiz_phase_ == QuizPhase::Reveal)) {
         if (Reached(now_ms, phase_until_ms_)) {
             ++quiz_round_idx_;
-            if (quiz_round_idx_ >= kQuizRounds) {
+            if (quiz_round_idx_ >= quiz_round_count_) {
                 if (progress_) {
-                    progress_->MarkUnitCompleted(ActiveSlug(), unit_idx_, unit_count_);
-                    if (english_dir_[0]) progress_->Save(english_dir_);
+                    if (!IsReviewDeck()) {
+                        progress_->MarkUnitCompleted(ActiveSlug(), unit_idx_, unit_count_);
+                    }
+                    if (english_dir_[0]) {
+                        progress_->Save(english_dir_);
+                        progress_dirty_ = false;
+                    }
                 }
                 if (shelf_mode_ && unit_count_ >= 2) {
                     // Return smoothly to UnitSelect highlighting the next unit!
@@ -1361,7 +1844,9 @@ EnglishCardOutput EnglishCardSession::Tick(uint32_t now_ms) {
 
 void EnglishCardSession::Interrupt() {
     if (!Active()) return;
+    FlushProgress();
     mode_ = Mode::Done;
+    follow_state_ = EnglishFollowState::Idle;
     intro_pending_ = false;
     result_.end = GameEnd::Interrupted;
 }
@@ -1402,7 +1887,7 @@ GameView EnglishCardSession::View() const {
     v.sb = quiz_round_idx_;
     v.sc = quiz_choice_.Index();
     v.round = static_cast<uint8_t>(quiz_round_idx_ + 1);
-    v.rounds = kQuizRounds;
+    v.rounds = quiz_round_count_;
     v.option_count = 3;
     v.highlight = quiz_choice_.Index();
     v.feedback = quiz_feedback_;
