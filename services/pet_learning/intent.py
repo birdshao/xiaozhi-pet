@@ -112,20 +112,55 @@ ACTION_REPLIES: dict[str, str] = {}
 
 def _commands() -> dict[str, FixedMatch]:
     rows = {
-        ("SLEEP_REQUEST", "好的，我们准备睡觉啦。"): ("团团睡觉", "团团睡觉吧", "我们睡觉吧", "我们睡觉了"),
+        ("SLEEP_REQUEST", "好的，我们准备睡觉啦。"): (
+            "团团睡觉", "团团睡觉吧", "我们睡觉吧", "我们睡觉了",
+            "去睡觉", "去睡觉吧", "我要睡觉", "我要睡觉了", "我想睡觉", "我想睡觉了",
+            "团团去睡觉", "团团睡觉了", "睡觉吧", "睡觉啦",
+        ),
         ("PAGE_NEXT", "我们翻到下一页。"): ("下一页", "下一页吧", "翻页", "翻到下一页", "往后翻", "翻下一页"),
         ("PAGE_PREV", "我们翻到上一页。"): ("上一页", "上一页吧", "翻到上一页", "返回上一页", "往前翻", "翻上一页"),
-        ("OPEN_READER", "好呀，我们来讲故事。"): ("讲故事", "讲故事吧", "讲个故事", "读绘本", "读绘本吧", "看绘本", "打开绘本", "听故事", "我要听故事", "看故事"),
-        ("OPEN_GAME", "好呀，我们来玩游戏。"): ("玩游戏", "玩游戏吧", "玩个游戏", "我要玩游戏", "打开游戏", "做游戏", "和团团玩"),
-        ("PET_FEED", "好呀，选一样好吃的喂团团吧。"): ("喂宠物", "喂团团", "喂食", "喂宠物吧", "喂团团吧", "给团团喂食", "给团团吃饭"),
-        ("PET_GROOM", "好呀，我们给团团梳梳毛。"): ("给团团梳毛", "团团梳毛", "梳毛", "给团团梳梳毛", "梳梳毛", "帮团团梳毛"),
-        ("GO_HOME", "好的，我们回首页。"): ("回家", "回首页", "回到首页", "回家吧", "回到主页", "回主页", "返回首页", "返回主页"),
+        ("OPEN_READER", "好呀，我们来讲故事。"): (
+            "讲故事", "讲故事吧", "讲个故事", "读绘本", "读绘本吧", "看绘本", "打开绘本", "听故事", "我要听故事", "看故事",
+            "团团讲故事", "团团讲个故事", "给我讲故事", "给我讲个故事", "我想听故事", "我要看绘本", "我想看绘本",
+            "团团读绘本", "团团看绘本", "听个故事", "读个绘本", "讲一个故事", "给我读绘本",
+        ),
+        ("OPEN_GAME", "好呀，我们来玩游戏。"): (
+            "玩游戏", "玩游戏吧", "玩个游戏", "我要玩游戏", "打开游戏", "做游戏", "和团团玩",
+            "团团玩游戏", "团团玩个游戏", "我想玩游戏", "陪我玩", "陪我玩吧", "和我玩",
+            "一起玩", "一起玩吧", "来玩游戏", "我们来玩游戏", "玩个小游戏", "玩小游戏",
+        ),
+        ("PET_FEED", "好呀，选一样好吃的喂团团吧。"): (
+            "喂宠物", "喂团团", "喂食", "喂宠物吧", "喂团团吧", "给团团喂食", "给团团吃饭",
+            "给团团吃东西", "给团团喂东西", "喂点吃的", "喂它吃东西", "喂团团吃饭",
+            "团团吃饭", "团团吃饭吧", "喂一下团团",
+        ),
+        ("PET_GROOM", "好呀，我们给团团梳梳毛。"): (
+            "给团团梳毛", "团团梳毛", "梳毛", "给团团梳梳毛", "梳梳毛", "帮团团梳毛",
+            "帮团团梳梳毛", "给它梳毛", "给小宠物梳毛",
+        ),
+        ("GO_HOME", "好的，我们回首页。"): (
+            "回家", "回首页", "回到首页", "回家吧", "回到主页", "回主页", "返回首页", "返回主页",
+            "团团回首页", "团团回家", "回到主页面", "回主页面", "退出", "退回首页",
+        ),
         ("ASK_NEEDS", "我来看看团团的小肚子。"): ("团团饿了吗", "团团饿不饿", "团团饿了没有", "团团肚子饿吗", "你饿了吗", "你饿不饿", "团团渴了吗", "团团困了吗"),
-        ("PLAY_SONG", NEUTRAL): ("唱首歌", "唱首歌吧", "唱个歌", "唱歌", "团团唱首歌", "团团唱歌", "放首歌", "听儿歌", "唱儿歌", "放儿歌", "唱摇篮曲"),
+        ("PLAY_SONG", NEUTRAL): (
+            "唱首歌", "唱首歌吧", "唱个歌", "唱歌", "团团唱首歌", "团团唱歌", "放首歌", "听儿歌", "唱儿歌", "放儿歌", "唱摇篮曲",
+            "唱一首歌", "给我唱首歌", "给我唱一首歌", "团团唱一首歌", "团团唱个歌", "放一首歌",
+            "我想听歌", "我要听歌", "听首歌", "听歌", "放首儿歌", "唱首儿歌", "放摇篮曲",
+        ),
         ("SLEEP_REQUEST", "晚安，做个好梦。"): ("晚安", "团团晚安", "晚安团团", "说晚安"),
-        ("TELL_JOKE", ""): ("讲个笑话", "讲笑话", "讲个笑话吧", "说个笑话", "团团讲个笑话"),
-        ("START_BRUSH", NEUTRAL): ("刷牙", "刷牙吧", "团团刷牙", "我们刷牙", "该刷牙了"),
-        ("START_WASH", NEUTRAL): ("洗手", "洗手吧", "团团洗手", "我们洗手", "去洗手"),
+        ("TELL_JOKE", ""): (
+            "讲个笑话", "讲笑话", "讲个笑话吧", "说个笑话", "团团讲个笑话",
+            "团团讲笑话", "给我讲个笑话", "给我讲笑话", "讲一个笑话", "再来个笑话", "再讲个笑话", "听笑话", "听个笑话",
+        ),
+        ("START_BRUSH", NEUTRAL): (
+            "刷牙", "刷牙吧", "团团刷牙", "我们刷牙", "该刷牙了",
+            "去刷牙", "去刷牙吧", "我要刷牙", "我想刷牙", "我们刷牙吧", "一起刷牙",
+        ),
+        ("START_WASH", NEUTRAL): (
+            "洗手", "洗手吧", "团团洗手", "我们洗手", "去洗手",
+            "去洗手吧", "我要洗手", "我想洗手", "我们洗手吧", "一起洗手", "洗洗手",
+        ),
     }
     table = {}
     for (action, reply), phrases in rows.items():
@@ -133,12 +168,18 @@ def _commands() -> dict[str, FixedMatch]:
         ACTION_REPLIES.setdefault(action, reply)
         for phrase in phrases:
             table[normalize_speech(phrase)] = FixedMatch("local_command", "fixed_command", action, reply)
-    for phrase in ("几点了", "现在几点", "现在几点了", "现在几点钟", "几点钟了"):
+    for phrase in (
+        "几点了", "现在几点", "现在几点了", "现在几点钟", "几点钟了",
+        "团团几点了", "团团现在几点", "团团现在几点了", "请问现在几点", "请问几点了", "现在什么时间",
+    ):
         table[normalize_speech(phrase)] = FixedMatch("time", "tell_time")
-    for phrase in ("还有多少电", "还剩多少电", "电量还有多少", "团团还有多少电"):
+    for phrase in (
+        "还有多少电", "还剩多少电", "电量还有多少", "团团还有多少电",
+        "团团还剩多少电", "团团电量还有多少", "电量多少", "还有电吗", "快没电了吗",
+    ):
         table[normalize_speech(phrase)] = FixedMatch("battery", "tell_battery")
     # Explicit alias table: only mis-recognitions confirmed on the real board
-    # (docs/voice baseline 2026-11-09) that cannot be another sentence. No edit
+    # (docs/voice baseline 2026-11-09 & 2026-12-08) that cannot be another sentence. No edit
     # distance, no substring matching. Too short / ambiguous ones ("一页", "半业",
     # "一年了", "松下") are deliberately absent.
     for alias, canonical in _ALIASES.items():
@@ -149,6 +190,7 @@ def _commands() -> dict[str, FixedMatch]:
 _ALIASES = {
     "团睡觉": "团团睡觉",
     "打开书下": "讲故事",
+    "文团讲故事": "讲故事",
     # "讲故事" is also the shelf entry: V9 shows the shelf first when the card has 2+ books.
     "书架": "讲故事",
     "打开书架": "讲故事",
@@ -200,3 +242,57 @@ def match_fixed(text: str) -> FixedMatch | None:
 
 def is_page_question(text: str) -> bool:
     return normalize_speech(text) in PAGE_QA_PHRASES
+
+
+GOODBYE_REPLY = "我们下次再聊吧，拜拜。"
+_GOODBYE_PHRASES = frozenset(normalize_speech(p) for p in (
+    "拜拜", "拜拜啦", "拜拜咯", "团团拜拜", "拜拜团团",
+    "再见", "再见啦", "再见咯", "团团再见", "再见团团",
+    "不聊了", "不玩了", "先这样吧", "下次再聊", "待会儿再聊", "一会儿再聊", "回见",
+))
+
+
+def match_goodbye(text: str) -> str | None:
+    """Exact reviewed farewell phrases that politely end the voice session."""
+    return GOODBYE_REPLY if normalize_speech(text) in _GOODBYE_PHRASES else None
+
+
+def _build_social() -> dict[str, tuple[str, str]]:
+    groups = (
+        ("social_greeting", "你好呀，我在这里陪你呢。", (
+            "你好", "你好呀", "你好啊", "你好哦", "哈喽", "嗨", "嗨团团",
+            "团团在吗", "你在吗", "在不在", "在吗",
+        )),
+        ("social_morning", "早上好呀，今天也要开开心心的。", (
+            "早安", "早上好", "团团早上好", "团团早安", "早呀",
+        )),
+        ("social_greeting", "你好呀，今天过得开心吗？", (
+            "下午好", "晚上好", "中午好", "团团下午好", "团团晚上好",
+        )),
+        ("social_identity", "我是你的小宠物团团呀。", (
+            "你是谁", "你叫什么", "你叫什么名字", "团团是谁",
+        )),
+        ("social_thanks", "不客气呀，能陪你我很开心。", (
+            "谢谢", "谢谢你", "谢谢团团", "太谢谢了", "多谢",
+        )),
+        ("social_affection", "我也好喜欢你呀，抱抱你。", (
+            "我喜欢你", "喜欢你", "最喜欢团团", "团团真棒",
+            "你好可爱", "团团好可爱", "团团真可爱", "抱抱", "抱抱团团",
+        )),
+        ("social_status", "我正在这里等你陪我玩呢。", (
+            "你在干嘛", "你在干什么", "在干嘛", "你开心吗", "团团开心吗",
+        )),
+    )
+    table: dict[str, tuple[str, str]] = {}
+    for reason, reply_text, phrases in groups:
+        for phrase in phrases:
+            table[normalize_speech(phrase)] = (reason, reply_text)
+    return table
+
+
+_SOCIAL = _build_social()
+
+
+def match_social(text: str) -> tuple[str, str] | None:
+    """Exact reviewed social replies when open chat is off; never produces a device action."""
+    return _SOCIAL.get(normalize_speech(text))

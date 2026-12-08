@@ -1029,6 +1029,12 @@ BOARD_WORKER = r'''
             OpenCareMenu(0);
             return;
         }
+        if (chat_requested_) {
+            chat_requested_ = false;
+            ESP_LOGI(TAG, "PET_HOME_CHAT_START");
+            Application::GetInstance().ToggleChatState();
+            return;
+        }
         // The durable action is queued outside the lock; the pet task
         // takes the same lock when it commits.
         if (decision.valid && !pet_service_.PostLocal(decision.action))
@@ -1064,6 +1070,10 @@ BOARD_WORKER = r'''
         StopPrompt();
         if (home_menu_.Selected() == kid_app::HomeItem::Sleep) {
             *begin_sleep = true;  // started after the lock is released
+            return {};
+        }
+        if (home_menu_.Selected() == kid_app::HomeItem::Chat && ChatStartAllowed()) {
+            chat_requested_ = true;  // started after the lock is released
             return {};
         }
         // V8: Feed opens the care menu (food, bath, brush, tickle, clothes,
@@ -4344,6 +4354,12 @@ BOARD_WORKER = r'''
         return false;
     }
 
+    bool ChatStartAllowed() {
+        return !selftest_seen_.load() && !quiet_hours_.load() &&
+               WifiManager::GetInstance().IsConnected() &&
+               Application::GetInstance().GetDeviceState() == kDeviceStateIdle;
+    }
+
     void PostGameClip(uint16_t clip, kid_app::PilotCourse course = kid_app::PilotCourse::Builtin) {
         if (!clip || !pet_mode_.load() || sleep_active_.load() || ParentMenuOpen()) return;
         kid_app::PromptRequest request{};
@@ -5493,6 +5509,7 @@ BOARD_WORKER = r'''
     kid_app::HomeLook look_shown_{};              // kid_epd only
     kid_app::ParentCare parent_care_{};           // pet_input: values the menu opened with
     bool care_requested_ = false;                 // pet_input: Feed rail press seen
+    bool chat_requested_ = false;                 // pet_input: Chat rail press seen
     bool care_feed_pending_ = false;              // pet_input: a meal chosen, Feed not posted yet
     uint8_t festival_posted_ = 0;                 // pet_boot_diag: FestivalSeen sent
 

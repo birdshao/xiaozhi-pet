@@ -317,7 +317,7 @@ class FallbackTests(VoiceBase):
             self.assertEqual((response.json()["reason"], response.json()["tts_text"]),
                              ("text_invalid", sentence))
         self.assertEqual(self.say("字" * 120)["reason"], "no_match")
-        self.assertEqual(self.say("你好", turn_id="c0ffee0123456789")["reason"], "no_match")
+        self.assertEqual(self.say("你好", turn_id="c0ffee0123456789")["reason"], "social_greeting")
 
     def test_unknown_device_and_internal_errors_fall_back(self):
         data = self.say("喂宠物", device="pet-unit-Z")
@@ -520,6 +520,53 @@ class LegacyEndpointTests(VoiceBase):
         response = self.client.post(f"/v1/devices/{DEVICE}/intent", headers=DEVICE_AUTH, json={"text": "喂食"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["action"], "PET_FEED")
+
+
+class NaturalPhrasingSocialAndGoodbyeTests(VoiceBase):
+    def test_natural_prefixed_commands_match(self):
+        cases = (
+            ("团团讲故事", "OPEN_READER"),
+            ("给我讲个故事", "OPEN_READER"),
+            ("文团讲故事", "OPEN_READER"),
+            ("团团玩游戏", "OPEN_GAME"),
+            ("陪我玩吧", "OPEN_GAME"),
+            ("唱一首歌", "PLAY_SONG"),
+            ("团团讲笑话", "TELL_JOKE"),
+            ("团团回首页", "GO_HOME"),
+            ("我要睡觉了", "SLEEP_REQUEST"),
+            ("去刷牙吧", "START_BRUSH"),
+            ("去洗手吧", "START_WASH"),
+            ("给团团吃东西", "PET_FEED"),
+        )
+        for phrase, action in cases:
+            data = self.say(phrase)
+            self.assertEqual((data["kind"], data["action"]), ("local_command", action), phrase)
+        self.assertEqual(self.say("团团几点了")["reason"], "tell_time")
+        self.add_battery(82, int(self.now) - 10)
+        self.assertEqual(self.say("团团还剩多少电")["reason"], "tell_battery")
+
+    def test_goodbye_returns_fixed_closing_reason(self):
+        for phrase in ("拜拜", "拜拜啦", "团团再见", "下次再聊", "不聊了"):
+            data = self.say(phrase)
+            self.assertEqual((data["kind"], data["reason"], data["action"]),
+                             ("fixed", "goodbye", None), phrase)
+            self.assertIn("拜拜", data["tts_text"])
+
+    def test_social_replies_warmly_without_device_action(self):
+        cases = (
+            ("你好", "social_greeting"),
+            ("你好呀", "social_greeting"),
+            ("早上好", "social_morning"),
+            ("你是谁", "social_identity"),
+            ("谢谢团团", "social_thanks"),
+            ("我喜欢你", "social_affection"),
+            ("你在干嘛", "social_status"),
+        )
+        for phrase, reason in cases:
+            data = self.say(phrase)
+            self.assertEqual((data["kind"], data["reason"], data["action"]),
+                             ("fixed", reason, None), phrase)
+            self.assertTrue(data["tts_text"])
 
 
 if __name__ == "__main__":

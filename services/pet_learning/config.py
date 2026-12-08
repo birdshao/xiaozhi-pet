@@ -57,6 +57,18 @@ class Settings:
         mode = env.get("KID_PET_ENV", "development")
         if mode not in {"development", "production"}:
             raise ValueError("KID_PET_ENV must be development or production")
+        raw_glm_key = env.get("KID_PET_GLM_API_KEY", "")
+        if not raw_glm_key:
+            fallback_key = (env.get("XZ__LLM__ChatGLMLLM__api_key")
+                            or env.get("XZ__LLM__CHATGLMLLM__API_KEY", ""))
+            if fallback_key and GLM_KEY_RE.fullmatch(fallback_key):
+                raw_glm_key = fallback_key
+        raw_glm_model = env.get("KID_PET_GLM_MODEL", "")
+        if not raw_glm_model:
+            fallback_model = (env.get("XZ__LLM__ChatGLMLLM__model_name")
+                              or env.get("XZ__LLM__CHATGLMLLM__MODEL_NAME", ""))
+            if fallback_model and GLM_MODEL_RE.fullmatch(fallback_model):
+                raw_glm_model = fallback_model
         settings = cls(
             database=env.get("KID_PET_DB", cls.database),
             production=mode == "production",
@@ -68,8 +80,8 @@ class Settings:
             voice_token=env.get("KID_PET_VOICE_TOKEN", ""),
             voice_allowed_peers=env.get("KID_PET_VOICE_ALLOWED_PEERS", cls.voice_allowed_peers),
             timezone=env.get("KID_PET_TIMEZONE", cls.timezone),
-            glm_api_key=env.get("KID_PET_GLM_API_KEY", ""),
-            glm_model=env.get("KID_PET_GLM_MODEL", "") or cls.glm_model,
+            glm_api_key=raw_glm_key,
+            glm_model=raw_glm_model or cls.glm_model,
         )
         settings.validate()
         return settings

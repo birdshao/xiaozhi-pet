@@ -112,7 +112,7 @@ def patch_audio_cc(source: str) -> str:
 
 
 def patch_application_cc(source: str) -> str:
-    return once(source,
+    source = once(source,
         "bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }",
         """bool Application::SetDeviceState(DeviceState state) {
     const bool changed = state_machine_.TransitionTo(state);
@@ -124,3 +124,12 @@ def patch_application_cc(source: str) -> str:
     return changed;
 }""",
         "Application voice preemption")
+    if "void Application::HandleToggleChatEvent()" in source:
+        source = once(source,
+            "    if (state == kDeviceStateIdle) {\n"
+            "        ListeningMode mode = GetDefaultListeningMode();",
+            "    if (state == kDeviceStateIdle) {\n"
+            "        play_popup_on_listening_ = true;\n"
+            "        ListeningMode mode = GetDefaultListeningMode();",
+            "Application manual chat listening popup")
+    return source

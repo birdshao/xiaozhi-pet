@@ -59,6 +59,20 @@ class StoryAudioContract(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
             patch_application_cc(new)
 
+    def test_manual_chat_toggle_plays_listening_popup(self):
+        source=(
+            "bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }\n"
+            "void Application::HandleToggleChatEvent() {\n"
+            "    if (state == kDeviceStateIdle) {\n"
+            "        ListeningMode mode = GetDefaultListeningMode();\n"
+            "    }\n"
+            "}\n"
+        )
+        new=patch_application_cc(source)
+        self.assertIn("play_popup_on_listening_ = true;",new)
+        with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
+            patch_application_cc(new)
+
     def test_real_board_queues_audio_after_screen_and_stops_on_exit(self):
         self.assertIn("StoryAudioBegin", BOARD_WORKER)
         self.assertIn("StoryAudioPush", BOARD_WORKER)

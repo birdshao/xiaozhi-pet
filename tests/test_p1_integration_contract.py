@@ -2026,6 +2026,22 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertIn('sleep_flow_.OnWakeGesture()', loop)
         self.assertIn('WakeFromSleep(', loop)
 
+    def test_home_rail_chat_starts_voice_session(self):
+        patched = self._board()
+        rail = self._body(patched, 'kid_app::PetInputDecision HandleHomeRailLocked(')
+        self.assertLess(rail.index('HomeItem::Chat && ChatStartAllowed()'),
+                        rail.index('PetInputRouter::DecideHome('))
+        self.assertIn('chat_requested_ = true', rail)
+        allowed = self._body(patched, 'bool ChatStartAllowed()')
+        self.assertIn('!selftest_seen_.load()', allowed)
+        self.assertIn('!quiet_hours_.load()', allowed)
+        self.assertIn('WifiManager::GetInstance().IsConnected()', allowed)
+        self.assertIn('== kDeviceStateIdle', allowed)
+        handle = self._body(patched, 'void HandleInputEvent(')
+        self.assertLess(handle.index('if (chat_requested_)'), handle.index('pet_service_.PostLocal('))
+        self.assertIn('PET_HOME_CHAT_START', handle)
+        self.assertIn('Application::GetInstance().ToggleChatState();', handle)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -118,6 +118,54 @@ TTS_EGRESS_PATHS = {
     "connection.py": ("core", "connection.py"),
 }
 
+TTS_CACHE_PATH = ("core", "providers", "tts", "base.py")
+TTS_CACHE_CLASS_ANCHOR = "class TTSProviderBase(ABC):\n"
+TTS_CACHE_CLASS_INSERT = (
+    "_KID_PET_TTS_CACHE = __import__('collections').OrderedDict()\n"
+    "_KID_PET_TTS_CACHE_LOCK = threading.Lock()\n\n"
+)
+TTS_CACHE_CALL_ANCHOR = (
+    "                    audio_bytes = asyncio.run(self.text_to_speak(text, None))\n"
+    "                    if audio_bytes:\n"
+    "                        # 使用原始文本用于显示/上报\n"
+    "                        self.tts_audio_queue.put((SentenceType.FIRST, None, original_text, getattr(self, 'current_sentence_id', None)))\n"
+)
+TTS_CACHE_CALL_REPLACEMENT = (
+    "                    _cache_key = None\n"
+    "                    audio_bytes = None\n"
+    f"                    if {CHILD_TEST} and text and len(text) <= 80:\n"
+    "                        _cache_key = (type(self).__name__, str(getattr(self, 'voice', '')), str(getattr(self, 'audio_file_type', '')), text)\n"
+    "                        with _KID_PET_TTS_CACHE_LOCK:\n"
+    "                            audio_bytes = _KID_PET_TTS_CACHE.get(_cache_key)\n"
+    "                            if audio_bytes is not None:\n"
+    "                                _KID_PET_TTS_CACHE.move_to_end(_cache_key)\n"
+    "                    if audio_bytes is not None:\n"
+    "                        logger.bind(tag=TAG).info(f'tts_cache hit bytes={len(audio_bytes)}')\n"
+    "                    else:\n"
+    "                        audio_bytes = asyncio.run(self.text_to_speak(text, None))\n"
+    "                        if _cache_key is not None and isinstance(audio_bytes, (bytes, bytearray)) and 0 < len(audio_bytes) <= 262144:\n"
+    "                            with _KID_PET_TTS_CACHE_LOCK:\n"
+    "                                _KID_PET_TTS_CACHE[_cache_key] = bytes(audio_bytes)\n"
+    "                                _KID_PET_TTS_CACHE.move_to_end(_cache_key)\n"
+    "                                while len(_KID_PET_TTS_CACHE) > 96:\n"
+    "                                    _KID_PET_TTS_CACHE.popitem(last=False)\n"
+    "                    if audio_bytes:\n"
+    "                        # 使用原始文本用于显示/上报\n"
+    "                        self.tts_audio_queue.put((SentenceType.FIRST, None, original_text, getattr(self, 'current_sentence_id', None)))\n"
+)
+
+
+def overlay_tts_cache(text: str) -> str:
+    """Install bounded child-mode LRU cache in TTSProviderBase.to_tts_stream."""
+    if "_KID_PET_TTS_CACHE" in text:
+        raise ValueError("base.py: TTS cache patch already installed")
+    if text.count(TTS_CACHE_CLASS_ANCHOR) != 1 or text.count(TTS_CACHE_CALL_ANCHOR) != 1:
+        raise ValueError("base.py: upstream anchor changed; reject unsafe patch")
+    patched = text.replace(TTS_CACHE_CLASS_ANCHOR, TTS_CACHE_CLASS_INSERT + TTS_CACHE_CLASS_ANCHOR, 1)
+    patched = patched.replace(TTS_CACHE_CALL_ANCHOR, TTS_CACHE_CALL_REPLACEMENT, 1)
+    compile(patched, "base.py", "exec")
+    return patched
+
 
 def overlay(text: str) -> str:
     if "from plugins_func.functions.child_voice_guard" in text:
@@ -156,6 +204,8 @@ def main() -> None:
     patched_executor = overlay_mcp_executor(executor.read_text(encoding="utf-8"))
     egress = {source.joinpath(*parts): overlay_tts_egress(name, source.joinpath(*parts).read_text(encoding="utf-8"))
               for name, parts in TTS_EGRESS_PATHS.items()}
+    tts_base = source.joinpath(*TTS_CACHE_PATH)
+    patched_tts_base = overlay_tts_cache(tts_base.read_text(encoding="utf-8"))
     module = (Path(__file__).resolve().parents[1] / "integrations" /
               "xiaozhi_server" / "child_voice_guard.py").read_text(encoding="utf-8")
     compile(module, str(plugin), "exec")
@@ -168,6 +218,7 @@ def main() -> None:
     executor.write_text(patched_executor, encoding="utf-8")
     for path, patched_text in egress.items():
         path.write_text(patched_text, encoding="utf-8")
+    tts_base.write_text(patched_tts_base, encoding="utf-8")
     plugin.write_text(module, encoding="utf-8")
     print("P3_CHILD_GUARD_INSTALLED_IN_DISPOSABLE_SERVER_CHECKOUT")
 
