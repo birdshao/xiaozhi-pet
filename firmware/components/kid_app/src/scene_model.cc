@@ -276,6 +276,31 @@ void RoundRectRing(MonoFrame& f, int x, int y, int w, int h, int r, int t, bool 
     }
 }
 
+// Bayer-dithered rounded-rect mat band (e.g. celebratory 3-star certificate frame).
+void RoundRectShadeRing(MonoFrame& f, int x, int y, int w, int h, int r, int t, int level) {
+    for (int py = Clamp(y, 0, kH - 1); py < Clamp(y + h, 0, kH); ++py) {
+        int l = 0, rt = 0, il = 0, irt = 0;
+        if (!RoundRectRow(py, x, y, w, h, r, &l, &rt)) continue;
+        const uint8_t mask = BayerMask(py, level);
+        if (!RoundRectRow(py, x + t, y + t, w - 2 * t, h - 2 * t, std::max(0, r - t), &il, &irt)) {
+            Span(f, l, rt, py, true, mask);
+        } else {
+            Span(f, l, il - 1, py, true, mask);
+            Span(f, irt + 1, rt, py, true, mask);
+        }
+    }
+}
+
+// Tactile e-paper card plate with optional Playdate-style offset drop shadow.
+void DrawCardPlate(MonoFrame& f, int x, int y, int w, int h, int r, int border,
+                   int shadow_dx = 0, int shadow_dy = 0) {
+    if (shadow_dx > 0 || shadow_dy > 0) {
+        FillRoundRect(f, x + shadow_dx, y + shadow_dy, w, h, r, true);
+    }
+    FillRoundRect(f, x, y, w, h, r, false);
+    RoundRectRing(f, x, y, w, h, r, border, true);
+}
+
 #include "parent_zh_font.inc"  // V10: dual-size 18x18 & 22x22 1-bit Bold Chinese typography
 
 // Four-point twinkle star.
@@ -341,32 +366,34 @@ void CatHead(MonoFrame& f, int cx, int cy, int scale, Emotion emotion,
         FillEllipse(f, cx, cy, s(124) + 8, s(100) + 8, false);
     }
 
-    // Ears: solid black triangles with a dithered inner ear.
+    // Ears: soft rounded-tip plush triangles with clean white margin around inner ear.
+    const int tip_r = std::max(2, s(5));
     for (int side : {-1, 1}) {
-        FillTriangle(f, cx + side * s(118), cy - s(10), cx + side * s(100), cy - s(138) - perk,
-                     cx + side * s(22), cy - s(84));
-        const int ix0 = cx + side * s(96), iy0 = cy - s(40), ix1 = cx + side * s(92),
-                  iy1 = cy - s(108) - perk, ix2 = cx + side * s(46), iy2 = cy - s(78);
+        const int tx = cx + side * s(98), ty = cy - s(133) - perk;
+        FillTriangle(f, cx + side * s(118), cy - s(10), tx, ty, cx + side * s(22), cy - s(84));
+        Disk(f, tx - side * (tip_r / 2), ty + tip_r, tip_r);
+        const int ix0 = cx + side * s(94), iy0 = cy - s(40), ix1 = cx + side * s(90),
+                  iy1 = cy - s(104) - perk, ix2 = cx + side * s(48), iy2 = cy - s(76);
         FillTriangle(f, ix0, iy0, ix1, iy1, ix2, iy2, false);
         FillTriangle(f, ix0, iy0, ix1, iy1, ix2, iy2, true, 5);
     }
     Blob(f, cx, cy, s(124), s(100), line);
 
     // Tabby stripes on the forehead.
-    const int stripe = std::max(2, s(9));
-    Stroke(f, cx - s(22), cy - s(90), cx - s(16), cy - s(66), stripe);
-    Stroke(f, cx, cy - s(94), cx, cy - s(64), stripe);
-    Stroke(f, cx + s(22), cy - s(90), cx + s(16), cy - s(66), stripe);
+    const int stripe = std::max(2, s(8));
+    Stroke(f, cx - s(22), cy - s(88), cx - s(16), cy - s(66), stripe);
+    Stroke(f, cx, cy - s(92), cx, cy - s(64), stripe);
+    Stroke(f, cx + s(22), cy - s(88), cx + s(16), cy - s(66), stripe);
 
     // Blush cheeks.
-    Shade(f, cx - s(80), cy + s(36), s(22), s(13), 6);
-    Shade(f, cx + s(80), cy + s(36), s(22), s(13), 6);
+    Shade(f, cx - s(80), cy + s(36), s(22), s(13), 5);
+    Shade(f, cx + s(80), cy + s(36), s(22), s(13), 5);
 
     // Whiskers reach past the cheeks.
-    const int whisker = std::max(1, s(4));
+    const int whisker = std::max(1, s(3));
     for (int side : {-1, 1}) {
-        Stroke(f, cx + side * s(100), cy + s(22), cx + side * s(150), cy + s(12), whisker);
-        Stroke(f, cx + side * s(100), cy + s(40), cx + side * s(152), cy + s(46), whisker);
+        Stroke(f, cx + side * s(102), cy + s(20), cx + side * s(148), cy + s(11), whisker);
+        Stroke(f, cx + side * s(102), cy + s(38), cx + side * s(148), cy + s(43), whisker);
     }
 
     // Eyes.
@@ -482,36 +509,37 @@ void DrawCutePaw(MonoFrame& f, int px, int py, int rx, int ry, int w, bool pads_
 void HalfBodyBehind(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose) {
     auto s = [scale](int d) { return d * scale / 100; };
     const int w = std::max(3, s(7));
-    const int body_y = cy + s(110);
-    const int body_ry = std::min(s(38), 278 - body_y);
+    const int body_y = cy + s(112);
+    const int body_ry = std::min(s(42), 278 - body_y);
     const int mat_ry = std::min(std::max(5, s(13)), 10);
     const int mat_y = std::min(body_y + body_ry + 2, 286 - mat_ry);
 
-    // Soft dithered floor cushion mat beneath TuanTuan.
-    FillEllipse(f, cx, mat_y, s(126), mat_ry, false);
-    Shade(f, cx, mat_y, s(126), mat_ry, 4);
-    Ring(f, cx, mat_y, s(126), mat_ry, std::max(2, s(3)));
+    // Soft two-tone halftone contact shadow beneath TuanTuan (no harsh CAD ring).
+    FillEllipse(f, cx, mat_y, s(122), mat_ry, false);
+    Shade(f, cx, mat_y, s(122), mat_ry, 4);
+    Shade(f, cx, mat_y, s(86), std::max(3, mat_ry * 65 / 100), 7);
 
-    // Gently curled tail peeking from the left hip.
-    const int tail_w = std::max(7, s(16));
-    const int tail_in = std::max(3, tail_w - 2 * std::max(2, s(4)));
-    Arc(f, cx - s(66), body_y + s(2), s(34), s(20), 105, 255, tail_w);
-    Arc(f, cx - s(66), body_y + s(2), s(34), s(20), 110, 250, tail_in, false);
+    // Plush curved tail peeking organically from the left hip.
+    const int tail_w = std::max(9, s(20));
+    const int tail_in = std::max(4, tail_w - 2 * std::max(2, s(4)));
+    Arc(f, cx - s(70), body_y - s(2), s(38), s(24), 100, 250, tail_w);
+    Arc(f, cx - s(70), body_y - s(2), s(38), s(24), 106, 244, tail_in, false);
+    Blob(f, cx - s(84), body_y - s(24), std::max(5, s(11)), std::max(5, s(11)), std::max(2, s(4)));
 
-    // Raised arms anchored behind the lower head so CatHead covers the joint cleanly.
-    const int arm_w = std::max(9, s(22));
+    // Raised arms anchored cleanly at the shoulder so paws never collide with whiskers.
+    const int arm_w = std::max(9, s(21));
     const int arm_in = std::max(4, arm_w - 2 * w);
     if (pose == HalfBodyPose::CheerUp) {
         for (int side : {-1, 1}) {
-            Stroke(f, cx + side * s(50), cy + s(88), cx + side * s(122), cy - s(4), arm_w);
-            Stroke(f, cx + side * s(50), cy + s(88), cx + side * s(122), cy - s(4), arm_in, false);
+            Stroke(f, cx + side * s(52), cy + s(92), cx + side * s(122), cy - s(4), arm_w);
+            Stroke(f, cx + side * s(52), cy + s(92), cx + side * s(122), cy - s(4), arm_in, false);
         }
     } else if (pose == HalfBodyPose::CupEar) {
-        Stroke(f, cx + s(50), cy + s(88), cx + s(120), cy - s(10), arm_w);
-        Stroke(f, cx + s(50), cy + s(88), cx + s(120), cy - s(10), arm_in, false);
+        Stroke(f, cx + s(52), cy + s(92), cx + s(120), cy - s(10), arm_w);
+        Stroke(f, cx + s(52), cy + s(92), cx + s(120), cy - s(10), arm_in, false);
     } else if (pose == HalfBodyPose::PointRight) {
-        Stroke(f, cx + s(48), cy + s(92), cx + s(114), cy + s(64), arm_w);
-        Stroke(f, cx + s(48), cy + s(92), cx + s(114), cy + s(64), arm_in, false);
+        Stroke(f, cx + s(54), cy + s(104), cx + s(116), cy + s(82), arm_w);
+        Stroke(f, cx + s(54), cy + s(104), cx + s(116), cy + s(82), arm_in, false);
     }
 }
 
@@ -519,26 +547,26 @@ void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
                    bool draw_bell = true) {
     auto s = [scale](int d) { return d * scale / 100; };
     const int w = std::max(3, s(7));
-    const int body_y = cy + s(110);
-    const int body_rx = s(76);
-    const int body_ry = std::min(s(38), 278 - body_y);
+    const int body_y = cy + s(112);
+    const int body_rx = s(78);
+    const int body_ry = std::min(s(42), 278 - body_y);
 
-    // Plump shoulders and dithered tummy patch.
+    // Plump seated pear-shaped torso and soft dithered tummy patch.
     Blob(f, cx, body_y, body_rx, body_ry, w);
-    Shade(f, cx, body_y + s(4), s(40), std::max(6, body_ry * 62 / 100), 3);
+    Shade(f, cx, body_y + s(6), s(40), std::max(6, body_ry * 58 / 100), 3);
 
-    // Redraw clean chin arc where the head meets the shoulders.
+    // Clean chin contour where head meets shoulders.
     Arc(f, cx, cy, s(112), s(96), 28, 152, w);
 
-    // Collar band & little round bell (omitted when wearing a scarf/bowtie/medal).
+    // Collar band & white-haloed round bell (omitted when wearing a scarf/bowtie/medal).
     if (draw_bell) {
-        Arc(f, cx, cy + s(74), s(58), s(24), 22, 158, std::max(3, s(6)));
+        Arc(f, cx, cy + s(75), s(56), s(22), 24, 156, std::max(3, s(5)));
         const int bell_r = std::max(5, s(12));
         const int bell_y = cy + s(102);
-        Disk(f, cx, bell_y, bell_r, false);
+        Disk(f, cx, bell_y, bell_r + 2, false);
         Ring(f, cx, bell_y, bell_r, bell_r, std::max(2, s(4)));
         Disk(f, cx, bell_y + std::max(1, bell_r / 4), std::max(2, s(3)));
-        Stroke(f, cx - bell_r + 2, bell_y - 1, cx + bell_r - 2, bell_y - 1, std::max(2, s(3)));
+        Stroke(f, cx - bell_r + 3, bell_y - 1, cx + bell_r - 3, bell_y - 1, std::max(2, s(3)));
     }
 
     const int paw_w = std::max(3, s(6));
@@ -546,11 +574,15 @@ void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
     switch (pose) {
         case HalfBodyPose::CheerUp:
             for (int side : {-1, 1}) {
+                DrawCutePaw(f, cx + side * s(42), rest_y, s(20), std::max(6, s(12)), paw_w, false);
+                FillEllipse(f, cx + side * s(126), cy - s(10), s(21) + 2, s(23) + 2, false);
                 DrawCutePaw(f, cx + side * s(126), cy - s(10), s(21), s(23), paw_w, true);
             }
             break;
         case HalfBodyPose::CupEar:
-            DrawCutePaw(f, cx - s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
+            DrawCutePaw(f, cx - s(44), rest_y, s(21), std::max(6, s(13)), paw_w, false);
+            DrawCutePaw(f, cx + s(44), rest_y, s(19), std::max(6, s(12)), paw_w, false);
+            FillEllipse(f, cx + s(122), cy - s(14), s(20) + 2, s(22) + 2, false);
             DrawCutePaw(f, cx + s(122), cy - s(14), s(20), s(22), paw_w, true);
             for (int k = 1; k <= 2; ++k) {
                 Arc(f, cx + s(130), cy - s(20), s(18) + k * s(13), s(22) + k * s(13), -42, 38,
@@ -558,14 +590,17 @@ void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
             }
             break;
         case HalfBodyPose::ChinThink:
-            DrawCutePaw(f, cx + s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
+            DrawCutePaw(f, cx - s(44), rest_y, s(19), std::max(6, s(12)), paw_w, false);
+            DrawCutePaw(f, cx + s(44), rest_y, s(21), std::max(6, s(13)), paw_w, false);
             Stroke(f, cx - s(52), body_y - s(4), cx - s(28), cy + s(66), std::max(8, s(18)));
             Stroke(f, cx - s(52), body_y - s(4), cx - s(28), cy + s(66), std::max(3, s(8)), false);
             DrawCutePaw(f, cx - s(26), cy + s(62), s(19), s(17), paw_w, false);
             break;
         case HalfBodyPose::PointRight:
-            DrawCutePaw(f, cx - s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
-            DrawCutePaw(f, cx + s(118), cy + s(60), s(20), s(18), paw_w, true);
+            DrawCutePaw(f, cx - s(44), rest_y, s(21), std::max(6, s(13)), paw_w, false);
+            DrawCutePaw(f, cx + s(44), rest_y, s(19), std::max(6, s(12)), paw_w, false);
+            FillEllipse(f, cx + s(120), cy + s(78), s(20) + 3, s(18) + 3, false);
+            DrawCutePaw(f, cx + s(120), cy + s(78), s(20), s(18), paw_w, true);
             break;
         case HalfBodyPose::CozyRest:
             for (int side : {-1, 1}) {
@@ -575,11 +610,32 @@ void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
     }
 }
 
-// Filled heart: two lobes centred on row cy, tip r * 4 / 3 below.
-void Heart(MonoFrame& f, int cx, int cy, int r) {
-    Disk(f, cx - r / 2, cy, r / 2 + 2);
-    Disk(f, cx + r / 2, cy, r / 2 + 2);
-    FillTriangle(f, cx - r - 1, cy + 2, cx + r + 1, cy + 2, cx, cy + r * 4 / 3);
+// Smooth analytical heart: C1-continuous lobes into convex lower taper (zero side notches).
+void Heart(MonoFrame& f, int cx, int cy, int r, bool ink = true) {
+    if (r <= 0) return;
+    const int rl = std::max(2, r * 52 / 100);
+    const int off = std::max(1, r - rl);
+    for (int dy = -rl; dy <= 0; ++dy) {
+        const int hw = HalfWidth(dy, rl, rl);
+        if (hw < 0) continue;
+        Span(f, cx - off - hw, cx - off + hw, cy + dy, ink);
+        Span(f, cx + off - hw, cx + off + hw, cy + dy, ink);
+    }
+    const int bot = std::max(3, r * 126 / 100);
+    for (int dy = 1; dy <= bot; ++dy) {
+        const double t = static_cast<double>(dy) / static_cast<double>(bot);
+        const double frac = std::pow(1.0 - t, 0.68) * (1.0 + 0.16 * t);
+        const int hw = Clamp(static_cast<int>(std::lround(r * frac)), 0, r);
+        Span(f, cx - hw, cx + hw, cy + dy, ink);
+    }
+}
+
+void ShinyHeart(MonoFrame& f, int cx, int cy, int r) {
+    Heart(f, cx, cy, r, true);
+    if (r >= 18) {
+        Arc(f, cx - r * 46 / 100, cy - r * 2 / 100, std::max(3, r * 26 / 100),
+            std::max(3, r * 24 / 100), 198, 258, std::max(2, r / 14), false);
+    }
 }
 
 // Good-morning stretch (ScenePose::Sunrise): both arms up beside the head.
@@ -886,17 +942,17 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
                 for (int dy : {-12, 12}) Disk(f, cx + dx, cy + dy, 5, ink);
             Disk(f, cx, cy, 6, ink);
             break;
-        case 3:  // Feed: plump fish
-            Ring(f, cx - 10, cy, 35, 22, 6, ink);
-            FillTriangle(f, cx + 18, cy, cx + 48, cy - 22, cx + 48, cy + 22, ink);
-            Disk(f, cx - 26, cy - 4, 6, ink);
-            Arc(f, cx - 3, cy, 12, 15, -60, 60, 5, ink);
+        case 3:  // Feed: plump fish (compact tail clear of vertical label)
+            Ring(f, cx - 10, cy, 31, 20, 5, ink);
+            FillTriangle(f, cx + 16, cy, cx + 41, cy - 20, cx + 41, cy + 20, ink);
+            Disk(f, cx - 24, cy - 4, 5, ink);
+            Arc(f, cx - 3, cy, 11, 14, -60, 60, 4, ink);
             break;
         case 4:  // Sleep: bold crescent moon and twinkling stars
-            Disk(f, cx - 7, cy + 1, 27, ink);
-            Disk(f, cx + 8, cy - 8, 22, !ink);
-            Sparkle(f, cx + 27, cy - 19, 11, ink);
-            Sparkle(f, cx + 36, cy + 13, 7, ink);
+            Disk(f, cx - 9, cy + 1, 25, ink);
+            Disk(f, cx + 5, cy - 7, 20, !ink);
+            Sparkle(f, cx + 24, cy - 18, 9, ink);
+            Sparkle(f, cx + 31, cy + 12, 6, ink);
             break;
         default:
             break;
@@ -905,23 +961,25 @@ void RailIcon(MonoFrame& f, int slot, int cx, int cy, bool ink) {
 
 void ActionRail(MonoFrame& f, uint8_t selection) {
     static constexpr const char* kHomeRailLabels[5] = {"对话", "绘本", "游戏", "照顾", "晚安"};
-    static constexpr int kIconOffsetX[5] = {60, 63, 53, 63, 60};
-    static constexpr int kIconCenterY[5] = {430, 433, 430, 430, 430};
+    static constexpr int kIconOffsetX[5] = {58, 61, 52, 60, 58};
+    static constexpr int kIconCenterY[5] = {429, 432, 429, 429, 429};
     static constexpr int kTextOffsetX[5] = {125, 128, 118, 128, 125};
     const int top = SceneComposer::kRailTop, slot_w = SceneComposer::kRailSlotWidth;
     for (int slot = 0; slot < 5; ++slot) {
         const int base = slot * slot_w;
-        const int x = base + 8, y = top + 6, w = slot_w - 16, h = 88;
+        const int x = base + 8, y = top + 6, w = slot_w - 16, h = 86;
         const bool selected = slot == selection;
         if (selected) {
-            // Inverted card: the one thing on screen that is mostly black.
-            FillRoundRect(f, x, y, w, h, 20);
+            // Embossed tactile keycap: inverted black fill + crisp inner white hairline
+            // (keeps (base + 20, 400) solid black for selection invariants).
+            FillRoundRect(f, x, y, w, h, 18);
+            RoundRectRing(f, x + 4, y + 4, w - 8, h - 8, 14, 2, false);
         } else {
-            RoundRectRing(f, x, y, w, h, 20, 4);
+            DrawCardPlate(f, x, y, w, h, 18, 3, 3, 3);
         }
-        // Left: full-size unshrunk icon; Right: bold 22x22 vertical label utilizing side whitespace.
+        // Left: clean icon with breathing room; Right: bold 22x22 vertical label.
         RailIcon(f, slot, base + kIconOffsetX[slot], kIconCenterY[slot], !selected);
-        DrawZhVertical(f, base + kTextOffsetX[slot], 430, kHomeRailLabels[slot], !selected, 4,
+        DrawZhVertical(f, base + kTextOffsetX[slot], 429, kHomeRailLabels[slot], !selected, 4,
                        ZhSize::Large);
     }
 }
@@ -1038,17 +1096,15 @@ void ClockDigits(MonoFrame& f, int x, int cy, uint16_t minute, bool ink) {
 }
 
 // Ten bars rising left to right; filled up to pct (steps of 10 %).
+// Kept <= 25 px tall so bars always keep >= 6 px breathing room inside the 37 px focus pill.
 void VolumeBars(MonoFrame& f, int x, int cy, uint8_t pct, bool ink) {
     const int filled = Clamp(pct / 10, 0, 10);
     for (int i = 0; i < 10; ++i) {
-        const int h = 8 + i * 3, bx = x + i * 30, by = cy + 16 - h;
+        const int h = 7 + i * 2, bx = x + i * 28, by = cy + 12 - h;
         if (i < filled) {
-            FillRect(f, bx, by, 20, h, ink);
-        } else {  // empty bar: outline only
-            FillRect(f, bx, by, 20, 3, ink);
-            FillRect(f, bx, by + h - 3, 20, 3, ink);
-            FillRect(f, bx, by, 3, h, ink);
-            FillRect(f, bx + 17, by, 3, h, ink);
+            FillRoundRect(f, bx, by, 18, h, 3, ink);
+        } else {  // empty bar: crisp rounded outline
+            RoundRectRing(f, bx, by, 18, h, 3, 2, ink);
         }
     }
 }
@@ -1228,9 +1284,9 @@ void ParentRow(MonoFrame& f, const ParentView& view, uint8_t row) {
     const int top = kParentRowTop + slot * kParentRowH, cy = top + kParentRowH / 2;
     const bool selected = row == view.cursor, editing = selected && view.editing;
     const bool last_on_page = slot + 1 == kParentRowsPerPage || row + 1 == kParentItemCount;
-    if (editing) FillRoundRect(f, 12, top + 2, 776, kParentRowH - 4, 14);
-    else if (selected) RoundRectRing(f, 12, top + 2, 776, kParentRowH - 4, 14, 5);
-    else if (!last_on_page) FillRect(f, 40, top + kParentRowH - 1, 720, 1);
+    if (editing) FillRoundRect(f, 16, top + 3, 768, kParentRowH - 6, 13);
+    else if (selected) RoundRectRing(f, 16, top + 4, 768, kParentRowH - 8, 12, 3);
+    else if (!last_on_page) f.PaintSpan(48, 751, top + kParentRowH - 1, 0xAA, true);
     const bool ink = !editing;
     ParentIcon(f, item, 72, cy, ink);
     ParentIconV9(f, item, 72, cy, ink);
@@ -1273,7 +1329,8 @@ void ParentRow(MonoFrame& f, const ParentView& view, uint8_t row) {
             break;
     }
     if (const char* row_title = ParentRowTitleZh(item)) {
-        DrawZhText(f, 588, cy - kZhLargeHeight / 2, row_title, ink, 2, ZhSize::Large);
+        const int tw = MeasureZhTextWidth(row_title, 2, ZhSize::Large);
+        DrawZhText(f, 726 - tw, cy - kZhLargeHeight / 2, row_title, ink, 2, ZhSize::Large);
     }
     if (editing) {  // the dial changes this value
         FillTriangle(f, 740, cy - 4, 760, cy - 4, 750, cy - 18, false);
@@ -1427,15 +1484,22 @@ void GameDots(MonoFrame& f, int n, int cx, int cy, int r) {
     static const int kDotPct[5] = {36, 30, 27, 28, 25};
     const int idx = Clamp(n, 1, 5) - 1;
     const int dot = std::max(5, r * kDotPct[idx] / 100);
-    for (int i = 0; i < Clamp(n, 1, 5); ++i)
-        Disk(f, cx + kPos[idx][i][0] * r / 100, cy + kPos[idx][i][1] * r / 100, dot);
+    for (int i = 0; i < Clamp(n, 1, 5); ++i) {
+        const int dx = cx + kPos[idx][i][0] * r / 100;
+        const int dy = cy + kPos[idx][i][1] * r / 100;
+        Disk(f, dx, dy, dot);
+        if (dot >= 10) {
+            Disk(f, dx - dot * 32 / 100, dy - dot * 32 / 100, std::max(2, dot / 5), false);
+        }
+    }
 }
 
-// Building blocks: chunky rounded blocks stacked cleanly with clear gaps.
+// Building blocks: tactile outlined toy blocks with halftone shading & pip.
 void GameBlocks(MonoFrame& f, int n, int cx, int cy, int r) {
     const int b = n <= 1 ? r * 72 / 100 : n == 2 ? r * 60 / 100 : r * 52 / 100;
     const int gap = std::max(4, r / 10);
     const int rad = std::max(3, b / 7);
+    const int sw = std::max(3, b / 10);
     const int bottom = std::min(n, 3), top = n - bottom;
     const int rows = top > 0 ? 2 : 1;
     const int y0 = cy - (rows * b + (rows - 1) * gap) / 2;
@@ -1443,8 +1507,16 @@ void GameBlocks(MonoFrame& f, int n, int cx, int cy, int r) {
         const int count = row == rows - 1 ? bottom : top;
         const int width = count * b + (count - 1) * gap;
         const int y = y0 + row * (b + gap);
-        for (int i = 0; i < count; ++i)
-            FillRoundRect(f, cx - width / 2 + i * (b + gap), y, b, b, rad);
+        for (int i = 0; i < count; ++i) {
+            const int bx = cx - width / 2 + i * (b + gap);
+            FillRoundRect(f, bx, y, b, b, rad, true);
+            if (b - 2 * sw >= 8) {
+                FillRoundRect(f, bx + sw, y + sw, b - 2 * sw, b - 2 * sw,
+                              std::max(2, rad - sw / 2), false);
+                ShadeRect(f, bx + sw + 1, y + b / 2, b - 2 * sw - 2, b / 2 - sw - 1, 5);
+                Disk(f, bx + b / 2, y + b / 2, std::max(2, b / 8), true);
+            }
+        }
     }
 }
 
@@ -1555,7 +1627,7 @@ void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             break;
         }
         case GameArt::Heart:
-            Heart(f, cx, cy - p(30), p(78));
+            ShinyHeart(f, cx, cy - p(24), p(74));
             break;
         case GameArt::Dots1: case GameArt::Dots2: case GameArt::Dots3:
         case GameArt::Dots4: case GameArt::Dots5:
@@ -1655,7 +1727,7 @@ const char* GameParentHintZh(const GameView& g) {
     const uint16_t q = g.question_art;
     if (g.rounds == 0) {
         if (q == static_cast<uint16_t>(MenuArt::Courses)) return "再玩一次 · 或回主页";
-        if (q == static_cast<uint16_t>(GameArt::Heart)) return "拨轮选卡片 · 短按进入";
+        if (q == static_cast<uint16_t>(GameArt::Heart)) return "互动游乐园  短按选卡开始";
         return nullptr;
     }
     if (g.motion != 0 || g.play != 0) {
@@ -1785,11 +1857,17 @@ void GameScene(MonoFrame& f, const GameView& g) {
     if (const char* hint_zh = GameParentHintZh(g)) {
         DrawTopSafeHintZh(f, 482, 3, hint_zh, 1);
     }
-    // Enlarged vision-friendly question card (r_corner = 34 keeps x <= 630 on y < 40,
-    // strictly clear of SceneComposer::InStatusBox) with r = 116 oversized cue art!
-    RoundRectRing(f, 324, 28, 316, 254, 34, 6);
-    GameArtIcon(f, g.question_art ? g.question_art : static_cast<uint16_t>(GameArt::Listen),
-                482, 155, 116);
+    // Enlarged vision-friendly stage card with 10 px breathing room below top hint and
+    // subtle Playdate drop shadow (y = 34..283, r = 30 keeps x <= 620 on y < 40, clear of InStatusBox).
+    DrawCardPlate(f, 324, 34, 316, 246, 30, 4, 4, 4);
+    const bool is_menu_stage =
+        g.rounds == 0 && g.option_count > 0 && g.question_art == static_cast<uint16_t>(GameArt::Heart);
+    if (is_menu_stage) {
+        DrawMenuShowcaseStage(f, 482, 157);
+    } else {
+        GameArtIcon(f, g.question_art ? g.question_art : static_cast<uint16_t>(GameArt::Listen),
+                    482, 157, 112);
+    }
     // Progress grouped beside the question card at x = 676, leaving clean paper
     // before the (754, 86) operation hint badge.
     for (int i = 0; i < g.rounds && i < 5; ++i) {
@@ -1824,10 +1902,7 @@ void GameScene(MonoFrame& f, const GameView& g) {
     for (uint8_t i = 0; i < n; ++i) {
         const int x = GameCardX(i, n);
         const char* card_title = menu_cards ? MenuEntryCardTitle(g.options[i]) : nullptr;
-        DrawGameAnswerCard(f, x, g.options[i], g.option_stars[i], card_title);
-        if (i == g.highlight)
-            RoundRectRing(f, x - kGameFrame, kGameCardY - kGameFrame, kGameCardW + 2 * kGameFrame,
-                          kGameCardH + 2 * kGameFrame, 24 + kGameFrame, 7);
+        DrawGameAnswerCard(f, x, g.options[i], g.option_stars[i], card_title, i == g.highlight);
     }
 }
 
@@ -1871,9 +1946,16 @@ void HeadItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
             Disk(f, cx, cy - s(126), std::max(2, s(8)));
             Arc(f, cx, cy - s(86), s(40), s(28), 200, 340, w, false);
             break;
-        case 2:  // bow on the right ear
-            FillTriangle(f, cx + s(70), cy - s(96), cx + s(30), cy - s(122), cx + s(30), cy - s(70));
-            FillTriangle(f, cx + s(70), cy - s(96), cx + s(110), cy - s(122), cx + s(110), cy - s(70));
+        case 2:  // bow on the right ear with white knockout halo so it pops over the dark ear
+            FillTriangle(f, cx + s(70), cy - s(96), cx + s(26), cy - s(127), cx + s(26), cy - s(65),
+                         false);
+            FillTriangle(f, cx + s(70), cy - s(96), cx + s(114), cy - s(127), cx + s(114), cy - s(65),
+                         false);
+            Disk(f, cx + s(70), cy - s(96), std::max(4, s(15)), false);
+            FillTriangle(f, cx + s(70), cy - s(96), cx + s(32), cy - s(120), cx + s(32), cy - s(72));
+            FillTriangle(f, cx + s(70), cy - s(96), cx + s(108), cy - s(120), cx + s(108), cy - s(72));
+            Stroke(f, cx + s(56), cy - s(96), cx + s(40), cy - s(104), std::max(2, s(3)), false);
+            Stroke(f, cx + s(84), cy - s(96), cx + s(100), cy - s(104), std::max(2, s(3)), false);
             Disk(f, cx + s(70), cy - s(96), std::max(3, s(12)), false);
             Ring(f, cx + s(70), cy - s(96), std::max(3, s(12)), std::max(3, s(12)), w);
             break;
@@ -1923,10 +2005,16 @@ void NeckItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
                 Stroke(f, cx + k * s(22), cy + s(96), cx + k * s(22) + s(8), cy + s(116),
                        std::max(2, s(5)), false);
             break;
-        case 2:  // bow tie
-            FillTriangle(f, cx, cy + s(108), cx - s(40), cy + s(88), cx - s(40), cy + s(128));
-            FillTriangle(f, cx, cy + s(108), cx + s(40), cy + s(88), cx + s(40), cy + s(128));
-            Disk(f, cx, cy + s(108), std::max(3, s(11)));
+        case 2:  // bow tie with white knockout halo over collar line
+            FillTriangle(f, cx, cy + s(108), cx - s(44), cy + s(84), cx - s(44), cy + s(132), false);
+            FillTriangle(f, cx, cy + s(108), cx + s(44), cy + s(84), cx + s(44), cy + s(132), false);
+            Disk(f, cx, cy + s(108), std::max(4, s(14)), false);
+            FillTriangle(f, cx, cy + s(108), cx - s(38), cy + s(90), cx - s(38), cy + s(126));
+            FillTriangle(f, cx, cy + s(108), cx + s(38), cy + s(90), cx + s(38), cy + s(126));
+            Stroke(f, cx - s(16), cy + s(108), cx - s(29), cy + s(108), std::max(2, s(3)), false);
+            Stroke(f, cx + s(16), cy + s(108), cx + s(29), cy + s(108), std::max(2, s(3)), false);
+            Disk(f, cx, cy + s(108), std::max(3, s(10)), false);
+            Ring(f, cx, cy + s(108), std::max(3, s(10)), std::max(3, s(10)), std::max(2, s(4)));
             break;
         case 3:  // medal on a ribbon
             Stroke(f, cx - s(26), cy + s(96), cx - s(4), cy + s(136), std::max(3, s(9)));
@@ -2573,26 +2661,36 @@ void CareScene(MonoFrame& f, const CareView& c) {
                 break;
         }
     }
-    // Cards, matching the enlarged vision-friendly game answer rail.
+    // Cards, matching the Playdate-elevated game answer rail.
     const uint8_t n = std::min<uint8_t>(c.option_count, 3);
     for (uint8_t i = 0; i < n; ++i) {
         const int x = GameCardX(i, n);
-        RoundRectRing(f, x, kGameCardY, kGameCardW, kGameCardH, 24, 5);
+        const bool selected = i == c.highlight;
         const int cx = x + kGameCardW / 2;
+        if (selected) {
+            DrawCardPlate(f, x, kGameCardY, kGameCardW, kGameCardH, 22, 4, 5, 5);
+            FillTriangle(f, cx - 9, 298, cx + 9, 298, cx, 305);
+        } else {
+            DrawCardPlate(f, x, kGameCardY, kGameCardW, kGameCardH, 22, 3);
+        }
         const char* card_title = CareOptionCardTitle(c, c.options[i]);
         if (card_title && *card_title != '\0') {
-            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 67, 62))  // V9 C4
-                GameArtIcon(f, c.options[i], cx, kGameCardY + 67, 62);
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + 64, 58))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + 64, 58);
             const int w = MeasureZhTextWidth(card_title, 2, ZhSize::Medium);
-            FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 128, w + 8, kZhMediumHeight + 1, 4, false);
-            DrawZhText(f, cx - w / 2, kGameCardY + 129, card_title, true, 2, ZhSize::Medium);
+            if (selected) {
+                const int pill_w = std::min(kGameCardW - 24, std::max(w + 26, 88));
+                FillRoundRect(f, cx - pill_w / 2, kGameCardY + 123, pill_w, 26, 12, true);
+                DrawZhText(f, cx - w / 2, kGameCardY + 127, card_title, false, 2, ZhSize::Medium);
+            } else {
+                FillRoundRect(f, cx - w / 2 - 4, kGameCardY + 126, w + 8, kZhMediumHeight + 2, 4,
+                              false);
+                DrawZhText(f, cx - w / 2, kGameCardY + 127, card_title, true, 2, ZhSize::Medium);
+            }
         } else {
-            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + kGameCardH / 2, 72))  // V9 C4
-                GameArtIcon(f, c.options[i], cx, kGameCardY + kGameCardH / 2, 72);
+            if (!SeasonalCardIcon(f, c, i, cx, kGameCardY + kGameCardH / 2, 70))  // V9 C4
+                GameArtIcon(f, c.options[i], cx, kGameCardY + kGameCardH / 2, 70);
         }
-        if (i == c.highlight)
-            RoundRectRing(f, x - kGameFrame, kGameCardY - kGameFrame, kGameCardW + 2 * kGameFrame,
-                          kGameCardH + 2 * kGameFrame, 24 + kGameFrame, 7);
     }
 }
 
@@ -2614,8 +2712,8 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
     if (!bed) Sparkle(f, 96, 280, 8);
     if (!lamp) Disk(f, 720, 300, 4);
     if (!prop) Disk(f, 70, 190, 4);
-    Shade(f, 400, 356, 200, 20, 6);
-    Ring(f, 400, 356, 200, 20, 3);
+    Shade(f, 400, 356, 198, 19, 4);
+    Shade(f, 400, 356, 142, 11, 7);
     if (bed) RoomBed(f);
     if (lamp) RoomLamp(f, look.worn[kSlotLamp]);
     if (prop) FestivalProp(f, look.festival);
@@ -2901,7 +2999,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
         RhythmScene(f, g);
         return;
     }
-    constexpr int kCardX = 324, kCardY = 28, kCardW = 316, kCardH = 254, kCx = 482, kCy = 155;
+    constexpr int kCardX = 324, kCardY = 34, kCardW = 316, kCardH = 246, kCx = 482, kCy = 157;
     int head_x = 150;
     Emotion emotion = Emotion::Neutral;
     Eyes eyes = Eyes::ByEmotion;
@@ -2943,7 +3041,7 @@ void SoundScene(MonoFrame& f, const GameView& g) {
     HalfBodyBehind(f, head_x, 168, 62, body_pose);
     CatHead(f, head_x, 168, 62, emotion, eyes);
     HalfBodyFront(f, head_x, 168, 62, body_pose);
-    RoundRectRing(f, kCardX, kCardY, kCardW, kCardH, 34, 6);
+    DrawCardPlate(f, kCardX, kCardY, kCardW, kCardH, 30, 4, 4, 4);
 
     if (g.sound == kSoundSongs) {
         const bool lullaby = (g.sb & 0x0F) == static_cast<uint8_t>(SongKind::Lullaby);

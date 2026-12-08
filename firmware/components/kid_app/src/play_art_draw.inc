@@ -105,12 +105,13 @@ void StickFigure(MonoFrame& f, int cx, int cy, int r, bool dance) {
     Disk(f, cx, cy - p(60), p(24));
     FillRoundRect(f, cx - p(16), cy - p(34), 2 * p(16), p(56), p(10));
     if (dance) {
-        Stroke(f, cx - p(10), cy - p(24), cx - p(56), cy - p(56), w);
-        Stroke(f, cx + p(10), cy - p(24), cx + p(60), cy - p(4), w);
-        Stroke(f, cx - p(6), cy + p(20), cx - p(44), cy + p(76), w + 1);
-        Stroke(f, cx + p(6), cy + p(20), cx + p(52), cy + p(58), w + 1);
-        Arc(f, cx, cy - p(4), p(86), p(82), 200, 248, w);
-        Arc(f, cx, cy - p(4), p(86), p(82), 292, 340, w);
+        Stroke(f, cx - p(10), cy - p(24), cx - p(52), cy - p(46), w);
+        Stroke(f, cx + p(10), cy - p(24), cx + p(54), cy - p(10), w);
+        Stroke(f, cx - p(6), cy + p(20), cx - p(40), cy + p(74), w + 1);
+        Stroke(f, cx + p(6), cy + p(20), cx + p(48), cy + p(58), w + 1);
+        // Side motion arcs clear of the head & arms (never resembling horns).
+        Arc(f, cx - p(54), cy + p(12), p(24), p(38), 140, 215, std::max(3, w - 1));
+        Arc(f, cx + p(56), cy + p(12), p(24), p(38), -35, 40, std::max(3, w - 1));
     } else {
         Stroke(f, cx - p(12), cy - p(24), cx - p(38), cy + p(18), w);
         Stroke(f, cx + p(12), cy - p(24), cx + p(38), cy + p(18), w);

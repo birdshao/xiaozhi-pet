@@ -8,20 +8,35 @@ void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);
 void BrainTinyItem(MonoFrame& f, int item, int cx, int cy, int ir) {
     const int sw = std::max(3, ir / 4);
     switch (item & 3) {
-        case 0:  // plump big apple with stem & leaf
+        case 0:  // plump glossy apple with white shine highlight, crisp stem & leaf
             Disk(f, cx, cy + 2, ir);
-            Stroke(f, cx, cy - ir + 2, cx + 2, cy - ir - std::max(3, ir * 36 / 100), sw);
-            FillEllipse(f, cx + std::max(4, ir * 36 / 100), cy - ir - std::max(1, ir / 6),
-                        std::max(3, ir / 3), std::max(2, ir / 5));
+            Disk(f, cx - std::max(2, ir * 32 / 100), cy - std::max(1, ir * 22 / 100),
+                 std::max(2, ir / 5), false);
+            Stroke(f, cx, cy - ir + 2, cx + 2, cy - ir - std::max(4, ir * 36 / 100),
+                   std::max(2, sw - 1));
+            FillEllipse(f, cx + std::max(5, ir * 44 / 100), cy - ir - std::max(2, ir / 5),
+                        std::max(4, ir * 36 / 100) + 1, std::max(2, ir / 5) + 1, false);
+            FillEllipse(f, cx + std::max(5, ir * 44 / 100), cy - ir - std::max(2, ir / 5),
+                        std::max(3, ir * 34 / 100), std::max(2, ir / 5));
             break;
-        case 1:  // bold five-point star
-            FilledStar(f, cx, cy, ir + 3, true);
+        case 1:  // bold five-point star with white center twinkle
+            FilledStar(f, cx, cy, ir + 2, true);
+            if (ir >= 10) Disk(f, cx, cy + 1, std::max(2, ir / 5), false);
             break;
-        case 2:  // chunky rounded block
-            FillRoundRect(f, cx - ir, cy - ir, 2 * ir, 2 * ir, std::max(3, ir / 3));
+        case 2: {  // tactile outlined toy block (never a flat solid black square)
+            const int b = std::max(3, ir / 4);
+            const int rad = std::max(3, ir / 3);
+            FillRoundRect(f, cx - ir, cy - ir, 2 * ir, 2 * ir, rad, true);
+            if (ir - b >= 4) {
+                FillRoundRect(f, cx - ir + b, cy - ir + b, 2 * (ir - b), 2 * (ir - b),
+                              std::max(2, rad - b / 2), false);
+                ShadeRect(f, cx - ir + b + 1, cy + 1, 2 * (ir - b) - 2, ir - b - 1, 5);
+                Disk(f, cx, cy, std::max(2, ir / 4), true);
+            }
             break;
-        default:  // plump heart
-            Heart(f, cx, cy - ir / 3, std::max(5, ir));
+        }
+        default:  // smooth notch-free heart with specular shine
+            ShinyHeart(f, cx, cy - ir / 4, std::max(5, ir));
             break;
     }
 }
@@ -35,44 +50,51 @@ void DrawAddSubPlate(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int base = art & 7;
 
     if (!sub) {
-        // Left wide bowl with big `base` apples/stars + bold '+' + big incoming `delta` items!
-        const int px = cx - p(36), py = cy + p(54);
-        Arc(f, px, py, p(56), p(18), 10, 170, w + 1);
-        Stroke(f, px - p(54), py, px + p(54), py, w);
+        // Left wide bowl with `base` items + white-haloed '+' + well-spaced incoming `delta` items.
+        const int px = cx - p(46), py = cy + p(46);
+        Arc(f, px, py, p(48), p(16), 10, 170, w);
+        Stroke(f, px - p(46), py, px + p(46), py, w);
         if (base <= 2) {
-            const int ir = p(22);
+            const int ir = p(18);
             for (int i = 0; i < base; ++i) {
-                const int x = px + (2 * i - (base - 1)) * p(24);
-                BrainTinyItem(f, item, x, cy + p(18), ir);
+                const int x = px + (2 * i - (base - 1)) * p(22);
+                BrainTinyItem(f, item, x, cy + p(10), ir);
             }
         } else {
-            // Clean 2-on-bottom + (1 or 2)-on-top pyramid so every item stays huge (p(19..21))!
-            const int ir = base == 3 ? p(20) : p(19);
+            const int ir = base == 3 ? p(17) : p(16);
             const int top = base - 2;
             for (int i = 0; i < 2; ++i) {
-                BrainTinyItem(f, item, px + (2 * i - 1) * p(23), cy + p(24), ir);
+                BrainTinyItem(f, item, px + (2 * i - 1) * p(21), cy + p(18), ir);
             }
             for (int i = 0; i < top; ++i) {
-                const int x = px + (2 * i - (top - 1)) * p(23);
-                BrainTinyItem(f, item, x, cy - p(16), ir);
+                const int x = px + (2 * i - (top - 1)) * p(21);
+                BrainTinyItem(f, item, x, cy - p(20), ir);
             }
         }
-        const int sx = cx + p(28), sy = cy + p(6);
-        Stroke(f, sx - p(18), sy, sx + p(18), sy, w + 2);
-        Stroke(f, sx, sy - p(18), sx, sy + p(18), w + 2);
-        const int r_in = p(21);
+        // White-haloed '+' strictly separated from both left bowl items and right incoming items.
+        const int sx = cx + p(20), sy = cy + p(6);
+        const int arm = p(13);
+        Stroke(f, sx - arm - 3, sy, sx + arm + 3, sy, w + 6, false);
+        Stroke(f, sx, sy - arm - 3, sx, sy + arm + 3, w + 6, false);
+        Stroke(f, sx - arm, sy, sx + arm, sy, w + 1);
+        Stroke(f, sx, sy - arm, sx, sy + arm, w + 1);
+
+        const int r_in = p(18);
+        const int rx = cx + p(66);
         for (int k = 0; k < delta; ++k) {
-            const int dy = delta == 1 ? p(6) : (k == 0 ? -p(22) : p(28));
-            BrainTinyItem(f, item, cx + p(68), cy + dy, r_in);
+            const int dy = delta == 1 ? p(6) : (k == 0 ? -p(20) : p(24));
+            BrainTinyItem(f, item, rx, cy + dy, r_in);
         }
+        // Subtle grounding line under the incoming side so it never looks unanchored.
+        Stroke(f, rx - p(18), py, rx + p(18), py, std::max(3, w - 1));
         return;
     }
 
-    // Subtraction: wide full-span plate holding `base` items; rightmost `delta` boldly crossed out!
-    Stroke(f, cx - p(28), cy - p(66), cx + p(28), cy - p(66), w + 3);
-    Arc(f, cx, cy + p(56), p(88), p(18), 10, 170, w + 1);
-    Stroke(f, cx - p(84), cy + p(56), cx + p(84), cy + p(56), w);
-    const int ir = base <= 3 ? p(21) : base == 4 ? p(19) : p(16);
+    // Subtraction: wide full-span plate holding `base` items; rightmost `delta` clearly crossed out.
+    Stroke(f, cx - p(26), cy - p(62), cx + p(26), cy - p(62), w + 2);
+    Arc(f, cx, cy + p(52), p(86), p(18), 10, 170, w);
+    Stroke(f, cx - p(82), cy + p(52), cx + p(82), cy + p(52), w);
+    const int ir = base <= 3 ? p(19) : base == 4 ? p(17) : p(15);
     const int step = base <= 3 ? p(50) : base == 4 ? p(42) : p(35);
     const int remain = base - delta;
     for (int i = 0; i < base; ++i) {
@@ -82,7 +104,7 @@ void DrawAddSubPlate(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             BrainTinyItem(f, item, x, y, ir);
         } else {
             Ring(f, x, y, ir, ir, std::max(3, w - 1));
-            Cross(f, x, y, ir + p(5), std::max(3, w - 1), true);
+            Cross(f, x, y, ir + p(4), std::max(3, w - 1), true);
         }
     }
 }
@@ -158,15 +180,54 @@ void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int cut = cx - s * p(10);
 
     switch (motif) {
-        case 0:  // Heart half
-            Disk(f, cut + s * p(36), cy - p(26), p(36));
-            FillTriangle(f, cut, cy - p(42), cut + s * p(72), cy - p(16), cut, cy + p(80));
+        case 0: {  // Smooth Heart half (clipped cleanly along cut)
+            const int hr = p(76);
+            const int rl = std::max(2, hr * 52 / 100);
+            const int off = std::max(1, hr - rl);
+            const int hy = cy - p(24);
+            for (int dy = -rl; dy <= 0; ++dy) {
+                const int hw = HalfWidth(dy, rl, rl);
+                if (hw < 0) continue;
+                int x0 = cut + s * off - hw, x1 = cut + s * off + hw;
+                if (s > 0) x0 = std::max(x0, cut);
+                else x1 = std::min(x1, cut);
+                if (x0 <= x1) Span(f, x0, x1, hy + dy, true);
+            }
+            const int bot = std::max(3, hr * 126 / 100);
+            for (int dy = 1; dy <= bot; ++dy) {
+                const double t = static_cast<double>(dy) / static_cast<double>(bot);
+                const double frac = std::pow(1.0 - t, 0.68) * (1.0 + 0.16 * t);
+                const int hw = Clamp(static_cast<int>(std::lround(hr * frac)), 0, hr);
+                if (s > 0) Span(f, cut, cut + hw, hy + dy, true);
+                else Span(f, cut - hw, cut, hy + dy, true);
+            }
             break;
-        case 1:  // Five-point star half
-            FillTriangle(f, cut, cy - p(86), cut + s * p(28), cy - p(24), cut, cy + p(18));
-            FillTriangle(f, cut, cy - p(24), cut + s * p(84), cy - p(20), cut + s * p(34), cy + p(22));
-            FillTriangle(f, cut, cy + p(18), cut + s * p(34), cy + p(22), cut + s * p(54), cy + p(82));
+        }
+        case 1: {  // Clean five-point star half (exact solid half with no core hole)
+            const int outer = p(88), inner = p(39), sy = cy + p(4);
+            int ox[5], oy[5], ix[5], iy[5];
+            for (int k = 0; k < 5; ++k) {
+                const double a = (-90 + 72 * k) * kPi / 180.0, b = a + 36 * kPi / 180.0;
+                ox[k] = cut + static_cast<int>(std::lround(outer * std::cos(a)));
+                oy[k] = sy + static_cast<int>(std::lround(outer * std::sin(a)));
+                ix[k] = cut + static_cast<int>(std::lround(inner * std::cos(b)));
+                iy[k] = sy + static_cast<int>(std::lround(inner * std::sin(b)));
+            }
+            if (s > 0) {
+                FillTriangle(f, cut, sy, ox[0], oy[0], ix[0], iy[0]);
+                FillTriangle(f, cut, sy, ox[1], oy[1], ix[0], iy[0]);
+                FillTriangle(f, cut, sy, ox[1], oy[1], ix[1], iy[1]);
+                FillTriangle(f, cut, sy, ox[2], oy[2], ix[1], iy[1]);
+                FillTriangle(f, cut, sy, ox[2], oy[2], cut, iy[2]);
+            } else {
+                FillTriangle(f, cut, sy, ox[0], oy[0], ix[4], iy[4]);
+                FillTriangle(f, cut, sy, ox[4], oy[4], ix[4], iy[4]);
+                FillTriangle(f, cut, sy, ox[4], oy[4], ix[3], iy[3]);
+                FillTriangle(f, cut, sy, ox[3], oy[3], ix[3], iy[3]);
+                FillTriangle(f, cut, sy, ox[3], oy[3], cut, iy[2]);
+            }
             break;
+        }
         case 2:  // Pine tree half
             FillTriangle(f, cut, cy - p(84), cut + s * p(50), cy - p(28), cut, cy - p(28));
             FillTriangle(f, cut, cy - p(48), cut + s * p(68), cy + p(12), cut, cy + p(12));
@@ -174,16 +235,30 @@ void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             if (s > 0) FillRect(f, cut, cy + p(52), p(22), p(32));
             else FillRect(f, cut - p(22), cy + p(52), p(22), p(32));
             break;
-        case 3:  // Butterfly wing half (also the HalfMatch menu entry card!)
-            FillTriangle(f, cut, cy - p(30), cut + s * p(78), cy - p(64), cut, cy + p(8));
-            Disk(f, cut + s * p(52), cy - p(32), p(34));
-            Disk(f, cut + s * p(52), cy - p(32), p(12), false);
-            Disk(f, cut + s * p(40), cy + p(38), p(27));
-            Disk(f, cut + s * p(40), cy + p(38), p(9), false);
-            Stroke(f, cut, cy - p(52), cut, cy + p(62), w + 2);
-            Stroke(f, cut, cy - p(52), cut + s * p(32), cy - p(84), w);
-            Disk(f, cut + s * p(32), cy - p(84), p(8));
+        case 3: {  // Graceful outlined picture-book butterfly wing half (also "拼一半" menu icon!)
+            const int bw = std::max(3, w);
+            // Sweeping outlined upper forewing with soft halftone shading & crisp ocellus dot.
+            FillEllipse(f, cut + s * p(46), cy - p(28), p(44), p(34), true);
+            FillEllipse(f, cut + s * p(46), cy - p(28), std::max(6, p(44) - bw),
+                        std::max(5, p(34) - bw), false);
+            Shade(f, cut + s * p(46), cy - p(28), std::max(4, p(40) - bw),
+                  std::max(4, p(30) - bw), 4);
+            Disk(f, cut + s * p(54), cy - p(30), p(12), true);
+            Disk(f, cut + s * p(54), cy - p(30), p(5), false);
+            // Rounded outlined lower hindwing with crisp white core & dot.
+            FillEllipse(f, cut + s * p(34), cy + p(30), p(32), p(28), true);
+            FillEllipse(f, cut + s * p(34), cy + p(30), std::max(5, p(32) - bw),
+                        std::max(5, p(28) - bw), false);
+            Disk(f, cut + s * p(38), cy + p(32), p(9), true);
+            // Slender butterfly half-body & delicate curved antenna along the cut axis.
+            FillEllipse(f, cut + s * p(4), cy + p(4), p(11), p(46), true);
+            Stroke(f, cut + s * p(6), cy - p(42), cut + s * p(28), cy - p(76), std::max(3, w - 1));
+            Disk(f, cut + s * p(30), cy - p(78), p(7));
+            // Clip anything that accidentally spilled past the symmetry line.
+            if (s > 0) FillRect(f, cut - p(24), cy - p(92), p(24), p(184), false);
+            else FillRect(f, cut + 1, cy - p(92), p(24), p(184), false);
             break;
+        }
         case 4:  // Watermelon / apple slice half
             FillTriangle(f, cut, cy - p(80), cut + s * p(80), cy, cut, cy + p(80));
             Arc(f, cut, cy, p(80), p(80), s > 0 ? -90 : 90, s > 0 ? 90 : 270, w + 2);
@@ -236,43 +311,70 @@ void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             break;
     }
 
-    // Crisp dashed symmetry axis along `cut`.
+    // Clear a crisp white vertical lane along `cut` so the dashed symmetry axis never
+    // vanishes into dark fills (e.g. half-house wall, half-heart, half-star).
+    FillRect(f, cut - 3, cy - p(88), 7, p(176), false);
     for (int k = -3; k <= 3; ++k)
-        Stroke(f, cut, cy + k * p(24) - p(7), cut, cy + k * p(24) + p(7), std::max(3, w - 1));
-    if (!right_half) QuestionMark(f, cut + p(48), cy - p(8), p(20), w + 1);
+        Stroke(f, cut, cy + k * p(24) - p(6), cut, cy + k * p(24) + p(6), std::max(2, w - 1));
+    if (!right_half) QuestionMark(f, cut + p(50), cy - p(6), p(18), w);
 }
 
 void DrawSeqStripIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int w = std::max(4, r / 9);
     auto p = [r](int pct) { return r * pct / 100; };
     if (r <= 68) {
-        // Level-2 menu entry card (r = 62): bold oversized "● ▲ ● ?" + flow arrow!
-        Disk(f, cx - p(68), cy - p(4), p(23));
-        FillTriangle(f, cx - p(20), cy - p(28), cx - p(43), cy + p(18), cx + p(3), cy + p(18));
-        Disk(f, cx + p(26), cy - p(4), p(23));
-        QuestionMark(f, cx + p(70), cy - p(14), p(18), w + 1);
-        Stroke(f, cx - p(72), cy + p(46), cx + p(54), cy + p(46), w);
-        FillTriangle(f, cx + p(74), cy + p(46), cx + p(50), cy + p(33), cx + p(50), cy + p(59));
+        // Level-2 menu entry card ("排顺序"): charming 3-panel story growth strip
+        // (angled V-leaf sprout -> blooming flower -> centered [?] card).
+        const int py = cy + p(4);
+        // Panel 1: cute V-leaf sprout rising from soil mound
+        const int x0 = cx - p(72);
+        Arc(f, x0, py + p(28), p(20), p(9), 185, 355, std::max(3, w - 1));
+        Stroke(f, x0 - p(20), py + p(28), x0 + p(20), py + p(28), std::max(3, w - 1));
+        Stroke(f, x0, py + p(26), x0, py - p(2), std::max(3, w - 1));
+        Stroke(f, x0, py - p(2), x0 - p(13), py - p(18), std::max(3, w - 1));
+        Stroke(f, x0, py - p(2), x0 + p(13), py - p(18), std::max(3, w - 1));
+        Disk(f, x0 - p(14), py - p(18), p(9));
+        Disk(f, x0 + p(14), py - p(18), p(9));
+        // Arrow 1 -> 2
+        Stroke(f, cx - p(44), py + p(4), cx - p(34), py + p(4), std::max(3, w - 1));
+        FillTriangle(f, cx - p(27), py + p(4), cx - p(36), py - p(6), cx - p(36), py + p(14));
+        // Panel 2: blooming little flower
+        const int x1 = cx - p(2);
+        Stroke(f, x1, py - p(2), x1, py + p(28), std::max(3, w - 1));
+        for (int k = 0; k < 5; ++k) {
+            const double a = (-90 + 72 * k) * kPi / 180.0;
+            Disk(f, x1 + static_cast<int>(std::lround(p(15) * std::cos(a))),
+                 py - p(12) + static_cast<int>(std::lround(p(15) * std::sin(a))), p(9));
+        }
+        Disk(f, x1, py - p(12), p(7), false);
+        Ring(f, x1, py - p(12), p(7), p(7), 2);
+        // Arrow 2 -> 3
+        Stroke(f, cx + p(24), py + p(4), cx + p(34), py + p(4), std::max(3, w - 1));
+        FillTriangle(f, cx + p(41), py + p(4), cx + p(32), py - p(6), cx + p(32), py + p(14));
+        // Panel 3: generously padded rounded '?' mystery card
+        const int x2 = cx + p(70);
+        RoundRectRing(f, x2 - p(26), py - p(34), p(52), p(68), p(12), std::max(3, w - 1));
+        QuestionMark(f, x2, py + p(3), p(10), std::max(3, w - 2));
         return;
     }
 
     const uint8_t story = static_cast<uint8_t>((art >> 2) & 0x0F);
     const uint8_t hidden = static_cast<uint8_t>(art & 3);
-    const int box_t = std::max(4, p(6));
+    const int box_t = std::max(3, p(5));
     for (uint8_t i = 0; i < 3; ++i) {
-        const int x = cx + (static_cast<int>(i) - 1) * p(66);
+        const int x = cx + (static_cast<int>(i) - 1) * p(69);
         if (i == hidden) {
-            RoundRectRing(f, x - p(27), cy - p(38), 2 * p(27), p(76), p(12), box_t);
-            QuestionMark(f, x, cy - p(8), p(16), std::max(4, p(6)));
+            RoundRectRing(f, x - p(28), cy - p(44), 2 * p(28), p(88), p(12), box_t);
+            QuestionMark(f, x, cy - p(2), p(14), std::max(4, p(6)));
         } else {
-            GameArtIcon(f, PlaySeqStepArt(story, i), x, cy, p(31));
+            GameArtIcon(f, PlaySeqStepArt(story, i), x, cy, p(30));
         }
     }
-    // Crisp rightward flow arrows between panels.
+    // Crisp rightward flow arrows with clean air gap between panels.
     for (int a : {-1, 1}) {
-        const int ax = cx + a * p(33);
-        Stroke(f, ax - p(6), cy, ax + p(2), cy, std::max(4, p(5)));
-        FillTriangle(f, ax + p(8), cy, ax, cy - p(8), ax, cy + p(8));
+        const int ax = cx + a * p(34);
+        Stroke(f, ax - p(6), cy, ax + p(1), cy, std::max(3, p(4)));
+        FillTriangle(f, ax + p(7), cy, ax, cy - p(7), ax, cy + p(7));
     }
 }
 
@@ -344,17 +446,19 @@ void DrawWhereArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     switch (pos) {
         case 0:  // On top (above box)
             by = cy + p(42);
-            ay = by - bh - ar - p(5);
+            ay = by - bh - ar - p(6);
             break;
-        case 1:  // Under (below box)
-            by = cy - p(38);
-            ay = by + bh + ar + p(6);
+        case 1:  // Under (below table/crate on sturdy legs with generous ear clearance!)
+            by = cy - p(44);
+            bh = p(26);
+            ar = p(26);
+            ay = cy + p(34);
             break;
         case 2:  // Inside box
             by = cy + p(20);
             bw = p(64);
             bh = p(42);
-            ar = p(33);
+            ar = p(31);
             ay = by - p(16);
             break;
         case 3:  // Left of box
@@ -377,20 +481,37 @@ void DrawWhereArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             break;
     }
 
+    if (pos == 1) {
+        // Anchor crate as a low table/shelf with two sturdy legs resting on a ground line
+        // so "under" reads immediately with >= 14 px white clearance above the actor's ears.
+        Stroke(f, bx - bw + p(4), by + bh, bx - bw + p(4), cy + p(72), w + 1);
+        Stroke(f, bx + bw - p(4), by + bh, bx + bw - p(4), cy + p(72), w + 1);
+        Stroke(f, cx - p(76), cy + p(72), cx + p(76), cy + p(72), std::max(3, w - 1));
+    }
+
     DrawWhereWoodenBoxBack(f, bx, by, bw, bh, w);
     if (pos != 2) DrawWhereWoodenBoxFront(f, bx, by, bw, bh, w);
 
     if (cue) {
-        Disk(f, ax, ay, p(22));
-        Ring(f, ax, ay, p(31), p(31), std::max(3, w - 1));
+        // Crisp centered '?' badge with generous white breathing room inside the circle.
+        const int br = p(30);
+        Disk(f, ax, ay, br + 3, false);
+        Blob(f, ax, ay, br, br, std::max(3, w - 1));
+        QuestionMark(f, ax, ay + p(3), p(9), std::max(3, w - 2));
         if (pos == 0 || pos == 1) {
-            Stroke(f, ax - p(60), ay, ax - p(38), ay, w + 1);
-            FillTriangle(f, ax - p(33), ay, ax - p(46), ay - p(11), ax - p(46), ay + p(11));
+            Stroke(f, ax - p(64), ay, ax - br - p(8), ay, w);
+            FillTriangle(f, ax - br - p(3), ay, ax - br - p(15), ay - p(9), ax - br - p(15),
+                         ay + p(9));
         } else {
-            Stroke(f, ax, ay - p(62), ax, ay - p(38), w + 1);
-            FillTriangle(f, ax, ay - p(33), ax - p(12), ay - p(47), ax + p(12), ay - p(47));
+            Stroke(f, ax, ay - p(60), ax, ay - br - p(8), w);
+            FillTriangle(f, ax, ay - br - p(3), ax - p(10), ay - br - p(15), ax + p(10),
+                         ay - br - p(15));
         }
     } else {
+        if (pos == 2) {
+            // Crisp white halo behind the peeking actor so ears stand out over crate shading.
+            FillEllipse(f, ax, ay - p(6), ar + 4, ar + 6, false);
+        }
         DrawWhereActor(f, actor, ax, ay, ar);
     }
 
@@ -458,13 +579,15 @@ void DrawEmotionFace(MonoFrame& f, PlayArt art, int cx, int cy, int r) {
             break;
         case PlayArt::FaceScared:
             for (int side : {-1, 1}) {
-                Arc(f, cx + side * p(30), cy - p(28), p(18), p(11), 200, 340, w);
-                Ring(f, cx + side * p(30), cy - p(10), p(19), p(21), w);
-                Disk(f, cx + side * p(30), cy - p(10), p(8));
-                // Little hands hugging cheeks in surprise/fear.
-                Blob(f, cx + side * p(64), cy + p(34), p(19), p(25), w);
+                Arc(f, cx + side * p(30), cy - p(30), p(18), p(10), 200, 340, w);
+                FillEllipse(f, cx + side * p(30), cy - p(8), p(16), p(20));
+                Disk(f, cx + side * p(30) - p(5), cy - p(14), p(6), false);
+                Disk(f, cx + side * p(30) + p(4), cy - p(2), p(3), false);
+                // Little hands hugging cheeks with crisp white knockout halo.
+                FillEllipse(f, cx + side * p(66), cy + p(36), p(21), p(26), false);
+                Blob(f, cx + side * p(66), cy + p(36), p(18), p(23), w);
             }
-            Ring(f, cx, cy + p(28), p(16), p(21), w + 1);
+            Ring(f, cx, cy + p(30), p(15), p(20), w + 1);
             break;
         default:  // FaceSleepy
             for (int side : {-1, 1}) {
@@ -668,16 +791,25 @@ bool BrainArtV10Icon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             FillEllipse(f, cx + p(34), cy - p(30), p(32), p(18));
             return true;
         case PlayArt::Flower:
-            Stroke(f, cx, cy - p(6), cx, cy + p(78), w + 2);
+            Stroke(f, cx, cy - p(4), cx, cy + p(78), w + 1);
             FillEllipse(f, cx - p(28), cy + p(46), p(24), p(11));
             FillEllipse(f, cx + p(28), cy + p(36), p(24), p(11));
             for (int k = 0; k < 5; ++k) {
                 const double a = (-90 + 72 * k) * kPi / 180.0;
-                Disk(f, cx + static_cast<int>(std::lround(p(33) * std::cos(a))),
-                     cy - p(26) + static_cast<int>(std::lround(p(33) * std::sin(a))), p(22));
+                const int px = cx + static_cast<int>(std::lround(p(35) * std::cos(a)));
+                const int py = cy - p(26) + static_cast<int>(std::lround(p(35) * std::sin(a)));
+                Disk(f, px, py, p(22), true);
             }
-            Disk(f, cx, cy - p(26), p(16), false);
-            Ring(f, cx, cy - p(26), p(16), p(16), std::max(3, w - 1));
+            for (int k = 0; k < 5; ++k) {
+                const double a = (-90 + 72 * k) * kPi / 180.0;
+                const int px = cx + static_cast<int>(std::lround(p(35) * std::cos(a)));
+                const int py = cy - p(26) + static_cast<int>(std::lround(p(35) * std::sin(a)));
+                Disk(f, px, py, std::max(4, p(12)), false);
+                Shade(f, px, py, std::max(3, p(11)), std::max(3, p(11)), 5);
+            }
+            Disk(f, cx, cy - p(26), p(17), false);
+            Ring(f, cx, cy - p(26), p(17), p(17), std::max(3, w - 1));
+            Disk(f, cx, cy - p(26), p(6), true);
             return true;
         case PlayArt::EggWhole:
             Blob(f, cx, cy + p(4), p(58), p(76), w + 1);
@@ -752,13 +884,21 @@ bool BrainArtV10Icon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             return true;
         case PlayArt::Butterfly:
             for (int s : {-1, 1}) {
-                Disk(f, cx + s * p(46), cy - p(22), p(36));
-                Disk(f, cx + s * p(48), cy - p(24), p(12), false);
-                Disk(f, cx + s * p(36), cy + p(30), p(26));
-                Stroke(f, cx, cy - p(38), cx + s * p(28), cy - p(74), w);
-                Disk(f, cx + s * p(28), cy - p(74), p(7));
+                FillEllipse(f, cx + s * p(46), cy - p(20), p(38), p(32), true);
+                FillEllipse(f, cx + s * p(46), cy - p(20), std::max(6, p(31)), std::max(5, p(25)),
+                            false);
+                Shade(f, cx + s * p(46), cy - p(20), std::max(5, p(28)), std::max(4, p(22)), 4);
+                Disk(f, cx + s * p(50), cy - p(22), p(11), true);
+                Disk(f, cx + s * p(50), cy - p(22), p(4), false);
+                FillEllipse(f, cx + s * p(34), cy + p(28), p(28), p(24), true);
+                FillEllipse(f, cx + s * p(34), cy + p(28), std::max(5, p(21)), std::max(5, p(17)),
+                            false);
+                Disk(f, cx + s * p(36), cy + p(30), p(8), true);
+                Stroke(f, cx, cy - p(38), cx + s * p(26), cy - p(74), std::max(3, w - 1));
+                Disk(f, cx + s * p(26), cy - p(74), p(7));
             }
-            FillRoundRect(f, cx - p(10), cy - p(46), 2 * p(10), p(100), p(10));
+            FillRoundRect(f, cx - p(12), cy - p(46), 2 * p(12), p(98), p(12), false);
+            FillRoundRect(f, cx - p(9), cy - p(44), 2 * p(9), p(94), p(9), true);
             return true;
         case PlayArt::Snowball1:
             Stroke(f, cx - p(82), cy + p(64), cx + p(82), cy + p(64), w + 1);
@@ -829,15 +969,18 @@ bool BrainArtV10Icon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             DrawEmotionFace(f, static_cast<PlayArt>(art), cx, cy, r);
             return true;
         case PlayArt::SitGift:
-            RoundRectRing(f, cx - p(64), cy - p(14), 2 * p(64), p(96), p(14), w + 1);
-            FillRoundRect(f, cx - p(72), cy - p(32), 2 * p(72), p(26), p(10), false);
-            RoundRectRing(f, cx - p(72), cy - p(32), 2 * p(72), p(26), p(10), w + 1);
-            FillRect(f, cx - p(12), cy - p(32), 2 * p(12), p(114));
-            FillRect(f, cx - p(64), cy + p(24), 2 * p(64), p(18));
-            Ring(f, cx - p(28), cy - p(54), p(26), p(19), w + 1);
-            Ring(f, cx + p(28), cy - p(54), p(26), p(19), w + 1);
-            Disk(f, cx, cy - p(38), p(11));
-            Sparkle(f, cx + p(74), cy - p(62), p(16));
+            RoundRectRing(f, cx - p(62), cy - p(12), 2 * p(62), p(92), p(12), w);
+            ShadeRect(f, cx - p(11), cy - p(10), 2 * p(11), p(86), 8);
+            ShadeRect(f, cx - p(58), cy + p(24), 2 * p(58), p(16), 8);
+            Stroke(f, cx - p(11), cy - p(10), cx - p(11), cy + p(76), std::max(2, w - 1));
+            Stroke(f, cx + p(11), cy - p(10), cx + p(11), cy + p(76), std::max(2, w - 1));
+            FillRoundRect(f, cx - p(70), cy - p(32), 2 * p(70), p(24), p(9), false);
+            RoundRectRing(f, cx - p(70), cy - p(32), 2 * p(70), p(24), p(9), w);
+            FillRect(f, cx - p(11), cy - p(30), 2 * p(11), p(20));
+            Ring(f, cx - p(26), cy - p(52), p(24), p(17), w);
+            Ring(f, cx + p(26), cy - p(52), p(24), p(17), w);
+            Disk(f, cx, cy - p(36), p(10));
+            Sparkle(f, cx + p(74), cy - p(60), p(15));
             return true;
         case PlayArt::SitIceCream:
             FillTriangle(f, cx - p(48), cy + p(6), cx + p(48), cy + p(6), cx, cy + p(86));
@@ -902,42 +1045,52 @@ bool BrainArtV10Icon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         case PlayArt::TrafficGo: {
             const bool stop = art == static_cast<uint16_t>(PlayArt::TrafficStop);
             const int lx = cx - p(34);
-            RoundRectRing(f, lx - p(40), cy - p(80), 2 * p(40), p(142), p(20), w + 1);
-            Stroke(f, lx, cy + p(62), lx, cy + p(84), w + 1);
-            Stroke(f, lx - p(24), cy + p(84), lx + p(24), cy + p(84), w + 1);
+            RoundRectRing(f, lx - p(38), cy - p(80), 2 * p(38), p(142), p(18), w);
+            Stroke(f, lx, cy + p(62), lx, cy + p(84), w);
+            Stroke(f, lx - p(24), cy + p(84), lx + p(24), cy + p(84), w);
             if (stop) {
-                Disk(f, lx, cy - p(40), p(24));
-                Ring(f, lx, cy + p(22), p(22), p(22), std::max(3, w - 1));
-                for (int deg : {150, 180, 210}) Ray(f, lx, cy - p(40), deg, p(42), p(54), true);
-                const int px = cx + p(48);
-                Disk(f, px, cy - p(38), p(18));
-                FillRoundRect(f, px - p(16), cy - p(16), 2 * p(16), p(46), p(8));
-                Stroke(f, px - p(8), cy + p(30), px - p(8), cy + p(68), w + 1);
-                Stroke(f, px + p(8), cy + p(30), px + p(8), cy + p(68), w + 1);
-                Stroke(f, px - p(30), cy + p(76), px + p(30), cy + p(76), w + 1);
+                // Lit TOP red stop lamp: solid disk + crisp white horizontal STOP bar + symmetric rays!
+                Disk(f, lx, cy - p(40), p(25));
+                FillRoundRect(f, lx - p(14), cy - p(45), p(28), p(10), p(4), false);
+                for (int deg : {155, 180, 205, -25, 0, 25})
+                    Ray(f, lx, cy - p(40), deg, p(40), p(50), true);
+                // Dim bottom lamp (light halftone + thin ring).
+                Shade(f, lx, cy + p(22), p(18), p(18), 3);
+                Ring(f, lx, cy + p(22), p(20), p(20), std::max(2, w - 2));
+                const int px = cx + p(50);
+                Disk(f, px, cy - p(38), p(17));
+                FillRoundRect(f, px - p(15), cy - p(16), 2 * p(15), p(44), p(8));
+                Stroke(f, px - p(8), cy + p(28), px - p(8), cy + p(68), w);
+                Stroke(f, px + p(8), cy + p(28), px + p(8), cy + p(68), w);
+                Stroke(f, px - p(28), cy + p(76), px + p(28), cy + p(76), w + 1);
             } else {
-                Ring(f, lx, cy - p(40), p(22), p(22), std::max(3, w - 1));
-                Disk(f, lx, cy + p(22), p(24));
-                const int px = cx + p(46);
-                Disk(f, px, cy - p(42), p(18));
-                FillRoundRect(f, px - p(12), cy - p(20), 2 * p(12), p(40), p(8));
-                Stroke(f, px - p(4), cy - p(12), px - p(28), cy + p(12), w);
+                // Dim top lamp + lit BOTTOM green go lamp with white forward arrow + walking child!
+                Shade(f, lx, cy - p(40), p(18), p(18), 3);
+                Ring(f, lx, cy - p(40), p(20), p(20), std::max(2, w - 2));
+                Disk(f, lx, cy + p(22), p(25));
+                FillTriangle(f, lx + p(12), cy + p(22), lx - p(6), cy + p(11), lx - p(6),
+                             cy + p(33), false);
+                const int px = cx + p(48);
+                Disk(f, px, cy - p(42), p(17));
+                FillRoundRect(f, px - p(11), cy - p(20), 2 * p(11), p(40), p(8));
+                Stroke(f, px - p(4), cy - p(12), px - p(26), cy + p(12), w);
                 Stroke(f, px + p(4), cy - p(12), px + p(26), cy + p(6), w);
-                Stroke(f, px - p(4), cy + p(20), px - p(26), cy + p(66), w + 1);
-                Stroke(f, px + p(4), cy + p(20), px + p(24), cy + p(66), w + 1);
+                Stroke(f, px - p(4), cy + p(20), px - p(24), cy + p(66), w);
+                Stroke(f, px + p(4), cy + p(20), px + p(24), cy + p(66), w);
             }
             return true;
         }
         case PlayArt::StopStand:
-            // Large child standing safely behind curb line + big stop-hand sign!
-            Disk(f, cx - p(30), cy - p(54), p(20));
-            FillRoundRect(f, cx - p(48), cy - p(30), p(36), p(50), p(10));
-            Stroke(f, cx - p(39), cy + p(20), cx - p(39), cy + p(68), w + 1);
-            Stroke(f, cx - p(21), cy + p(20), cx - p(21), cy + p(68), w + 1);
-            Stroke(f, cx - p(66), cy + p(78), cx + p(6), cy + p(78), w + 2);
-            Stroke(f, cx + p(42), cy - p(2), cx + p(42), cy + p(78), w + 2);
-            Ring(f, cx + p(42), cy - p(38), p(34), p(34), w + 1);
-            DrawPalmIcon(f, cx + p(40), cy - p(30), p(36), /*outlined=*/false);
+            // Child standing safely behind curb + clear open-palm STOP sign on post.
+            Disk(f, cx - p(34), cy - p(52), p(19));
+            FillRoundRect(f, cx - p(50), cy - p(28), p(32), p(48), p(10));
+            Stroke(f, cx - p(41), cy + p(20), cx - p(41), cy + p(66), w);
+            Stroke(f, cx - p(27), cy + p(20), cx - p(27), cy + p(66), w);
+            Stroke(f, cx - p(68), cy + p(76), cx + p(4), cy + p(76), w + 1);
+            Stroke(f, cx + p(40), cy + p(2), cx + p(40), cy + p(76), w + 1);
+            Disk(f, cx + p(40), cy - p(36), p(38), false);
+            Ring(f, cx + p(40), cy - p(36), p(36), p(36), w);
+            DrawPalmIcon(f, cx + p(38), cy - p(30), p(32), /*outlined=*/true);
             return true;
         case PlayArt::WalkCross:
             // Wide bold zebra crosswalk stripes + big child walking safely across!
