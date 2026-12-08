@@ -47,7 +47,8 @@ class ChatReply:
 class ChatProvider(Protocol):
     configured: bool
 
-    def complete(self, system: str, user: str, tools: list[dict[str, Any]]) -> ChatReply: ...
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]],
+                 history: tuple[tuple[str, str], ...] = ()) -> ChatReply: ...
 
 
 class FakeChatProvider:
@@ -56,13 +57,16 @@ class FakeChatProvider:
     def __init__(self, *, configured: bool = True) -> None:
         self.configured = configured
         self.calls: list[tuple[str, str, list[dict[str, Any]]]] = []
+        self.histories: list[tuple[tuple[str, str], ...]] = []
         self._script: list[ChatReply | ProviderError] = []
 
     def script(self, *items: ChatReply | ProviderError) -> None:
         self._script.extend(items)
 
-    def complete(self, system: str, user: str, tools: list[dict[str, Any]]) -> ChatReply:
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]],
+                 history: tuple[tuple[str, str], ...] = ()) -> ChatReply:
         self.calls.append((system, user, tools))
+        self.histories.append(tuple(history))
         item = self._script.pop(0) if self._script else ChatReply(text="好呀。")
         if isinstance(item, Exception):
             raise item
@@ -82,12 +86,18 @@ class GlmProvider:
     def __repr__(self) -> str:
         return f"GlmProvider(model={self.model!r}, configured={self.configured})"
 
-    def complete(self, system: str, user: str, tools: list[dict[str, Any]]) -> ChatReply:
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]],
+                 history: tuple[tuple[str, str], ...] = ()) -> ChatReply:
         if not self._key:
             raise ProviderError("http")
+        messages: list[dict[str, str]] = [{"role": "system", "content": system}]
+        for prior_user, prior_assistant in history:
+            messages.append({"role": "user", "content": prior_user})
+            messages.append({"role": "assistant", "content": prior_assistant})
+        messages.append({"role": "user", "content": user})
         body: dict[str, Any] = {
             "model": self.model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "messages": messages,
             "temperature": 0.6, "max_tokens": MAX_TOKENS, "stream": False,
         }
         if tools:

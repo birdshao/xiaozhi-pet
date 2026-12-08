@@ -178,6 +178,7 @@ class VoiceTurns:
         match = match_fixed(text)
         if quiet and not (match is not None and match.kind == "local_command"
                           and match.action in QUIET_OK):
+            self._clear_chat_session(device_id)
             return reply("fixed", QUIET, "quiet_hours")
         if is_wake_only(text):
             # The board sends the wake word itself as the first utterance of a session.
@@ -195,6 +196,7 @@ class VoiceTurns:
             return self._page_answer(device_id)
         goodbye = match_goodbye(text)
         if goodbye is not None:
+            self._clear_chat_session(device_id)
             return reply("fixed", goodbye, "goodbye")
         if self.open_chat is not None:
             answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
@@ -205,6 +207,10 @@ class VoiceTurns:
         if social is not None:
             return reply("fixed", social[1], social[0])
         return reply("fallback", FALLBACK, "no_match")
+
+    def _clear_chat_session(self, device_id: str) -> None:
+        if self.open_chat is not None and hasattr(self.open_chat, "clear_session"):
+            self.open_chat.clear_session(device_id)
 
     def _current_page(self, device_id: str) -> str | None:
         """The approved text of the page the child is looking at, if any (§6.3)."""

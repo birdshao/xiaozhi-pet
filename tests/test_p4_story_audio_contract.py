@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 
 from scripts.p4_audio_queue_patch import (
-    patch_audio_h, patch_audio_cc, patch_application_cc,
+    patch_audio_h, patch_audio_cc, patch_application_cc, patch_afe_engine_cc,
 )
 from scripts.p1_integrate import BOARD_WORKER
 
@@ -56,20 +56,52 @@ class StoryAudioContract(unittest.TestCase):
         new=patch_application_cc(source)
         self.assertIn("state != kDeviceStateIdle",new)
         self.assertIn("audio_service_.CancelLocalStoryPcm();",new)
+        self.assertIn("EnableDeviceAec(state == kDeviceStateSpeaking",new)
         with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
             patch_application_cc(new)
+
+    def test_afe_engine_sr_aec_only_when_speaking(self):
+        source=(
+            "afe_config_init(input_format.c_str(), models_, AFE_TYPE_FD, AFE_MODE_LOW_COST);\n"
+            "    afe_config->aec_mode = AEC_MODE_FD_LOW_COST;\n"
+            "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;\n"
+            "        const bool enable_aec = (bits & kWakeWordEnabled) ||\n"
+            "                                (device_aec_enabled_.load() && (bits & kVoiceProcessingEnabled));\n"
+        )
+        new=patch_afe_engine_cc(source)
+        self.assertIn("AFE_TYPE_SR",new)
+        self.assertIn("AEC_MODE_SR_LOW_COST",new)
+        self.assertIn("AEC_NLP_LEVEL_NORMAL",new)
+        self.assertIn("device_aec_enabled_.load() &&",new)
+        with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
+            patch_afe_engine_cc(new)
 
     def test_manual_chat_toggle_plays_listening_popup(self):
         source=(
             "bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }\n"
+            "protocol_->OnIncomingAudio([this](std::unique_ptr<AudioStreamPacket> packet) {\n"
+            "        if (GetDeviceState() == kDeviceStateSpeaking) {\n"
+            "            audio_service_.PushPacketToDecodeQueue(std::move(packet));\n"
+            "        }\n"
+            "});\n"
             "void Application::HandleToggleChatEvent() {\n"
             "    if (state == kDeviceStateIdle) {\n"
             "        ListeningMode mode = GetDefaultListeningMode();\n"
+            "    } else if (state == kDeviceStateSpeaking) {\n"
+            "        AbortSpeaking(kAbortReasonNone);\n"
+            "    } else if (state == kDeviceStateListening) {\n"
+            "        protocol_->CloseAudioChannel();\n"
             "    }\n"
+            "}\n"
+            "void Application::AbortSpeaking(AbortReason reason) {\n"
+            "    ESP_LOGI(TAG, \"Abort speaking\");\n"
+            "    aborted_ = true;\n"
             "}\n"
         )
         new=patch_application_cc(source)
-        self.assertIn("play_popup_on_listening_ = true;",new)
+        self.assertEqual(new.count("play_popup_on_listening_ = true;"),2)
+        self.assertIn("audio_service_.ResetDecoder();",new)
+        self.assertIn("GetDeviceState() == kDeviceStateSpeaking && !aborted_",new)
         with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
             patch_application_cc(new)
 

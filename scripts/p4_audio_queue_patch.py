@@ -121,6 +121,9 @@ def patch_application_cc(source: str) -> str:
     // task remains the only path that writes to the ES8311 codec.
     if (changed && state != kDeviceStateIdle)
         audio_service_.CancelLocalStoryPcm();
+    if (changed)
+        audio_service_.EnableDeviceAec(state == kDeviceStateSpeaking ||
+                                       state == kDeviceStateNotifying);
     return changed;
 }""",
         "Application voice preemption")
@@ -132,4 +135,56 @@ def patch_application_cc(source: str) -> str:
             "        play_popup_on_listening_ = true;\n"
             "        ListeningMode mode = GetDefaultListeningMode();",
             "Application manual chat listening popup")
+        if "    } else if (state == kDeviceStateSpeaking) {\n        AbortSpeaking(kAbortReasonNone);\n    } else if (state == kDeviceStateListening) {\n        protocol_->CloseAudioChannel();" in source:
+            source = once(source,
+                "    } else if (state == kDeviceStateSpeaking) {\n"
+                "        AbortSpeaking(kAbortReasonNone);\n"
+                "    } else if (state == kDeviceStateListening) {\n"
+                "        protocol_->CloseAudioChannel();",
+                "    } else if (state == kDeviceStateSpeaking) {\n"
+                "        play_popup_on_listening_ = true;\n"
+                "        AbortSpeaking(kAbortReasonNone);\n"
+                "    } else if (state == kDeviceStateListening) {\n"
+                "        protocol_->CloseAudioChannel();",
+                "Application manual barge-in listening popup")
+    if "void Application::AbortSpeaking(AbortReason reason)" in source:
+        source = once(source,
+            "void Application::AbortSpeaking(AbortReason reason) {\n"
+            "    ESP_LOGI(TAG, \"Abort speaking\");\n"
+            "    aborted_ = true;",
+            "void Application::AbortSpeaking(AbortReason reason) {\n"
+            "    ESP_LOGI(TAG, \"Abort speaking\");\n"
+            "    aborted_ = true;\n"
+            "    audio_service_.ResetDecoder();",
+            "Application abort flushes playback queue")
+    if "protocol_->OnIncomingAudio(" in source:
+        source = once(source,
+            "        if (GetDeviceState() == kDeviceStateSpeaking) {\n"
+            "            audio_service_.PushPacketToDecodeQueue(std::move(packet));",
+            "        if (GetDeviceState() == kDeviceStateSpeaking && !aborted_) {\n"
+            "            audio_service_.PushPacketToDecodeQueue(std::move(packet));",
+            "Application drop downlink audio after abort")
+    return source
+
+
+def patch_afe_engine_cc(source: str) -> str:
+    """Use speech-recognition AEC (AFE_TYPE_SR / AEC_MODE_SR_LOW_COST) and gate
+    AEC on device_aec_enabled_ so idle/listening mic audio stays 100% raw."""
+    source = once(source,
+        "afe_config_init(input_format.c_str(), models_, AFE_TYPE_FD, AFE_MODE_LOW_COST);",
+        "afe_config_init(input_format.c_str(), models_, AFE_TYPE_SR, AFE_MODE_LOW_COST);",
+        "AfeAudioEngine SR AFE type")
+    source = once(source,
+        "    afe_config->aec_mode = AEC_MODE_FD_LOW_COST;\n"
+        "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;",
+        "    afe_config->aec_mode = AEC_MODE_SR_LOW_COST;\n"
+        "    afe_config->aec_filter_length = 5;\n"
+        "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_NORMAL;",
+        "AfeAudioEngine SR AEC config")
+    source = once(source,
+        "        const bool enable_aec = (bits & kWakeWordEnabled) ||\n"
+        "                                (device_aec_enabled_.load() && (bits & kVoiceProcessingEnabled));",
+        "        const bool enable_aec = device_aec_enabled_.load() &&\n"
+        "                                ((bits & kWakeWordEnabled) || (bits & kVoiceProcessingEnabled));",
+        "AfeAudioEngine speaking-only AEC gate")
     return source
