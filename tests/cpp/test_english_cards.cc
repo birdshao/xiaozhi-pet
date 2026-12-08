@@ -465,6 +465,349 @@ void TestAllOfflineFlashcardsRenderCleanly() {
     }
 }
 
+void WriteLegacyProgressV1(const fs::path& dir, const char magic[4], const char* slug,
+                           uint8_t last_unit, uint32_t mask) {
+    std::vector<uint8_t> buf(8u + 32u + 4u, 0);
+    std::memcpy(buf.data(), magic, 4);
+    buf[4] = 1;
+    buf[5] = 0;
+    buf[6] = 1;
+    buf[7] = 0;
+    std::memcpy(buf.data() + 8, slug, std::strlen(slug));
+    buf[8 + 24] = last_unit;
+    buf[8 + 28] = static_cast<uint8_t>(mask & 0xFF);
+    buf[8 + 29] = static_cast<uint8_t>((mask >> 8) & 0xFF);
+    buf[8 + 30] = static_cast<uint8_t>((mask >> 16) & 0xFF);
+    buf[8 + 31] = static_cast<uint8_t>((mask >> 24) & 0xFF);
+    const uint32_t crc = EnglishPackCrc32(buf.data(), buf.size() - 4);
+    buf[40] = static_cast<uint8_t>(crc & 0xFF);
+    buf[41] = static_cast<uint8_t>((crc >> 8) & 0xFF);
+    buf[42] = static_cast<uint8_t>((crc >> 16) & 0xFF);
+    buf[43] = static_cast<uint8_t>((crc >> 24) & 0xFF);
+    FILE* f = std::fopen((dir / "progress.dat").string().c_str(), "wb");
+    assert(f && std::fwrite(buf.data(), 1, buf.size(), f) == buf.size());
+    std::fclose(f);
+}
+
+void TestProgressV1CompatAndEpg2RoundTrip() {
+    const fs::path tmp_dir = fs::temp_directory_path() / "xiaozhi_test_epg2_progress";
+    std::error_code ec;
+    fs::remove_all(tmp_dir, ec);
+    fs::create_directories(tmp_dir, ec);
+
+    // 1. Legacy KEPR v1 file loads cleanly.
+    WriteLegacyProgressV1(tmp_dir, "KEPR", "animals", 2, 0x05u);
+    EnglishProgressStore store;
+    assert(store.Load(tmp_dir.string().c_str()));
+    assert(store.LastUnit("animals") == 2 && store.CompletedMask("animals") == 0x05u);
+    assert(store.ReviewWordCount() == 0);
+
+    // 2. Legacy EPG1 v1 file loads cleanly.
+    WriteLegacyProgressV1(tmp_dir, "EPG1", "food", 1, 0x03u);
+    assert(store.Load(tmp_dir.string().c_str()));
+    assert(store.LastUnit("food") == 1 && store.CompletedMask("food") == 0x03u);
+    assert(store.ReviewWordCount() == 0);
+
+    // 3. Record studied & mistakes, verify priority ordering & filtering, save EPG2 & reload.
+    store.RecordStudied("animals", 2);
+    store.RecordStudied("food", 4);
+    store.RecordMistake("animals", 7);
+    store.RecordMistake("food", 1);
+    store.RecordMistake("food", 1);  // mistake_count == 2 (highest priority)
+    store.RecordMistake("missing_slug", 0);  // filtered out by CollectReviewWords
+    store.RecordMistake("animals", 99);      // out of bounds for 20-word deck
+
+    assert(store.MistakeCount("food", 1) == 2);
+    assert(store.MistakeCount("animals", 7) == 1);
+    assert(store.ReviewWordCount() == 6);
+    assert(store.Save(tmp_dir.string().c_str()));
+
+    // Verify file header magic is EPG2 v2.
+    {
+        FILE* f = std::fopen((tmp_dir / "progress.dat").string().c_str(), "rb");
+        assert(f != nullptr);
+        uint8_t hdr[8]{};
+        assert(std::fread(hdr, 1, sizeof(hdr), f) == sizeof(hdr));
+        std::fclose(f);
+        assert(std::memcmp(hdr, "EPG2", 4) == 0);
+        assert(KepReadLe16(hdr + 4) == 2);
+    }
+
+    EnglishProgressStore reloaded;
+    assert(reloaded.Load(tmp_dir.string().c_str()));
+    assert(reloaded.LastUnit("food") == 1 && reloaded.CompletedMask("food") == 0x03u);
+    assert(reloaded.ReviewWordCount() == 6);
+    assert(reloaded.MistakeCount("food", 1) == 2);
+    assert(reloaded.MistakeCount("animals", 7) == 1);
+
+    std::vector<EnglishDeckSummary> decks(2);
+    std::snprintf(decks[0].pack_id, sizeof(decks[0].pack_id), "01_animals");
+    std::snprintf(decks[0].slug, sizeof(decks[0].slug), "animals");
+    decks[0].word_count = 20;
+    decks[0].is_kep = true;
+    std::snprintf(decks[1].pack_id, sizeof(decks[1].pack_id), "02_food");
+    std::snprintf(decks[1].slug, sizeof(decks[1].slug), "food");
+    decks[1].word_count = 20;
+    decks[1].is_kep = true;
+
+    ReviewWordRef refs[10]{};
+    const size_t n = reloaded.CollectReviewWords(decks, refs, 10);
+    assert(n == 4);  // missing_slug and out-of-range animals#99 filtered out
+    assert(std::strcmp(refs[0].source_slug, "food") == 0 && refs[0].source_word_idx == 1 &&
+           refs[0].mistake_count == 2);
+    assert(std::strcmp(refs[1].source_slug, "animals") == 0 && refs[1].source_word_idx == 7 &&
+           refs[1].mistake_count == 1);
+    // Studied words sorted by recency (food#4 more recent than animals#2).
+    assert(std::strcmp(refs[2].source_slug, "food") == 0 && refs[2].source_word_idx == 4 &&
+           refs[2].mistake_count == 0);
+    assert(std::strcmp(refs[3].source_slug, "animals") == 0 && refs[3].source_word_idx == 2 &&
+           refs[3].mistake_count == 0);
+
+    // ResolveMistake clears mistake_count to 0.
+    reloaded.ResolveMistake("food", 1);
+    assert(reloaded.MistakeCount("food", 1) == 0);
+
+    // Tamper 1 byte -> Load must fail.
+    {
+        FILE* f = std::fopen((tmp_dir / "progress.dat").string().c_str(), "r+b");
+        assert(f != nullptr);
+        uint8_t b = 0;
+        assert(std::fseek(f, 12, SEEK_SET) == 0 && std::fread(&b, 1, 1, f) == 1);
+        b ^= 0xFF;
+        assert(std::fseek(f, 12, SEEK_SET) == 0 && std::fwrite(&b, 1, 1, f) == 1);
+        std::fclose(f);
+        EnglishProgressStore bad;
+        assert(!bad.Load(tmp_dir.string().c_str()));
+    }
+
+    fs::remove_all(tmp_dir, ec);
+}
+
+void TestDynamicReviewDeckMultiPackAndMistakeResolve() {
+    const fs::path tmp_dir = fs::temp_directory_path() / "xiaozhi_test_review_deck";
+    std::error_code ec;
+    fs::remove_all(tmp_dir, ec);
+    fs::create_directories(tmp_dir, ec);
+    {
+        auto b1 = BuildKep1(1, "animals", "Animals", 20);
+        auto b2 = BuildKep1(2, "food", "Food", 20);
+        FILE* f1 = std::fopen((tmp_dir / "01_animals.kep").string().c_str(), "wb");
+        assert(f1 && std::fwrite(b1.data(), 1, b1.size(), f1) == b1.size());
+        std::fclose(f1);
+        FILE* f2 = std::fopen((tmp_dir / "02_food.kep").string().c_str(), "wb");
+        assert(f2 && std::fwrite(b2.data(), 1, b2.size(), f2) == b2.size());
+        std::fclose(f2);
+    }
+
+    // Fewer than 3 review words -> no virtual review deck yet.
+    EnglishProgressStore prog;
+    prog.RecordMistake("animals", 3);
+    prog.RecordStudied("food", 12);
+    assert(prog.Save(tmp_dir.string().c_str()));
+    {
+        EnglishCardSession sess;
+        EnglishCardOutput out{};
+        assert(sess.StartShelf(tmp_dir.string().c_str(), &prog, 77, 1000, &out));
+        assert(sess.DeckCount() == 2 && !sess.IsReviewDeck());
+        sess.ClosePack();
+    }
+
+    // Add 2 more review words across packs (total 4, distinct art bytes 0x3F/0x40/0x3D/0x41).
+    prog.RecordMistake("food", 12);     // word_idx=12 -> art byte 0x3C + (12 & 7) = 0x40
+    prog.RecordStudied("animals", 1);   // word_idx=1  -> art byte 0x3C + 1 = 0x3D
+    prog.RecordStudied("food", 5);      // word_idx=5  -> art byte 0x3C + 5 = 0x41
+    // animals#3 has mistake_count=1 -> art byte 0x3C + 3 = 0x3F
+    assert(prog.Save(tmp_dir.string().c_str()));
+
+    EnglishCardSession sess;
+    EnglishCardOutput out{};
+    assert(sess.StartShelf(tmp_dir.string().c_str(), &prog, 77, 1000, &out));
+    assert(sess.CurrentMode() == EnglishCardSession::Mode::CategorySelect);
+    assert(sess.DeckCount() == 3);
+    assert(sess.IsReviewDeck());
+    assert(std::strcmp(sess.ActiveSlug(), "__review__") == 0);
+    assert(sess.ReviewWordCount() == 4);
+
+    // Check CategorySelect snapshot renders "今日复习" and "4W" cleanly.
+    const GameView shelf_v = sess.View();
+    assert(shelf_v.eng_snap != nullptr);
+    assert(std::strcmp(shelf_v.eng_snap->rail_cards[0].zh_fallback, "今日复习") == 0);
+    assert(std::strcmp(shelf_v.eng_snap->rail_cards[0].top_ascii, "4W") == 0);
+    assert(shelf_v.eng_snap->hero_fallback_art == static_cast<uint16_t>(MenuArt::Today));
+
+    MonoFrame frame;
+    auto check_render = [&]() {
+        SceneModel sm{};
+        sm.kind = SceneKind::Game;
+        sm.game = sess.View();
+        SceneComposer::Render(sm, frame);
+        AssertStatusBoxClean(frame);
+    };
+    check_render();
+
+    // Press -> skips UnitSelect and jumps straight to Browse over the 4 cross-pack review words.
+    out = sess.Input(GameInput::Press, 1200);
+    assert(sess.CurrentMode() == EnglishCardSession::Mode::Browse);
+    assert(sess.UnitWordCount() == 4 && sess.CardIndex() == 0);
+    assert(sess.ActivePack() != nullptr);
+    assert(std::strcmp(sess.ActivePack()->Slug(), "food") == 0);  // food#12 most recent mistake
+    assert(out.play_clip == kEngKepClipEnBase + 12);
+    {
+        EnglishCardClip clip{};
+        assert(LoadEnglishCardClip(out.play_clip, nullptr, sess.ActivePack(), &clip));
+        assert(clip.source == EnglishCardClip::Source::KepAdpcm && clip.samples == 720);
+    }
+    check_render();
+
+    // Dial through the next review word (animals#3) -> switches pack to "animals" transparently!
+    out = sess.Input(GameInput::Down, 1400);
+    assert(sess.CardIndex() == 1 && sess.ActivePack() != nullptr);
+    assert(std::strcmp(sess.ActivePack()->Slug(), "animals") == 0);
+    assert(out.play_clip == kEngKepClipEnBase + 3);
+    {
+        EnglishCardClip clip{};
+        assert(LoadEnglishCardClip(out.play_clip, nullptr, sess.ActivePack(), &clip));
+        assert(clip.source == EnglishCardClip::Source::KepAdpcm && clip.samples == 720);
+    }
+    check_render();
+
+    // Dial to Quiz entry card (index 4) and start Review Quiz (3 rounds).
+    sess.Input(GameInput::Down, 1500);
+    sess.Input(GameInput::Down, 1600);
+    out = sess.Input(GameInput::Down, 1700);
+    assert(sess.CardIndex() == 4 && out.play_clip == kEngClipQuizInvite);
+    check_render();
+
+    out = sess.Input(GameInput::Press, 1800);
+    assert(sess.CurrentMode() == EnglishCardSession::Mode::Quiz);
+    assert(sess.ActivePack() != nullptr);
+    assert(out.play_clip >= kEngKepClipQuizBase);
+    {
+        EnglishCardClip qclip{};
+        assert(LoadEnglishCardClip(out.play_clip, nullptr, sess.ActivePack(), &qclip));
+        assert(qclip.source == EnglishCardClip::Source::KepAdpcm && qclip.samples == 600);
+    }
+    check_render();
+
+    // Answer every round RIGHT on first try by matching target's art byte in the 3 option cards.
+    uint32_t now = 1900;
+    for (int r = 0; r < 3; ++r) {
+        const uint16_t target_wi = static_cast<uint16_t>(out.play_clip - kEngKepClipQuizBase);
+        const uint8_t want_art = static_cast<uint8_t>(0x3C + (target_wi & 7));
+        const char* target_slug = sess.ActivePack()->Slug();
+        const GameView qv = sess.View();
+        assert(qv.eng_snap != nullptr);
+        uint8_t answer_slot = 0;
+        bool found = false;
+        for (uint8_t s = 0; s < 3; ++s) {
+            assert(qv.eng_snap->rail_cards[s].has_art_bits);
+            if (qv.eng_snap->rail_cards[s].art_bits[0] == want_art) {
+                answer_slot = s;
+                found = true;
+                break;
+            }
+        }
+        assert(found);
+        while (sess.View().highlight < answer_slot) sess.Input(GameInput::Down, now += 50);
+        while (sess.View().highlight > answer_slot) sess.Input(GameInput::Up, now += 50);
+        const auto rout = sess.Input(GameInput::Press, now += 50);
+        assert(rout.right && rout.play_clip == kEngKepClipEnBase + target_wi);
+        // First-try right resolves mistake in progress store & persists to disk!
+        assert(prog.MistakeCount(target_slug, target_wi) == 0);
+        check_render();
+        out = sess.Tick(now += EnglishCardSession::kRightMs + 10);
+    }
+    assert(out.finished && out.quiz_completed && out.play_clip == kEngClipQuizDone);
+    assert(sess.Result().end == GameEnd::Completed && sess.Result().correct == 3);
+
+    // Reload from disk and verify resolved mistakes persisted!
+    EnglishProgressStore after;
+    assert(after.Load(tmp_dir.string().c_str()));
+    assert(after.MistakeCount("food", 12) == 0 || after.MistakeCount("animals", 3) == 0);
+
+    sess.ClosePack();
+    fs::remove_all(tmp_dir, ec);
+}
+
+void TestFollowReadCompareStateMachine() {
+    EnglishCardSession sess;
+    EnglishCardOutput out{};
+    assert(sess.Start(EnglishCategory::Animals, 2026, 1000, &out));
+    assert(!sess.FollowReadAllowed() && !sess.CanFollowRead());
+    assert(sess.FollowState() == EnglishFollowState::Idle);
+
+    // Disallowed -> BeginFollowRecord is a no-op.
+    out = sess.BeginFollowRecord(1100);
+    assert(!out.redraw && !out.stop_audio && sess.FollowState() == EnglishFollowState::Idle);
+
+    // Enable follow-read while in Browse -> CanFollowRead becomes true & snap refreshes.
+    sess.SetFollowReadAllowed(true);
+    assert(sess.FollowReadAllowed() && sess.CanFollowRead());
+    assert(sess.View().eng_snap != nullptr && sess.View().eng_snap->follow_allowed);
+
+    MonoFrame frame;
+    auto check_render = [&]() {
+        SceneModel sm{};
+        sm.kind = SceneKind::Game;
+        sm.game = sess.View();
+        SceneComposer::Render(sm, frame);
+        AssertStatusBoxClean(frame);
+    };
+    check_render();  // Idle + follow_allowed
+
+    // On Quiz entry card -> CanFollowRead is false.
+    sess.Input(GameInput::Up, 1200);
+    assert(sess.CardIndex() == kEnglishQuizCardIndex && !sess.CanFollowRead());
+    sess.Input(GameInput::Down, 1300);
+    assert(sess.CardIndex() == 0 && sess.CanFollowRead());
+
+    // BeginFollowRecord -> Recording state.
+    out = sess.BeginFollowRecord(1500);
+    assert(out.redraw && out.stop_audio && sess.FollowState() == EnglishFollowState::Recording);
+    assert(sess.View().eng_snap->follow_state == EnglishFollowState::Recording);
+    check_render();  // Recording UI
+
+    // Short recording (< 280 ms) cancels cleanly with try-again tone.
+    out = sess.EndFollowRecord(200, 1700);
+    assert(out.redraw && !out.start_follow_playback && out.tone_clip == kGameClipTryAgain);
+    assert(sess.FollowState() == EnglishFollowState::Idle);
+
+    // Valid recording (>= 280 ms) transitions to PlayingCompare & emits model clip.
+    out = sess.BeginFollowRecord(2000);
+    assert(sess.FollowState() == EnglishFollowState::Recording);
+    out = sess.EndFollowRecord(1200, 3200);
+    assert(out.redraw && out.start_follow_playback);
+    assert(out.play_clip == kEngClipEnBase + 0);
+    assert(sess.FollowState() == EnglishFollowState::PlayingCompare);
+    assert(sess.View().eng_snap->follow_state == EnglishFollowState::PlayingCompare);
+    check_render();  // PlayingCompare UI
+
+    // FinishFollowPlayback returns cleanly to Idle.
+    out = sess.FinishFollowPlayback(4000);
+    assert(out.redraw && sess.FollowState() == EnglishFollowState::Idle);
+
+    // Timeout in Tick also finishes PlayingCompare (now + recorded_ms + 4000).
+    sess.BeginFollowRecord(5000);
+    sess.EndFollowRecord(1000, 6000);
+    assert(sess.FollowState() == EnglishFollowState::PlayingCompare);
+    out = sess.Tick(6000 + 4999);
+    assert(!out.redraw && sess.FollowState() == EnglishFollowState::PlayingCompare);
+    out = sess.Tick(6000 + 5000);
+    assert(out.redraw && sess.FollowState() == EnglishFollowState::Idle);
+
+    // Any dial Input cancels active follow-read state back to Idle cleanly.
+    sess.BeginFollowRecord(12000);
+    assert(sess.FollowState() == EnglishFollowState::Recording);
+    out = sess.Input(GameInput::Down, 12200);
+    assert(sess.FollowState() == EnglishFollowState::Idle && sess.CardIndex() == 1);
+
+    // Interrupt cancels active follow-read cleanly.
+    sess.BeginFollowRecord(13000);
+    assert(sess.FollowState() == EnglishFollowState::Recording);
+    sess.Interrupt();
+    assert(sess.FollowState() == EnglishFollowState::Idle && !sess.Active());
+}
+
 }  // namespace
 
 int main() {
@@ -474,6 +817,9 @@ int main() {
     TestKepPackShelfUnitsProgressAndAdpcm();
     TestAudioPackAndOfflineSynth();
     TestAllOfflineFlashcardsRenderCleanly();
-    std::cout << "PASS: 500-word KEP1 English flashcards, IMA ADPCM, 4-mode units, progress & render\n";
+    TestProgressV1CompatAndEpg2RoundTrip();
+    TestDynamicReviewDeckMultiPackAndMistakeResolve();
+    TestFollowReadCompareStateMachine();
+    std::cout << "PASS: 500-word KEP1 English flashcards, EPG2 review loop, follow-read compare & render\n";
     return 0;
 }

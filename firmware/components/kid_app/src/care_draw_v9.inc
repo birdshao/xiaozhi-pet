@@ -29,27 +29,22 @@ void EachSpot(uint16_t mask, uint8_t skip, Draw draw) {
 // Bath: a splash of mud per spot still on the face, each with a white knockout halo
 // so mud stays crisp even when overlapping dark ear/forehead stripes.
 void MudSpots(MonoFrame& f, const CareView& c, int hx, int hy) {
+    auto draw_smudge = [&](int x, int y, int rx, int ry) {
+        FillEllipse(f, x, y, rx + 2, ry + 2, false);
+        Shade(f, x, y, rx, ry, 2);
+        Ring(f, x, y, rx, ry, 2);
+        Disk(f, x + rx - 1, y - ry + 2, 3);
+        Disk(f, x - rx + 2, y + ry - 1, 2);
+    };
     if (!c.variant) {
         static const int kClassicSpots[3][2] = {{-58, -32}, {62, 6}, {42, 46}};
         for (uint8_t i = c.progress; i < 3; ++i) {
-            const int x = hx + kClassicSpots[i][0], y = hy + kClassicSpots[i][1];
-            Disk(f, x, y, 13, false);
-            Disk(f, x + 10, y - 6, 7, false);
-            Disk(f, x, y, 10);
-            Disk(f, x + 10, y - 6, 4);
-            Disk(f, x - 3, y - 3, 2, false);
+            draw_smudge(hx + kClassicSpots[i][0], hy + kClassicSpots[i][1], 11, 7);
         }
         return;
     }
     EachSpot(c.variant, c.progress, [&](uint8_t i) {
-        const int x = hx + kMudSpots[i][0], y = hy + kMudSpots[i][1];
-        Disk(f, x, y, 14, false);
-        Disk(f, x + 11, y - 7, 8, false);
-        Disk(f, x - 9, y + 9, 7, false);
-        Disk(f, x, y, 11);
-        Disk(f, x + 11, y - 7, 5);
-        Disk(f, x - 9, y + 9, 4);
-        Disk(f, x - 3, y - 3, 2, false);
+        draw_smudge(hx + kMudSpots[i][0], hy + kMudSpots[i][1], 12, 8);
     });
 }
 
@@ -75,36 +70,61 @@ void DrawBathTubScene(MonoFrame& f, const CareView& c) {
     Shade(f, kTubCx, 368, 210, 13, 4);
     Ring(f, kTubCx, 368, 210, 13, 2);
 
-    // 2. Raised cheer arms behind the head once clean (strictly above kGameRailTop).
+    // 2. Raised plush cheer arms behind the head once clean (strictly above kGameRailTop).
     if (happy) {
         for (int side : {-1, 1}) {
-            Stroke(f, kHx + side * 48, 232, kHx + side * 112, 166, 22);
-            Stroke(f, kHx + side * 48, 232, kHx + side * 112, 166, 12, false);
+            DrawPlushCurve(f, kHx + side * 44, 226,
+                           kHx + side * 96, 202,
+                           kHx + side * 116, 160,
+                           11, 12, 6);
         }
     }
 
-    // 3. TuanTuan's shoulders & head nestled inside the tub.
-    Blob(f, kHx, 236, 74, 34, 6);
-    Shade(f, kHx, 242, 36, 18, 3);
+    // 3. Rounded plush shoulders/upper chest & head nestled inside the foam tub.
+    constexpr int kChestY = 222, kChestRx = 50, kChestRy = 22;
+    constexpr int kShY = 244, kShRx = 72, kShRy = 24, kTorsoW = 6;
+    FillEllipse(f, kHx, kChestY, kChestRx + kTorsoW, kChestRy + kTorsoW, true);
+    FillEllipse(f, kHx, kShY, kShRx + kTorsoW, kShRy + kTorsoW, true);
+    FillTriangle(f, kHx - kChestRx - kTorsoW, kChestY, kHx + kChestRx + kTorsoW, kChestY,
+                 kHx - kShRx - kTorsoW, kShY, true);
+    FillTriangle(f, kHx + kChestRx + kTorsoW, kChestY, kHx + kShRx + kTorsoW, kShY,
+                 kHx - kShRx - kTorsoW, kShY, true);
+    FillEllipse(f, kHx, kChestY, kChestRx, kChestRy, false);
+    FillEllipse(f, kHx, kShY, kShRx, kShRy, false);
+    FillTriangle(f, kHx - kChestRx, kChestY, kHx + kChestRx, kChestY,
+                 kHx - kShRx, kShY, false);
+    FillTriangle(f, kHx + kChestRx, kChestY, kHx + kShRx, kShY,
+                 kHx - kShRx, kShY, false);
+    Shade(f, kHx, 240, 34, 14, 3);
     CatHead(f, kHx, kHy, kScale, emotion, eyes);
     Accessories(f, c.worn, 0, kHx, kHy, kScale, /*neck=*/false);
+    // Subtle curved collar & tiny round bell peeking above the foam rim.
+    if (c.worn[kSlotNeck] == 0) {
+        Arc(f, kHx, kHy + 56, 38, 22, 28, 152, 4);
+        Disk(f, kHx, kHy + 82, 10, false);
+        Ring(f, kHx, kHy + 82, 8, 8, 3);
+        Disk(f, kHx, kHy + 84, 2);
+    }
 
     if (!happy && c.phase == 0) {
         MudSpots(f, c, kHx, kHy);
     }
 
-    // 4. Rich foam cloud brimming along the tub rim + floating rubber ducky.
+    // 4. Rich billowing foam cloud along the tub rim + floating rubber ducky.
     static const int kFoam[][3] = {
         {198, 246, 22}, {232, 238, 26}, {270, 242, 24}, {312, 246, 22},
         {356, 244, 25}, {398, 240, 27}, {438, 238, 24}, {482, 242, 24}, {514, 248, 20},
+        {214, 226, 13}, {252, 224, 15}, {418, 222, 15}, {502, 228, 13},
     };
     for (const auto& fm : kFoam) Disk(f, fm[0], fm[1], fm[2] + 4);
     for (const auto& fm : kFoam) Disk(f, fm[0], fm[1], fm[2], false);
 
     // Mini rubber ducky companion lifted cleanly above the foam rim with white base halo.
     constexpr int kDx = 472, kDy = 213;
-    FillEllipse(f, kDx - 4, kDy + 14, 25, 17, false);
+    FillEllipse(f, kDx - 4, kDy + 14, 26, 17, false);
+    FillTriangle(f, kDx - 20, kDy + 7, kDx - 31, kDy + 2, kDx - 18, kDy + 16);
     Blob(f, kDx - 4, kDy + 14, 22, 14, 4);
+    Arc(f, kDx - 5, kDy + 15, 11, 6, 15, 165, 3);
     Blob(f, kDx + 10, kDy - 4, 13, 13, 4);
     FillTriangle(f, kDx + 20, kDy - 7, kDx + 32, kDy - 3, kDx + 20, kDy + 1);
     Disk(f, kDx + 13, kDy - 7, 3);
@@ -119,7 +139,7 @@ void DrawBathTubScene(MonoFrame& f, const CareView& c) {
     RoundRectRing(f, kTubCx - 190, 246, 380, 24, 12, 6);
     for (int side : {-1, 1}) Blob(f, kTubCx + side * 120, 354, 22, 11, 5);
 
-    // 6. TuanTuan's paws: gripping the tub rim or cheering up (y <= 272 < 296).
+    // 6. TuanTuan's plush arms & paws: resting on the tub rim or cheering up (y <= 274 < 296).
     DrawZhText(f, 26, 56,
                happy          ? "洗得干净香喷喷"
                : c.phase == 1 ? "翻面朝下冲干净"
@@ -127,17 +147,25 @@ void DrawBathTubScene(MonoFrame& f, const CareView& c) {
                true, 1, ZhSize::Large);
     if (happy) {
         for (int side : {-1, 1}) {
-            DrawCutePaw(f, kHx + side * 114, 162, 19, 21, 5, /*pads_top=*/true);
+            FillEllipse(f, kHx + side * 118, 156, 22, 24, false);
+            DrawCutePaw(f, kHx + side * 118, 156, 20, 22, 5, /*pads_top=*/true);
         }
         Hearts(f, c.hearts, 580, 74);
         Sparkle(f, 204, 92, 16);
         Sparkle(f, 474, 88, 14);
         Sparkle(f, 574, 156, 12);
+        // Clean glistening droplet accents around the ducky & foam.
+        DrawSoapBubble(f, 232, 198, 10, 3);
+        DrawSoapBubble(f, 526, 192, 9, 3);
         return;
     }
 
     for (int side : {-1, 1}) {
-        DrawCutePaw(f, kHx + side * 62, 256, 20, 13, 5, /*pads_top=*/false);
+        DrawPlushCurve(f, kHx + side * 46, 234,
+                       kHx + side * 66, 238,
+                       kHx + side * 64, 254,
+                       9, 9, 5, /*knockout_start=*/true);
+        DrawCutePaw(f, kHx + side * 64, 256, 21, 14, 5, /*pads_top=*/false);
     }
 
     // 7. Phase-specific interactive bath cues (strictly 46 <= y <= 248 < 296).
@@ -231,19 +259,18 @@ void GrowthBehind(MonoFrame& f, uint8_t stage, int cx, int cy) {
         FillTriangle(f, cx + side * 118, cy - 10, tx, ty, cx + side * 22, cy - 84);
         Disk(f, tx, ty + 3, 6);
     }
-    // Smoothly fuller continuous tail contour (no bumpy blobs or dashed aura).
-    const int tail_outer = 24 + 4 * stage;
-    const int tail_inner = tail_outer - 12;
-    Arc(f, cx + 102, cy + 146, 58, 46, -58, 92, tail_outer);
-    Arc(f, cx + 102, cy + 146, 58, 46, -54, 88, tail_inner, false);
-    // Stage 2+: soft white-filled fluffy shoulder tufts with clean white knockout halo
-    // so the right tuft never merges into the curved tail contour.
+    // Smoothly fuller plush left tail contour matching SittingCat (strictly x >= 248).
+    DrawPlushCurve(f, cx - 76, cy + 174,
+                   cx - 128, cy + 170,
+                   cx - 120, cy + 112 - stage * 4,
+                   10 + stage, 15 + stage * 2, 6, /*knockout_start=*/false, /*tabby_tip=*/true);
+    // Stage 2+: soft white-filled fluffy flank tufts tucked neatly on the A-line torso.
     if (stage >= 2) {
         for (int side : {-1, 1}) {
-            FillEllipse(f, cx + side * 98, cy + 124, 21, 17, false);
-            FillEllipse(f, cx + side * 92, cy + 146, 19, 16, false);
-            Blob(f, cx + side * 98, cy + 124, 17, 13, 5);
-            Blob(f, cx + side * 92, cy + 146, 15, 12, 5);
+            FillEllipse(f, cx + side * 86, cy + 126, 18, 14, false);
+            FillEllipse(f, cx + side * 94, cy + 150, 17, 14, false);
+            Blob(f, cx + side * 86, cy + 126, 14, 11, 5);
+            Blob(f, cx + side * 94, cy + 150, 13, 11, 5);
         }
     }
 }

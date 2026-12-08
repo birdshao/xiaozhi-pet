@@ -21,6 +21,7 @@ GameView SongGameView(const SongView& view) {
     g.sd = view.timer_minutes == 10 ? 1 : view.timer_minutes == 20 ? 2 : view.timer_minutes == 30 ? 3 : 0;
     g.highlight = view.selected;
     g.option_count = view.count;
+    g.round = view.title_code;
     return g;
 }
 

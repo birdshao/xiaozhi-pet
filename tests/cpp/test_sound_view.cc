@@ -115,7 +115,28 @@ int main() {
     planner.Completed(GameModel(parrot[0]), RefreshMode::Full, true);
     assert(planner.Plan(GameModel(parrot[1])) == RefreshMode::Partial);
 
-    // Songs: list cursor, timer choice, sway steps, no-songs picture.
+    // Songs: title_code capsule rendering, list cursor, timer choice, sway steps, no-songs picture.
+    {
+        SongView v0{}, v1{}, v2{};
+        v0.phase = SongPhase::List;
+        v0.count = 3;
+        v0.selected = 0;
+        v0.kind = SongKind::Lullaby;
+        v0.title_code = 5;
+        v1 = v0;
+        v1.kind = SongKind::Song;
+        v1.selected = 1;
+        v1.title_code = 2;
+        v2 = v1;
+        v2.selected = 2;
+        v2.title_code = 1;
+        const GameView g0 = SongGameView(v0), g1 = SongGameView(v1), g2 = SongGameView(v2);
+        assert(g0.round == 5 && g1.round == 2 && g2.round == 1);
+        assert(Diff(g0, g1) > 100 && Diff(g1, g2) > 100 && Diff(g0, g2) > 100);
+        CleanCorners(g0);
+        CleanCorners(g1);
+        CleanCorners(g2);
+    }
     SongView list;
     list.phase = SongPhase::List;
     list.count = 4;

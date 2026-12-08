@@ -17,13 +17,14 @@ constexpr Entry kCommands[] = {
     {"TELL_JOKE", VoiceCommand::TellJoke},
     {"START_BRUSH", VoiceCommand::StartBrush},     {"START_WASH", VoiceCommand::StartWash},
     {"PAGE_PREV", VoiceCommand::PagePrev},         {"PET_FEED", VoiceCommand::PetFeed},
-    {"PET_GROOM", VoiceCommand::PetGroom},         {"GO_HOME", VoiceCommand::GoHome}};
+    {"PET_GROOM", VoiceCommand::PetGroom},         {"GO_HOME", VoiceCommand::GoHome},
+    {"OPEN_ENGLISH", VoiceCommand::OpenEnglish}};
 
 // self.pet.request whitelist = intent.py ACTIONS (contract-tested).
 constexpr const char* kRequestActions[] = {
     "SLEEP_REQUEST", "PAGE_NEXT", "PAGE_PREV", "OPEN_READER", "OPEN_GAME",
     "PET_FEED", "PET_GROOM", "GO_HOME", "ASK_NEEDS", "PLAY_SONG",
-    "TELL_JOKE", "START_BRUSH", "START_WASH"};
+    "TELL_JOKE", "START_BRUSH", "START_WASH", "OPEN_ENGLISH"};
 static_assert(sizeof(kRequestActions) / sizeof(kRequestActions[0]) == kVoiceRequestActionCount,
               "self.pet.request whitelist size");
 
@@ -136,6 +137,7 @@ const char* VoiceProposalName(VoiceProposal proposal) {
         case VoiceProposal::StartWash: return "start_wash";
         case VoiceProposal::CareFeed: return "care_feed";
         case VoiceProposal::Groom: return "groom";
+        case VoiceProposal::OpenEnglish: return "open_english";
     }
     return "none";
 }
@@ -218,6 +220,12 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
             return Screen(VoiceProposal::OpenGame, c);
+        case VoiceCommand::OpenEnglish:
+            if (c.scene == VoiceScene::Game || c.scene == VoiceScene::Reader)
+                return Refused(VoiceHint::Busy, "busy");
+            if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
+            if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
+            return Screen(VoiceProposal::OpenEnglish, c);
         case VoiceCommand::PlaySong: {
             if (!at_home) return Refused(VoiceHint::Busy, "busy");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");

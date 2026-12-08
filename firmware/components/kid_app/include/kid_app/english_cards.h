@@ -122,6 +122,12 @@ enum class EnglishViewMode : uint8_t {
     Quiz = 3,
 };
 
+enum class EnglishFollowState : uint8_t {
+    Idle = 0,
+    Recording = 1,
+    PlayingCompare = 2,
+};
+
 struct EngAudioSlice {
     uint32_t offset = 0;
     uint32_t bytes = 0;
@@ -463,6 +469,8 @@ struct EnglishVisualSnap {
     bool has_word_zh_bits = false;
     bool is_quiz_card = false;
     bool zh_active = false;
+    bool follow_allowed = false;
+    EnglishFollowState follow_state = EnglishFollowState::Idle;
     uint16_t hero_fallback_art = 0;
     uint16_t title_zh_w = 0;
     uint16_t word_zh_w = 0;
@@ -499,7 +507,17 @@ struct EnglishDeckSummary {
     uint8_t title_zh_bits[kKepTitleZhBytes]{};
     uint8_t cover_card_bits[kKepCardBytes]{};
     bool is_kep = false;
+    bool is_review_deck = false;
+    uint16_t fallback_art = 0;
     EnglishCategory fallback_cat = EnglishCategory::Animals;
+};
+
+struct ReviewWordRef {
+    uint8_t source_deck_idx = 0;
+    char source_file[80]{};
+    char source_slug[24]{};
+    uint16_t source_word_idx = 0;
+    uint8_t mistake_count = 0;
 };
 
 class EnglishPackReader {
@@ -555,11 +573,19 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out);
 class EnglishProgressStore {
 public:
     static constexpr size_t kMaxSlugs = 32;
+    static constexpr size_t kMaxReviewWords = 32;
 
     struct Entry {
         char slug[24]{};
         uint8_t last_unit = 0;
         uint32_t completed_mask = 0;
+    };
+
+    struct ReviewEntry {
+        char slug[24]{};
+        uint16_t word_idx = 0;
+        uint8_t mistake_count = 0;
+        uint8_t rank = 0;  // bumped on study/mistake for recency
     };
 
     bool Load(const char* dir);
@@ -572,12 +598,25 @@ public:
     void SetLastUnit(const char* slug, uint8_t unit);
     void MarkUnitCompleted(const char* slug, uint8_t unit, uint8_t unit_count);
 
+    void RecordStudied(const char* slug, uint16_t word_idx);
+    void RecordMistake(const char* slug, uint16_t word_idx);
+    void ResolveMistake(const char* slug, uint16_t word_idx);
+    uint8_t MistakeCount(const char* slug, uint16_t word_idx) const;
+    size_t ReviewWordCount() const { return review_count_; }
+    size_t CollectReviewWords(const std::vector<EnglishDeckSummary>& decks, ReviewWordRef* out,
+                              size_t max_out) const;
+
 private:
     int FindIndex(const char* slug) const;
     int EnsureIndex(const char* slug);
+    int FindReviewIndex(const char* slug, uint16_t word_idx) const;
+    int EnsureReviewIndex(const char* slug, uint16_t word_idx, bool allow_evict_mistake);
+    void TouchReviewRank(int idx);
 
     std::array<Entry, kMaxSlugs> entries_{};
     size_t count_ = 0;
+    std::array<ReviewEntry, kMaxReviewWords> review_entries_{};
+    size_t review_count_ = 0;
 };
 
 // ---- Unified Audio Clip Handle (KEP1 IMA-ADPCM / KEP1 PCM16 / KPS1 / Synth) ----
@@ -625,6 +664,7 @@ struct EnglishCardOutput {
     bool right = false;         // Correct answer in quiz mode
     bool quiz_completed = false;// Finished the 3-round unit quiz
     bool finished = false;      // Session over (return to Play menu or Home)
+    bool start_follow_playback = false;  // Play recorded child audio then play_clip model
 };
 
 class EnglishCardSession {
@@ -658,6 +698,14 @@ public:
     EnglishCardOutput Tick(uint32_t now_ms);
     void Interrupt();
 
+    void SetFollowReadAllowed(bool allowed);
+    bool FollowReadAllowed() const { return follow_allowed_; }
+    bool CanFollowRead() const;
+    EnglishFollowState FollowState() const { return follow_state_; }
+    EnglishCardOutput BeginFollowRecord(uint32_t now_ms);
+    EnglishCardOutput EndFollowRecord(uint32_t recorded_ms, uint32_t now_ms);
+    EnglishCardOutput FinishFollowPlayback(uint32_t now_ms);
+
     bool Active() const {
         return mode_ == Mode::CategorySelect || mode_ == Mode::UnitSelect ||
                mode_ == Mode::Browse || mode_ == Mode::Quiz;
@@ -665,6 +713,8 @@ public:
     Mode CurrentMode() const { return mode_; }
     EnglishCategory Category() const { return category_; }
     const char* ActiveSlug() const;
+    bool IsReviewDeck() const;
+    size_t ReviewWordCount() const { return review_words_.size(); }
     uint8_t DeckCount() const { return static_cast<uint8_t>(decks_.size()); }
     uint8_t DeckIndex() const { return deck_idx_; }
     uint8_t UnitIndex() const { return unit_idx_; }
@@ -691,7 +741,10 @@ private:
     }
     uint32_t NextRng();
     void EnsureSnapRing();
+    bool OpenPackFile(const char* pack_id);
     bool OpenDeckPack(uint8_t deck_idx);
+    bool EnsureWordPackOpen(uint8_t unit_local_idx);
+    void FlushProgress();
     void EnterCategorySelect(uint32_t now_ms, EnglishCardOutput* out);
     void EnterUnitSelect(uint32_t now_ms, EnglishCardOutput* out);
     void EnterBrowseUnit(uint8_t unit_idx, uint32_t now_ms, EnglishCardOutput* out);
@@ -700,6 +753,7 @@ private:
     void Finish(GameEnd end, EnglishCardOutput* out);
     void PublishSnap();
 
+    const char* ActiveWordSlug(uint8_t unit_local_idx) const;
     uint16_t ActiveWordIndex(uint8_t unit_local_idx) const;
     uint16_t WordEnClipId(uint8_t unit_local_idx) const;
     uint16_t WordZhClipId(uint8_t unit_local_idx) const;
@@ -713,7 +767,9 @@ private:
     char english_dir_[160]{};
     EnglishProgressStore* progress_ = nullptr;
     EnglishProgressStore local_progress_{};
+    bool progress_dirty_ = false;
     std::vector<EnglishDeckSummary> decks_;
+    std::vector<ReviewWordRef> review_words_;
     uint8_t deck_idx_ = 0;
     uint8_t unit_idx_ = 0;
     uint8_t unit_count_ = 1;
@@ -721,17 +777,22 @@ private:
     std::unique_ptr<SoundPackFilePort> open_file_;
     std::unique_ptr<EnglishPackReader> open_pack_;
     int opened_deck_idx_ = -1;
+    char opened_file_name_[80]{};
     bool intro_pending_ = false;
     uint32_t intro_due_ms_ = 0;
 
-    // Browse state
+    // Browse & Follow-Read state
     uint8_t card_index_ = 0;  // 0..unit_words_-1 word cards, unit_words_ = Quiz entry card
     bool zh_shown_ = false;
+    bool follow_allowed_ = false;
+    EnglishFollowState follow_state_ = EnglishFollowState::Idle;
+    uint32_t follow_until_ms_ = 0;
     uint32_t rng_ = 1;
     uint32_t last_input_ms_ = 0;
 
     // Quiz state
     std::array<QuizRound, kQuizRounds> quiz_rounds_{};
+    uint8_t quiz_round_count_ = kQuizRounds;
     uint8_t quiz_round_idx_ = 0;
     QuizPhase quiz_phase_ = QuizPhase::Asking;
     GameFeedback quiz_feedback_ = GameFeedback::None;

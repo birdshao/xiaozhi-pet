@@ -87,6 +87,7 @@ enum class SongPhase : uint8_t { Idle, NoSongs, List, Timer, Loading, Playing };
 enum class SongMissing : uint8_t { None, NoCard, NoSongs };
 enum class SongHint : uint8_t { None, Quiet, LowBattery, Busy };
 const char* SongHintName(SongHint hint);
+uint8_t SongTitleCodeForStem(const char* stem);
 
 struct SongContext {
     bool quiet_hours = false;
@@ -114,6 +115,7 @@ struct SongView {
     uint8_t timer_minutes = 0; // 0 = none (songs); 10 / 20 / 30 for a lullaby
     uint8_t sway = 0;          // 0..3: TuanTuan leans left, centre, right, centre
     uint16_t minutes_left = 0; // lullaby timer
+    uint8_t title_code = 0;    // 0 = none, 1..10 = built-in melody, 11 = card song, 12 = card lullaby
 };
 
 class SongPlayer {

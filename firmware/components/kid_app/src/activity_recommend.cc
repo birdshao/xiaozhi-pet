@@ -58,8 +58,8 @@ Pool BuildPool(ActivityCategory page, const RecommendInput& in) {
 }  // namespace
 
 Recommendation RecommendToday(const RecommendInput& in) {
-    constexpr ActivityCategory kDefault[3] = {ActivityCategory::Brain, ActivityCategory::Move,
-                                              ActivityCategory::Sound};
+    constexpr ActivityCategory kDefault[4] = {ActivityCategory::Brain, ActivityCategory::Move,
+                                              ActivityCategory::Sound, ActivityCategory::English};
     ActivityCategory order[3] = {};
     size_t pages = 0;
     bool sequential = true;  // one page fills the slots; false: one from each in turn
@@ -71,7 +71,7 @@ Recommendation RecommendToday(const RecommendInput& in) {
         order[pages++] = ActivityCategory::Sound;
     } else {
         sequential = false;
-        for (size_t i = 0; i < 3; ++i) order[pages++] = kDefault[(i + in.day % 3) % 3];
+        for (size_t i = 0; i < 3; ++i) order[pages++] = kDefault[(i + in.day % 4) % 4];
     }
     Pool pools[3];
     for (size_t i = 0; i < pages; ++i) pools[i] = BuildPool(order[i], in);
@@ -108,6 +108,12 @@ GameChoice GameChoiceOfMemoryId(uint16_t id) {
         case 42: return GameChoice::SoundMusic;
         case 43: return GameChoice::SoundHome;
         case 44: return GameChoice::RhythmBand;
+        case 70: return GameChoice::EngAnimals;
+        case 71: return GameChoice::EngFood;
+        case 72: return GameChoice::EngVehicles;
+        case 73: return GameChoice::EngDaily;
+        case 74: return GameChoice::EngNature;
+        case 75: return GameChoice::EngNumShape;
         default: break;
     }
     size_t n = 0;

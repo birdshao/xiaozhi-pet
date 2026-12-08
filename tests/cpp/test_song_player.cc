@@ -416,6 +416,37 @@ int main() {
         assert(q.View(0).phase == SongPhase::List);
     }
 
+    // Built-in and custom song stem title code mapping.
+    {
+        assert(SongTitleCodeForStem("song_xiaoxingxing") == 1);
+        assert(SongTitleCodeForStem("song_liangzhilaohu") == 2);
+        assert(SongTitleCodeForStem("song_xiaoyanggao") == 3);
+        assert(SongTitleCodeForStem("song_xiaoyazi") == 4);
+        assert(SongTitleCodeForStem("lullaby_bolamusi") == 5);
+        assert(SongTitleCodeForStem("song_lundunqiao") == 6);
+        assert(SongTitleCodeForStem("song_huanlesong") == 7);
+        assert(SongTitleCodeForStem("song_huaxiaochuan") == 8);
+        assert(SongTitleCodeForStem("song_wanglaoxiansheng") == 9);
+        assert(SongTitleCodeForStem("lullaby_shubote") == 10);
+        assert(SongTitleCodeForStem("song_custom") == 11);
+        assert(SongTitleCodeForStem("lullaby_custom") == 12);
+        assert(SongTitleCodeForStem("") == 0 && SongTitleCodeForStem(nullptr) == 0);
+
+        SongCatalog cat;
+        assert(cat.Offer("song_xiaoxingxing"));
+        assert(cat.Offer("song_liangzhilaohu"));
+        assert(cat.Offer("lullaby_bolamusi"));
+        SongPlayer sp;
+        SongOutput out{};
+        assert(sp.Open(0, SongContext{}, cat, &out));
+        const SongView v0 = sp.View(0);
+        sp.Input(GameInput::Down, 10);
+        const SongView v1 = sp.View(10);
+        sp.Input(GameInput::Down, 20);
+        const SongView v2 = sp.View(20);
+        assert(v0.title_code == 5 && v1.title_code == 2 && v2.title_code == 1);
+    }
+
     std::cout << "song player tests passed\n";
     return 0;
 }

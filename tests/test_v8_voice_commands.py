@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import re
 import unittest
+from pathlib import Path
 
 from services.pet_learning.intent import ACTIONS, NEUTRAL, match_fixed
 from services.pet_learning.jokes import JOKES, MAX_CHARS, REVIEW_ID
 from test_v6_voice_turn import VoiceBase
+
+ROOT = Path(__file__).resolve().parent.parent
 
 NEW = {
     "ASK_NEEDS": ["团团饿了吗", "团团饿了吗？", "团团饿了吗?", "团团，饿不饿", "团团饿了没有", "你饿了吗？", "团团困了吗"],
@@ -26,10 +29,15 @@ NEW = {
     "PET_GROOM": ["梳梳毛", "帮团团梳毛"],
     "PAGE_NEXT": ["往后翻", "翻下一页"],
     "PAGE_PREV": ["往前翻", "翻上一页"],
+    "OPEN_ENGLISH": [
+        "我要学英语", "学英语", "打开英语", "英语卡片", "团团学英语",
+        "背单词", "读英语", "学单词", "玩英语", "Learn English!", "English cards",
+    ],
 }
 NEAR = [
     "我不想刷牙", "刷牙了吗", "刷牙？", "洗手？", "洗手间在哪", "晚安？", "唱歌好听吗", "讲笑话给我听好不好",
     "笑话", "饿", "团团饿", "我饿了", "歌", "游戏", "洗", "刷", "洗手了没有呀", "晚安曲",
+    "我不想学英语", "学英语？", "英语", "单词",
 ]
 
 
@@ -48,9 +56,23 @@ class FixedCommandMatching(unittest.TestCase):
             self.assertTrue(match is None or match.action is None, phrase)
 
     def test_only_the_hunger_question_may_be_a_question(self):
-        for phrase in ("刷牙？", "洗手?", "唱首歌？", "讲个笑话？", "晚安？", "玩游戏？"):
+        for phrase in ("刷牙？", "洗手?", "唱首歌？", "讲个笑话？", "晚安？", "玩游戏？", "学英语？", "英语卡片?"):
             self.assertIsNone(match_fixed(phrase), phrase)
         self.assertEqual(match_fixed("团团饿了吗？").action, "ASK_NEEDS")
+
+    def test_firmware_whitelist_matches_intent_actions(self):
+        header = (ROOT / "firmware/components/kid_app/include/kid_app/voice_command.h").read_text(
+            encoding="utf-8"
+        )
+        source = (ROOT / "firmware/components/kid_app/src/voice_command.cc").read_text(
+            encoding="utf-8"
+        )
+        table = source[source.index("kRequestActions[] = {"):]
+        table = table[:table.index("};")]
+        fw_actions = set(re.findall(r'"([A-Z_]+)"', table))
+        self.assertEqual(fw_actions, set(ACTIONS))
+        self.assertIn("OPEN_ENGLISH", fw_actions)
+        self.assertIn(f"kVoiceRequestActionCount = {len(ACTIONS)};", header)
 
 
 class JokeLibrary(unittest.TestCase):
@@ -95,7 +117,7 @@ class VoiceTurnNewCommands(VoiceBase):
 
     def test_quiet_hours_precede_new_commands(self):
         self.set_quiet()
-        for phrase in ("讲个笑话", "刷牙", "洗手", "团团饿了吗", "玩游戏", "喂团团"):
+        for phrase in ("讲个笑话", "刷牙", "洗手", "团团饿了吗", "玩游戏", "喂团团", "学英语", "我要学英语"):
             data = self.say(phrase)
             self.assertEqual((data["kind"], data["action"], data["reason"]),
                              ("fixed", None, "quiet_hours"), phrase)
