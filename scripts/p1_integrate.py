@@ -1823,9 +1823,9 @@ BOARD_WORKER = r'''
                 !ParentMenuOpen() && kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()));
             kid_app::PromptRequest prompt{};
             if (prompt_scheduler_.Tick(NowMs(), &prompt)) PostPrompt(prompt);
-            // V10+ full-menu spoken card titles (350 ms settle debounce).
+            // V10+ full-menu spoken card titles (350 ms settle debounce; obeys quiet_volume_pct).
             if (!GuideActiveAllowed() || !pet_mode_.load() || sleep_flow_.Active() ||
-                state != kDeviceStateIdle || ParentMenuOpen() || quiet_hours_.load()) {
+                state != kDeviceStateIdle || ParentMenuOpen() || PromptVolumePct() == 0) {
                 menu_prompt_scheduler_.Cancel();
             } else {
                 uint16_t menu_clip = 0;
@@ -4515,12 +4515,12 @@ BOARD_WORKER = r'''
         }
     }
 
-    // pet_input. Quiet hours are for sleeping, a low battery for charging:
-    // then the rail's Game item only makes TuanTuan say hi.
+    // pet_input. Low battery is for charging and active voice owns the speaker;
+    // during quiet hours calm game/English/care menus still open at quiet_volume_pct
+    // while noisy rhythm / sound-guess / mic-recording items are filtered per choice.
     bool GameStartAllowed() {
         const char* refused =
-            quiet_hours_.load()   ? "quiet"
-            : battery_.LowPower() ? "battery"
+            battery_.LowPower() ? "battery"
             : Application::GetInstance().GetDeviceState() != kDeviceStateIdle ? "voice"
                                                                                : nullptr;
         if (!refused) return true;
@@ -4613,7 +4613,8 @@ BOARD_WORKER = r'''
         in.day = local_day_.load();
         const int phase = day_phase_.load();
         in.evening = phase == static_cast<int>(kid_app::DayPhase::Evening) ||
-                     phase == static_cast<int>(kid_app::DayPhase::Night);
+                     phase == static_cast<int>(kid_app::DayPhase::Night) ||
+                     quiet_hours_.load();
         // Raw need level (not the home face's top need: hungry or sleepy can
         // outrank bored there and would hide it). Clock unknown: no need.
         const uint32_t minute = local_minute_.load();
@@ -4711,6 +4712,21 @@ BOARD_WORKER = r'''
             menu_prompt_scheduler_.Cancel();
             ESP_LOGI(TAG, "PET_GAME_CHOICE game=%s", kid_app::GameChoiceName(out.chosen));
             const kid_app::Activity* chosen_row = kid_app::FindActivity(out.chosen);
+            const bool noisy_in_quiet =
+                quiet_hours_.load() &&
+                ((chosen_row && chosen_row->needs == kid_app::ActivityNeeds::Mic) ||
+                 out.chosen == kid_app::GameChoice::RhythmBand ||
+                 kid_app::IsSoundGuessChoice(out.chosen));
+            if (noisy_in_quiet) {
+                ESP_LOGI(TAG, "PET_GAME_REFUSED reason=quiet game=%s",
+                         kid_app::GameChoiceName(out.chosen));
+                PostGameClip(kid_app::kGameClipTryAgain);
+                if (chosen_row && chosen_row->group == kid_app::ActivityGroup::Care)
+                    OpenCareMenu(kid_app::ActivityIndexOf(out.chosen));
+                else
+                    OpenGameMenuOn(out.chosen);
+                return;
+            }
             if (chosen_row && chosen_row->needs == kid_app::ActivityNeeds::Mic && !MicEnabledNow()) {
                 ESP_LOGI(TAG, "PET_GAME_REFUSED reason=mic_off");
                 if (chosen_row->group == kid_app::ActivityGroup::Care)
@@ -5195,7 +5211,8 @@ BOARD_WORKER = r'''
             return;
         }
         if (quiet_hours_.load() &&
-            (game_mode_ == GameMode::Rhythm || game_mode_ == GameMode::SoundGuess)) {
+            (game_mode_ == GameMode::Rhythm || game_mode_ == GameMode::SoundGuess ||
+             (game_mode_ == GameMode::Quiz && mic_session_))) {
             EndGame("quiet");
             return;
         }
@@ -5464,7 +5481,7 @@ BOARD_WORKER = r'''
     }
 
     void ScheduleMenuPrompt(uint16_t clip_id) {
-        if (!GuideActiveAllowed() || !clip_id || quiet_hours_.load() ||
+        if (!GuideActiveAllowed() || !clip_id || PromptVolumePct() == 0 ||
             sleep_active_.load() || ParentMenuOpen()) {
             return;
         }
@@ -5473,7 +5490,7 @@ BOARD_WORKER = r'''
 
     void PostMenuPromptClip(uint16_t clip_id) {
         if (!GuideActiveAllowed() || !clip_id || !pet_mode_.load() || napping_.load() ||
-            ParentMenuOpen() || sleep_active_.load() || quiet_hours_.load()) {
+            ParentMenuOpen() || sleep_active_.load() || PromptVolumePct() == 0) {
             return;
         }
         kid_app::PromptRequest request{};
@@ -7086,7 +7103,7 @@ BOARD_WORKER = r'''
     }
 
     void QueueEnglishClip(uint16_t clip_id, bool after_clip) {
-        if (!rsnd_queue_ || !clip_id || quiet_hours_.load() || !PromptAllowed(false)) return;
+        if (!rsnd_queue_ || !clip_id || PromptVolumePct() == 0 || !PromptAllowed(false)) return;
         RhythmSoundJob job{};
         job.kind = RsndKind::EnglishClip;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
@@ -7428,7 +7445,9 @@ BOARD_WORKER = r'''
         RhythmSoundJob job{};
         for (;;) {
             if (xQueueReceive(rsnd_queue_, &job, portMAX_DELAY) != pdTRUE) continue;
-            if (rsnd_gen_.load() != job.gen || quiet_hours_.load() || !PromptAllowed(false))
+            const bool quiet_blocked = quiet_hours_.load() && job.kind != RsndKind::EnglishClip;
+            if (rsnd_gen_.load() != job.gen || quiet_blocked || PromptVolumePct() == 0 ||
+                !PromptAllowed(false))
                 continue;
 
             const uint64_t session = (uint64_t{0x52534E44u} << 32) | job.gen;  // "RSND"
@@ -7563,7 +7582,7 @@ BOARD_WORKER = r'''
                 if (!loaded || clip.samples == 0) continue;
                 bool begun = false;
                 for (int i = 0; i < 400 && !begun; ++i) {
-                    if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                    if (rsnd_gen_.load() != job.gen || PromptVolumePct() == 0 ||
                         !PromptAllowed(false))
                         break;
                     begun = audio.BeginLocalStoryPcm(session);
@@ -7576,7 +7595,7 @@ BOARD_WORKER = r'''
                          kid_app::EnglishClipSourceName(clip.source));
                 size_t offset = 0;
                 while (offset < clip.samples && rsnd_gen_.load() == job.gen &&
-                       !quiet_hours_.load() && PromptAllowed(false)) {
+                       PromptVolumePct() > 0 && PromptAllowed(false)) {
                     size_t got = 0;
                     if (clip.source != kid_app::EnglishCardClip::Source::Synth) {
                         std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
@@ -7591,7 +7610,7 @@ BOARD_WORKER = r'''
                     int stalls = 0;
                     bool aborted = false;
                     while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
-                        if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                        if (rsnd_gen_.load() != job.gen || PromptVolumePct() == 0 ||
                             !PromptAllowed(false) || ++stalls > 50) {
                             aborted = true;
                             break;

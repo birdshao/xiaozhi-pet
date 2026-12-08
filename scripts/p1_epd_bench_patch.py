@@ -306,8 +306,8 @@ bool CustomEpdDisplay::RestorePetRamWindow() {
     if (gpio_get_level(static_cast<gpio_num_t>(epd_spi_data.busy)) != 0) return false;
     // Restore the existing driver's full window and its original cursor
     // before any book, LVGL, or other scene writes to display RAM.
-    if (!SetPetRamWindow(kid_app::ToSsd1677RamWindow(kid_app::kFullEpdWindow)) ||
-        !SetPetRamCursor(0, 0)) return false;
+    const auto full = kid_app::ToSsd1677RamWindow(kid_app::kFullEpdWindow);
+    if (!SetPetRamWindow(full) || !SetPetRamCursor(full.x_start, full.y_start)) return false;
     pet_ram_needs_restore_ = false;
     return true;
 }
