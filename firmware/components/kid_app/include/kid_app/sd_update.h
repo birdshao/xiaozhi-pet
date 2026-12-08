@@ -32,7 +32,7 @@ public:
     void Cancel();
 
 private:
-    enum class Kind : uint8_t { Book, Game, Sound };
+    enum class Kind : uint8_t { Book, Game, Sound, English };
 
     static bool ParseKind(std::string_view type, Kind* out);
     static const char* KindName(Kind kind);

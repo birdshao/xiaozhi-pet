@@ -164,7 +164,8 @@ bool SoundPackReader::ReadPcm(const SoundClipInfo& clip, uint32_t position, void
 bool SoundPackFilePort::Open(const char* base, const char* pack_id, const char* extension) {
     Close();
     if (!base || !ValidPackId(pack_id) || !extension ||
-        (std::strcmp(extension, "kps") != 0 && std::strcmp(extension, "kpg") != 0))
+        (std::strcmp(extension, "kps") != 0 && std::strcmp(extension, "kpg") != 0 &&
+         std::strcmp(extension, "kep") != 0))
         return false;
     const size_t root_len = std::strlen(base);
     if (root_len < 2 || root_len > 150 || base[0] != '/' || std::strstr(base, "..") ||

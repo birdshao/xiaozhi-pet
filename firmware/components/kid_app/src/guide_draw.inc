@@ -33,6 +33,9 @@ ActionHint DefaultGameActionHint(const GameView& g) {
                    ? ActionHint::PressToStart
                    : ActionHint::None;
     }
+    if (g.sound == kSoundEnglish) {
+        return ActionHint::None;
+    }
     if (g.motion == 1) return ActionHint::TiltBoard;
     if (g.motion == 2) return g.hidden ? ActionHint::FlipFaceUp : ActionHint::FlipFaceDown;
     if (g.play == 3) return ActionHint::DialSelectPress;

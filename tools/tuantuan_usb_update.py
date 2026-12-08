@@ -156,9 +156,10 @@ class UsbUpdater:
         extension = path.suffix.lower()
         formats = {".kpg": ("game", (b"KPG1",), 15, 8),
                    ".kpb": ("book", (b"KPB1", b"KPB2"), 63, 64),
-                   ".kps": ("sound", (b"KPS1",), 63, 48)}
+                   ".kps": ("sound", (b"KPS1",), 63, 48),
+                   ".kep": ("english", (b"KEP1",), 63, 16)}
         if extension not in formats:
-            raise UpdateError("select a .kpg game, .kpb book, or .kps sound pack")
+            raise UpdateError("select a .kpg game, .kpb book, .kps sound pack, or .kep english pack")
         kind, markers, name_length, max_mib = formats[extension]
         name = checked_id(path.stem if package_id is None else package_id, name_length)
         if activate and kind != "game":

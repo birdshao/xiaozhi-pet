@@ -1,5 +1,6 @@
 #include "kid_app/refresh_planner.h"
 
+#include "kid_app/english_cards.h"
 #include "kid_app/sound_view.h"
 
 #include <cassert>
@@ -226,12 +227,27 @@ int main() {
         planner.Completed(card1, RefreshMode::Partial, true);
         assert(planner.PetPartials() == 3 && planner.RailPartials() == 3);
 
-        // Entering Quiz sub-mode from Browse forces clean full refresh.
+        // Entering Quiz sub-mode (EnglishViewMode::Quiz = 3) from Browse forces clean full refresh.
         SceneModel quiz{SceneKind::Game};
+        quiz.game.sound = kSoundEnglish;
+        quiz.game.sd = static_cast<uint8_t>(EnglishViewMode::Quiz);
         quiz.game.rounds = 3;
         quiz.game.round = 1;
         quiz.game.option_count = 3;
         assert(planner.Plan(quiz) == RefreshMode::Full);
+        planner.Completed(quiz, RefreshMode::Full, true);
+
+        // Switching between CategorySelect (sd=1) and UnitSelect (sd=2) also forces full refresh.
+        SceneModel cat_sel{SceneKind::Game};
+        cat_sel.game.sound = kSoundEnglish;
+        cat_sel.game.sd = static_cast<uint8_t>(EnglishViewMode::CategorySelect);
+        assert(planner.Plan(cat_sel) == RefreshMode::Full);
+        planner.Completed(cat_sel, RefreshMode::Full, true);
+
+        SceneModel unit_sel{SceneKind::Game};
+        unit_sel.game.sound = kSoundEnglish;
+        unit_sel.game.sd = static_cast<uint8_t>(EnglishViewMode::UnitSelect);
+        assert(planner.Plan(unit_sel) == RefreshMode::Full);
     }
 
     std::cout << "PASS: refresh planner keeps per-region budgets and defers cleanup\n";

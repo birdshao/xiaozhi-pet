@@ -1,6 +1,7 @@
 #include "kid_app/sd_update.h"
 
 #include "kid_app/content_pack_reader.h"
+#include "kid_app/english_cards.h"
 #include "kid_app/game_course_loader.h"
 #include "kid_app/sound_pack_reader.h"
 #include "kid_app/story_pack_file_port.h"
@@ -131,6 +132,10 @@ bool SdUpdate::ParseKind(std::string_view type, Kind* out) {
         *out = Kind::Sound;
         return true;
     }
+    if (type == "english") {
+        *out = Kind::English;
+        return true;
+    }
     return false;
 }
 
@@ -139,6 +144,7 @@ const char* SdUpdate::KindName(Kind kind) {
         case Kind::Book: return "book";
         case Kind::Game: return "game";
         case Kind::Sound: return "sound";
+        case Kind::English: return "english";
     }
     return "book";
 }
@@ -148,6 +154,7 @@ const char* SdUpdate::KindDirectory(Kind kind) {
         case Kind::Book: return "books";
         case Kind::Game: return "games";
         case Kind::Sound: return "sounds";
+        case Kind::English: return "english";
     }
     return "books";
 }
@@ -157,6 +164,7 @@ const char* SdUpdate::KindExtension(Kind kind) {
         case Kind::Book: return "kpb";
         case Kind::Game: return "kpg";
         case Kind::Sound: return "kps";
+        case Kind::English: return "kep";
     }
     return "kpb";
 }
@@ -166,6 +174,7 @@ uint32_t SdUpdate::KindMaxBytes(Kind kind) {
         case Kind::Book: return ContentPackReader::kMaxBytes;
         case Kind::Game: return GamePackReader::kMaxBytes;
         case Kind::Sound: return SoundPackReader::kMaxBytes;
+        case Kind::English: return kKepMaxPackBytes;
     }
     return 0;
 }
@@ -180,6 +189,10 @@ bool SdUpdate::ValidPackage(const char* directory, const char* id, Kind kind) co
         SoundPackFilePort file;
         auto reader = std::unique_ptr<SoundPackReader>(new (std::nothrow) SoundPackReader);
         return reader && file.Open(directory, id, "kps") && reader->Open(file);
+    }
+    if (kind == Kind::English) {
+        SoundPackFilePort file;
+        return file.Open(directory, id, "kep") && ValidateEnglishPackHeader(file);
     }
     SoundPackFilePort file;
     auto reader = std::unique_ptr<GamePackReader>(new (std::nothrow) GamePackReader);
