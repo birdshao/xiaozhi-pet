@@ -8,8 +8,8 @@ Dockerfile before this runs (see docs/DEPLOY_PET_SERVER.md, "pin mismatch").
 import argparse
 from pathlib import Path
 
-from p3_server_overlay import (TTS_EGRESS_PATHS, overlay, overlay_mcp_client, overlay_mcp_executor,
-                               overlay_tts_egress)
+from p3_server_overlay import (TTS_CACHE_PATH, TTS_EGRESS_PATHS, overlay, overlay_mcp_client,
+                               overlay_mcp_executor, overlay_tts_cache, overlay_tts_egress)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--source", type=Path, required=True)
@@ -31,10 +31,13 @@ patched_executor = overlay_mcp_executor(executor.read_text(encoding="utf-8"))
 # S6 TTS egress audit: child mode closes every upstream TTS source outside the guard.
 egress = {args.source.joinpath(*parts): overlay_tts_egress(name, args.source.joinpath(*parts).read_text(encoding="utf-8"))
           for name, parts in TTS_EGRESS_PATHS.items()}
+tts_base = args.source.joinpath(*TTS_CACHE_PATH)
+patched_tts_base = overlay_tts_cache(tts_base.read_text(encoding="utf-8"))
 handler.write_text(patched_handler, encoding="utf-8")
 client.write_text(patched_client, encoding="utf-8")
 executor.write_text(patched_executor, encoding="utf-8")
 for path, text in egress.items():
     path.write_text(text, encoding="utf-8")
+tts_base.write_text(patched_tts_base, encoding="utf-8")
 plugin.write_text(module, encoding="utf-8")
 print("CHILD_GUARD_INSTALLED")

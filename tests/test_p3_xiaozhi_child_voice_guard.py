@@ -21,7 +21,8 @@ from services.pet_learning.store import PetStore
 from scripts.p3_server_overlay import overlay, ANCHOR, INSERT
 from scripts.p3_server_overlay import (overlay_mcp_client, overlay_mcp_executor, CLIENT_ANCHOR,
                                        CLIENT_INSERT, EXECUTOR_ANCHOR, EXECUTOR_INSERT)
-from scripts.p3_server_overlay import TTS_EGRESS, TTS_EGRESS_PATHS, overlay_tts_egress
+from scripts.p3_server_overlay import (TTS_CACHE_PATH, TTS_EGRESS, TTS_EGRESS_PATHS,
+                                       overlay_tts_cache, overlay_tts_egress)
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -969,6 +970,72 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(INSERT.strip().splitlines()), 5)
         with self.assertRaisesRegex(ValueError, "anchor changed"):
             overlay(fixture + ANCHOR + "\n")
+
+    async def test_goodbye_reason_closes_chat_after_reply(self):
+        handler, _ = self.signed({"kind": "fixed", "tts_text": guard.GOODBYE, "action": None, "reason": "goodbye"})
+        spoken = await self.speak_with(handler, text="拜拜")
+        self.assertEqual(spoken, guard.GOODBYE)
+        self.assertTrue(self.conn.close_after_chat)
+
+    def test_tts_cache_overlay_caches_in_child_mode_only(self):
+        fixture = (
+            "import asyncio\nimport threading\nfrom abc import ABC\n"
+            "TAG = 'tts'\n"
+            "class _Log:\n    def bind(self, **kw): return self\n    def info(self, m): pass\n"
+            "logger = _Log()\n"
+            "class SentenceType:\n    FIRST = 'first'\n"
+            "def audio_bytes_to_data_stream(b, **kw): kw['callback'](b)\n\n"
+            "class TTSProviderBase(ABC):\n"
+            "    def __init__(self):\n"
+            "        self.delete_audio_file = True\n"
+            "        self.voice = 'v1'\n"
+            "        self.audio_file_type = 'mp3'\n"
+            "        self.calls = 0\n"
+            "        self.tts_audio_queue = type('Q', (), {'put': lambda s, x: None})()\n"
+            "        self.conn = type('C', (), {'sample_rate': 16000})()\n"
+            "        self.opus_encoder = None\n"
+            "    async def text_to_speak(self, text, out):\n"
+            "        self.calls += 1\n"
+            "        return b'audio-' + text.encode('utf-8')\n"
+            "    def to_tts_stream(self, text, opus_handler=None):\n"
+            "        original_text = text\n"
+            "        max_repeat_time = 5\n"
+            "        if self.delete_audio_file:\n"
+            "            while max_repeat_time > 0:\n"
+            "                try:\n"
+            "                    audio_bytes = asyncio.run(self.text_to_speak(text, None))\n"
+            "                    if audio_bytes:\n"
+            "                        # 使用原始文本用于显示/上报\n"
+            "                        self.tts_audio_queue.put((SentenceType.FIRST, None, original_text, getattr(self, 'current_sentence_id', None)))\n"
+            "                        audio_bytes_to_data_stream(audio_bytes, file_type=self.audio_file_type, is_opus=True, callback=opus_handler, sample_rate=self.conn.sample_rate, opus_encoder=self.opus_encoder)\n"
+            "                        break\n"
+            "                except Exception:\n"
+            "                    max_repeat_time -= 1\n"
+        )
+        patched = overlay_tts_cache(fixture)
+        with self.assertRaisesRegex(ValueError, "already installed"):
+            overlay_tts_cache(patched)
+        with self.assertRaisesRegex(ValueError, "anchor changed"):
+            overlay_tts_cache(fixture.replace("class TTSProviderBase(ABC):\n", "class Other:\n"))
+        scope = {}
+        exec(compile(patched, "base.py", "exec"), scope)
+        tts = scope["TTSProviderBase"]()
+        out = []
+        with patch.dict(os.environ, {"KID_PET_CHILD_MODE": "1"}):
+            tts.to_tts_stream("我在呢。", opus_handler=out.append)
+            tts.to_tts_stream("我在呢。", opus_handler=out.append)
+            self.assertEqual(tts.calls, 1)
+            self.assertEqual(out, [b"audio-" + "我在呢。".encode("utf-8")] * 2)
+            # Long sentences (>80 chars) bypass cache
+            long_text = "绘" * 81
+            tts.to_tts_stream(long_text, opus_handler=out.append)
+            tts.to_tts_stream(long_text, opus_handler=out.append)
+            self.assertEqual(tts.calls, 3)
+        # Non-child mode never uses cache
+        with patch.dict(os.environ, {"KID_PET_CHILD_MODE": "0"}):
+            tts.to_tts_stream("我在呢。", opus_handler=out.append)
+            self.assertEqual(tts.calls, 4)
+        self.assertEqual(TTS_CACHE_PATH, ("core", "providers", "tts", "base.py"))
 
 
 if __name__ == "__main__":

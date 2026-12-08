@@ -168,7 +168,7 @@ async def _voice_reply(conn, text: str):
         if kind in _ALLOWED_KINDS and isinstance(spoken, str) and 0 < len(spoken) <= 320:
             if kind == "fallback" and data.get("reason") in _UNCLEAR_REASONS:
                 return _Unclear(spoken)
-            if data.get("reason") == "quiet_hours":
+            if data.get("reason") in ("quiet_hours", "goodbye"):
                 return _Closing(spoken)
             return spoken
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError):

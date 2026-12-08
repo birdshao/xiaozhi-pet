@@ -715,6 +715,37 @@ class GlmProviderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Settings(**bad).validate()
 
+    def test_glm_key_and_model_fallback_to_xz_chatglm_env(self):
+        with patch.dict("os.environ", {
+            "KID_PET_GLM_API_KEY": "",
+            "KID_PET_GLM_MODEL": "",
+            "XZ__LLM__ChatGLMLLM__api_key": FAKE_KEY,
+            "XZ__LLM__ChatGLMLLM__model_name": "glm-4-flash",
+        }, clear=False):
+            s = Settings.load(env_file="nonexistent.env")
+            self.assertEqual(s.glm_api_key, FAKE_KEY)
+            self.assertEqual(s.glm_model, "glm-4-flash")
+            self.assertTrue(GlmProvider(s).configured)
+        # Invalid fallback placeholder is ignored instead of crashing Settings.load()
+        with patch.dict("os.environ", {
+            "KID_PET_GLM_API_KEY": "",
+            "KID_PET_GLM_MODEL": "",
+            "XZ__LLM__ChatGLMLLM__api_key": "short",
+            "XZ__LLM__ChatGLMLLM__model_name": "../bad",
+        }, clear=False):
+            s = Settings.load(env_file="nonexistent.env")
+            self.assertEqual(s.glm_api_key, "")
+            self.assertEqual(s.glm_model, "glm-4.7-flash")
+            self.assertFalse(GlmProvider(s).configured)
+        # Explicit KID_PET_GLM_API_KEY still takes precedence
+        explicit = "explicit-kid-pet-glm-key-12345678"
+        with patch.dict("os.environ", {
+            "KID_PET_GLM_API_KEY": explicit,
+            "XZ__LLM__ChatGLMLLM__api_key": FAKE_KEY,
+        }, clear=False):
+            s = Settings.load(env_file="nonexistent.env")
+            self.assertEqual(s.glm_api_key, explicit)
+
 
 if __name__ == "__main__":
     unittest.main()

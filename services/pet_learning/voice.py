@@ -22,7 +22,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from .db import connect
-from .intent import QUIET_OK, is_page_question, is_wake_only, match_fixed
+from .intent import QUIET_OK, is_page_question, is_wake_only, match_fixed, match_goodbye, match_social
 from .jokes import JOKES
 from .store import BOOK_RE, DEVICE_RE
 
@@ -193,11 +193,17 @@ class VoiceTurns:
             return self._battery(device_id)
         if is_page_question(text):
             return self._page_answer(device_id)
+        goodbye = match_goodbye(text)
+        if goodbye is not None:
+            return reply("fixed", goodbye, "goodbye")
         if self.open_chat is not None:
             answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
                                            lambda: self._joke(body))
             if answer is not None:
                 return answer
+        social = match_social(text)
+        if social is not None:
+            return reply("fixed", social[1], social[0])
         return reply("fallback", FALLBACK, "no_match")
 
     def _current_page(self, device_id: str) -> str | None:
