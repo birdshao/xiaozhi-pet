@@ -82,6 +82,7 @@ constexpr uint16_t kEngKepClipEnBase = 1000;
 constexpr uint16_t kEngKepClipZhBase = 2000;
 constexpr uint16_t kEngKepClipQuizBase = 3000;
 constexpr const char* kEnglishSoundPackName = "english_cards.kps";
+constexpr const char* kEnglishSoundPackId = "english_cards";
 
 // ---- KEP1 Binary Format Constants ----
 constexpr uint16_t kKepVersion = 1;

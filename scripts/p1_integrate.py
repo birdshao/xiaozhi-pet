@@ -3003,18 +3003,21 @@ BOARD_WORKER = r'''
         }
     }
 
+    TaskHandle_t pet_prompt_task_ = nullptr;
+    TaskHandle_t pet_input_task_ = nullptr;
+
     void StartPetInput() {
         prompt_queue_ = xQueueCreate(1, sizeof(kid_app::PromptRequest));
         if (!prompt_queue_ ||
             xTaskCreate([](void* context) {
                 static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->PromptTaskLoop();
-            }, "pet_prompt", 6144, this, 2, nullptr) != pdPASS)
+            }, "pet_prompt", 6144, this, 2, &pet_prompt_task_) != pdPASS)
             ESP_LOGW(TAG, "PET_PROMPT_TASK_FAILED");
         pet_input_queue_ = xQueueCreate(16, sizeof(RawKeyEdge));
         if (!pet_input_queue_ ||
             xTaskCreate([](void* context) {
                 static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->InputTaskLoop();
-            }, "pet_input", 4096, this, 2, nullptr) != pdPASS) {
+            }, "pet_input", 8192, this, 2, &pet_input_task_) != pdPASS) {
             ESP_LOGW(TAG, "PET_INPUT_TASK_FAILED");
             return;
         }
@@ -3463,6 +3466,7 @@ BOARD_WORKER = r'''
             return true;
         }
         if (!pmic_) return false;
+        std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
         out->pct = pmic_->GetBatteryLevel();
         out->charging = pmic_->IsCharging();
         out->on_battery = pmic_->IsDischarging();
@@ -3634,6 +3638,8 @@ BOARD_WORKER = r'''
                  acted ? 1 : 0, env_tips_.RoomC10(), static_cast<unsigned>(env_tips_.TodayCount()));
     }
 
+    std::mutex i2c_board_mutex_;  // serializes DiagI2c and pmic_ across main_task and pet_boot_diag
+
     // V1 read-only hardware acceptance. Probes and reads only: never sets
     // RTC time/alarm, never writes PMIC registers, never stores readings.
     bool DiagI2c(uint8_t address, const uint8_t* tx, size_t tx_len,
@@ -3642,19 +3648,30 @@ BOARD_WORKER = r'''
         config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
         config.device_address = address;
         config.scl_speed_hz = 100000;
-        i2c_master_dev_handle_t device = nullptr;
-        if (i2c_master_bus_add_device(i2c_bus_, &config, &device) != ESP_OK) return false;
-        esp_err_t err;
         if (rx_len && !wait_ms) {
-            err = i2c_master_transmit_receive(device, tx, tx_len, rx, rx_len, 100);
-        } else {
-            err = i2c_master_transmit(device, tx, tx_len, 100);
-            if (err == ESP_OK && rx_len) {
-                vTaskDelay(pdMS_TO_TICKS(wait_ms));
-                err = i2c_master_receive(device, rx, rx_len, 100);
-            }
+            std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
+            i2c_master_dev_handle_t device = nullptr;
+            if (i2c_master_bus_add_device(i2c_bus_, &config, &device) != ESP_OK) return false;
+            const esp_err_t err = i2c_master_transmit_receive(device, tx, tx_len, rx, rx_len, 100);
+            i2c_master_bus_rm_device(device);
+            return err == ESP_OK;
         }
-        i2c_master_bus_rm_device(device);
+        esp_err_t err = ESP_OK;
+        {
+            std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
+            i2c_master_dev_handle_t device = nullptr;
+            if (i2c_master_bus_add_device(i2c_bus_, &config, &device) != ESP_OK) return false;
+            err = i2c_master_transmit(device, tx, tx_len, 100);
+            i2c_master_bus_rm_device(device);
+        }
+        if (err == ESP_OK && rx_len) {
+            if (wait_ms) vTaskDelay(pdMS_TO_TICKS(wait_ms));
+            std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
+            i2c_master_dev_handle_t device = nullptr;
+            if (i2c_master_bus_add_device(i2c_bus_, &config, &device) != ESP_OK) return false;
+            err = i2c_master_receive(device, rx, rx_len, 100);
+            i2c_master_bus_rm_device(device);
+        }
         return err == ESP_OK;
     }
 
@@ -3666,7 +3683,11 @@ BOARD_WORKER = r'''
         static const uint8_t kAddresses[] = {0x18, 0x34, 0x51, 0x6A, 0x6B, 0x70};
         uint8_t imu_address = 0;
         for (uint8_t address : kAddresses) {
-            const bool ok = i2c_master_probe(i2c_bus_, address, 50) == ESP_OK;
+            bool ok = false;
+            {
+                std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
+                ok = i2c_master_probe(i2c_bus_, address, 50) == ESP_OK;
+            }
             ESP_LOGI(TAG, "PET_DIAG_I2C addr=0x%02x ok=%d", address, ok ? 1 : 0);
             if (ok && (address == 0x6A || address == 0x6B)) imu_address = address;
         }
@@ -3693,9 +3714,16 @@ BOARD_WORKER = r'''
                  rtc_ok ? 1 : 0, (clock[0] >> 7) & 1, clock[6], clock[5] & 0x1F,
                  clock[3] & 0x3F, clock[2] & 0x3F, clock[1] & 0x7F, clock[0] & 0x7F);
         if (pmic_) {
+            int batt = -1;
+            bool chg = false, dis = false;
+            {
+                std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
+                batt = pmic_->GetBatteryLevel();
+                chg = pmic_->IsCharging();
+                dis = pmic_->IsDischarging();
+            }
             ESP_LOGI(TAG, "PET_DIAG_PMIC battery=%d charging=%d discharging=%d",
-                     pmic_->GetBatteryLevel(), pmic_->IsCharging() ? 1 : 0,
-                     pmic_->IsDischarging() ? 1 : 0);
+                     batt, chg ? 1 : 0, dis ? 1 : 0);
         }
     }
 
@@ -4099,6 +4127,7 @@ BOARD_WORKER = r'''
         live_temp_ok_.store(env_ok_);  // V8 weather game
         live_temp_c10_.store(env_temp_c10_);
         if (pmic_) {
+            std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
             in.battery_pct = pmic_->GetBatteryLevel();
             in.charging = pmic_->IsCharging();
         }
@@ -6122,7 +6151,6 @@ BOARD_WORKER = r'''
         if (!dir) return false;
         bool found = false;
         while (const dirent* entry = readdir(dir)) {
-            kid_app::SongCatalog one;
             char stem[kid_app::kSongIdBytes + 1] = {};
             const size_t n = std::strlen(entry->d_name);
             if (n < 5 || n >= kid_app::kSongIdBytes + 4) continue;
@@ -6134,7 +6162,8 @@ BOARD_WORKER = r'''
             if (!(ext[0] == '.' && (ext[1] | 0x20) == 'k' && (ext[2] | 0x20) == 'p' &&
                   (ext[3] | 0x20) == 'b'))
                 continue;
-            if (one.Offer(stem) && one.LullabiesOnly().Count()) {
+            std::unique_ptr<kid_app::SongCatalog> one(new (std::nothrow) kid_app::SongCatalog());
+            if (one && one->Offer(stem) && one->LullabiesOnly().Count()) {
                 found = true;
                 break;
             }
@@ -6175,10 +6204,23 @@ BOARD_WORKER = r'''
 
     // pet_input: from the care / play menu or the bedtime ritual.
     void StartCare(kid_app::CareKind kind) {
-        const auto care = pet_service_.CareNow();
-        const auto memory = pet_service_.MemoryNow();
+        struct CareScratch {
+            kid_app::CareContext ctx{};
+            kid_app::CareStore care{};
+            kid_app::MemoryStore memory{};
+        };
+        std::unique_ptr<CareScratch> scratch(new (std::nothrow) CareScratch());
+        if (!scratch) {
+            ESP_LOGW(TAG, "PET_CARE_START_FAILED kind=%s reason=oom", kid_app::CareKindName(kind));
+            EndGame("start_failed");
+            return;
+        }
+        auto& ctx = scratch->ctx;
+        scratch->care = pet_service_.CareNow();
+        scratch->memory = pet_service_.MemoryNow();
+        const auto& care = scratch->care;
+        const auto& memory = scratch->memory;
         const uint32_t day = local_day_.load();
-        kid_app::CareContext ctx{};
         ctx.temperament = pet_service_.TemperamentNow();
         ctx.stickers = care.Stickers();
         for (uint8_t i = 0; i < kid_app::kWearSlots; ++i)
@@ -7096,6 +7138,7 @@ BOARD_WORKER = r'''
     kid_app::SoundPackReader guess_pack_;         // under rsnd_pack_mutex_
     std::mutex rsnd_pack_mutex_;
     QueueHandle_t rsnd_queue_ = nullptr;
+    TaskHandle_t rsnd_task_ = nullptr;
     bool rsnd_worker_started_ = false;
     std::atomic<uint32_t> rsnd_gen_{0};
     std::atomic<bool> rsnd_playing_{false};
@@ -7109,7 +7152,7 @@ BOARD_WORKER = r'''
         if (!rsnd_queue_) return;
         if (xTaskCreate([](void* context) {
                 static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RhythmSoundAudioLoop();
-            }, "pet_rsnd", 4096, this, 2, nullptr) == pdPASS) {
+            }, "pet_rsnd", 6144, this, 2, &rsnd_task_) == pdPASS) {
             rsnd_worker_started_ = true;
         } else {
             ESP_LOGW(TAG, "PET_RSND_TASK_FAILED");
@@ -7460,7 +7503,7 @@ BOARD_WORKER = r'''
             guess_pack_.Close();
             guess_file_.Close();
             if (sd_ready &&
-                guess_file_.Open("/sdcard/sounds", kid_app::kEnglishSoundPackName) &&
+                guess_file_.Open("/sdcard/sounds", kid_app::kEnglishSoundPackId) &&
                 guess_pack_.Open(guess_file_)) {
                 kps_ready = true;
             } else {
@@ -7527,7 +7570,12 @@ BOARD_WORKER = r'''
 
     void RhythmSoundAudioLoop() {
         auto& audio = Application::GetInstance().GetAudioService();
-        int16_t pcm_chunk[480];
+        std::unique_ptr<int16_t[]> chunk_storage(new (std::nothrow) int16_t[480]);
+        if (!chunk_storage) {
+            vTaskDelete(nullptr);
+            return;
+        }
+        int16_t* const pcm_chunk = chunk_storage.get();
         RhythmSoundJob job{};
         for (;;) {
             if (xQueueReceive(rsnd_queue_, &job, portMAX_DELAY) != pdTRUE) continue;
@@ -8250,16 +8298,28 @@ BOARD_WORKER = r'''
                 last_heartbeat_ms = now;
                 SyncRtcFromSystemTime();
                 UpdateRhythm();
-                on_battery_.store(pmic_ && pmic_->IsDischarging());
+                int hb_batt = -1;
+                bool hb_chg = false;
+                {
+                    std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);
+                    on_battery_.store(pmic_ && pmic_->IsDischarging());
+                    if (pmic_) {
+                        hb_batt = pmic_->GetBatteryLevel();
+                        hb_chg = pmic_->IsCharging();
+                    }
+                }
                 UpdateStatusBar();
                 ESP_LOGI(TAG, "PET_DIAG_HEARTBEAT up_s=%u pet=%d pwr_edges=%u sleep_req=%u "
                          "batt=%d chg=%d woke_by_alarm=%d rtc_synced=%d epd_n=%u",
                          static_cast<unsigned>(now / 1000), pet_mode_.load() ? 1 : 0,
                          static_cast<unsigned>(pwr_edges_.load()),
                          static_cast<unsigned>(sleep_requests_.load()),
-                         pmic_ ? pmic_->GetBatteryLevel() : -1,
-                         pmic_ && pmic_->IsCharging() ? 1 : 0, woke_by_alarm_.load(),
+                         hb_batt, hb_chg ? 1 : 0, woke_by_alarm_.load(),
                          rtc_synced_ ? 1 : 0, static_cast<unsigned>(epd_refreshes_.load()));
+                ESP_LOGI(TAG, "PET_STACK_HWM input=%u prompt=%u rsnd=%u",
+                         pet_input_task_ ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(pet_input_task_)) : 0u,
+                         pet_prompt_task_ ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(pet_prompt_task_)) : 0u,
+                         rsnd_task_ ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(rsnd_task_)) : 0u);
             }
             // New parent day plan: phase and quiet hours now, not at the next heartbeat.
             if (rhythm_refresh_.exchange(false)) UpdateRhythm();
@@ -8505,6 +8565,34 @@ def patch_board(text: str) -> str:
             "        }\n"
             "        return &audio_codec;",
             "board software AEC reference codec",
+        )
+    if "    virtual bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {" in text:
+        text = once(
+            text,
+            "    virtual bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {\n"
+            "        static bool last_discharging = false;\n"
+            "        charging = pmic_->IsCharging();\n"
+            "        discharging = pmic_->IsDischarging();",
+            "    virtual bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {\n"
+            "        static bool last_discharging = false;\n"
+            "        const uint32_t cached = battery_sample_.load();\n"
+            "        if (cached) {\n"
+            "            const auto r = kid_app::UnpackBatteryReading(cached);\n"
+            "            if (r.pct >= 0) {\n"
+            "                level = r.pct;\n"
+            "                charging = r.charging;\n"
+            "                discharging = r.on_battery;\n"
+            "                if (discharging != last_discharging) {\n"
+            "                    power_save_timer_->SetEnabled(discharging);\n"
+            "                    last_discharging = discharging;\n"
+            "                }\n"
+            "                return true;\n"
+            "            }\n"
+            "        }\n"
+            "        std::lock_guard<std::mutex> i2c_lock(i2c_board_mutex_);\n"
+            "        charging = pmic_->IsCharging();\n"
+            "        discharging = pmic_->IsDischarging();",
+            "board i2c-safe GetBatteryLevel",
         )
     return text
 

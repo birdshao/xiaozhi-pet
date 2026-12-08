@@ -297,10 +297,43 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
     }
     ::closedir(d);
 
-    std::sort(out->begin(), out->end(), [](const EnglishDeckSummary& a, const EnglishDeckSummary& b) {
-        if (a.category_order != b.category_order) return a.category_order < b.category_order;
-        return std::strcmp(a.pack_id, b.pack_id) < 0;
-    });
+    // Sort without putting 2.6 KiB EnglishDeckSummary temporaries on FreeRTOS stacks
+    // (std::sort on large structs emits 2.6-5.3 KiB stack frames under Xtensa GCC).
+    const size_t n = out->size();
+    if (n > 1) {
+        std::vector<size_t> order(n);
+        for (size_t i = 0; i < n; ++i) order[i] = i;
+        std::sort(order.begin(), order.end(), [&](size_t ia, size_t ib) {
+            const EnglishDeckSummary& a = (*out)[ia];
+            const EnglishDeckSummary& b = (*out)[ib];
+            if (a.category_order != b.category_order) return a.category_order < b.category_order;
+            return std::strcmp(a.pack_id, b.pack_id) < 0;
+        });
+        std::unique_ptr<EnglishDeckSummary> tmp(new (std::nothrow) EnglishDeckSummary());
+        if (tmp) {
+            std::vector<uint8_t> done(n, 0);
+            for (size_t i = 0; i < n; ++i) {
+                if (done[i] || order[i] == i) {
+                    done[i] = 1;
+                    continue;
+                }
+                std::memcpy(static_cast<void*>(tmp.get()), static_cast<const void*>(&(*out)[i]),
+                            sizeof(EnglishDeckSummary));
+                size_t cur = i;
+                while (!done[order[cur]] && order[cur] != i) {
+                    const size_t nxt = order[cur];
+                    std::memcpy(static_cast<void*>(&(*out)[cur]),
+                                static_cast<const void*>(&(*out)[nxt]),
+                                sizeof(EnglishDeckSummary));
+                    done[cur] = 1;
+                    cur = nxt;
+                }
+                std::memcpy(static_cast<void*>(&(*out)[cur]), static_cast<const void*>(tmp.get()),
+                            sizeof(EnglishDeckSummary));
+                done[cur] = 1;
+            }
+        }
+    }
     if (out->size() > kMaxEnglishDecks) out->resize(kMaxEnglishDecks);
 #endif
     return out->size();
@@ -597,8 +630,8 @@ bool EnglishProgressStore::Load(const char* dir) {
 
 bool EnglishProgressStore::Save(const char* dir) const {
     if (!dir || !dir[0]) return false;
-    char tmp_path[224];
-    char dst_path[224];
+    char tmp_path[160];
+    char dst_path[160];
     std::snprintf(tmp_path, sizeof(tmp_path), "%s/progress.tmp", dir);
     std::snprintf(dst_path, sizeof(dst_path), "%s/progress.dat", dir);
 
@@ -1290,8 +1323,15 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
             for (auto& ref : review_words_) {
                 ++ref.source_deck_idx;
             }
-            decks_.emplace(decks_.begin());
+            // Shift right in place without std::vector::emplace(begin), which allocates a
+            // 2.7 KiB EnglishDeckSummary temporary on the pet_input task stack.
+            decks_.emplace_back();
+            for (size_t i = decks_.size() - 1; i > 0; --i) {
+                std::memcpy(static_cast<void*>(&decks_[i]), static_cast<const void*>(&decks_[i - 1]),
+                            sizeof(EnglishDeckSummary));
+            }
             EnglishDeckSummary& rev = decks_.front();
+            new (&rev) EnglishDeckSummary();
             rev.is_kep = false;
             rev.is_review_deck = true;
             CopyStr(rev.pack_id, sizeof(rev.pack_id), "__review__");
@@ -1504,7 +1544,7 @@ void EnglishCardSession::PublishSnap() {
     if (!snap_ring_) return;
     ++snap_seq_;
     EnglishVisualSnap& s = snap_ring_[snap_seq_ & (kSnapRingSize - 1)];
-    s = EnglishVisualSnap{};
+    new (&s) EnglishVisualSnap();
 
     if (mode_ == Mode::CategorySelect) {
         s.view_mode = EnglishViewMode::CategorySelect;

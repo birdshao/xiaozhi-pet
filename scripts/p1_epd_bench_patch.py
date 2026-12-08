@@ -128,6 +128,9 @@ void LogPetRefresh(const char* path, bool okay, const kid_app::EpdWindow& window
 }  // namespace
 
 bool CustomEpdDisplay::WritePetRegister(uint8_t reg, const uint8_t* data, int len) {
+    // Static DMA-capable internal bounce buffer avoids dynamic 4 KiB MALLOC_CAP_DMA
+    // bounce allocations inside spi_device_polling_transmit when data lives in PSRAM.
+    DMA_ATTR static uint8_t s_pet_spi_dma_buf[2048];
     spi_transaction_t transaction = {};
     transaction.flags = SPI_TRANS_USE_TXDATA;
     transaction.length = 8;
@@ -140,7 +143,28 @@ bool CustomEpdDisplay::WritePetRegister(uint8_t reg, const uint8_t* data, int le
         ESP_LOGE(TAG, "Pet ePaper command 0x%02x failed: %s", reg, esp_err_to_name(error));
         return false;
     }
-    const bool okay = !len || writeBytes(data, len);
+    bool okay = true;
+    if (len > 0 && data) {
+        set_dc_1();
+        set_cs_0();
+        int offset = 0;
+        while (offset < len) {
+            const int chunk = std::min(len - offset, static_cast<int>(sizeof(s_pet_spi_dma_buf)));
+            std::memcpy(s_pet_spi_dma_buf, data + offset, static_cast<size_t>(chunk));
+            spi_transaction_t tx = {};
+            tx.length = static_cast<size_t>(chunk) * 8u;
+            tx.tx_buffer = s_pet_spi_dma_buf;
+            const auto tx_err = spi_device_polling_transmit(spi, &tx);
+            if (tx_err != ESP_OK) {
+                ESP_LOGE(TAG, "Pet ePaper SPI transmit failed at offset %d, chunk %d: %s",
+                         offset, chunk, esp_err_to_name(tx_err));
+                okay = false;
+                break;
+            }
+            offset += chunk;
+        }
+        set_cs_1();
+    }
     if (okay) {
         ++pet_register_writes_;
         if (reg == 0x20) ++pet_master_activations_;

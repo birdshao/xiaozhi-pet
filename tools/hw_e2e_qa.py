@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Automated multi-suite real-hardware E2E QA runner for Waveshare ESP32-S3 ePaper 3.97.
+
+Uses the firmware's built-in PETSELFTEST1 engine (written ONLY to the reserved last
+4 KiB sector of ota_1 at 0x7FF000, NEVER touching any other flash partition) to run
+comprehensive real-hardware tests across:
+  - Suite A: 500-word English flashcards (all modes: Shelf -> Unit -> Browse -> Zh -> Quiz -> Back)
+  - Suite B: Play menus, Brain games, 9 unlocked V10 .kpg courses, Sound & Sticker Album
+  - Suite C: Story Bookshelf/Reader, Care/Feed/Diary/Lullaby & Idle Wi-Fi Modem Sleep
+
+Always erases 0x7FF000 cleanly on exit so the board returns to normal production boot.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import serial
+
+DEFAULT_PYTHON = Path.home() / ".espressif/python_env/idf6.1_py3.13_env/Scripts/python.exe"
+SELFTEST_OFFSET = "0x7FF000"  # Last 4 KiB sector inside ota_1 (0x410000..0x800000)
+
+SUITES: dict[str, tuple[str, int, list[str]]] = {
+    "A_english": (
+        """PETSELFTEST1
+waitidle 10000
+pet
+wait 3000
+mark home
+tap down 1200
+tap press 2500
+mark gmenu
+tap down 1000
+tap down 1000
+tap press 3500
+mark eng_shelf
+tap down 1500
+tap down 1500
+tap up 1500
+tap up 1500
+mark eng_animals
+tap press 2500
+mark eng_unit
+tap down 1500
+tap up 1500
+tap press 2500
+mark eng_browse
+tap down 1500
+tap press 1500
+tap press 1500
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+mark eng_quiz_card
+tap press 2500
+mark eng_quiz
+tap down 1200
+tap press 2500
+hold press 1200 1500
+hold press 1200 1500
+hold press 1200 1500
+hold press 1200 1500
+hold press 1200 1500
+mark eng_exit
+end
+""",
+        95,
+        ["PET_ENGLISH_START", "kps=1", "src=kep_adpcm", "PET_SELFTEST_MARK name=eng_exit", "PET_SELFTEST_DONE"],
+    ),
+    "B_games_courses": (
+        """PETSELFTEST1
+waitidle 12000
+pet
+wait 8000
+mark home
+tap down 1200
+tap press 2500
+mark gmenu
+tap down 1000
+tap press 2000
+mark brain_page
+tap press 2500
+mark brain_play
+tap down 1200
+tap press 2000
+hold press 1200 2000
+hold press 1200 2000
+mark back_top
+tap down 1000
+tap down 1000
+tap press 2500
+mark courses_page
+tap down 1000
+tap down 1000
+tap down 1000
+tap press 3000
+mark v10_course
+tap down 1200
+tap press 2000
+hold press 1200 2000
+hold press 1200 2000
+tap down 1000
+tap down 1000
+tap press 2500
+mark sound_page
+tap press 2500
+hold press 1200 2000
+hold press 1200 2000
+tap down 1000
+tap press 2500
+mark album_open
+hold press 1200 2000
+hold press 1200 2000
+mark suite_b_ok
+end
+""",
+        115,
+        ["PET_PILOT_COURSES mask=511", "PET_SELFTEST_MARK name=v10_course", "PET_SELFTEST_MARK name=album_open", "PET_SELFTEST_MARK name=suite_b_ok", "PET_SELFTEST_DONE"],
+    ),
+    "C_story_care_ps": (
+        """PETSELFTEST1
+waitidle 10000
+pet
+wait 3000
+mark home
+tap press 3000
+mark shelf_open
+tap down 1500
+tap press 4500
+mark book_open
+tap down 3000
+hold press 1200 2500
+hold press 1200 2500
+mark back_home
+tap down 1200
+tap down 1200
+tap press 2500
+mark care_menu
+tap press 2500
+mark care_feed
+tap down 1200
+tap press 2500
+hold press 1200 2000
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap down 1200
+tap press 2500
+mark care_diary
+hold press 1200 2000
+hold press 1200 2000
+mark idle_test
+timescale 10
+twait 68000
+mark ps_checked
+end
+""",
+        110,
+        ["PET_SELFTEST_MARK name=book_open", "PET_SELFTEST_MARK name=care_feed", "PET_SELFTEST_MARK name=ps_checked", "PET_POWER_PS mode=min_modem", "PET_SELFTEST_DONE"],
+    ),
+}
+
+CRASH_TOKENS = (
+    "Guru Meditation",
+    "stack overflow",
+    "Stack canary",
+    "abort()",
+    "Backtrace:",
+    "assert failed",
+    "CORRUPT HEAP",
+    "LoadProhibited",
+    "StoreProhibited",
+    "InstrFetchProhibited",
+)
+
+
+def esptool_cmd(py: Path, port: str, extra: list[str]) -> None:
+    subprocess.run(
+        [str(py), "-m", "esptool", "--chip", "esp32s3", "-p", port, "-b", "460800",
+         "--before", "default-reset", "--after", "hard-reset", *extra],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
+def run_suite(py: Path, port: str, name: str, log_dir: Path) -> bool:
+    script, timeout_s, must_have = SUITES[name]
+    for line in script.splitlines():
+        if line.startswith("mark "):
+            assert len(line.split()[1]) <= 15, f"mark too long: {line}"
+    raw = script.encode("ascii")
+    assert len(raw) <= 4096
+    sec = raw + b"\xff" * (4096 - len(raw))
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as tf:
+        tf.write(sec)
+        sec_path = Path(tf.name)
+    try:
+        print(f"\n=== [{name}] Flashing PETSELFTEST1 to {SELFTEST_OFFSET} ===", flush=True)
+        esptool_cmd(py, port, ["write-flash", SELFTEST_OFFSET, str(sec_path)])
+    finally:
+        sec_path.unlink(missing_ok=True)
+
+    s = serial.Serial()
+    s.port = port
+    s.baudrate = 115200
+    s.timeout = 0.2
+    s.dtr = False
+    s.rts = False
+    s.open()
+    t0 = time.time()
+    lines: list[str] = []
+    crashed = False
+    crash_line = ""
+    epd_fails = 0
+    hwm_min = {"input": 999999, "prompt": 999999, "rsnd": 999999}
+    sram_min = 999999
+    try:
+        while time.time() - t0 < timeout_s:
+            line = s.readline()
+            if not line:
+                continue
+            txt = line.decode("utf-8", errors="replace").rstrip()
+            if "PET_DIAG_ACC" in txt:
+                continue
+            lines.append(txt)
+            if any(tok in txt for tok in CRASH_TOKENS):
+                crashed = True
+                crash_line = txt
+                t_end = time.time() + 2.5
+                while time.time() < t_end:
+                    l2 = s.readline()
+                    if l2:
+                        t2 = l2.decode("utf-8", errors="replace").rstrip()
+                        if "PET_DIAG_ACC" not in t2:
+                            lines.append(t2)
+                break
+            if "PET_DIAG_EPD_PHASE" in txt and "ok=0" in txt:
+                epd_fails += 1
+            m_hwm = re.search(r"PET_STACK_HWM input=(\d+) prompt=(\d+) rsnd=(\d+)", txt)
+            if m_hwm:
+                for idx, k in enumerate(("input", "prompt", "rsnd"), 1):
+                    v = int(m_hwm.group(idx))
+                    if v > 0:
+                        hwm_min[k] = min(hwm_min[k], v)
+            m_sram = re.search(r"minimal sram:\s*(\d+)", txt)
+            if m_sram:
+                sram_min = min(sram_min, int(m_sram.group(1)))
+            if "PET_SELFTEST_DONE" in txt:
+                # collect 1.5s trailing telemetry
+                t_end = time.time() + 1.5
+                while time.time() < t_end:
+                    l2 = s.readline()
+                    if l2:
+                        t2 = l2.decode("utf-8", errors="replace").rstrip()
+                        if "PET_DIAG_ACC" not in t2:
+                            lines.append(t2)
+                break
+    finally:
+        s.close()
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_file = log_dir / f"hw_qa_{name}.log"
+    log_file.write_text("\n".join(lines), encoding="utf-8")
+
+    joined = "\n".join(lines)
+    missing = [m for m in must_have if m not in joined]
+    ok = (not crashed) and (epd_fails == 0) and (len(missing) == 0)
+    if hwm_min["input"] < 2000:
+        ok = False
+    print(f"[{name}] {'PASS' if ok else 'FAIL'} | lines={len(lines)} crashed={crashed} epd_fails={epd_fails} "
+          f"min_hwm={hwm_min} min_sram={sram_min} log={log_file}", flush=True)
+    if crashed:
+        print(f"  CRASH: {crash_line}", flush=True)
+    if missing:
+        print(f"  MISSING MARKERS: {missing}", flush=True)
+    return ok
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", default="COM10")
+    parser.add_argument("--python", type=Path, default=DEFAULT_PYTHON)
+    parser.add_argument("--suites", nargs="+", default=list(SUITES.keys()))
+    parser.add_argument("--log-dir", type=Path, default=Path("build/hw_qa_logs"))
+    args = parser.parse_args()
+
+    all_ok = True
+    try:
+        for name in args.suites:
+            if not run_suite(args.python, args.port, name, args.log_dir):
+                all_ok = False
+    finally:
+        print(f"\n=== Erasing {SELFTEST_OFFSET} to restore clean production boot ===", flush=True)
+        esptool_cmd(args.python, args.port, ["erase-region", SELFTEST_OFFSET, "0x1000"])
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
