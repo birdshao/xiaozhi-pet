@@ -1418,9 +1418,14 @@ class DisplayOverlayTest(unittest.TestCase):
         self.assertLess(rail.index('HomeItem::Game && GameStartAllowed()'),
                         rail.index('PetInputRouter::DecideHome('))
         allowed = self._body(patched, 'bool GameStartAllowed()')
-        self.assertIn('quiet_hours_.load()', allowed)
+        self.assertNotIn('quiet_hours_.load()', allowed)
         self.assertIn('battery_.LowPower()', allowed)
         self.assertIn('!= kDeviceStateIdle ? "voice"', allowed)
+        menu_out = self._body(patched, 'void HandleMenuOutput(const kid_app::GameMenuOutput& out)')
+        self.assertIn('PET_GAME_REFUSED reason=quiet game=%s', menu_out)
+        self.assertIn('ActivityNeeds::Mic', menu_out)
+        self.assertIn('GameChoice::RhythmBand', menu_out)
+        self.assertIn('IsSoundGuessChoice(out.chosen)', menu_out)
         handle = self._body(patched, 'void HandleInputEvent(')
         # Sleep and the parent combo still come first; then the game takes the dial.
         self.assertLess(handle.index('InputKind::SleepRequest && pet_mode_.load()'),
