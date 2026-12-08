@@ -1,0 +1,166 @@
+"""Free, key-less live weather lookup for child voice turns (Open-Meteo).
+
+No child utterance text ever leaves the box: the request sends only the
+parent-configured fixed coordinates (default Shanghai) and caches the result
+in memory for 15 minutes so repeat questions answer in < 5 ms.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from typing import Any, Callable
+
+import httpx
+
+log = logging.getLogger("pet_learning.weather")
+
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+CACHE_TTL_S = 900.0
+STALE_TTL_S = 7200.0
+TIMEOUT_S = 5.0
+
+_WMO_LABELS: dict[int, tuple[str, bool]] = {
+    0: ("晴天", False),
+    1: ("大部晴朗", False),
+    2: ("多云", False),
+    3: ("阴天", False),
+    45: ("有雾", False),
+    48: ("有霜雾", False),
+    51: ("有毛毛雨", True),
+    53: ("有小雨", True),
+    55: ("有中雨", True),
+    56: ("有冻毛毛雨", True),
+    57: ("有冻雨", True),
+    61: ("有小雨", True),
+    63: ("有中雨", True),
+    65: ("有大雨", True),
+    66: ("有冻雨", True),
+    67: ("有大冻雨", True),
+    71: ("有小雪", False),
+    73: ("有中雪", False),
+    75: ("有大雪", False),
+    77: ("有雪粒", False),
+    80: ("有小阵雨", True),
+    81: ("有阵雨", True),
+    82: ("有强阵雨", True),
+    85: ("有小阵雪", False),
+    86: ("有大阵雪", False),
+    95: ("有雷阵雨", True),
+    96: ("有雷雨夹冰雹", True),
+    99: ("有强雷阵雨", True),
+}
+
+
+def describe_wmo(code: Any) -> tuple[str, bool]:
+    """Return (Chinese description, rainy) for a WMO weather interpretation code."""
+    try:
+        key = int(code)
+    except (TypeError, ValueError):
+        return ("多云", False)
+    return _WMO_LABELS.get(key, ("多云", False))
+
+
+def _tip(rainy: bool, low_c: int, high_c: int) -> str:
+    if rainy:
+        return "出门记得带小雨伞哦。"
+    if low_c <= 8:
+        return "有点冷，记得穿暖和的外套哦。"
+    if high_c >= 30:
+        return "天气有点热，记得多喝温水哦。"
+    if low_c <= 15:
+        return "早晚有点凉，记得穿件小外套哦。"
+    return "很适合出去玩哦。"
+
+
+def format_weather(data: dict[str, Any], city: str, *, tomorrow: bool = False) -> str | None:
+    """Turn an Open-Meteo JSON payload into one short child-friendly Chinese sentence."""
+    daily = data.get("daily")
+    if not isinstance(daily, dict):
+        return None
+    codes = daily.get("weather_code")
+    highs = daily.get("temperature_2m_max")
+    lows = daily.get("temperature_2m_min")
+    idx = 1 if tomorrow else 0
+    if not (isinstance(codes, list) and isinstance(highs, list) and isinstance(lows, list)):
+        return None
+    if len(codes) <= idx or len(highs) <= idx or len(lows) <= idx:
+        return None
+    try:
+        high_c = round(float(highs[idx]))
+        low_c = round(float(lows[idx]))
+    except (TypeError, ValueError):
+        return None
+    prefix = f"{'明天' if tomorrow else '今天'}{city}"
+    if not tomorrow:
+        current = data.get("current") if isinstance(data.get("current"), dict) else {}
+        cur_code = current.get("weather_code", codes[0])
+        desc, rainy = describe_wmo(cur_code)
+        _, daily_rainy = describe_wmo(codes[0])
+        rainy = rainy or daily_rainy
+        cur_temp = current.get("temperature_2m")
+        if cur_temp is not None:
+            try:
+                now_c = round(float(cur_temp))
+                return f"{prefix}{desc}，现在{now_c}度，{low_c}到{high_c}度，{_tip(rainy, low_c, high_c)}"
+            except (TypeError, ValueError):
+                pass
+        return f"{prefix}{desc}，{low_c}到{high_c}度，{_tip(rainy, low_c, high_c)}"
+    desc, rainy = describe_wmo(codes[1])
+    return f"{prefix}{desc}，{low_c}到{high_c}度，{_tip(rainy, low_c, high_c)}"
+
+
+class OpenMeteoWeather:
+    """Cached, fail-closed weather fetcher using fixed coordinates from Settings."""
+
+    def __init__(self, settings, *, clock: Callable[[], float] = time.monotonic,
+                 ttl: float = CACHE_TTL_S, transport: httpx.BaseTransport | None = None) -> None:
+        self.city = getattr(settings, "weather_city", "上海") or "上海"
+        self.lat = float(getattr(settings, "weather_lat", 31.23))
+        self.lon = float(getattr(settings, "weather_lon", 121.47))
+        self.timezone = getattr(settings, "timezone", "Asia/Shanghai") or "Asia/Shanghai"
+        self._clock = clock
+        self._ttl = ttl
+        self._transport = transport
+        self._lock = threading.Lock()
+        self._cached: tuple[float, float, dict[str, Any]] | None = None
+
+    def _fetch(self) -> dict[str, Any] | None:
+        now = self._clock()
+        stale: dict[str, Any] | None = None
+        with self._lock:
+            if self._cached is not None:
+                fresh_until, stale_until, cached_payload = self._cached
+                if fresh_until > now:
+                    return cached_payload
+                if stale_until > now:
+                    stale = cached_payload
+        params = {
+            "latitude": f"{self.lat:.4f}",
+            "longitude": f"{self.lon:.4f}",
+            "current": "temperature_2m,weather_code",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+            "forecast_days": "2",
+            "timezone": self.timezone,
+        }
+        try:
+            with httpx.Client(timeout=TIMEOUT_S, follow_redirects=False,
+                              trust_env=False, transport=self._transport) as client:
+                resp = client.get(OPEN_METEO_URL, params=params)
+                resp.raise_for_status()
+                payload = resp.json()
+        except Exception:  # noqa: BLE001 - network errors always fall back to fixed copy
+            log.warning("weather_fetch_failed")
+            return stale
+        if not isinstance(payload, dict):
+            return stale
+        with self._lock:
+            t_done = self._clock()
+            self._cached = (t_done + self._ttl, t_done + STALE_TTL_S, payload)
+        return payload
+
+    def report(self, *, tomorrow: bool = False) -> str | None:
+        payload = self._fetch()
+        if payload is None:
+            return None
+        return format_weather(payload, self.city, tomorrow=tomorrow)

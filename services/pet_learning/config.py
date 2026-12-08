@@ -50,6 +50,10 @@ class Settings:
     # S6 open chat (ADR-015): Zhipu GLM key from providers.env; empty = open chat cannot be turned on.
     glm_api_key: str = field(default="", repr=False)
     glm_model: str = "glm-4.7-flash"
+    # V12 live weather (Open-Meteo, no API key): fixed parent-configured location only.
+    weather_city: str = "上海"
+    weather_lat: float = 31.23
+    weather_lon: float = 121.47
 
     @classmethod
     def load(cls, env_file=".env"):
@@ -82,9 +86,22 @@ class Settings:
             timezone=env.get("KID_PET_TIMEZONE", cls.timezone),
             glm_api_key=raw_glm_key,
             glm_model=raw_glm_model or cls.glm_model,
+            weather_city=(env.get("KID_PET_WEATHER_CITY", "").strip() or cls.weather_city)[:12],
+            weather_lat=cls._parse_coord(env.get("KID_PET_WEATHER_LAT"), cls.weather_lat, -90.0, 90.0),
+            weather_lon=cls._parse_coord(env.get("KID_PET_WEATHER_LON"), cls.weather_lon, -180.0, 180.0),
         )
         settings.validate()
         return settings
+
+    @staticmethod
+    def _parse_coord(raw: str | None, default: float, lo: float, hi: float) -> float:
+        if not raw:
+            return default
+        try:
+            val = float(raw.strip())
+        except ValueError:
+            return default
+        return val if lo <= val <= hi else default
 
     def validate(self):
         if self.totp_key:
