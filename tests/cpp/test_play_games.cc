@@ -831,7 +831,7 @@ void TestMenu() {
                                PilotCourseBit(PilotCourse::PictureCount));
     uint32_t now = 1000;
     size_t reached = 0;
-    for (uint8_t top = 0; top < 5; ++top) {  // no pick set: brain, courses, move, sound, album
+    for (uint8_t top = 0; top < 6; ++top) {  // no pick set: brain, english, courses, move, sound, album
         auto out = menu.Start(now += 100, top);
         assert(out.redraw && menu.View().option_count == 3);
         out = menu.Input(GameInput::Press, now += 100);

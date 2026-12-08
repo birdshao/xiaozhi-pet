@@ -4408,7 +4408,7 @@ BOARD_WORKER = r'''
     // peekaboo); the quiz is game_, the other two are motion_. game_mode_
     // says which one owns the dial and the screen.
     enum class GameMode : uint8_t {
-        None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound, Rhythm, SoundGuess
+        None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound, Rhythm, SoundGuess, English
     };
     kid_app::GameMenu game_menu_;              // pet_input only
     kid_app::QuizResultMenu quiz_result_;      // pet_input only
@@ -4554,6 +4554,7 @@ BOARD_WORKER = r'''
                      : game_mode_ == GameMode::Sound  ? PublishableSoundView()  // V8 sound
                      : game_mode_ == GameMode::Rhythm ? kid_app::RhythmGameView(rhythm_band_.View())  // V9-3B
                      : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()  // V9-3C
+                     : game_mode_ == GameMode::English    ? english_cards_.View()
                      : mic_session_                   ? mic_game_.View()  // V4-08
                                                       : game_.View();
         if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
@@ -4741,6 +4742,8 @@ BOARD_WORKER = r'''
                 StartRhythmBand();
             } else if (kid_app::IsSoundGuessChoice(out.chosen)) {  // V9-3C
                 StartSoundGuess(out.chosen);
+            } else if (kid_app::IsEnglishChoice(out.chosen)) {  // Categorized English flashcards
+                StartEnglishCards(out.chosen);
             } else if (out.chosen == kid_app::GameChoice::ToothBrush) {
                 StartSound(SoundKind::Brush);
             } else if (out.chosen == kid_app::GameChoice::HandWash) {
@@ -5110,6 +5113,8 @@ BOARD_WORKER = r'''
             ApplyRhythmOutput(rhythm_band_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::SoundGuess)
             ApplySoundGuessOutput(sound_guess_.Input(input, NowMs()));
+        else if (game_mode_ == GameMode::English)
+            ApplyEnglishCardsOutput(english_cards_.Input(input, NowMs()));
     }
 
     void HandleQuizInput(kid_app::InputKind kind) {
@@ -5245,6 +5250,9 @@ BOARD_WORKER = r'''
             case GameMode::SoundGuess:  // V9-3C
                 ApplySoundGuessOutput(sound_guess_.Tick(NowMs()));
                 break;
+            case GameMode::English:
+                ApplyEnglishCardsOutput(english_cards_.Tick(NowMs()));
+                break;
             case GameMode::None:
                 break;
         }
@@ -5296,6 +5304,13 @@ BOARD_WORKER = r'''
                 sound_guess_.Interrupt();
                 result = sound_guess_.Result();
                 mode = kid_app::SoundGuessCategoryName(sound_guess_.Category());
+                break;
+            case GameMode::English:
+                StopRhythmSoundAudio();
+                CloseSoundGuessPack();
+                english_cards_.Interrupt();
+                result = english_cards_.Result();
+                mode = kid_app::EnglishCategoryName(english_cards_.Category());
                 break;
             case GameMode::QuizResult:
                 quiz_result_.Close();
@@ -5493,6 +5508,7 @@ BOARD_WORKER = r'''
                          : game_mode_ == GameMode::Sound    ? SoundViewNow()
                          : game_mode_ == GameMode::Rhythm   ? kid_app::RhythmGameView(rhythm_band_.View())
                          : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()
+                         : game_mode_ == GameMode::English    ? english_cards_.View()
                          : mic_session_                     ? mic_game_.View()
                                                             : game_.View();
             return scene;
@@ -5573,6 +5589,7 @@ BOARD_WORKER = r'''
                              : game_mode_ == GameMode::Sound    ? PublishableSoundView()
                              : game_mode_ == GameMode::Rhythm   ? kid_app::RhythmGameView(rhythm_band_.View())
                              : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()
+                             : game_mode_ == GameMode::English    ? english_cards_.View()
                              : mic_session_                     ? mic_game_.View()
                                                                 : game_.View();
                 if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
@@ -6886,8 +6903,10 @@ BOARD_WORKER = r'''
         if (game_active_.load()) PublishGameSceneLocked();
     }
 
-    // ---- V9-3BC rhythm band & sound guess ----
-    enum class RsndKind : uint8_t { None = 0, DrumHit = 1, DrumDemo = 2, GuessSound = 3 };
+    // ---- V9-3BC rhythm band, sound guess & English flashcards ----
+    enum class RsndKind : uint8_t {
+        None = 0, DrumHit = 1, DrumDemo = 2, GuessSound = 3, EnglishClip = 4
+    };
     struct RhythmSoundJob {
         RsndKind kind = RsndKind::None;
         uint32_t gen = 0;
@@ -6900,6 +6919,8 @@ BOARD_WORKER = r'''
 
     kid_app::RhythmSession rhythm_band_;          // pet_input only
     kid_app::SoundGuessSession sound_guess_;      // pet_input only
+    kid_app::EnglishCardSession english_cards_;   // pet_input only
+    kid_app::GameChoice english_choice_ = kid_app::GameChoice::EngAnimals;
     kid_app::PercussionSynth perc_synth_;         // pet_rsnd only
     kid_app::SoundPackFilePort guess_file_;       // under rsnd_pack_mutex_
     kid_app::SoundPackReader guess_pack_;         // under rsnd_pack_mutex_
@@ -6988,6 +7009,16 @@ BOARD_WORKER = r'''
         job.kind = RsndKind::GuessSound;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_cat = cat;
+        job.guess_clip = clip_id;
+        job.after_clip = after_clip;
+        xQueueOverwrite(rsnd_queue_, &job);
+    }
+
+    void QueueEnglishClip(uint16_t clip_id, bool after_clip) {
+        if (!rsnd_queue_ || !clip_id || quiet_hours_.load() || !PromptAllowed(false)) return;
+        RhythmSoundJob job{};
+        job.kind = RsndKind::EnglishClip;
+        job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_clip = clip_id;
         job.after_clip = after_clip;
         xQueueOverwrite(rsnd_queue_, &job);
@@ -7141,6 +7172,68 @@ BOARD_WORKER = r'''
         }
     }
 
+    void StartEnglishCards(kid_app::GameChoice chosen) {
+        const auto category = kid_app::EnglishCategoryOfChoice(chosen);
+        english_choice_ = chosen;
+        StopRhythmSoundAudio();
+        EnsureRhythmSoundWorker();
+        bool pack_ready = false;
+        {
+            std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+            guess_pack_.Close();
+            guess_file_.Close();
+            if (sound_sd_.load() == kSoundSdMounted &&
+                guess_file_.Open("/sdcard/sounds", kid_app::kEnglishSoundPackName) &&
+                guess_pack_.Open(guess_file_)) {
+                pack_ready = true;
+            } else {
+                guess_pack_.Close();
+                guess_file_.Close();
+            }
+        }
+        uint32_t seed = game_seed_.exchange(0);
+        if (!seed) seed = esp_random();
+        kid_app::EnglishCardOutput out{};
+        if (!english_cards_.Start(category, seed, NowMs(), &out)) {
+            CloseSoundGuessPack();
+            EndGame("start_failed");
+            return;
+        }
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            game_mode_ = GameMode::English;
+            game_active_.store(true);
+            pet_mailbox_.game_only.store(true);
+            {
+                SceneStateLock anim_lock(anim_mutex_);
+                anim_director_.Reset(NowMs());
+            }
+            PublishGameSceneLocked();
+        }
+        ESP_LOGI(TAG, "PET_ENGLISH_START cat=%s pack=%d",
+                 kid_app::EnglishCategoryName(category), pack_ready ? 1 : 0);
+        ApplyEnglishCardsOutput(out, /*published=*/true);
+    }
+
+    void ApplyEnglishCardsOutput(const kid_app::EnglishCardOutput& out, bool published = false) {
+        if (out.stop_audio || out.finished) StopRhythmSoundAudio();
+        if (out.tone_clip) PostGameClip(out.tone_clip);
+        if (out.finished) {
+            const auto end = english_cards_.Result().end;
+            const bool return_to_menu =
+                (end == kid_app::GameEnd::Home || end == kid_app::GameEnd::Completed);
+            EndGame(kid_app::GameEndName(end), /*publish_home=*/!return_to_menu);
+            if (return_to_menu) OpenGameMenuOn(english_choice_);
+            return;
+        }
+        if (out.play_clip != 0) QueueEnglishClip(out.play_clip, out.clip_after_tone);
+        if (!out.redraw) return;
+        if (!published) {
+            SceneStateLock lock(scene_state_mutex_);
+            if (game_active_.load()) PublishGameSceneLocked();
+        }
+    }
+
     void RhythmSoundAudioLoop() {
         auto& audio = Application::GetInstance().GetAudioService();
         int16_t pcm_chunk[480];
@@ -7243,6 +7336,60 @@ BOARD_WORKER = r'''
                        !quiet_hours_.load() && PromptAllowed(false)) {
                     size_t got = 0;
                     if (clip.source == kid_app::SoundGuessClip::Source::Pack) {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        if (rsnd_gen_.load() == job.gen)
+                            got = clip.Copy(offset, pcm_chunk, 480);
+                    } else {
+                        got = clip.Copy(offset, pcm_chunk, 480);
+                    }
+                    if (got == 0) break;
+                    const uint8_t vol = PromptVolumePct();
+                    kid_app::ScalePcm(pcm_chunk, got, vol);
+                    int stalls = 0;
+                    bool aborted = false;
+                    while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
+                        if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                            !PromptAllowed(false) || ++stalls > 50) {
+                            aborted = true;
+                            break;
+                        }
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                    }
+                    if (aborted) break;
+                    offset += got;
+                }
+                rsnd_playing_.store(false);
+            }
+
+            if (job.kind == RsndKind::EnglishClip) {
+                if (job.after_clip) vTaskDelay(pdMS_TO_TICKS(160));
+                kid_app::EnglishCardClip clip{};
+                bool loaded = false;
+                {
+                    std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                    if (rsnd_gen_.load() == job.gen) {
+                        loaded = kid_app::LoadEnglishCardClip(job.guess_clip, &guess_pack_, &clip);
+                    }
+                }
+                if (!loaded || clip.samples == 0) continue;
+                bool begun = false;
+                for (int i = 0; i < 400 && !begun; ++i) {
+                    if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                        !PromptAllowed(false))
+                        break;
+                    begun = audio.BeginLocalStoryPcm(session);
+                    if (!begun) vTaskDelay(pdMS_TO_TICKS(15));
+                }
+                if (!begun) continue;
+                rsnd_playing_.store(true);
+                ESP_LOGI(TAG, "PET_ENGLISH_PLAY clip=%u src=%s",
+                         static_cast<unsigned>(job.guess_clip),
+                         kid_app::EnglishClipSourceName(clip.source));
+                size_t offset = 0;
+                while (offset < clip.samples && rsnd_gen_.load() == job.gen &&
+                       !quiet_hours_.load() && PromptAllowed(false)) {
+                    size_t got = 0;
+                    if (clip.source == kid_app::EnglishCardClip::Source::Pack) {
                         std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
                         if (rsnd_gen_.load() == job.gen)
                             got = clip.Copy(offset, pcm_chunk, 480);
@@ -7806,6 +7953,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/freertos_song_worker.h"\n'
         '#include "kid_app/rhythm_game.h"\n'
         '#include "kid_app/sound_guess.h"\n'
+        '#include "kid_app/english_cards.h"\n'
         '#include "kid_app/save_archive.h"\n'
         '#include "kid_app/nvs_save_archive_store.h"\n'
         '#include "esp_heap_caps.h"\n'

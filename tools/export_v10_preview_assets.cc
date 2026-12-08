@@ -9,6 +9,7 @@
 #include "kid_app/care_phrases.h"
 #include "kid_app/care_session.h"
 #include "kid_app/care_store.h"
+#include "kid_app/english_cards.h"
 #include "kid_app/game_rules.h"
 #include "kid_app/growth_stage.h"
 #include "kid_app/melody_synth.h"
@@ -1074,6 +1075,94 @@ private:
                           m, "audio/tones/game_right.wav", 60, PlayGamePromptText(PlayGame::AddSub), 3)) {
                 return false;
             }
+        }
+        // 1b. Categorized English Learning Flashcards + Per-Category Quiz previews
+        {
+            GameMenu top;
+            top.SetRecommendation({GameChoice::Shapes, GameChoice::Ball, GameChoice::Parrot});
+            (void)top.Start(1000, 2);  // Highlight "学英语" on level-1 Play menu
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = top.View();
+            if (!AddScene("english_menu_top", "games_menu", "tab2_games",
+                          "学英语一级入口：游乐园首屏直达 ABC 卡片",
+                          "一级游戏菜单首屏并列『今日推荐 / 动脑筋 / 学英语』，大号圆体 ABC 卡片清晰醒目",
+                          "上下拨轮选中学英语，短按即可进入六大黑白高对比分类闪卡",
+                          m, "audio/guide/guide_751.wav")) return false;
+        }
+        {
+            GameMenu cat_menu;
+            (void)cat_menu.StartOn(1000, GameChoice::EngFood);
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = cat_menu.View();
+            if (!AddScene("english_menu_categories", "games_menu", "tab2_games",
+                          "学英语六大分类（第 1 页）：动物朋友 / 美味食物 / 交通工具",
+                          "每张分类卡配有超大主题插画与右上角 ABC 徽章，共 6 类 48 个核心儿童词汇",
+                          "上下拨轮浏览全部 6 个分类，短按进入该分类看图点读闪卡",
+                          m, "audio/guide/guide_751.wav")) return false;
+        }
+        {
+            struct EngSample {
+                const char* id;
+                EnglishCategory cat;
+                uint8_t idx;
+                bool zh;
+                const char* title;
+                const char* sub;
+            };
+            const EngSample kSamples[] = {
+                {"english_card_food_apple_en", EnglishCategory::Food, 0, false,
+                 "英语闪卡（美味食物 1/8 纯英文态）：Apple",
+                 "翻卡自动播放纯正美式儿童英文单词与趣味短句，大图 + 46px 粗圆体英文醒目易认"},
+                {"english_card_food_apple_zh", EnglishCategory::Food, 0, true,
+                 "英语闪卡（短按读中文态）：Apple / 苹果",
+                 "短按拨轮即时朗读中文释义『苹果』，底部中文胶囊反黑高亮并显示声波，再按可重听英文"},
+                {"english_card_animals_cat", EnglishCategory::Animals, 0, false,
+                 "英语闪卡（动物朋友 1/8）：Cat",
+                 "左侧重绘坐姿小猫团团陪伴点读，右侧大画幅插画搭配圆体英文与进度点阵"},
+                {"english_card_vehicles_firetruck", EnglishCategory::Vehicles, 6, false,
+                 "英语闪卡（交通工具 7/8）：Fire Truck",
+                 "多词短语自动居中排版，高对比轮廓在 1-bit 墨水屏上无模糊锐利呈现"},
+                {"english_card_daily_book", EnglishCategory::Daily, 6, false,
+                 "英语闪卡（日常物品 7/8）：Book",
+                 "专为英语闪卡新增的翻开绘本 / 小床 / 云朵 / 立体数字等专属高对比矢量图素"},
+                {"english_card_nature_cloud", EnglishCategory::Nature, 3, false,
+                 "英语闪卡（自然天气 4/8）：Cloud",
+                 "全黑白友好选词（避开墨水屏难区分的纯颜色词），自然天气形象生动"},
+                {"english_card_num_three", EnglishCategory::NumShape, 2, false,
+                 "英语闪卡（数字形状 3/8）：Three",
+                 "2 倍放大粗圆数字配合对应数量实心五角星，兼顾英文启蒙与数感认知"},
+                {"english_card_quiz_entry", EnglishCategory::Food, kEnglishQuizCardIndex, false,
+                 "英语听音小挑战入口卡（Quiz!）",
+                 "学完 8 张词卡（或首页向上一键直达）即可短按进入本分类三选一听音找卡小挑战"},
+            };
+            for (const auto& s : kSamples) {
+                SceneModel m{};
+                m.kind = SceneKind::Game;
+                m.game.sound = kSoundEnglish;
+                m.game.sa = static_cast<uint8_t>(s.cat);
+                m.game.sb = s.idx;
+                m.game.sc = s.zh ? 1 : 0;
+                if (!AddScene(s.id, "games_menu", "tab2_games", s.title, s.sub,
+                              "拨轮翻卡自动播纯英文，短按听中文，长按返回分类列表",
+                              m, "audio/tones/game_right.wav")) return false;
+            }
+        }
+        {
+            EnglishCardSession qs;
+            EnglishCardOutput qout{};
+            (void)qs.Start(EnglishCategory::Food, 777, 1000, &qout);
+            (void)qs.Input(GameInput::Up, 1100);
+            (void)qs.Input(GameInput::Press, 1200);
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = qs.View();
+            if (!AddScene("english_quiz_round", "games_menu", "tab2_games",
+                          "英语分类三选一听音找卡挑战（Where is the ...?）",
+                          "团团语音提问英文单词，下方三张大画幅图卡拨轮选择短按作答，答对欢呼并重读英文巩固记忆",
+                          "每局 3 轮，长按随时退回闪卡点读模式，轻松无压力巩固词汇",
+                          m, "audio/tones/game_right.wav")) return false;
         }
 
         // 2. All 8 NEW V10 cognitive/math/logic/emotion/safety games x 2 difficulty levels = 16 scenes!

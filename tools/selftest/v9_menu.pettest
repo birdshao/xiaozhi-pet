@@ -60,8 +60,9 @@ tap down 600
 tap press 3000
 vcmd GO_HOME
 wait 6000
-# Album: the fifth card, a leaf. Press opens it, press again is home.
+# Album: the sixth card, a leaf (today, brain, english, move, sound, album).
 tap press 6000
+tap down 600
 tap down 600
 tap down 600
 tap down 600

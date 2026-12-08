@@ -666,6 +666,8 @@ void TestMenuPromptsCoachFramesAndHomeWish() {
     }
     assert(MenuPromptClipForCategory(ActivityCategory::Today) == kMenuClipCatToday);
     assert(MenuPromptClipForCategory(ActivityCategory::Brain) == kMenuClipCatBrain);
+    assert(MenuPromptClipForCategory(ActivityCategory::English) == kMenuClipCatEnglish);
+    assert(MenuPromptClipForGameChoice(GameChoice::EngFood) == 875);
     assert(MenuPromptClipForGameChoice(GameChoice::Candle) == 814);
     assert(MenuPromptClipForGameChoice(GameChoice::Bath) == 817);
     assert(MenuPromptClipForBookId("tuantuan_star") == 915);

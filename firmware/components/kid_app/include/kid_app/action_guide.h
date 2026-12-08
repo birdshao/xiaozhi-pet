@@ -231,6 +231,7 @@ constexpr uint16_t kMenuClipCatSound = 804;
 constexpr uint16_t kMenuClipCatCourses = 805;
 constexpr uint16_t kMenuClipResultReplay = 806;
 constexpr uint16_t kMenuClipResultHome = 807;
+constexpr uint16_t kMenuClipCatEnglish = 808;
 constexpr uint16_t kMenuClipChoiceBase = 810;
 constexpr uint16_t kMenuClipCareFoodBase = 880;   // + (art - 610), 881..888
 constexpr uint16_t kMenuClipCareWearBase = 888;   // + (art - 630), 889..900
@@ -259,9 +260,9 @@ struct MenuPromptPhrase {
 const MenuPromptPhrase* MenuPrompts(size_t* count);
 const MenuPromptPhrase* FindMenuPrompt(uint16_t id);
 constexpr bool IsMenuPromptClipId(uint16_t clip_id) {
-    return (clip_id >= 801 && clip_id <= 807) ||
+    return (clip_id >= 801 && clip_id <= 808) ||
            (clip_id >= 811 && clip_id <= 847) ||
-           (clip_id >= 861 && clip_id <= 873) ||
+           (clip_id >= 861 && clip_id <= 879) ||
            (clip_id >= 881 && clip_id <= 911) ||
            (clip_id >= 915 && clip_id <= 932) ||
            (clip_id >= 935 && clip_id <= 948);

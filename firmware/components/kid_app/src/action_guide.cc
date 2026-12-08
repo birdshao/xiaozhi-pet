@@ -75,6 +75,7 @@ constexpr MenuPromptPhrase kMenuPromptTable[] = {
     {kMenuClipCatCourses, "cat_courses", "小课堂"},
     {kMenuClipResultReplay, "result_replay", "再玩一次"},
     {kMenuClipResultHome, "result_home", "回团团家"},
+    {kMenuClipCatEnglish, "cat_english", "学英语"},
     {811, "game_quiz", "问答小星星"},
     {812, "game_ball", "滚小球"},
     {813, "game_peekaboo", "躲猫猫"},
@@ -125,6 +126,12 @@ constexpr MenuPromptPhrase kMenuPromptTable[] = {
     {871, "game_where_is_it", "它在哪里"},
     {872, "game_emotion_match", "猜猜小心情"},
     {873, "game_daily_safety", "安全小卫士"},
+    {874, "eng_animals", "动物朋友英语"},
+    {875, "eng_food", "美味食物英语"},
+    {876, "eng_vehicles", "交通工具英语"},
+    {877, "eng_daily", "日常物品英语"},
+    {878, "eng_nature", "自然天气英语"},
+    {879, "eng_num_shape", "数字形状英语"},
     {881, "food_fish", "吃小鱼"},
     {882, "food_milk", "喝牛奶"},
     {883, "food_apple", "吃红苹果"},
@@ -294,6 +301,7 @@ uint16_t MenuPromptClipForCategory(ActivityCategory category) {
         case ActivityCategory::Move: return kMenuClipCatMove;
         case ActivityCategory::Sound: return kMenuClipCatSound;
         case ActivityCategory::Courses: return kMenuClipCatCourses;
+        case ActivityCategory::English: return kMenuClipCatEnglish;
         case ActivityCategory::Album: return MenuPromptClipForGameChoice(GameChoice::Stickers);
         case ActivityCategory::None: break;
     }
@@ -549,6 +557,10 @@ ActionHint InferSceneActionHint(const SceneModel& scene, const GuideEnv& env) {
                 return static_cast<RhythmPhase>(g.sa) == RhythmPhase::Listen
                            ? ActionHint::PressToStart
                            : ActionHint::None;
+            }
+            if (g.sound == kSoundEnglish) {
+                // EnglishCardScene draws its own right-side flip/zh/back dial coach.
+                return ActionHint::None;
             }
             if (g.motion == 1) {
                 return env.motion_enabled ? ActionHint::TiltBoard : ActionHint::DialPressHoldBack;

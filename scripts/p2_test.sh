@@ -774,3 +774,18 @@ PYTHONPATH="$ROOT" python3 -m tools.make_sound_guess_draft --output "$BUILD/soun
   "$ROOT/tests/cpp/test_save_archive.cc" \
   -o "$BUILD/test_save_archive"
 "$BUILD/test_save_archive" "$BUILD/save-archive-test"
+
+# Categorized English picture-audio flashcards + per-category 3-option quiz.
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$ROOT/firmware/components/kid_app/src/english_cards.cc" \
+  "$ROOT/firmware/components/kid_app/src/sound_pack_reader.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/care_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/rtc_clock.cc" \
+  "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
+  "$ROOT/firmware/components/kid_app/src/selftest_script.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/tests/cpp/test_english_cards.cc" \
+  -o "$BUILD/test_english_cards"
+"$BUILD/test_english_cards"

@@ -2,10 +2,12 @@
 #include "kid_app/sound_view.h"
 
 #include "kid_app/activity_list.h"
+#include "kid_app/english_cards.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 
 namespace kid_app {
@@ -493,119 +495,197 @@ enum class HalfBodyPose : uint8_t { PointRight, ChinThink, CheerUp, CupEar, Cozy
 void DrawCutePaw(MonoFrame& f, int px, int py, int rx, int ry, int w, bool pads_top = false) {
     Blob(f, px, py, rx, ry, w);
     if (pads_top) {
-        const int pad_r = std::max(2, rx / 5);
-        for (int dx : {-rx * 45 / 100, 0, rx * 45 / 100}) {
-            Disk(f, px + dx, py - ry * 42 / 100, pad_r);
+        const int pad_r = std::max(2, rx * 20 / 100);
+        for (int dx : {-rx * 44 / 100, 0, rx * 44 / 100}) {
+            Disk(f, px + dx, py - ry * 36 / 100, pad_r);
         }
-        FillEllipse(f, px, py + ry * 16 / 100, std::max(3, rx * 38 / 100),
+        FillEllipse(f, px, py + ry * 18 / 100, std::max(3, rx * 38 / 100),
                     std::max(2, ry * 28 / 100));
     } else {
         const int pad_w = std::max(2, w - 1);
-        Stroke(f, px - rx / 3, py + ry / 4, px - rx / 3, py + ry - 2, pad_w);
-        Stroke(f, px + rx / 3, py + ry / 4, px + rx / 3, py + ry - 2, pad_w);
+        Stroke(f, px - rx * 30 / 100, py + ry * 28 / 100, px - rx * 30 / 100, py + ry - 1, pad_w);
+        Stroke(f, px + rx * 30 / 100, py + ry * 28 / 100, px + rx * 30 / 100, py + ry - 1, pad_w);
+    }
+}
+
+// Tapered plush quadratic-Bezier limb or tail: black outer contour pass followed
+// by continuous white inner fill so limbs never look like parallel sticks.
+void DrawPlushCurve(MonoFrame& f, int x0, int y0, int xm, int ym, int x1, int y1,
+                    int r0, int r1, int stroke_w, bool knockout_start = false,
+                    bool tabby_tip = false) {
+    constexpr int kSteps = 18;
+    auto eval = [&](int i, int& ox, int& oy, int& orad) {
+        const double t = static_cast<double>(i) / static_cast<double>(kSteps);
+        const double u = 1.0 - t;
+        ox = static_cast<int>(std::lround(u * u * x0 + 2.0 * u * t * xm + t * t * x1));
+        oy = static_cast<int>(std::lround(u * u * y0 + 2.0 * u * t * ym + t * t * y1));
+        orad = std::max(2, static_cast<int>(std::lround(r0 + (r1 - r0) * t)));
+    };
+    for (int i = 0; i <= kSteps; ++i) {
+        int x, y, r;
+        eval(i, x, y, r);
+        Disk(f, x, y, r + stroke_w, true);
+    }
+    for (int i = 0; i <= kSteps; ++i) {
+        int x, y, r;
+        eval(i, x, y, r);
+        Disk(f, x, y, r, false);
+    }
+    if (knockout_start) {
+        Disk(f, x0, y0, r0 + stroke_w, false);
+    }
+    if (tabby_tip) {
+        // Cute shaded tabby tip cap on the plump tail end.
+        int tx, ty, tr;
+        eval(kSteps, tx, ty, tr);
+        Shade(f, tx, ty, std::max(2, tr - 1), std::max(2, tr - 1), 6);
+        int bx, by, br;
+        eval(kSteps - 3, bx, by, br);
+        Stroke(f, bx - br + 1, by, bx + br - 1, by, std::max(2, stroke_w - 1));
     }
 }
 
 void HalfBodyBehind(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose) {
     auto s = [scale](int d) { return d * scale / 100; };
     const int w = std::max(3, s(7));
-    const int body_y = cy + s(112);
-    const int body_ry = std::min(s(42), 278 - body_y);
-    const int mat_ry = std::min(std::max(5, s(13)), 10);
-    const int mat_y = std::min(body_y + body_ry + 2, 286 - mat_ry);
+    const int chest_y = cy + s(96);
+    const int chest_rx = s(44);
+    const int chest_ry = s(28);
+    const int haunch_ry = std::max(14, s(34));
+    const int haunch_y = std::min(cy + s(134), 274 - haunch_ry);
+    const int haunch_rx = s(58);
+    const int body_bot = haunch_y + haunch_ry;
+    const int mat_ry = std::min(std::max(5, s(9)), 7);
+    const int mat_y = std::min(body_bot + 4, 285 - mat_ry);
 
-    // Soft two-tone halftone contact shadow beneath TuanTuan (no harsh CAD ring).
-    FillEllipse(f, cx, mat_y, s(122), mat_ry, false);
-    Shade(f, cx, mat_y, s(122), mat_ry, 4);
-    Shade(f, cx, mat_y, s(86), std::max(3, mat_ry * 65 / 100), 7);
+    // 1. Soft two-tone halftone ground shadow strictly above kGameRailTop (296).
+    FillEllipse(f, cx, mat_y, s(96), mat_ry, false);
+    Shade(f, cx, mat_y, s(96), mat_ry, 4);
+    Shade(f, cx, mat_y, s(62), std::max(3, mat_ry * 65 / 100), 7);
 
-    // Plush curved tail peeking organically from the left hip.
-    const int tail_w = std::max(9, s(20));
-    const int tail_in = std::max(4, tail_w - 2 * std::max(2, s(4)));
-    Arc(f, cx - s(70), body_y - s(2), s(38), s(24), 100, 250, tail_w);
-    Arc(f, cx - s(70), body_y - s(2), s(38), s(24), 106, 244, tail_in, false);
-    Blob(f, cx - s(84), body_y - s(24), std::max(5, s(11)), std::max(5, s(11)), std::max(2, s(4)));
+    // 2. Plump tapered curved kitten tail rising organically behind the left haunch.
+    DrawPlushCurve(f, cx - s(46), haunch_y + s(8), cx - s(98), haunch_y + s(4),
+                   cx - s(84), haunch_y - s(34), std::max(4, s(7)), std::max(6, s(11)),
+                   std::max(3, s(5)), /*knockout_start=*/false, /*tabby_tip=*/true);
 
-    // Raised arms anchored cleanly at the shoulder so paws never collide with whiskers.
-    const int arm_w = std::max(9, s(21));
-    const int arm_in = std::max(4, arm_w - 2 * w);
+    // 3. Raised arms behind the head for CheerUp and CupEar poses (cleared outside head contour).
     if (pose == HalfBodyPose::CheerUp) {
         for (int side : {-1, 1}) {
-            Stroke(f, cx + side * s(52), cy + s(92), cx + side * s(122), cy - s(4), arm_w);
-            Stroke(f, cx + side * s(52), cy + s(92), cx + side * s(122), cy - s(4), arm_in, false);
+            DrawPlushCurve(f, cx + side * s(36), chest_y + s(12),
+                           cx + side * s(106), cy + s(60),
+                           cx + side * s(130), cy - s(10),
+                           std::max(5, s(11)), std::max(6, s(12)), w);
         }
     } else if (pose == HalfBodyPose::CupEar) {
-        Stroke(f, cx + s(52), cy + s(92), cx + s(120), cy - s(10), arm_w);
-        Stroke(f, cx + s(52), cy + s(92), cx + s(120), cy - s(10), arm_in, false);
-    } else if (pose == HalfBodyPose::PointRight) {
-        Stroke(f, cx + s(54), cy + s(104), cx + s(116), cy + s(82), arm_w);
-        Stroke(f, cx + s(54), cy + s(104), cx + s(116), cy + s(82), arm_in, false);
+        DrawPlushCurve(f, cx + s(36), chest_y + s(12),
+                       cx + s(106), cy + s(56),
+                       cx + s(126), cy - s(8),
+                       std::max(5, s(11)), std::max(6, s(12)), w);
     }
+
+    // 4. Classic Japanese picture-book A-line / pear-shaped seated kitten torso:
+    //    narrow shoulders tucking smoothly under the cheeks, flaring into plump
+    //    seated haunches. Outer black silhouette first, then continuous white fill.
+    const int flank_y0 = chest_y;
+    const int flank_y1 = haunch_y;
+    FillEllipse(f, cx, chest_y, chest_rx + w, chest_ry + w, true);
+    FillEllipse(f, cx, haunch_y, haunch_rx + w, haunch_ry + w, true);
+    FillTriangle(f, cx - chest_rx - w, flank_y0, cx + chest_rx + w, flank_y0,
+                 cx - haunch_rx - w, flank_y1, true);
+    FillTriangle(f, cx + chest_rx + w, flank_y0, cx + haunch_rx + w, flank_y1,
+                 cx - haunch_rx - w, flank_y1, true);
+
+    FillEllipse(f, cx, chest_y, chest_rx, chest_ry, false);
+    FillEllipse(f, cx, haunch_y, haunch_rx, haunch_ry, false);
+    FillTriangle(f, cx - chest_rx, flank_y0, cx + chest_rx, flank_y0,
+                 cx - haunch_rx, flank_y1, false);
+    FillTriangle(f, cx + chest_rx, flank_y0, cx + haunch_rx, flank_y1,
+                 cx - haunch_rx, flank_y1, false);
+
+    // Soft dithered cream-tummy patch centered low on the belly (clean white chest above).
+    Shade(f, cx, haunch_y + s(2), s(28), std::max(5, haunch_ry * 52 / 100), 3);
 }
 
 void HalfBodyFront(MonoFrame& f, int cx, int cy, int scale, HalfBodyPose pose,
                    bool draw_bell = true) {
     auto s = [scale](int d) { return d * scale / 100; };
-    const int w = std::max(3, s(7));
-    const int body_y = cy + s(112);
-    const int body_rx = s(78);
-    const int body_ry = std::min(s(42), 278 - body_y);
+    const int chest_y = cy + s(96);
+    const int haunch_ry = std::max(14, s(34));
+    const int haunch_y = std::min(cy + s(134), 274 - haunch_ry);
+    const int body_bot = haunch_y + haunch_ry;
 
-    // Plump seated pear-shaped torso and soft dithered tummy patch.
-    Blob(f, cx, body_y, body_rx, body_ry, w);
-    Shade(f, cx, body_y + s(6), s(40), std::max(6, body_ry * 58 / 100), 3);
-
-    // Clean chin contour where head meets shoulders.
-    Arc(f, cx, cy, s(112), s(96), 28, 152, w);
-
-    // Collar band & white-haloed round bell (omitted when wearing a scarf/bowtie/medal).
+    // 1. Snug curved collar & white-haloed round bell hugging cleanly under the chin.
     if (draw_bell) {
-        Arc(f, cx, cy + s(75), s(56), s(22), 24, 156, std::max(3, s(5)));
+        Arc(f, cx, cy + s(66), s(46), s(28), 26, 154, std::max(3, s(5)));
         const int bell_r = std::max(5, s(12));
-        const int bell_y = cy + s(102);
+        const int bell_y = cy + s(97);
         Disk(f, cx, bell_y, bell_r + 2, false);
         Ring(f, cx, bell_y, bell_r, bell_r, std::max(2, s(4)));
-        Disk(f, cx, bell_y + std::max(1, bell_r / 4), std::max(2, s(3)));
         Stroke(f, cx - bell_r + 3, bell_y - 1, cx + bell_r - 3, bell_y - 1, std::max(2, s(3)));
+        Disk(f, cx, bell_y + std::max(1, bell_r / 3), std::max(2, s(3)));
     }
 
     const int paw_w = std::max(3, s(6));
-    const int rest_y = std::min(body_y + body_ry - std::max(2, s(4)), 284 - std::max(6, s(13)));
+    const int paw_ry = std::max(6, s(12));
+    const int rest_y = std::min(body_bot - std::max(1, s(2)), 278 - paw_ry);
+
+    // Helper for a cute seated front leg & paw with subtle vertical chest-leg contour.
+    auto draw_seated_front_leg = [&](int side) {
+        const int px = cx + side * s(24);
+        // Subtle inward front-leg contour rising from the paw into the white belly.
+        Stroke(f, cx + side * s(10), haunch_y + s(6), cx + side * s(12), rest_y - paw_ry + 2,
+               std::max(2, s(4)));
+        DrawCutePaw(f, px, rest_y, s(19), paw_ry, paw_w, false);
+    };
+    // Subtle tucked seated hind-paw peek on the outer haunch when that side's foreleg is raised.
+    auto draw_tucked_hind_paw = [&](int side) {
+        DrawCutePaw(f, cx + side * s(42), rest_y, s(17), std::max(5, s(11)), paw_w, false);
+    };
+
     switch (pose) {
         case HalfBodyPose::CheerUp:
             for (int side : {-1, 1}) {
-                DrawCutePaw(f, cx + side * s(42), rest_y, s(20), std::max(6, s(12)), paw_w, false);
-                FillEllipse(f, cx + side * s(126), cy - s(10), s(21) + 2, s(23) + 2, false);
-                DrawCutePaw(f, cx + side * s(126), cy - s(10), s(21), s(23), paw_w, true);
+                draw_tucked_hind_paw(side);
+                FillEllipse(f, cx + side * s(134), cy - s(16), s(20) + 2, s(21) + 2, false);
+                DrawCutePaw(f, cx + side * s(134), cy - s(16), s(20), s(21), paw_w, true);
             }
             break;
         case HalfBodyPose::CupEar:
-            DrawCutePaw(f, cx - s(44), rest_y, s(21), std::max(6, s(13)), paw_w, false);
-            DrawCutePaw(f, cx + s(44), rest_y, s(19), std::max(6, s(12)), paw_w, false);
-            FillEllipse(f, cx + s(122), cy - s(14), s(20) + 2, s(22) + 2, false);
-            DrawCutePaw(f, cx + s(122), cy - s(14), s(20), s(22), paw_w, true);
+            draw_seated_front_leg(-1);
+            draw_tucked_hind_paw(1);
+            FillEllipse(f, cx + s(130), cy - s(12), s(19) + 2, s(20) + 2, false);
+            DrawCutePaw(f, cx + s(130), cy - s(12), s(19), s(20), paw_w, true);
             for (int k = 1; k <= 2; ++k) {
-                Arc(f, cx + s(130), cy - s(20), s(18) + k * s(13), s(22) + k * s(13), -42, 38,
+                Arc(f, cx + s(138), cy - s(18), s(17) + k * s(12), s(21) + k * s(12), -42, 38,
                     std::max(2, s(5) - (k == 2)));
             }
             break;
         case HalfBodyPose::ChinThink:
-            DrawCutePaw(f, cx - s(44), rest_y, s(19), std::max(6, s(12)), paw_w, false);
-            DrawCutePaw(f, cx + s(44), rest_y, s(21), std::max(6, s(13)), paw_w, false);
-            Stroke(f, cx - s(52), body_y - s(4), cx - s(28), cy + s(66), std::max(8, s(18)));
-            Stroke(f, cx - s(52), body_y - s(4), cx - s(28), cy + s(66), std::max(3, s(8)), false);
-            DrawCutePaw(f, cx - s(26), cy + s(62), s(19), s(17), paw_w, false);
+            draw_tucked_hind_paw(-1);
+            draw_seated_front_leg(1);
+            // Left plush foreleg curved smoothly from left shoulder up to the chin.
+            DrawPlushCurve(f, cx - s(36), chest_y + s(16),
+                           cx - s(56), chest_y - s(6),
+                           cx - s(26), cy + s(68),
+                           std::max(5, s(11)), std::max(5, s(11)), paw_w,
+                           /*knockout_start=*/true);
+            DrawCutePaw(f, cx - s(24), cy + s(64), s(17), s(15), paw_w, false);
             break;
         case HalfBodyPose::PointRight:
-            DrawCutePaw(f, cx - s(44), rest_y, s(21), std::max(6, s(13)), paw_w, false);
-            DrawCutePaw(f, cx + s(44), rest_y, s(19), std::max(6, s(12)), paw_w, false);
-            FillEllipse(f, cx + s(120), cy + s(78), s(20) + 3, s(18) + 3, false);
-            DrawCutePaw(f, cx + s(120), cy + s(78), s(20), s(18), paw_w, true);
+            draw_seated_front_leg(-1);
+            draw_tucked_hind_paw(1);
+            // Right plush waving foreleg curving seamlessly out of the right shoulder
+            // (knockout_start merges white chest into arm with zero stick-on seam).
+            DrawPlushCurve(f, cx + s(36), chest_y + s(14),
+                           cx + s(76), chest_y + s(8),
+                           cx + s(102), cy + s(78),
+                           std::max(5, s(11)), std::max(6, s(13)), paw_w,
+                           /*knockout_start=*/true);
+            DrawCutePaw(f, cx + s(104), cy + s(74), s(19), s(18), paw_w, true);
             break;
         case HalfBodyPose::CozyRest:
-            for (int side : {-1, 1}) {
-                DrawCutePaw(f, cx + side * s(46), rest_y, s(22), std::max(6, s(13)), paw_w, false);
-            }
+            draw_seated_front_leg(-1);
+            draw_seated_front_leg(1);
             break;
     }
 }
@@ -1581,16 +1661,22 @@ void MicArtIcon(MonoFrame& f, MicArt art, int cx, int cy, int r) {
 void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true);  // V8, below
 #include "brain_art_v10.inc"  // V10: cognitive, math, logic, emotion & safety PlayArt icons
 #include "play_art_draw.inc"  // V8: PlayArt pictures and the non-card boards
+#include "english_font.inc"   // Bold rounded dual-size ASCII font for English flashcards & ABC cards
 #include "menu_draw.inc"      // V9 1A: the play menu category cards
 
 void CareArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V8, below
 void SoundArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V8 sound, below
 bool SoundGuessArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // V9-3C, below
+void EnglishArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // English cards, below
 void SoundScene(MonoFrame& f, const GameView& g);
 
 void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     if (MenuArtValid(art)) {  // V9 1A: play menu category cards
         MenuArtIcon(f, art, cx, cy, r);
+        return;
+    }
+    if (EnglishArtValid(art)) {  // Categorized English flashcard dedicated icons
+        EnglishArtIcon(f, art, cx, cy, r);
         return;
     }
     if (SoundArtValid(art)) {  // V8 sound activities
@@ -1850,9 +1936,9 @@ void GameScene(MonoFrame& f, const GameView& g) {
                                    : g.feedback == GameFeedback::TryAgain ? HalfBodyPose::ChinThink
                                    : listen_prompt                        ? HalfBodyPose::CupEar
                                                                           : HalfBodyPose::PointRight;
-    HalfBodyBehind(f, 154, 164, 72, body_pose);
-    CatHead(f, 154, 164, 72, emotion, eyes);
-    HalfBodyFront(f, 154, 164, 72, body_pose);
+    HalfBodyBehind(f, 154, 152, 70, body_pose);
+    CatHead(f, 154, 152, 70, emotion, eyes);
+    HalfBodyFront(f, 154, 152, 70, body_pose);
     if (g.feedback == GameFeedback::Right) {
         Heart(f, 52, 64, 22);
         Heart(f, 254, 54, 16);
@@ -2593,7 +2679,7 @@ void CareScene(MonoFrame& f, const CareView& c) {
         happy                                         ? HalfBodyPose::CheerUp
         : (resting || dress || c.kind == CareKind::Lull) ? HalfBodyPose::CozyRest
                                                       : HalfBodyPose::PointRight;
-    const int hx = dress ? 400 : 200, hy = 158, scale = 78;
+    const int hx = dress ? 400 : 200, hy = 150, scale = 74;
     HalfBodyBehind(f, hx, hy, scale, body_pose);
     CatHead(f, hx, hy, scale, emotion, eyes);
     Accessories(f, c.worn, 0, hx, hy, scale);
@@ -2995,8 +3081,13 @@ void PressCue(MonoFrame& f, int cx, int cy, bool filled) {
 }
 
 #include "sound_draw_v9.inc"  // V9: the parrot's voice cards and scene
+#include "english_draw.inc"   // Categorized English flashcards & dedicated EnglishArt icons
 
 void SoundScene(MonoFrame& f, const GameView& g) {
+    if (g.sound == kSoundEnglish) {
+        EnglishCardScene(f, g);
+        return;
+    }
     if (g.sound == kSoundParrot) {  // V9
         const auto p_phase = static_cast<ParrotPhase>(g.sa);
         const HalfBodyPose p_pose = p_phase == ParrotPhase::Recording ? HalfBodyPose::CupEar
@@ -3050,9 +3141,9 @@ void SoundScene(MonoFrame& f, const GameView& g) {
             break;
         }
     }
-    HalfBodyBehind(f, head_x, 164, 72, body_pose);
-    CatHead(f, head_x, 164, 72, emotion, eyes);
-    HalfBodyFront(f, head_x, 164, 72, body_pose);
+    HalfBodyBehind(f, head_x, 152, 70, body_pose);
+    CatHead(f, head_x, 152, 70, emotion, eyes);
+    HalfBodyFront(f, head_x, 152, 70, body_pose);
     DrawCardPlate(f, kCardX, kCardY, kCardW, kCardH, 30, 4, 4, 4);
 
     if (g.sound == kSoundSongs) {

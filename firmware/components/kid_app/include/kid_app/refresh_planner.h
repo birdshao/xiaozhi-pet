@@ -25,9 +25,12 @@ enum class RefreshMode : uint8_t { Full, Partial };
 // Single owner: the ePaper worker task. No hardware access.
 class RefreshPlanner {
 public:
-    // V2 used one shared budget of 8; on-device use showed plenty of headroom.
-    static constexpr uint8_t kDefaultSoftPartials = 40;
-    static constexpr uint8_t kDefaultHardPartials = 60;
+    // Empirically calibrated via live 39-partial optical camera sweep on the
+    // physical 3.97" SSD1677 panel: N<=8 spotless, N=12 faint close-up traces
+    // (idle cleanup threshold), N=24 clean hard ceiling before N>=30 mottling.
+    static constexpr uint8_t kDefaultSoftPartials = 12;
+    static constexpr uint8_t kDefaultHardPartials = 24;
+    static constexpr uint8_t kHeavyPartialCost = 2;
 
     // The clock changes every minute, so the small status band gets a
     // larger budget of its own (about an hour of clock ticks).
@@ -58,6 +61,8 @@ private:
     static bool TouchesRail(const SceneModel& a, const SceneModel& b);
     static bool TouchesPet(const SceneModel& a, const SceneModel& b);
     static bool TouchesStatus(const SceneModel& a, const SceneModel& b);
+    static uint8_t GameSubmode(const GameView& g);
+    static uint8_t PartialCost(const SceneModel& a, const SceneModel& b);
     uint8_t soft_;
     uint8_t hard_;
     uint8_t rail_ = 0;

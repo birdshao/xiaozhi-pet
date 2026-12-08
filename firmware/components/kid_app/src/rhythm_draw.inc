@@ -134,10 +134,10 @@ void RhythmScene(MonoFrame& f, const GameView& g) {
                                    : listen ? HalfBodyPose::CupEar
                                             : HalfBodyPose::PointRight;
     const int head_x = 154;
-    const int head_y = cheer ? 168 : 164;
-    HalfBodyBehind(f, head_x, head_y, 72, body_pose);
-    CatHead(f, head_x, head_y, 72, emotion, eyes);
-    HalfBodyFront(f, head_x, head_y, 72, body_pose);
+    const int head_y = cheer ? 156 : 152;
+    HalfBodyBehind(f, head_x, head_y, 70, body_pose);
+    CatHead(f, head_x, head_y, 70, emotion, eyes);
+    HalfBodyFront(f, head_x, head_y, 70, body_pose);
     // Band headband across TuanTuan's forehead (stays well below y = 40).
     Stroke(f, head_x - 48, head_y - 51, head_x + 48, head_y - 51, 6);
     Disk(f, head_x + 52, head_y - 47, 7);

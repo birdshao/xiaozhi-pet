@@ -1,6 +1,27 @@
 #include "kid_app/refresh_planner.h"
 
+#include "kid_app/sound_view.h"
+
+#include <algorithm>
+
 namespace kid_app {
+
+uint8_t RefreshPlanner::GameSubmode(const GameView& g) {
+    if (g.sound == kSoundEnglish) return 3;
+    if (g.sound != 0) return 2;
+    if (g.rounds > 0 || g.motion != 0 || g.play != 0) return 1;
+    return 0;
+}
+
+uint8_t RefreshPlanner::PartialCost(const SceneModel& a, const SceneModel& b) {
+    // Full-card flashcard flip redraws a large high-contrast illustration + word plate.
+    if (a.kind == SceneKind::Game && b.kind == SceneKind::Game &&
+        a.game.sound == kSoundEnglish && b.game.sound == kSoundEnglish &&
+        (a.game.sa != b.game.sa || a.game.sb != b.game.sb)) {
+        return kHeavyPartialCost;
+    }
+    return 1;
+}
 
 bool RefreshPlanner::TouchesRail(const SceneModel& a, const SceneModel& b) {
     return a.home_selection != b.home_selection ||
@@ -31,6 +52,10 @@ RefreshMode RefreshPlanner::Plan(const SceneModel& next) const {
     // V9 bookshelf: moving the ring is partial, the next row of covers is clean.
     if (next.kind == SceneKind::Shelf && next.shelf.first != shown_.shelf.first)
         return RefreshMode::Full;
+    // Major Game sub-mode transitions (Menu <-> English deck <-> active Quiz/Sound)
+    // start from a ghost-free clean panel.
+    if (next.kind == SceneKind::Game && GameSubmode(shown_.game) != GameSubmode(next.game))
+        return RefreshMode::Full;
     if (TouchesRail(shown_, next) && rail_ >= hard_) return RefreshMode::Full;
     if (TouchesPet(shown_, next) && pet_ >= hard_) return RefreshMode::Full;
     if (TouchesStatus(shown_, next) && status_ >= status_hard_) return RefreshMode::Full;
@@ -47,8 +72,11 @@ void RefreshPlanner::Completed(const SceneModel& shown, RefreshMode mode, bool s
     if (mode == RefreshMode::Full) {
         rail_ = pet_ = status_ = 0;
     } else if (has_shown_) {
-        if (TouchesRail(shown_, shown) && rail_ < UINT8_MAX) ++rail_;
-        if (TouchesPet(shown_, shown) && pet_ < UINT8_MAX) ++pet_;
+        const uint8_t cost = PartialCost(shown_, shown);
+        if (TouchesRail(shown_, shown))
+            rail_ = static_cast<uint8_t>(std::min<unsigned>(UINT8_MAX, rail_ + cost));
+        if (TouchesPet(shown_, shown))
+            pet_ = static_cast<uint8_t>(std::min<unsigned>(UINT8_MAX, pet_ + cost));
         if (TouchesStatus(shown_, shown) && status_ < UINT8_MAX) ++status_;
     }
     has_shown_ = true;

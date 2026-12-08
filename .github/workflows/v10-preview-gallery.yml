@@ -50,6 +50,7 @@ jobs:
             "$SRC/song_player.cc" \
             "$SRC/rhythm_game.cc" \
             "$SRC/sound_guess.cc" \
+            "$SRC/english_cards.cc" \
             "$SRC/sound_pack_reader.cc" \
             "$SRC/sound_bank.cc" \
             "$SRC/sound_view.cc" \

@@ -277,19 +277,20 @@ const std::array<GameChoice, 3> kPick = {GameChoice::Shapes, GameChoice::Ball, G
 void TestMenuTopLevel() {
     GameMenu m;
     assert(!m.Active() && m.View() == GameView{});
-    // Without a pick the top level has no "today" card: four cards.
+    // Without a pick the top level has no "today" card: five cards (Brain, English, Move, Sound, Album).
     auto out = m.Start(1000);
     assert(out.redraw && out.clip == kGameTonePrompt && m.Active());
     assert(m.Level() == MenuLevel::Top && m.Group() == ActivityGroup::Play);
     GameView v = m.View();
     assert(v.option_count == 3 && v.highlight == 0 && v.motion == 0 && v.rounds == 0);
-    assert(v.options[0] == M(MenuArt::Brain) && v.options[1] == M(MenuArt::Move) &&
-           v.options[2] == M(MenuArt::Sound));
+    assert(v.options[0] == M(MenuArt::Brain) && v.options[1] == M(MenuArt::English) &&
+           v.options[2] == M(MenuArt::Move));
     out = m.Input(GameInput::Up, 1100);  // clamped
     assert(!out.redraw && !out.clip);
     out = m.Input(GameInput::Down, 1200);
     assert(out.redraw && out.clip != 0 && m.View().highlight == 1);
     m.Input(GameInput::Down, 1210);
+    m.Input(GameInput::Down, 1215);
     out = m.Input(GameInput::Down, 1220);  // the sticker album, the window slides
     v = m.View();
     assert(out.redraw && v.highlight == 2 && v.options[0] == M(MenuArt::Move) &&
@@ -300,12 +301,12 @@ void TestMenuTopLevel() {
     out = m.Input(GameInput::Press, 1300);
     assert(out.chosen == GameChoice::Stickers && !m.Active() && !out.finished);
 
-    // With a pick, "today" is the first card.
+    // With a pick, "today" is the first card, followed by Brain and English.
     m.SetRecommendation(kPick);
     m.Start(2000);
     v = m.View();
     assert(v.options[0] == M(MenuArt::Today) && v.options[1] == M(MenuArt::Brain) &&
-           v.options[2] == M(MenuArt::Move) && v.highlight == 0);
+           v.options[2] == M(MenuArt::English) && v.highlight == 0);
     // Start can open on another top card (index in the top list).
     m.Start(2000, 1);
     assert(m.View().options[m.View().highlight] == M(MenuArt::Brain));
@@ -371,16 +372,22 @@ void TestMenuGamesLevel() {
     assert(m.Input(GameInput::Press, 4000).chosen ==
            ActivityInCategory(ActivityCategory::Brain, brain - 1)->id);
 
-    // Moving games: the ball first, then peekaboo.
-    m.Start(5000, 2);
+    // English flashcards category (index 2): 6 themed decks.
+    m.Start(4500, 2);
+    m.Input(GameInput::Press, 4600);
+    assert(m.Category() == ActivityCategory::English);
+    v = m.View();
+    assert(v.options[0] == M(MenuArt::EngAnimals) && v.options[1] == M(MenuArt::EngFood));
+    // Moving games: the ball first, then peekaboo (index 3).
+    m.Start(5000, 3);
     m.Input(GameInput::Press, 5100);
     assert(m.Category() == ActivityCategory::Move);
     v = m.View();
     assert(v.options[0] == kBallArt && v.options[1] == kCatArt);
     m.Input(GameInput::Down, 5200);
     assert(m.Input(GameInput::Press, 5300).chosen == GameChoice::Peekaboo);
-    // Sound: candles, clap, then the parrot and the songs.
-    m.Start(6000, 3);
+    // Sound: candles, clap, then the parrot and the songs (index 4).
+    m.Start(6000, 4);
     m.Input(GameInput::Press, 6100);
     assert(m.Category() == ActivityCategory::Sound);
     v = m.View();
@@ -461,13 +468,14 @@ void TestMenuCareStaysFlat() {
 
 void TestMenuCourses() {
     GameMenu menu;
-    menu.Start(0, 1);
+    menu.Start(0, 2);
     assert(menu.View().options[menu.View().highlight] == M(MenuArt::Move));
     const uint8_t post = PilotCourseBit(PilotCourse::PostOffice);
     const uint8_t count = PilotCourseBit(PilotCourse::PictureCount);
     menu.SetCourseAvailability(post | count);
     menu.Start(0);
     menu.Input(GameInput::Down, 1);
+    menu.Input(GameInput::Down, 2);
     assert(menu.View().options[menu.View().highlight] == M(MenuArt::Courses));
     assert(menu.Input(GameInput::Press, 2).level_changed);
     assert(menu.Category() == ActivityCategory::Courses);
@@ -496,7 +504,7 @@ void TestMenu() {
 // The table's category column: every play row has one, care rows none, ids
 // and order are untouched.
 void TestCategories() {
-    size_t brain = 0, move = 0, sound = 0, album = 0, courses = 0;
+    size_t brain = 0, english = 0, move = 0, sound = 0, album = 0, courses = 0;
     for (const Activity& a : kActivities) {
         if (a.group == ActivityGroup::Care) {
             assert(a.category == ActivityCategory::None);
@@ -504,13 +512,15 @@ void TestCategories() {
         }
         assert(a.category != ActivityCategory::None && a.category != ActivityCategory::Today);
         brain += a.category == ActivityCategory::Brain;
+        english += a.category == ActivityCategory::English;
         move += a.category == ActivityCategory::Move;
         sound += a.category == ActivityCategory::Sound;
         album += a.category == ActivityCategory::Album;
         courses += a.category == ActivityCategory::Courses;
     }
-    assert(brain + move + sound + album + courses == ActivityCount(ActivityGroup::Play));
+    assert(brain + english + move + sound + album + courses == ActivityCount(ActivityGroup::Play));
     assert(ActivityCountIn(ActivityCategory::Brain) == brain && brain == 22);
+    assert(ActivityCountIn(ActivityCategory::English) == english && english == 6);
     assert(move == 7 && sound == 9 && album == 1);
     assert(courses == 3);
     // Motion games live under "move", the album alone under "album".
@@ -528,15 +538,19 @@ void TestCategories() {
     // The category pictures are valid, distinct and clear of every other range.
     std::set<uint16_t> arts;
     for (MenuArt a : {MenuArt::Today, MenuArt::Brain, MenuArt::Move, MenuArt::Sound,
-                      MenuArt::Courses, MenuArt::Envelope, MenuArt::Replay, MenuArt::Home}) {
+                      MenuArt::Courses, MenuArt::Envelope, MenuArt::Replay, MenuArt::Home,
+                      MenuArt::English, MenuArt::EngAnimals, MenuArt::EngFood,
+                      MenuArt::EngVehicles, MenuArt::EngDaily, MenuArt::EngNature,
+                      MenuArt::EngNumShape}) {
         const uint16_t id = static_cast<uint16_t>(a);
         assert(MenuArtValid(id) && arts.insert(id).second);
         assert(id >= 200 && id <= 299);
         assert(!GameArtIsOption(id) && !MicArtValid(id) && !CareArtValid(id) &&
                !PlayArtValid(id) && !SoundArtValid(id));
     }
-    assert(!MenuArtValid(0) && !MenuArtValid(209) && !MenuArtValid(200));
+    assert(!MenuArtValid(0) && !MenuArtValid(210) && !MenuArtValid(256) && !MenuArtValid(200));
     assert(std::string(ActivityCategoryName(ActivityCategory::Brain)) == "brain" &&
+           std::string(ActivityCategoryName(ActivityCategory::English)) == "english" &&
            std::string(ActivityCategoryName(ActivityCategory::None)) == "none");
 }
 
@@ -766,7 +780,10 @@ void TestQuizResultMenu() {
 void TestMenuArtScene() {
     std::set<std::string> drawn;
     for (MenuArt art : {MenuArt::Today, MenuArt::Brain, MenuArt::Move, MenuArt::Sound,
-                       MenuArt::Courses, MenuArt::Envelope, MenuArt::Replay, MenuArt::Home}) {
+                       MenuArt::Courses, MenuArt::Envelope, MenuArt::Replay, MenuArt::Home,
+                       MenuArt::English, MenuArt::EngAnimals, MenuArt::EngFood,
+                       MenuArt::EngVehicles, MenuArt::EngDaily, MenuArt::EngNature,
+                       MenuArt::EngNumShape}) {
         GameView g{};
         g.option_count = 3;
         g.highlight = 1;
@@ -788,7 +805,7 @@ void TestMenuArtScene() {
             for (int x : {0, 1, 2, 3, MonoFrame::kWidth - 4, MonoFrame::kWidth - 1})
                 assert(!f.IsBlack(x, y));
     }
-    assert(drawn.size() == 8);
+    assert(drawn.size() == 15);
     // Moving the highlight between two top cards touches the rail only.
     GameView a{}, b{};
     a.option_count = b.option_count = 3;
