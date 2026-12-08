@@ -6500,6 +6500,20 @@ BOARD_WORKER = r'''
         sound_published_ = kid_app::GameView{};
     }
 
+    static constexpr size_t kEngFollowMaxSamples = 16000u * 4u;  // 4 s @ 16 kHz in PSRAM
+
+    int16_t* AllocEnglishFollowBuffer() {
+        return static_cast<int16_t*>(heap_caps_calloc(
+            kEngFollowMaxSamples, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    }
+
+    void FreeEnglishFollowBuffer(int16_t*& buf) {
+        if (!buf) return;
+        std::memset(buf, 0, kEngFollowMaxSamples * sizeof(int16_t));
+        heap_caps_free(buf);
+        buf = nullptr;
+    }
+
     // ---- parrot ----
     // pet_input: the raw dial-centre edge (InputTaskLoop does not give it to
     // InputHub while the parrot is open, so its 1 s "home" long press and the
@@ -6967,8 +6981,6 @@ BOARD_WORKER = r'''
         bool after_clip = false;
     };
 
-    static constexpr size_t kEngFollowMaxSamples = 16000u * 4u;  // 4 s @ 16 kHz in PSRAM
-
     kid_app::RhythmSession rhythm_band_;          // pet_input only
     kid_app::SoundGuessSession sound_guess_;      // pet_input only
     kid_app::EnglishCardSession english_cards_;   // pet_input (pack I/O under rsnd_pack_mutex_)
@@ -7123,10 +7135,10 @@ BOARD_WORKER = r'''
         eng_follow_done_.store(false);
         std::lock_guard<std::mutex> lock(eng_follow_mutex_);
         if (eng_follow_buf_) {
-            std::memset(eng_follow_buf_, 0, kEngFollowMaxSamples * sizeof(int16_t));
             if (free_buf) {
-                heap_caps_free(eng_follow_buf_);
-                eng_follow_buf_ = nullptr;
+                FreeEnglishFollowBuffer(eng_follow_buf_);
+            } else {
+                std::memset(eng_follow_buf_, 0, kEngFollowMaxSamples * sizeof(int16_t));
             }
         }
         eng_follow_samples_ = 0;
@@ -7334,8 +7346,7 @@ BOARD_WORKER = r'''
         {
             std::lock_guard<std::mutex> flock(eng_follow_mutex_);
             if (!eng_follow_buf_) {
-                eng_follow_buf_ = static_cast<int16_t*>(heap_caps_calloc(
-                    kEngFollowMaxSamples, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+                eng_follow_buf_ = AllocEnglishFollowBuffer();
             }
             eng_follow_samples_ = 0;
         }
