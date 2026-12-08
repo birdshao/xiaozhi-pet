@@ -67,14 +67,36 @@ class StoryAudioContract(unittest.TestCase):
             "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;\n"
             "        const bool enable_aec = (bits & kWakeWordEnabled) ||\n"
             "                                (device_aec_enabled_.load() && (bits & kVoiceProcessingEnabled));\n"
+            "    if (wake_detector_ == WakeDetector::kMultiNet) {\n"
+            "        custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));\n"
+            "        return;\n"
+            "    }\n"
         )
         new=patch_afe_engine_cc(source)
         self.assertIn("AFE_TYPE_SR",new)
-        self.assertIn("AEC_MODE_SR_LOW_COST",new)
+        self.assertIn("AEC_MODE_SR_HIGH_PERF",new)
         self.assertIn("AEC_NLP_LEVEL_NORMAL",new)
         self.assertIn("device_aec_enabled_.load() &&",new)
+        self.assertIn("int16_t boosted[512];",new)
+        self.assertIn("* 16;",new)
+        self.assertIn("PET_AEC_OUT",new)
         with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
             patch_afe_engine_cc(new)
+
+    def test_enable_device_aec_switches_codec_mic_headroom(self):
+        source=(
+            "void AudioService::AudioOutputTask() {\n"
+            "        if (!codec_->output_enabled()) {\n"
+            "        codec_->OutputData(task.pcm);\n"
+            "    playback_drained_notified_ = false;\n"
+            "    audio_decode_queue_.push_back(std::move(packet));\n"
+            "void AudioService::EnableDeviceAec(bool enable) {\n"
+            '    ESP_LOGI(TAG, "%s device AEC", enable ? "Enabling" : "Disabling");\n'
+            "    device_aec_enabled_ = enable;\n"
+            "}\n"
+        )
+        new=patch_audio_cc(source)
+        self.assertIn("codec_->SetInputGain(enable ? 12.0f : 30.0f);",new)
 
     def test_manual_chat_toggle_plays_listening_popup(self):
         source=(
