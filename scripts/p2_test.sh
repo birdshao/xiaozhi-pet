@@ -783,8 +783,7 @@ PYTHONPATH="$ROOT" python3 -m tools.make_sound_guess_draft --output "$BUILD/soun
   "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
   "$ROOT/firmware/components/kid_app/src/care_store.cc" \
   "$ROOT/firmware/components/kid_app/src/memory_store.cc" \
-  "$ROOT/firmware/components/kid_app/src/pet_atomic_ledger.cc" \
-  "$ROOT/firmware/components/kid_app/src/pet_persistence.cc" \
+  "$ROOT/firmware/components/kid_app/src/selftest_script.cc" \
   "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
   "$ROOT/tests/cpp/test_english_cards.cc" \
   -o "$BUILD/test_english_cards"
