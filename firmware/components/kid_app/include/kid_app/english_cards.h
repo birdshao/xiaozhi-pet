@@ -8,28 +8,24 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <memory>
+#include <vector>
 
 namespace kid_app {
 
-// Categorized English Picture-Audio Flashcards + Per-Category 3-Option
-// Listen & Pick Quiz.
+// Categorized English Picture-Audio Flashcards + Per-Unit 3-Option Listen & Pick Quiz.
 //
-// Entry: ActivityCategory::English ("学英语") on the level-1 Play menu, with
-// 6 black-and-white-friendly categories (GameChoice 64..69, memory IDs 70..75
-// so StarSlotOfGameId returns -1 and frozen 1924 B PetAtomicLedger v5 stays
-// untouched).
+// Two seamless data layers:
+//   1. TF-card KEP1 packs (/sdcard/english/*.kep, e.g. 15 categories / 500 words / 50 units
+//      of 10 words, extensible indefinitely without reflashing firmware): each pack carries
+//      OpenMoji-derived 1-bit hero (240x192) & card (144x112) illustrations, pre-rendered
+//      22px bold Chinese bitmaps (zero firmware ROM glyph growth), and 24 kHz 4-bit IMA
+//      ADPCM neural TTS clips.
+//   2. Built-in 48-word / 6-category starter catalogue in ROM for offline / no-SD fallback.
 //
-// Controls inside a category:
-//   - Browse mode (cards 0..7 = 8 words, card 8 = "Quiz!" entry, wrap-around):
-//       * Dial Up/Down: flip card (auto-plays Pure English word + short phrase).
-//       * Dial Short Press on word card: toggles Chinese meaning highlight &
-//         reads Chinese meaning; pressing again replays Pure English.
-//       * Dial Short Press on card 8 ("Quiz!"): starts the 3-round Listen &
-//         Pick mini-quiz for this category.
-//       * Dial Long Press: returns cleanly to the 6-category English menu.
-//   - Quiz mode (3 rounds x 3 oversized picture cards):
-//       * Speaks "Where is the <word>?" (English audio), Up/Down moves card
-//         highlight, Short Press answers, Long Press returns to Browse mode.
+// 4-mode navigation when opened via StartShelf():
+//   CategorySelect -> UnitSelect (10 words/unit, auto-resume last unit) -> Browse -> Quiz.
 
 enum class EnglishCategory : uint8_t {
     Animals = 0,
@@ -50,7 +46,7 @@ constexpr uint16_t EnglishGameId(EnglishCategory cat) {
     return static_cast<uint16_t>(kEnglishBaseGameId + static_cast<uint8_t>(cat));
 }
 
-// Dedicated artwork IDs for English flashcard items not already in GameArt/PlayArt
+// Dedicated artwork IDs for built-in English flashcard items not already in GameArt/PlayArt
 // (range 260..265, strictly disjoint from MenuArt 201..209/250..255, ActionHint
 // 210..249, and PlayArt 401..599).
 enum class EnglishArt : uint16_t {
@@ -63,11 +59,16 @@ enum class EnglishArt : uint16_t {
 };
 constexpr bool EnglishArtValid(uint16_t id) { return id >= 260 && id <= 265; }
 
-// KPS1 clip IDs inside /sdcard/sounds/english_cards.kps:
-//   10..14   : session cues (quiz invite, right, try again, reveal, completed)
-//   100..147 : pure English word + short playful phrase (auto-play on arrival)
-//   200..247 : Chinese meaning (on Dial Short Press)
-//   300..347 : English Listen & Pick question ("Where is the <word>?")
+// Virtual & KPS1 clip IDs:
+//   1           : current KEP1 category intro clip ("Animals! 动物世界")
+//   10..14      : session cues (quiz invite, right, try again, reveal, completed)
+//   100..147    : built-in 48-word KPS1 pure English word + short phrase
+//   200..247    : built-in 48-word KPS1 Chinese meaning
+//   300..347    : built-in 48-word KPS1 Listen & Pick question
+//   1000..1199  : active KEP1 word[0..199] pure English word + short phrase
+//   2000..2199  : active KEP1 word[0..199] Chinese meaning
+//   3000..3199  : active KEP1 word[0..199] Listen & Pick question
+constexpr uint16_t kEngKepClipIntro = 1;
 constexpr uint16_t kEngClipQuizInvite = 10;
 constexpr uint16_t kEngClipQuizRight = 11;
 constexpr uint16_t kEngClipQuizTryAgain = 12;
@@ -76,7 +77,166 @@ constexpr uint16_t kEngClipQuizDone = 14;
 constexpr uint16_t kEngClipEnBase = 100;
 constexpr uint16_t kEngClipZhBase = 200;
 constexpr uint16_t kEngClipQuizBase = 300;
+constexpr uint16_t kEngKepClipEnBase = 1000;
+constexpr uint16_t kEngKepClipZhBase = 2000;
+constexpr uint16_t kEngKepClipQuizBase = 3000;
 constexpr const char* kEnglishSoundPackName = "english_cards.kps";
+
+// ---- KEP1 Binary Format Constants ----
+constexpr uint16_t kKepVersion = 1;
+constexpr uint16_t kKepCodecPcm16 = 0;
+constexpr uint16_t kKepCodecImaAdpcm = 1;
+constexpr uint16_t kKepMaxWords = 200;
+constexpr uint8_t kKepWordsPerUnit = 10;
+constexpr size_t kMaxEnglishDecks = 24;
+constexpr uint32_t kKepMaxPackBytes = 16u * 1024u * 1024u;
+
+constexpr int kKepTitleZhW = 160;
+constexpr int kKepTitleZhH = 24;
+constexpr size_t kKepTitleZhBytes = (kKepTitleZhW / 8) * kKepTitleZhH;  // 480
+
+constexpr int kKepWordZhW = 192;
+constexpr int kKepWordZhH = 24;
+constexpr size_t kKepWordZhBytes = (kKepWordZhW / 8) * kKepWordZhH;  // 576
+
+constexpr int kKepHeroW = 240;
+constexpr int kKepHeroH = 192;
+constexpr size_t kKepHeroBytes = (kKepHeroW / 8) * kKepHeroH;  // 5760
+
+constexpr int kKepCardW = 144;
+constexpr int kKepCardH = 112;
+constexpr size_t kKepCardBytes = (kKepCardW / 8) * kKepCardH;  // 2016
+
+constexpr size_t kKepWordArtBytes = kKepHeroBytes + kKepCardBytes + kKepWordZhBytes;  // 8352
+constexpr uint32_t kKepHeaderBytes = 64;
+constexpr uint32_t kKepCatMetaBytes = 8384;
+constexpr uint32_t kKepDirectoryOffset = kKepHeaderBytes + kKepCatMetaBytes;  // 8448
+constexpr uint32_t kKepWordRecBytes = 128;
+
+// View sub-modes encoded in GameView::sd when GameView::sound == kSoundEnglish.
+// Browse = 0 preserves zero-initialized GameView backward compatibility.
+enum class EnglishViewMode : uint8_t {
+    Browse = 0,
+    CategorySelect = 1,
+    UnitSelect = 2,
+    Quiz = 3,
+};
+
+struct EngAudioSlice {
+    uint32_t offset = 0;
+    uint32_t bytes = 0;
+    uint32_t samples = 0;
+    uint32_t crc32 = 0;
+};
+
+struct KepWordRecord {
+    char word_en[24]{};
+    char sub_en[40]{};
+    uint16_t zh_w = 0;
+    uint16_t flags = 0;
+    uint32_t art_offset = 0;
+    uint32_t art_crc32 = 0;
+    EngAudioSlice en_clip{};
+    EngAudioSlice zh_clip{};
+    EngAudioSlice quiz_clip{};
+};
+
+// Self-contained IEEE 802.3 CRC32 helper (zero external link dependencies so
+// sd_update.cc can validate KEP1 packages in every standalone host test).
+inline uint32_t EnglishPackCrc32(const uint8_t* data, size_t len, uint32_t prior = 0) {
+    uint32_t crc = ~prior;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= static_cast<uint32_t>(data[i]);
+        for (int b = 0; b < 8; ++b) {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return ~crc;
+}
+
+inline uint16_t KepReadLe16(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0] | (static_cast<uint16_t>(p[1]) << 8));
+}
+
+inline uint32_t KepReadLe32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+inline EngAudioSlice KepReadSlice(const uint8_t* p) {
+    return EngAudioSlice{KepReadLe32(p), KepReadLe32(p + 4), KepReadLe32(p + 8),
+                         KepReadLe32(p + 12)};
+}
+
+// Validates KEP1 magic, header fields, directory CRC32, and payload slice bounds
+// using only a tiny 256-byte stack buffer (safe on usb_update task stack).
+inline bool ValidateEnglishPackHeader(StoryPackFile& file) {
+    const uint64_t fsize = file.Size();
+    if (fsize < kKepDirectoryOffset || fsize > kKepMaxPackBytes) return false;
+    uint8_t hdr[kKepHeaderBytes];
+    if (!file.ReadAt(0, hdr, sizeof(hdr))) return false;
+    if (std::memcmp(hdr, "KEP1", 4) != 0) return false;
+    const uint16_t version = KepReadLe16(hdr + 4);
+    const uint16_t word_count = KepReadLe16(hdr + 8);
+    const uint16_t codec = KepReadLe16(hdr + 10);
+    if (version != kKepVersion || word_count == 0 || word_count > kKepMaxWords) return false;
+    if (codec != kKepCodecPcm16 && codec != kKepCodecImaAdpcm) return false;
+
+    const uint64_t table_bytes = static_cast<uint64_t>(word_count) * kKepWordRecBytes;
+    const uint64_t table_end = static_cast<uint64_t>(kKepDirectoryOffset) + table_bytes;
+    if (fsize < table_end) return false;
+
+    // Stream CRC32 over [0..kKepDirectoryOffset-4) in 256-byte chunks and check title_zh_w.
+    uint8_t chunk[256];
+    uint32_t crc = 0;
+    uint32_t pos = 0;
+    const uint32_t pre_crc_end = kKepDirectoryOffset - 4;
+    while (pos < pre_crc_end) {
+        const size_t want = (pre_crc_end - pos < sizeof(chunk)) ? (pre_crc_end - pos) : sizeof(chunk);
+        if (!file.ReadAt(pos, chunk, want)) return false;
+        if (pos == kKepHeaderBytes && KepReadLe16(chunk) > kKepTitleZhW) return false;
+        crc = EnglishPackCrc32(chunk, want, crc);
+        pos += static_cast<uint32_t>(want);
+    }
+    uint8_t stored_crc_buf[4];
+    if (!file.ReadAt(pre_crc_end, stored_crc_buf, 4)) return false;
+    const uint32_t stored_crc = KepReadLe32(stored_crc_buf);
+
+    auto slice_ok = [&](const EngAudioSlice& s) -> bool {
+        if (s.bytes == 0 && s.samples == 0) return true;
+        if (s.bytes == 0 || s.samples == 0) return false;
+        if (codec == kKepCodecImaAdpcm && s.bytes < 4) return false;
+        if (s.offset < table_end) return false;
+        return static_cast<uint64_t>(s.offset) + s.bytes <= fsize;
+    };
+
+    // Check category intro + 5 cue slices at offset 64 + 4 + 480 + 5760 + 2016 = 8324.
+    uint8_t cues_buf[6 * 16];
+    if (!file.ReadAt(8324, cues_buf, sizeof(cues_buf))) return false;
+    for (int i = 0; i < 6; ++i) {
+        if (!slice_ok(KepReadSlice(cues_buf + i * 16))) return false;
+    }
+
+    // Stream CRC32 over Word Table and validate every word's art & audio bounds.
+    uint8_t rec[kKepWordRecBytes];
+    for (uint16_t i = 0; i < word_count; ++i) {
+        const uint32_t off = kKepDirectoryOffset + static_cast<uint32_t>(i) * kKepWordRecBytes;
+        if (!file.ReadAt(off, rec, sizeof(rec))) return false;
+        crc = EnglishPackCrc32(rec, sizeof(rec), crc);
+        if (KepReadLe16(rec + 64) > kKepWordZhW) return false;
+        const uint32_t art_off = KepReadLe32(rec + 68);
+        if (art_off < table_end || static_cast<uint64_t>(art_off) + kKepWordArtBytes > fsize) {
+            return false;
+        }
+        if (!slice_ok(KepReadSlice(rec + 80)) || !slice_ok(KepReadSlice(rec + 96)) ||
+            !slice_ok(KepReadSlice(rec + 112))) {
+            return false;
+        }
+    }
+    return crc == stored_crc;
+}
+
+// ---- Built-In 48-Word Starter Catalogue (Zero-SD Offline Fallback) ----
 
 struct EnglishWordEntry {
     uint8_t global_index;   // 0..47
@@ -113,8 +273,6 @@ constexpr EnglishWordEntry MakeEnglishWord(uint8_t idx, EnglishCategory cat, uin
     };
 }
 
-// Header-only vocabulary table (mirrors activity_list.h so scene_model.cc links
-// standalone without adding english_cards.cc to every host test build line).
 inline constexpr EnglishWordEntry kEnglishWords[kEnglishTotalWords] = {
     // 0. Animals (动物朋友)
     MakeEnglishWord(0, EnglishCategory::Animals, EngArtG(GameArt::Cat),
@@ -241,6 +399,14 @@ inline const char* EnglishCategoryTitleZh(EnglishCategory cat) {
     return i < kEnglishCategoryCount ? kTitles[i] : "学英语";
 }
 
+inline const char* EnglishCategoryTitleEn(EnglishCategory cat) {
+    static constexpr const char* kTitles[kEnglishCategoryCount] = {
+        "Animals", "Food", "Vehicles", "Daily", "Nature", "Numbers",
+    };
+    const auto i = static_cast<size_t>(cat);
+    return i < kEnglishCategoryCount ? kTitles[i] : "English";
+}
+
 inline EnglishCategory EnglishCategoryOfChoice(GameChoice choice) {
     if (!IsEnglishChoice(choice)) return EnglishCategory::Animals;
     return static_cast<EnglishCategory>(static_cast<uint8_t>(choice) -
@@ -273,35 +439,192 @@ inline const EnglishWordEntry* EnglishWordByGlobalIndex(size_t global_index) {
     return global_index < kEnglishTotalWords ? &kEnglishWords[global_index] : nullptr;
 }
 
-// Unified audio handle for /sdcard/sounds/english_cards.kps with gentle offline
-// marimba/chime synthesis fallback when no SD pack is present.
+// ---- Heap-Owned Visual Snapshot Passed Safely to SceneComposer::Render ----
+
+struct EnglishCardThumb {
+    bool present = false;
+    bool starred = false;
+    bool has_art_bits = false;
+    bool has_zh_bits = false;
+    uint16_t fallback_art = 0;
+    uint16_t zh_w = 0;
+    char top_ascii[16]{};
+    char bot_ascii[20]{};
+    char zh_fallback[24]{};
+    uint8_t zh_bits[kKepTitleZhBytes]{};
+    uint8_t art_bits[kKepCardBytes]{};
+};
+
+struct EnglishVisualSnap {
+    EnglishViewMode view_mode = EnglishViewMode::Browse;
+    bool hero_present = false;
+    bool has_hero_bits = false;
+    bool has_title_zh_bits = false;
+    bool has_word_zh_bits = false;
+    bool is_quiz_card = false;
+    bool zh_active = false;
+    uint16_t hero_fallback_art = 0;
+    uint16_t title_zh_w = 0;
+    uint16_t word_zh_w = 0;
+    uint8_t deck_words = 0;     // 1..10 words in current unit
+    uint8_t deck_cursor = 0;    // 0..deck_words (== deck_words is Quiz entry card)
+    uint8_t rail_count = 0;     // 0..3 visible bottom cards
+    uint8_t rail_highlight = 0; // 0..2 highlighted bottom card
+    uint8_t quiz_round = 0;     // 1..3
+    uint8_t quiz_rounds = 0;    // 3
+    GameFeedback quiz_feedback = GameFeedback::None;
+    char header_ascii[28]{};
+    char title_zh_fallback[24]{};
+    char hero_title_en[24]{};
+    char hero_sub_en[40]{};
+    char word_en[24]{};
+    char sub_en[40]{};
+    char word_zh_fallback[24]{};
+    uint8_t title_zh_bits[kKepTitleZhBytes]{};
+    uint8_t hero_bits[kKepHeroBytes]{};
+    uint8_t word_zh_bits[kKepWordZhBytes]{};
+    std::array<EnglishCardThumb, 3> rail_cards{};
+};
+
+// ---- KEP1 Pack Reader & Directory Scanner ----
+
+struct EnglishDeckSummary {
+    char pack_id[64]{};
+    char slug[24]{};
+    char title_en[24]{};
+    uint16_t category_order = 0;
+    uint16_t word_count = 0;
+    uint8_t unit_count = 0;
+    uint16_t title_zh_w = 0;
+    uint8_t title_zh_bits[kKepTitleZhBytes]{};
+    uint8_t cover_card_bits[kKepCardBytes]{};
+    bool is_kep = false;
+    EnglishCategory fallback_cat = EnglishCategory::Animals;
+};
+
+class EnglishPackReader {
+public:
+    bool Open(StoryPackFile& file);
+    void Close();
+    bool Ready() const { return file_ != nullptr; }
+
+    uint16_t CategoryOrder() const { return category_order_; }
+    uint16_t WordCount() const { return static_cast<uint16_t>(words_.size()); }
+    uint8_t UnitCount() const {
+        return static_cast<uint8_t>((words_.size() + kKepWordsPerUnit - 1) / kKepWordsPerUnit);
+    }
+    uint16_t AudioCodec() const { return audio_codec_; }
+    uint32_t Revision() const { return revision_; }
+    const char* Slug() const { return slug_; }
+    const char* TitleEn() const { return title_en_; }
+    uint16_t TitleZhW() const { return title_zh_w_; }
+    const uint8_t* TitleZhBits() const { return title_zh_bits_; }
+    const uint8_t* CoverHeroBits() const { return cover_hero_bits_; }
+    const uint8_t* CoverCardBits() const { return cover_card_bits_; }
+    const EngAudioSlice& IntroClip() const { return intro_clip_; }
+    const EngAudioSlice& CueClip(size_t i) const { return cue_clips_[i < 5 ? i : 0]; }
+    const KepWordRecord* Word(size_t i) const { return i < words_.size() ? &words_[i] : nullptr; }
+
+    bool ReadWordVisual(size_t word_idx, uint8_t* hero_out /* 5760 */,
+                        uint8_t* card_out /* 2016 */, uint8_t* zh_out /* 576 */);
+    bool ReadWordCardArt(size_t word_idx, uint8_t* card_out /* 2016 */);
+    bool ReadAudioBytes(const EngAudioSlice& slice, uint32_t rel_offset, void* out, size_t bytes);
+    bool VerifyAudioSlice(const EngAudioSlice& slice);
+
+private:
+    StoryPackFile* file_ = nullptr;
+    uint16_t category_order_ = 0;
+    uint16_t audio_codec_ = kKepCodecImaAdpcm;
+    uint32_t revision_ = 0;
+    char slug_[24]{};
+    char title_en_[24]{};
+    uint16_t title_zh_w_ = 0;
+    uint8_t title_zh_bits_[kKepTitleZhBytes]{};
+    uint8_t cover_hero_bits_[kKepHeroBytes]{};
+    uint8_t cover_card_bits_[kKepCardBytes]{};
+    EngAudioSlice intro_clip_{};
+    std::array<EngAudioSlice, 5> cue_clips_{};
+    std::vector<KepWordRecord> words_;
+};
+
+// Scans `<dir>/*.kep` for valid KEP1 packs, sorted by (category_order, pack_id).
+size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out);
+
+// Lightweight TF-card unit progress store (/sdcard/english/progress.dat + RAM cache).
+// Never touches PetAtomicLedger (kBytes == 1924 stays frozen).
+class EnglishProgressStore {
+public:
+    static constexpr size_t kMaxSlugs = 32;
+
+    struct Entry {
+        char slug[24]{};
+        uint8_t last_unit = 0;
+        uint32_t completed_mask = 0;
+    };
+
+    bool Load(const char* dir);
+    bool Save(const char* dir) const;
+    void Clear();
+
+    uint8_t LastUnit(const char* slug) const;
+    uint32_t CompletedMask(const char* slug) const;
+    uint8_t CompletedCount(const char* slug, uint8_t unit_count) const;
+    void SetLastUnit(const char* slug, uint8_t unit);
+    void MarkUnitCompleted(const char* slug, uint8_t unit, uint8_t unit_count);
+
+private:
+    int FindIndex(const char* slug) const;
+    int EnsureIndex(const char* slug);
+
+    std::array<Entry, kMaxSlugs> entries_{};
+    size_t count_ = 0;
+};
+
+// ---- Unified Audio Clip Handle (KEP1 IMA-ADPCM / KEP1 PCM16 / KPS1 / Synth) ----
+
 class EnglishCardClip {
 public:
-    enum class Source : uint8_t { None = 0, Pack = 1, Synth = 2 };
+    enum class Source : uint8_t { None = 0, Pack = 1, Synth = 2, KepAdpcm = 3, KepPcm = 4 };
 
     Source source = Source::None;
     size_t samples = 0;
     size_t Copy(size_t offset, int16_t* out, size_t max);
 
 private:
-    friend bool LoadEnglishCardClip(uint16_t clip_id, SoundPackReader* pack, EnglishCardClip* out);
+    friend bool LoadEnglishCardClip(uint16_t clip_id, SoundPackReader* pack,
+                                    EnglishPackReader* kep, EnglishCardClip* out);
+    bool ResetAdpcm();
+
     uint16_t clip_id_ = 0;
     SoundPackReader* pack_ = nullptr;
     SoundClipInfo info_{};
+    EnglishPackReader* kep_ = nullptr;
+    EngAudioSlice kep_slice_{};
+    // Streaming IMA ADPCM decoder state
+    size_t adpcm_pos_ = 0;
+    int32_t adpcm_predictor_ = 0;
+    int32_t adpcm_step_index_ = 0;
+    uint32_t adpcm_byte_pos_ = 0;
+    bool adpcm_high_nibble_ = false;
+    uint8_t adpcm_cur_byte_ = 0;
 };
 
-bool LoadEnglishCardClip(uint16_t clip_id, SoundPackReader* pack, EnglishCardClip* out);
+bool LoadEnglishCardClip(uint16_t clip_id, SoundPackReader* pack, EnglishPackReader* kep,
+                         EnglishCardClip* out);
+inline bool LoadEnglishCardClip(uint16_t clip_id, SoundPackReader* pack, EnglishCardClip* out) {
+    return LoadEnglishCardClip(clip_id, pack, nullptr, out);
+}
 const char* EnglishClipSourceName(EnglishCardClip::Source source);
 
 struct EnglishCardOutput {
     bool redraw = false;
-    uint16_t play_clip = 0;     // Clip ID in english_cards.kps (or synth fallback), 0 = none
+    uint16_t play_clip = 0;     // Virtual clip ID (1, 10..14, 100..347, 1000..3199), 0 = none
     uint16_t tone_clip = 0;     // Built-in game tone (card tick / right chime), 0 = none
     bool clip_after_tone = false;
     bool stop_audio = false;    // Cancel any in-flight English audio before starting new
     bool right = false;         // Correct answer in quiz mode
-    bool quiz_completed = false;// Finished the 3-round category quiz
-    bool finished = false;      // Session over (return to English category menu or Home)
+    bool quiz_completed = false;// Finished the 3-round unit quiz
+    bool finished = false;      // Session over (return to Play menu or Home)
 };
 
 class EnglishCardSession {
@@ -311,27 +634,54 @@ public:
     static constexpr uint32_t kRightMs = 2400;
     static constexpr uint32_t kRevealMs = 3200;
     static constexpr uint32_t kRepeatPromptMs = 10000;
+    static constexpr uint32_t kIntroSettleMs = 320;
     static constexpr uint32_t kIdleExitMs = 90000;
+    static constexpr size_t kSnapRingSize = 8;
 
-    enum class Mode : uint8_t { Idle = 0, Browse = 1, Quiz = 2, Done = 3 };
+    enum class Mode : uint8_t {
+        Idle = 0,
+        Browse = 1,
+        Quiz = 2,
+        Done = 3,
+        CategorySelect = 4,
+        UnitSelect = 5,
+    };
 
+    // Legacy single-category offline entry (preserves existing tests & API).
     bool Start(EnglishCategory category, uint32_t seed, uint32_t now_ms, EnglishCardOutput* out);
+    // 500-word TF-card shelf entry (scans <english_dir>/*.kep; falls back to 6 built-in categories).
+    bool StartShelf(const char* english_dir, EnglishProgressStore* progress, uint32_t seed,
+                    uint32_t now_ms, EnglishCardOutput* out);
+    void ClosePack();
+
     EnglishCardOutput Input(GameInput input, uint32_t now_ms);
     EnglishCardOutput Tick(uint32_t now_ms);
     void Interrupt();
 
-    bool Active() const { return mode_ == Mode::Browse || mode_ == Mode::Quiz; }
+    bool Active() const {
+        return mode_ == Mode::CategorySelect || mode_ == Mode::UnitSelect ||
+               mode_ == Mode::Browse || mode_ == Mode::Quiz;
+    }
     Mode CurrentMode() const { return mode_; }
     EnglishCategory Category() const { return category_; }
+    const char* ActiveSlug() const;
+    uint8_t DeckCount() const { return static_cast<uint8_t>(decks_.size()); }
+    uint8_t DeckIndex() const { return deck_idx_; }
+    uint8_t UnitIndex() const { return unit_idx_; }
+    uint8_t UnitCount() const { return unit_count_; }
+    uint8_t UnitWordCount() const { return unit_words_; }
     uint8_t CardIndex() const { return card_index_; }
     bool ZhHighlighted() const { return zh_shown_; }
+    bool UsingKepPack() const { return open_pack_ && open_pack_->Ready(); }
+    EnglishPackReader* ActivePack() { return (open_pack_ && open_pack_->Ready()) ? open_pack_.get() : nullptr; }
+
     GameView View() const;
     const GameResult& Result() const { return result_; }
 
 private:
     enum class QuizPhase : uint8_t { Asking, Right, Reveal };
     struct QuizRound {
-        uint8_t target_word = 0;  // 0..7 within category
+        uint8_t target_word = 0;  // 0..unit_words_-1 within current unit
         uint8_t correct_slot = 0; // 0..2
         std::array<uint8_t, 3> option_words{};
     };
@@ -340,13 +690,42 @@ private:
         return static_cast<int32_t>(now_ms - at_ms) >= 0;
     }
     uint32_t NextRng();
+    void EnsureSnapRing();
+    bool OpenDeckPack(uint8_t deck_idx);
+    void EnterCategorySelect(uint32_t now_ms, EnglishCardOutput* out);
+    void EnterUnitSelect(uint32_t now_ms, EnglishCardOutput* out);
+    void EnterBrowseUnit(uint8_t unit_idx, uint32_t now_ms, EnglishCardOutput* out);
     void StartQuiz(uint32_t now_ms, EnglishCardOutput* out);
     void BeginQuizRound(uint32_t now_ms, EnglishCardOutput* out);
     void Finish(GameEnd end, EnglishCardOutput* out);
+    void PublishSnap();
+
+    uint16_t ActiveWordIndex(uint8_t unit_local_idx) const;
+    uint16_t WordEnClipId(uint8_t unit_local_idx) const;
+    uint16_t WordZhClipId(uint8_t unit_local_idx) const;
+    uint16_t WordQuizClipId(uint8_t unit_local_idx) const;
 
     Mode mode_ = Mode::Idle;
+    bool shelf_mode_ = false;
     EnglishCategory category_ = EnglishCategory::Animals;
-    uint8_t card_index_ = 0;  // 0..7 word cards, 8 = Quiz Challenge entry card
+
+    // Shelf & KEP1 state
+    char english_dir_[160]{};
+    EnglishProgressStore* progress_ = nullptr;
+    EnglishProgressStore local_progress_{};
+    std::vector<EnglishDeckSummary> decks_;
+    uint8_t deck_idx_ = 0;
+    uint8_t unit_idx_ = 0;
+    uint8_t unit_count_ = 1;
+    uint8_t unit_words_ = kEnglishWordsPerCategory;
+    std::unique_ptr<SoundPackFilePort> open_file_;
+    std::unique_ptr<EnglishPackReader> open_pack_;
+    int opened_deck_idx_ = -1;
+    bool intro_pending_ = false;
+    uint32_t intro_due_ms_ = 0;
+
+    // Browse state
+    uint8_t card_index_ = 0;  // 0..unit_words_-1 word cards, unit_words_ = Quiz entry card
     bool zh_shown_ = false;
     uint32_t rng_ = 1;
     uint32_t last_input_ms_ = 0;
@@ -361,6 +740,11 @@ private:
     bool quiz_repeated_ = false;
     uint32_t phase_until_ms_ = 0;
     GameResult result_{};
+
+    // Thread-safe 8-slot heap visual snapshot ring
+    std::unique_ptr<EnglishVisualSnap[]> snap_ring_;
+    const EnglishVisualSnap* cur_snap_ = nullptr;
+    uint32_t snap_seq_ = 0;
 };
 
 }  // namespace kid_app

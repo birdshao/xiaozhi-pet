@@ -7,18 +7,21 @@
 namespace kid_app {
 
 uint8_t RefreshPlanner::GameSubmode(const GameView& g) {
-    if (g.sound == kSoundEnglish) return 3;
+    if (g.sound == kSoundEnglish) return static_cast<uint8_t>(3 + (g.sd & 3u));
     if (g.sound != 0) return 2;
     if (g.rounds > 0 || g.motion != 0 || g.play != 0) return 1;
     return 0;
 }
 
 uint8_t RefreshPlanner::PartialCost(const SceneModel& a, const SceneModel& b) {
-    // Full-card flashcard flip redraws a large high-contrast illustration + word plate.
+    // Full-card flashcard flip or shelf/unit hero change redraws a large high-contrast illustration.
     if (a.kind == SceneKind::Game && b.kind == SceneKind::Game &&
         a.game.sound == kSoundEnglish && b.game.sound == kSoundEnglish &&
-        (a.game.sa != b.game.sa || a.game.sb != b.game.sb)) {
-        return kHeavyPartialCost;
+        a.game.sd == b.game.sd) {
+        if ((a.game.sd == 0 || a.game.sd == 1 || a.game.sd == 2) &&
+            (a.game.sa != b.game.sa || a.game.sb != b.game.sb)) {
+            return kHeavyPartialCost;
+        }
     }
     return 1;
 }

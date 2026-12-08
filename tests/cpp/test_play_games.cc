@@ -835,8 +835,8 @@ void TestMenu() {
         auto out = menu.Start(now += 100, top);
         assert(out.redraw && menu.View().option_count == 3);
         out = menu.Input(GameInput::Press, now += 100);
-        if (out.chosen != GameChoice::None) {  // the album is a leaf
-            ++reached;
+        if (out.chosen != GameChoice::None) {  // leaf category (Album, English shelf)
+            reached += ActivityCountIn(FindActivity(out.chosen)->category);
             continue;
         }
         const ActivityCategory cat = menu.Category();

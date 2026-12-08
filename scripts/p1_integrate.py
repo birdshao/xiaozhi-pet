@@ -2591,6 +2591,10 @@ BOARD_WORKER = r'''
         auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(ctx);
         if (std::strcmp(type, "sound") == 0 && id && std::strcmp(id, "default") == 0) {
             self->ReleaseSoundPackForUsbUpdate(id);
+        } else if (std::strcmp(type, "english") == 0) {
+            self->StopRhythmSoundAudio();
+            std::lock_guard<std::mutex> lock(self->rsnd_pack_mutex_);
+            self->english_cards_.ClosePack();
         } else if (std::strcmp(type, "book") == 0 && id && self->story_sd_.Ready() &&
                    std::strcmp(self->BookLogId(), id) == 0) {
             if (self->pet_screen_mutex_ &&
@@ -5113,8 +5117,14 @@ BOARD_WORKER = r'''
             ApplyRhythmOutput(rhythm_band_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::SoundGuess)
             ApplySoundGuessOutput(sound_guess_.Input(input, NowMs()));
-        else if (game_mode_ == GameMode::English)
-            ApplyEnglishCardsOutput(english_cards_.Input(input, NowMs()));
+        else if (game_mode_ == GameMode::English) {
+            kid_app::EnglishCardOutput out{};
+            {
+                std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                out = english_cards_.Input(input, NowMs());
+            }
+            ApplyEnglishCardsOutput(out);
+        }
     }
 
     void HandleQuizInput(kid_app::InputKind kind) {
@@ -5250,9 +5260,15 @@ BOARD_WORKER = r'''
             case GameMode::SoundGuess:  // V9-3C
                 ApplySoundGuessOutput(sound_guess_.Tick(NowMs()));
                 break;
-            case GameMode::English:
-                ApplyEnglishCardsOutput(english_cards_.Tick(NowMs()));
+            case GameMode::English: {
+                kid_app::EnglishCardOutput out{};
+                {
+                    std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                    out = english_cards_.Tick(NowMs());
+                }
+                ApplyEnglishCardsOutput(out);
                 break;
+            }
             case GameMode::None:
                 break;
         }
@@ -5308,9 +5324,13 @@ BOARD_WORKER = r'''
             case GameMode::English:
                 StopRhythmSoundAudio();
                 CloseSoundGuessPack();
-                english_cards_.Interrupt();
+                {
+                    std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                    english_cards_.ClosePack();
+                    english_cards_.Interrupt();
+                }
                 result = english_cards_.Result();
-                mode = kid_app::EnglishCategoryName(english_cards_.Category());
+                mode = english_cards_.ActiveSlug();
                 break;
             case GameMode::QuizResult:
                 quiz_result_.Close();
@@ -6919,7 +6939,8 @@ BOARD_WORKER = r'''
 
     kid_app::RhythmSession rhythm_band_;          // pet_input only
     kid_app::SoundGuessSession sound_guess_;      // pet_input only
-    kid_app::EnglishCardSession english_cards_;   // pet_input only
+    kid_app::EnglishCardSession english_cards_;   // pet_input (pack I/O under rsnd_pack_mutex_)
+    kid_app::EnglishProgressStore english_progress_;
     kid_app::GameChoice english_choice_ = kid_app::GameChoice::EngAnimals;
     kid_app::PercussionSynth perc_synth_;         // pet_rsnd only
     kid_app::SoundPackFilePort guess_file_;       // under rsnd_pack_mutex_
@@ -7173,28 +7194,31 @@ BOARD_WORKER = r'''
     }
 
     void StartEnglishCards(kid_app::GameChoice chosen) {
-        const auto category = kid_app::EnglishCategoryOfChoice(chosen);
         english_choice_ = chosen;
         StopRhythmSoundAudio();
         EnsureRhythmSoundWorker();
-        bool pack_ready = false;
+        const bool sd_ready = (sound_sd_.load() == kSoundSdMounted);
+        uint32_t seed = game_seed_.exchange(0);
+        if (!seed) seed = esp_random();
+        bool kps_ready = false;
+        bool started = false;
+        kid_app::EnglishCardOutput out{};
         {
             std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
             guess_pack_.Close();
             guess_file_.Close();
-            if (sound_sd_.load() == kSoundSdMounted &&
+            if (sd_ready &&
                 guess_file_.Open("/sdcard/sounds", kid_app::kEnglishSoundPackName) &&
                 guess_pack_.Open(guess_file_)) {
-                pack_ready = true;
+                kps_ready = true;
             } else {
                 guess_pack_.Close();
                 guess_file_.Close();
             }
+            started = english_cards_.StartShelf(sd_ready ? "/sdcard/english" : nullptr,
+                                                &english_progress_, seed, NowMs(), &out);
         }
-        uint32_t seed = game_seed_.exchange(0);
-        if (!seed) seed = esp_random();
-        kid_app::EnglishCardOutput out{};
-        if (!english_cards_.Start(category, seed, NowMs(), &out)) {
+        if (!started) {
             CloseSoundGuessPack();
             EndGame("start_failed");
             return;
@@ -7210,8 +7234,10 @@ BOARD_WORKER = r'''
             }
             PublishGameSceneLocked();
         }
-        ESP_LOGI(TAG, "PET_ENGLISH_START cat=%s pack=%d",
-                 kid_app::EnglishCategoryName(category), pack_ready ? 1 : 0);
+        ESP_LOGI(TAG, "PET_ENGLISH_START decks=%u slug=%s kep=%d kps=%d",
+                 static_cast<unsigned>(english_cards_.DeckCount()),
+                 english_cards_.ActiveSlug(), english_cards_.UsingKepPack() ? 1 : 0,
+                 kps_ready ? 1 : 0);
         ApplyEnglishCardsOutput(out, /*published=*/true);
     }
 
@@ -7368,7 +7394,8 @@ BOARD_WORKER = r'''
                 {
                     std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
                     if (rsnd_gen_.load() == job.gen) {
-                        loaded = kid_app::LoadEnglishCardClip(job.guess_clip, &guess_pack_, &clip);
+                        loaded = kid_app::LoadEnglishCardClip(
+                            job.guess_clip, &guess_pack_, english_cards_.ActivePack(), &clip);
                     }
                 }
                 if (!loaded || clip.samples == 0) continue;
@@ -7389,7 +7416,7 @@ BOARD_WORKER = r'''
                 while (offset < clip.samples && rsnd_gen_.load() == job.gen &&
                        !quiet_hours_.load() && PromptAllowed(false)) {
                     size_t got = 0;
-                    if (clip.source == kid_app::EnglishCardClip::Source::Pack) {
+                    if (clip.source != kid_app::EnglishCardClip::Source::Synth) {
                         std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
                         if (rsnd_gen_.load() == job.gen)
                             got = clip.Copy(offset, pcm_chunk, 480);

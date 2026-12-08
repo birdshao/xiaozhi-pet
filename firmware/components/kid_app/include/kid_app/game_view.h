@@ -321,6 +321,8 @@ constexpr size_t kMaxPlayCells = 30;  // up to 6x5 maze (V9 G2)
 // (hearts, happy face) and only follows a correct dial answer.
 enum class GameFeedback : uint8_t { None, Right, TryAgain, Reveal };
 
+struct EnglishVisualSnap;
+
 // SceneKind::Game contents (not packed into the scene word, like the
 // parent menu). The question area (pet, question card, progress dots) is
 // above SceneComposer::kGameRailTop, the answer cards and the highlight
@@ -360,6 +362,10 @@ struct GameView {
     uint8_t count = 0;   // wooden man: seconds held still so far
     bool night = false;  // day and night: the moon is up
     uint32_t result_frame = 0;  // board acknowledgement token for a course result
+    // 500-word KEP1 English flashcard visual snapshot (owned by EnglishCardSession
+    // 8-slot heap ring buffer; eng_token increments monotonically on every change).
+    const EnglishVisualSnap* eng_snap = nullptr;
+    uint32_t eng_token = 0;
 
     // Changes drawn below kGameRailTop.
     bool RailDiffers(const GameView& o) const {
@@ -367,6 +373,7 @@ struct GameView {
                option_stars != o.option_stars ||
                motion != o.motion || ball != o.ball || hole != o.hole || hidden != o.hidden ||
                sound != o.sound || sa != o.sa || sb != o.sb || sc != o.sc || sd != o.sd ||
+               eng_token != o.eng_token ||
                play != o.play || cols != o.cols || rows != o.rows || cells != o.cells ||
                cursor != o.cursor || pos != o.pos || goal != o.goal;
     }
@@ -375,6 +382,7 @@ struct GameView {
         return round != o.round || rounds != o.rounds || feedback != o.feedback ||
                question_art != o.question_art || motion != o.motion || hidden != o.hidden ||
                sound != o.sound || sa != o.sa || sb != o.sb || sc != o.sc || sd != o.sd ||
+               eng_token != o.eng_token ||
                count != o.count || night != o.night;
     }
     bool operator==(const GameView& o) const {

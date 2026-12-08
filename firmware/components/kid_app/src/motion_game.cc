@@ -337,9 +337,11 @@ GameChoice GameMenu::ChoiceAt(uint8_t i) const {
         return a ? a->id : GameChoice::None;
     }
     if (level_ == MenuLevel::Top) {
-        // The album is a leaf: its card is the game.
+        // Album and English are leaves: pressing their top-level card launches directly.
         const ActivityCategory page = TopCategoryAt(i);
-        const Activity* a = page == ActivityCategory::Album ? ActivityInCategory(page, 0) : nullptr;
+        const Activity* a = (page == ActivityCategory::Album || page == ActivityCategory::English)
+                                ? ActivityInCategory(page, 0)
+                                : nullptr;
         return a ? a->id : GameChoice::None;
     }
     if (page_ == ActivityCategory::Today) {
@@ -397,10 +399,11 @@ GameMenuOutput GameMenu::StartOn(uint32_t now_ms, GameChoice game) {
         return out;
     }
     active_ = true;
-    if (row->category == ActivityCategory::Album) {  // no page: level one, on its card
+    if (row->category == ActivityCategory::Album ||
+        row->category == ActivityCategory::English) {  // no page: level one, on its card
         level_ = MenuLevel::Top;
         page_ = ActivityCategory::None;
-        index_ = TopIndexOf(ActivityCategory::Album);
+        index_ = TopIndexOf(row->category);
     } else {
         uint8_t at = 0;
         while (PageActivityAt(row->category, at) != row) ++at;

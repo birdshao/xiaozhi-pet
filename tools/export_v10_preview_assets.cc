@@ -253,8 +253,10 @@ struct AudioRecord {
 
 class Exporter {
 public:
-    explicit Exporter(fs::path out_dir, fs::path books_dir)
-        : out_dir_(std::move(out_dir)), books_dir_(std::move(books_dir)) {}
+    explicit Exporter(fs::path out_dir, fs::path books_dir, fs::path english_dir = {})
+        : out_dir_(std::move(out_dir)),
+          books_dir_(std::move(books_dir)),
+          english_dir_(std::move(english_dir)) {}
 
     bool Run() {
         fs::create_directories(out_dir_ / "pbm");
@@ -1076,7 +1078,7 @@ private:
                 return false;
             }
         }
-        // 1b. Categorized English Learning Flashcards + Per-Category Quiz previews
+        // 1b. Categorized English Learning Flashcards (500-word KEP1 shelf + unit picker + OpenMoji cards)
         {
             GameMenu top;
             top.SetRecommendation({GameChoice::Shapes, GameChoice::Ball, GameChoice::Parrot});
@@ -1087,22 +1089,123 @@ private:
             if (!AddScene("english_menu_top", "games_menu", "tab2_games",
                           "学英语一级入口：游乐园首屏直达 ABC 卡片",
                           "一级游戏菜单首屏并列『今日推荐 / 动脑筋 / 学英语』，大号圆体 ABC 卡片清晰醒目",
-                          "上下拨轮选中学英语，短按即可进入六大黑白高对比分类闪卡",
+                          "上下拨轮选中学英语，短按直接打开 15 大分类 500 词 TF 卡词库书架",
                           m, "audio/guide/guide_751.wav")) return false;
         }
-        {
-            GameMenu cat_menu;
-            (void)cat_menu.StartOn(1000, GameChoice::EngFood);
-            SceneModel m{};
-            m.kind = SceneKind::Game;
-            m.game = cat_menu.View();
-            if (!AddScene("english_menu_categories", "games_menu", "tab2_games",
-                          "学英语六大分类（第 1 页）：动物朋友 / 美味食物 / 交通工具",
-                          "每张分类卡配有超大主题插画与右上角 ABC 徽章，共 6 类 48 个核心儿童词汇",
-                          "上下拨轮浏览全部 6 个分类，短按进入该分类看图点读闪卡",
-                          m, "audio/guide/guide_751.wav")) return false;
-        }
-        {
+        if (!english_dir_.empty() && fs::is_directory(english_dir_)) {
+            EnglishProgressStore prog;
+            prog.MarkUnitCompleted("animals", 0, 4);  // Show Unit 1 star + auto-resume Unit 2
+            EnglishCardSession es;
+            EnglishCardOutput eout{};
+            if (es.StartShelf(english_dir_.string().c_str(), &prog, 777, 1000, &eout)) {
+                SceneModel m{};
+                m.kind = SceneKind::Game;
+                m.game = es.View();
+                if (!AddScene("english_menu_categories", "games_menu", "tab2_games",
+                              "学英语 15 大分类书架（共 500 词 / 50 单元）",
+                              "TF 卡 KEP1 词包动态加载，上方展示分类封面大图与词量，下方三张滑动分类卡带中文标题与完成度",
+                              "拨轮选分类短按进入单元选关，后续拷入新词包无需重刷固件",
+                              m, "audio/guide/guide_751.wav")) return false;
+
+                // Enter Animals UnitSelect (4 units, Unit 1 starred, Unit 2 auto-highlighted!)
+                (void)es.Input(GameInput::Press, 1200);
+                m.game = es.View();
+                if (!AddScene("english_unit_select_animals", "games_menu", "tab2_games",
+                              "动物世界单元选关（每单元 10 词 + 听音闯关）",
+                              "每类自动拆分为每组 10 词的小单元并记住上次学习进度，已完成单元点亮五角星",
+                              "拨轮选单元短按开始点读，长按返回 15 大分类书架",
+                              m, "audio/guide/guide_751.wav")) return false;
+
+                // Navigate to Unit 3 (Zoo: Lion = card 0) and export EN + ZH states + Quiz!
+                (void)es.Input(GameInput::Down, 1300);  // Unit 3 (index 2)
+                (void)es.Input(GameInput::Press, 1400);  // Browse Unit 3 card 0 = Lion
+                m.game = es.View();
+                if (!AddScene("english_card_food_apple_en", "games_menu", "tab2_games",
+                              "英语闪卡（动物世界 U3 1/10 纯英文态）：Lion",
+                              "OpenMoji 黑白粗线绘本插画 + 46px 粗圆体英文 + 趣味短句，翻卡自动播报纯正儿童英文",
+                              "拨轮翻卡（2x5 十格进度点阵），短按朗读中文释义",
+                              m, "audio/tones/game_prompt.wav")) return false;
+
+                (void)es.Input(GameInput::Press, 1500);  // Toggle Chinese pill ON
+                m.game = es.View();
+                if (!AddScene("english_card_food_apple_zh", "games_menu", "tab2_games",
+                              "英语闪卡（短按读中文态）：Lion / 狮子",
+                              "短按拨轮朗读中文释义『狮子』，22px 粗体中文胶囊反黑高亮并显示声波，零固件字库扩容",
+                              "再次短按可重听英文原句，长按退回单元列表",
+                              m, "audio/tones/game_prompt.wav")) return false;
+
+                // Wrap Up -> Quiz entry card -> start 3-option Quiz
+                (void)es.Input(GameInput::Up, 1600);
+                m.game = es.View();
+                if (!AddScene("english_card_quiz_entry", "games_menu", "tab2_games",
+                              "单元听音小挑战入口卡（Quiz!）",
+                              "学完本单元 10 张词卡（或首页向上一键直达）即可短按进入本单元三选一听音找卡挑战",
+                              "短按立即开启 3 轮听音找卡，通关自动点亮本单元五角星",
+                              m, "audio/tones/game_prompt.wav")) return false;
+
+                (void)es.Input(GameInput::Press, 1700);
+                m.game = es.View();
+                if (!AddScene("english_quiz_round", "games_menu", "tab2_games",
+                              "单元三选一听音找卡挑战（Where is ...?）",
+                              "团团竖耳聆听并发出英文提问，下方三张 144x112 绘本插画图卡拨轮选择短按作答",
+                              "每局 3 轮，通关自动解锁并跳转到下一单元",
+                              m, "audio/tones/game_right.wav")) return false;
+
+                // Additional showcase cards across Categories (Fruits, Vehicles, Colors, Numbers, Actions)
+                struct KepShowcase {
+                    uint8_t deck;
+                    uint8_t unit;
+                    uint8_t card;
+                    const char* id;
+                    const char* title;
+                    const char* sub;
+                };
+                const KepShowcase kShowcase[] = {
+                    {1, 0, 4, "english_card_animals_cat",
+                     "英语闪卡（水果蔬菜 U1 5/10）：Strawberry",
+                     "绘本粗线草莓大图 + 英文例句 + 预渲染中文胶囊，黑白墨水屏高对比锐利易认"},
+                    {3, 1, 6, "english_card_vehicles_firetruck",
+                     "英语闪卡（交通出行 U2 7/10）：Rocket",
+                     "航天火箭矢量插画配合圆润英文字体，覆盖 30 种海陆空交通工具词汇"},
+                    {8, 0, 0, "english_card_daily_book",
+                     "英语闪卡（颜色形状 U1 1/10）：Red",
+                     "黑白墨水屏专属颜色徽章设计：标志性具象物（苹果）+ 色彩标签，黑白屏也能轻松学颜色"},
+                    {9, 0, 5, "english_card_num_three",
+                     "英语闪卡（数字时间 U1 6/10）：Five",
+                     "超大圆体数字配合对应数量实心五角星，兼顾英文启蒙与数感认知"},
+                    {10, 0, 4, "english_card_nature_cloud",
+                     "英语闪卡（开心动作 U1 5/10）：Swim",
+                     "40 个高频日常动作词汇配合生动人物动作简笔画，亲子可边看边比划"},
+                };
+                for (const auto& sc : kShowcase) {
+                    EnglishCardSession s2;
+                    EnglishCardOutput o2{};
+                    if (!s2.StartShelf(english_dir_.string().c_str(), &prog, 55, 2000, &o2)) continue;
+                    for (uint8_t d = 0; d < sc.deck; ++d) (void)s2.Input(GameInput::Down, 2100 + d * 10);
+                    (void)s2.Input(GameInput::Press, 2400);  // UnitSelect
+                    while (s2.UnitIndex() != sc.unit) (void)s2.Input(GameInput::Down, 2500);
+                    (void)s2.Input(GameInput::Press, 2600);  // Browse
+                    for (uint8_t c = 0; c < sc.card; ++c) (void)s2.Input(GameInput::Down, 2700 + c * 10);
+                    m.game = s2.View();
+                    if (!AddScene(sc.id, "games_menu", "tab2_games", sc.title, sc.sub,
+                                  "拨轮翻卡自动播报英文，短按听中文，长按返回单元选关",
+                                  m, "audio/tones/game_prompt.wav")) return false;
+                }
+            }
+        } else {
+            // Offline fallback previews (used when KEP1 directory is not supplied in CI).
+            EnglishCardSession es;
+            EnglishCardOutput eout{};
+            if (es.StartShelf(nullptr, nullptr, 777, 1000, &eout)) {
+                SceneModel m{};
+                m.kind = SceneKind::Game;
+                m.game = es.View();
+                if (!AddScene("english_menu_categories", "games_menu", "tab2_games",
+                              "学英语分类书架（无卡离线内置 6 大分类 / 48 词）",
+                              "插入 TF 卡自动扩展至 15 大分类 500 词，无卡时优雅回退至内置 48 词离线启蒙包",
+                              "拨轮选分类短按进入点读闪卡，长按返回游戏菜单",
+                              m, "audio/guide/guide_751.wav")) return false;
+            }
             struct EngSample {
                 const char* id;
                 EnglishCategory cat;
@@ -1129,13 +1232,13 @@ private:
                  "专为英语闪卡新增的翻开绘本 / 小床 / 云朵 / 立体数字等专属高对比矢量图素"},
                 {"english_card_nature_cloud", EnglishCategory::Nature, 3, false,
                  "英语闪卡（自然天气 4/8）：Cloud",
-                 "全黑白友好选词（避开墨水屏难区分的纯颜色词），自然天气形象生动"},
+                 "全黑白友好选词，自然天气形象生动"},
                 {"english_card_num_three", EnglishCategory::NumShape, 2, false,
                  "英语闪卡（数字形状 3/8）：Three",
                  "2 倍放大粗圆数字配合对应数量实心五角星，兼顾英文启蒙与数感认知"},
                 {"english_card_quiz_entry", EnglishCategory::Food, kEnglishQuizCardIndex, false,
                  "英语听音小挑战入口卡（Quiz!）",
-                 "学完 8 张词卡（或首页向上一键直达）即可短按进入本分类三选一听音找卡小挑战"},
+                 "学完词卡（或首页向上一键直达）即可短按进入本分类三选一听音找卡小挑战"},
             };
             for (const auto& s : kSamples) {
                 SceneModel m{};
@@ -1148,8 +1251,6 @@ private:
                               "拨轮翻卡自动播纯英文，短按听中文，长按返回分类列表",
                               m, "audio/tones/game_right.wav")) return false;
             }
-        }
-        {
             EnglishCardSession qs;
             EnglishCardOutput qout{};
             (void)qs.Start(EnglishCategory::Food, 777, 1000, &qout);
@@ -2203,6 +2304,7 @@ private:
 
     fs::path out_dir_;
     fs::path books_dir_;
+    fs::path english_dir_;
     std::vector<SceneRecord> scenes_;
     std::vector<AudioRecord> audios_;
 };
@@ -2212,24 +2314,27 @@ private:
 int main(int argc, char** argv) {
     fs::path out_dir;
     fs::path books_dir;
+    fs::path english_dir;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--output" && i + 1 < argc) {
             out_dir = argv[++i];
         } else if (arg == "--books-dir" && i + 1 < argc) {
             books_dir = argv[++i];
+        } else if (arg == "--english-dir" && i + 1 < argc) {
+            english_dir = argv[++i];
         } else if (out_dir.empty() && arg[0] != '-') {
             out_dir = arg;
         } else {
-            std::cerr << "Usage: export_v10_preview_assets [--output <dir>] [--books-dir <dir>]\n";
+            std::cerr << "Usage: export_v10_preview_assets [--output <dir>] [--books-dir <dir>] [--english-dir <dir>]\n";
             return 2;
         }
     }
     if (out_dir.empty()) {
-        std::cerr << "Usage: export_v10_preview_assets --output <dir> [--books-dir <dir>]\n";
+        std::cerr << "Usage: export_v10_preview_assets --output <dir> [--books-dir <dir>] [--english-dir <dir>]\n";
         return 2;
     }
-    Exporter exporter(out_dir, books_dir);
+    Exporter exporter(out_dir, books_dir, english_dir);
     if (!exporter.Run()) {
         std::cerr << "ERROR: export_v10_preview_assets failed\n";
         return 1;

@@ -372,12 +372,14 @@ void TestMenuGamesLevel() {
     assert(m.Input(GameInput::Press, 4000).chosen ==
            ActivityInCategory(ActivityCategory::Brain, brain - 1)->id);
 
-    // English flashcards category (index 2): 6 themed decks.
+    // English flashcards category (index 2): top-level leaf (like Album) launching
+    // EnglishCardSession's 15-category TF-card shelf directly!
     m.Start(4500, 2);
-    m.Input(GameInput::Press, 4600);
-    assert(m.Category() == ActivityCategory::English);
-    v = m.View();
-    assert(v.options[0] == M(MenuArt::EngAnimals) && v.options[1] == M(MenuArt::EngFood));
+    out = m.Input(GameInput::Press, 4600);
+    assert(IsEnglishChoice(out.chosen) && !m.Active() && !out.finished);
+    // StartOn any English choice lands cleanly back on Top Level highlighting MenuArt::English.
+    m.StartOn(4700, GameChoice::EngAnimals);
+    assert(m.Level() == MenuLevel::Top && m.View().options[m.View().highlight] == M(MenuArt::English));
     // Moving games: the ball first, then peekaboo (index 3).
     m.Start(5000, 3);
     m.Input(GameInput::Press, 5100);
@@ -424,8 +426,13 @@ void TestMenuStartOn() {
         const Activity* a = ActivityAt(ActivityGroup::Play, i);
         m.StartOn(0, a->id);
         const GameView sv = m.View();
-        assert(sv.options[sv.highlight] == a->art);
-        assert(m.Input(GameInput::Press, 1).chosen == a->id);
+        if (a->category == ActivityCategory::English) {
+            assert(sv.options[sv.highlight] == M(MenuArt::English));
+            assert(IsEnglishChoice(m.Input(GameInput::Press, 1).chosen));
+        } else {
+            assert(sv.options[sv.highlight] == a->art);
+            assert(m.Input(GameInput::Press, 1).chosen == a->id);
+        }
     }
     // Not a Play row: nothing opens.
     out = m.StartOn(0, GameChoice::Feed);
@@ -575,10 +582,16 @@ void TestActivityList() {
                             PilotCourseBit(PilotCourse::AnimalSounds) |
                             PilotCourseBit(PilotCourse::PictureCount));
     for (size_t i = 0; i < ActivityCount(ActivityGroup::Play); ++i) {
-        m.StartOn(0, ActivityAt(ActivityGroup::Play, i)->id);
+        const Activity* a = ActivityAt(ActivityGroup::Play, i);
+        m.StartOn(0, a->id);
         const GameView v = m.View();
-        assert(v.options[v.highlight] == ActivityAt(ActivityGroup::Play, i)->art);
-        assert(m.Input(GameInput::Press, 1).chosen == ActivityAt(ActivityGroup::Play, i)->id);
+        if (a->category == ActivityCategory::English) {
+            assert(v.options[v.highlight] == M(MenuArt::English));
+            assert(IsEnglishChoice(m.Input(GameInput::Press, 1).chosen));
+        } else {
+            assert(v.options[v.highlight] == a->art);
+            assert(m.Input(GameInput::Press, 1).chosen == a->id);
+        }
     }
     assert(m.Group() == ActivityGroup::Play);
     // The V8 care menu is the same menu on the Care group.
