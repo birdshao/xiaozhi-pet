@@ -24,6 +24,8 @@ MAX_RESPONSE_BYTES = 64 * 1024
 MAX_TOKENS = 300
 # Models with a "thinking" switch: off, a child waits for the answer.
 _THINKING_PREFIXES = ("glm-4.5", "glm-4.6", "glm-4.7", "glm-5")
+# Stable free fallback model when a newer flash tier returns HTTP 429 (1305 overload).
+FALLBACK_MODEL = "glm-4-flash"
 
 
 class ProviderError(Exception):
@@ -116,7 +118,13 @@ class GlmProvider:
 
         def run() -> None:
             try:
-                outcome.append(self._post(body, monotonic() + total))
+                deadline = monotonic() + total
+                status, raw = self._post(body, deadline)
+                if status == 429 and self.model != FALLBACK_MODEL and deadline - monotonic() >= 1.5:
+                    fb_body = dict(body, model=FALLBACK_MODEL)
+                    fb_body.pop("thinking", None)
+                    status, raw = self._post(fb_body, deadline)
+                outcome.append((status, raw))
             except BaseException as error:  # noqa: BLE001 - handed to the waiting caller
                 outcome.append(error)
             finally:

@@ -1793,6 +1793,8 @@ BOARD_WORKER = r'''
         RawKeyEdge edge{};
         for (;;) {
             const auto state = Application::GetInstance().GetDeviceState();
+            if (state != kDeviceStateIdle)
+                ApplyPetWifiPowerSave(WIFI_PS_NONE, "voice");
             input_hub_.SetVoiceActive(state == kDeviceStateListening ||
                                       state == kDeviceStateSpeaking);
             UpdateVoiceFace(state);
@@ -3119,13 +3121,16 @@ BOARD_WORKER = r'''
                 ESP_LOGI(TAG, "PET_POWER state=idle");
                 LogWakeGuard("enter_idle", Application::GetInstance().GetDeviceState());
                 return false;
-            case kid_app::PowerEvent::EnterNap:
+            case kid_app::PowerEvent::EnterNap: {
                 napping_.store(true);
                 PublishPowerScene(true);
-                ApplyPetWifiPowerSave(WIFI_PS_MAX_MODEM, "nap");
+                const bool on_batt_nap = on_battery_.load() && !battery_.External();
+                ApplyPetWifiPowerSave(on_batt_nap ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM,
+                                      on_batt_nap ? "nap" : "nap_usb");
                 ESP_LOGI(TAG, "PET_POWER state=nap phase=%s", PhaseName(day_phase_.load()));
                 LogWakeGuard("enter_nap", Application::GetInstance().GetDeviceState());
                 return false;
+            }
             case kid_app::PowerEvent::LeaveNap:
                 napping_.store(false);
                 PublishPowerScene(false);
@@ -3217,9 +3222,12 @@ BOARD_WORKER = r'''
             case kid_app::PowerState::Idle:
                 ApplyPetWifiPowerSave(WIFI_PS_MIN_MODEM, "idle");
                 break;
-            case kid_app::PowerState::Nap:
-                ApplyPetWifiPowerSave(WIFI_PS_MAX_MODEM, "nap");
+            case kid_app::PowerState::Nap: {
+                const bool on_batt_nap = on_battery_.load() && !battery_.External();
+                ApplyPetWifiPowerSave(on_batt_nap ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM,
+                                      on_batt_nap ? "nap" : "nap_usb");
                 break;
+            }
             case kid_app::PowerState::Off:
                 break;
         }

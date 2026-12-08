@@ -187,6 +187,18 @@ def _commands() -> dict[str, FixedMatch]:
         "团团还剩多少电", "团团电量还有多少", "电量多少", "还有电吗", "快没电了吗",
     ):
         table[normalize_speech(phrase)] = FixedMatch("battery", "tell_battery")
+    for phrase in (
+        "天气怎么样", "天气如何", "今天天气怎么样", "今天天气怎么样啊", "今天天气如何",
+        "今天什么天气", "今天冷不冷", "今天热不热", "外面冷不冷", "外面热不热",
+        "外面下雨吗", "今天下雨吗", "今天会下雨吗", "现在下雨吗", "现在天气怎么样",
+        "团团今天天气怎么样", "团团天气怎么样", "天气预报", "查天气", "看看天气",
+    ):
+        table[normalize_speech(phrase)] = FixedMatch("weather", "tell_weather", None, "today")
+    for phrase in (
+        "明天天气怎么样", "明天天气怎么样啊", "明天天气如何", "明天什么天气",
+        "明天下雨吗", "明天会下雨吗", "明天冷不冷", "明天热不热", "团团明天天气怎么样",
+    ):
+        table[normalize_speech(phrase)] = FixedMatch("weather", "tell_weather", None, "tomorrow")
     # Explicit alias table: only mis-recognitions confirmed on the real board
     # (docs/voice baseline 2026-11-09 & 2026-12-08) that cannot be another sentence. No edit
     # distance, no substring matching. Too short / ambiguous ones ("一页", "半业",

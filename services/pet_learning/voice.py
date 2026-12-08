@@ -25,6 +25,7 @@ from .db import connect
 from .intent import QUIET_OK, is_page_question, is_wake_only, match_fixed, match_goodbye, match_social
 from .jokes import JOKES
 from .store import BOOK_RE, DEVICE_RE
+from .weather import OpenMeteoWeather
 
 log = logging.getLogger("pet_learning.voice")
 
@@ -39,6 +40,7 @@ TURN_ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0
 BAD_TEXT = "没听清，再说一遍好吗？"
 QUIET = "现在是安静时间，我们轻轻休息吧。"
 NO_BATTERY = "看看屏幕右上角的电池吧。"
+NO_WEATHER = "团团暂时查不到天气，我们一起看看窗外吧。"
 NO_PAGE = "我们先翻到书里再问吧。"
 NOT_BOUND = "请让家长帮忙连接儿童模式。"
 FALLBACK = "没听清，再说一遍好吗？"
@@ -124,12 +126,14 @@ class DeviceStateBattery:
 
 class VoiceTurns:
     def __init__(self, store, filename, settings, *, clock: Callable[[], float] = time.time,
-                 pages=None, battery=None, contexts: ContextCache | None = None, open_chat=None):
+                 pages=None, battery=None, contexts: ContextCache | None = None, open_chat=None,
+                 weather=None):
         self.store, self.filename, self.settings, self.clock = store, filename, settings, clock
         self.pages = pages or LegacyPageSource(store)
         self.battery = battery or DeviceStateBattery(filename)
         self.contexts = contexts or ContextCache()
         self.open_chat = open_chat
+        self.weather = weather or OpenMeteoWeather(settings)
 
     def authorized(self, token: str | None) -> bool:
         expected = self.settings.voice_token
@@ -191,6 +195,8 @@ class VoiceTurns:
                 return reply("local_command", tts_text, match.reason, match.action)
             if match.kind == "time":
                 return self._time()
+            if match.kind == "weather":
+                return self._weather(match.tts_text == "tomorrow")
             return self._battery(device_id)
         if is_page_question(text):
             return self._page_answer(device_id)
@@ -264,6 +270,12 @@ class VoiceTurns:
         if not 0 <= pct <= 100 or age > BATTERY_MAX_AGE or age < -60:
             return reply("fixed", NO_BATTERY, "battery_stale")
         return reply("fixed", f"还有百分之{pct}的电。", "tell_battery")
+
+    def _weather(self, tomorrow: bool = False) -> dict[str, Any]:
+        text = self.weather.report(tomorrow=tomorrow)
+        if not text:
+            return reply("fixed", NO_WEATHER, "weather_unavailable")
+        return reply("fixed", text, "tell_weather")
 
     def _page_answer(self, device_id: str) -> dict[str, Any]:
         context = self.contexts.get(device_id)

@@ -91,11 +91,16 @@ TTS_EGRESS = {
          "                    await startToChat(conn, original_text)\n"
          "                    return\n", "before"),
     ),
-    # connection.py: the normal LLM chat (#1-#6: stream, tool replies, system_error_response).
+    # connection.py: the normal LLM chat (#1-#6: stream, tool replies, system_error_response)
+    # and the per-connection upstream weather/prompt enhancement (#20: unused in child mode,
+    # wastes CPU and triggers failing QWeather HTTP calls on every wake).
     "connection.py": (
         ("    def chat(self, query, depth=0):\n",
          f"        if {CHILD_TEST}:  # child mode: the guard owns every reply (S6 audit #1-#6)\n"
          "            return None\n", "after"),
+        ("    def _init_prompt_enhancement(self):\n",
+         f"        if {CHILD_TEST}:  # child mode: skip unused upstream weather/prompt build (S6 audit #20)\n"
+         "            return\n", "after"),
     ),
 }
 

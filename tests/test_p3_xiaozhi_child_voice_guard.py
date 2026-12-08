@@ -814,7 +814,9 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
                 "class ConnectionHandler:\n"
                 "    def chat(self, query, depth=0):\n"
                 "        self.spoke.append(query)\n"
-                "        return True\n"),
+                "        return True\n"
+                "    def _init_prompt_enhancement(self):\n"
+                "        self.enhanced = True\n"),
         }
         self.assertEqual(set(fixtures), set(TTS_EGRESS))
         self.assertEqual(set(TTS_EGRESS_PATHS), set(TTS_EGRESS))
@@ -860,8 +862,11 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
                 exec(compile(patched["connection.py"], "c.py", "exec"), scope)
                 handler = scope["ConnectionHandler"]()
                 handler.spoke = []
+                handler.enhanced = False
                 self.assertEqual(handler.chat("x"), None if silent else True)
                 self.assertEqual(handler.spoke, [] if silent else ["x"], mode)
+                handler._init_prompt_enhancement()
+                self.assertEqual(handler.enhanced, not silent, mode)
 
     @unittest.skipUnless(os.environ.get("XZ_UPSTREAM_SRC"), "set XZ_UPSTREAM_SRC to a pinned upstream checkout")
     def test_tts_egress_patches_apply_to_the_pinned_upstream(self):
