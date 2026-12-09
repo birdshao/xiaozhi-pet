@@ -155,6 +155,38 @@ class V9RhythmAndSoundWiringTests(unittest.TestCase):
         self.assertIn("CloseSoundGuessPack();", end)
         self.assertIn("rhythm_shake_.store(false)", end)
 
+    def test_sound_guess_waits_for_prompt_seq_and_uses_psram_worker(self) -> None:
+        patched = self._board()
+        worker = self._body(patched, "void EnsureRhythmSoundWorker()")
+        self.assertIn("xTaskCreateWithCaps", worker)
+        self.assertIn("MALLOC_CAP_SPIRAM", worker)
+        self.assertIn("xTaskCreate(", worker)
+
+        post = self._body(patched, "void PostPrompt(kid_app::PromptRequest request)")
+        self.assertIn("prompt_post_seq_.fetch_add(1)", post)
+        self.assertIn("request.seq = seq;", post)
+
+        qguess = self._body(
+            patched,
+            "void QueueGuessSound(kid_app::SoundGuessCategory cat, uint16_t clip_id, bool after_clip)",
+        )
+        self.assertIn("EnsureRhythmSoundWorker();", qguess)
+        self.assertIn("job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;", qguess)
+        self.assertIn("rsnd_pending_.store(true);", qguess)
+
+        apply_sg = self._body(
+            patched, "void ApplySoundGuessOutput(const kid_app::SoundGuessOutput& out, bool published = false)"
+        )
+        self.assertIn("rsnd_playing_.load() || rsnd_pending_.load()", apply_sg)
+
+        guide_busy = self._body(patched, "bool PromptBusyForGuide(uint32_t now) const")
+        self.assertIn("rsnd_pending_.load()", guide_busy)
+
+        loop = self._body(patched, "void RhythmSoundAudioLoop()")
+        self.assertIn("WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen", loop)
+        self.assertIn("PET_SOUND_GUESS_DONE", loop)
+        self.assertNotIn("if (job.after_clip) vTaskDelay(pdMS_TO_TICKS(80));", loop)
+
     def test_id_and_art_boundaries_and_doubled_melodies(self) -> None:
         act_h = (ROOT / "firmware/components/kid_app/include/kid_app/activity_list.h").read_text(
             encoding="utf-8"

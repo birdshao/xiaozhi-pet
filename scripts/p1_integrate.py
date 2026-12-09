@@ -2670,6 +2670,8 @@ BOARD_WORKER = r'''
     // XiaoZhi codec volume/NVS stay untouched.
     std::atomic<uint8_t> prompt_volume_pct_{100};
     std::atomic<bool> prompt_playing_{false};
+    std::atomic<uint32_t> prompt_post_seq_{0};
+    std::atomic<uint32_t> prompt_done_seq_{0};
     std::atomic<uint32_t> last_prompt_done_ms_{0};
     static constexpr uint8_t kPromptStop = 0xFF;
 
@@ -2805,8 +2807,18 @@ BOARD_WORKER = r'''
         if (request.care_count) PostPrompt(request);
     }
 
-    void PostPrompt(const kid_app::PromptRequest& request) {
-        if (prompt_queue_) xQueueOverwrite(prompt_queue_, &request);
+    void MarkPromptSeqDone(uint32_t seq) {
+        if (seq == 0) return;
+        const uint32_t cur = prompt_done_seq_.load();
+        if (static_cast<int32_t>(seq - cur) > 0) prompt_done_seq_.store(seq);
+    }
+
+    void PostPrompt(kid_app::PromptRequest request) {
+        if (!prompt_queue_) return;
+        uint32_t seq = prompt_post_seq_.fetch_add(1) + 1;
+        if (seq == 0) seq = prompt_post_seq_.fetch_add(1) + 1;
+        request.seq = seq;
+        xQueueOverwrite(prompt_queue_, &request);
     }
     void StopPrompt() {
         kid_app::PromptRequest stop{};
@@ -2842,6 +2854,14 @@ BOARD_WORKER = r'''
             if (xQueueReceive(prompt_queue_, &request,
                               sound_pack_tried_ ? portMAX_DELAY : pdMS_TO_TICKS(500)) != pdTRUE)
                 continue;
+            struct PromptSeqGuard {
+                WaveshareEsp32s3ePaper3inch97* self;
+                uint32_t seq;
+                ~PromptSeqGuard() {
+                    self->prompt_playing_.store(false);
+                    self->MarkPromptSeqDone(seq);
+                }
+            } seq_guard{this, request.seq};
             if (sd_update_pause_sound_.load() || sd_reload_sound_.load() || sd_reload_games_.load()) continue;
             if (request.index != kPromptStop) prompt_playing_.store(true);
             // V5-04: pick the pet's line first; one too soon after the last
@@ -5812,7 +5832,7 @@ BOARD_WORKER = r'''
 
     bool PromptBusyForGuide(uint32_t now) const {
         if (prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_)) return true;
-        if (prompt_playing_.load() || rsnd_playing_.load()) return true;
+        if (prompt_playing_.load() || rsnd_playing_.load() || rsnd_pending_.load()) return true;
         const uint32_t done_ms = last_prompt_done_ms_.load();
         return done_ms != 0 && static_cast<uint32_t>(now - done_ms) < kGuidePromptGapMs;
     }
@@ -7269,6 +7289,7 @@ BOARD_WORKER = r'''
         kid_app::SoundGuessCategory guess_cat = kid_app::SoundGuessCategory::Music;
         uint16_t guess_clip = 0;
         bool after_clip = false;
+        uint32_t wait_prompt_seq = 0;
     };
 
     kid_app::RhythmSession rhythm_band_;          // pet_input only
@@ -7291,6 +7312,7 @@ BOARD_WORKER = r'''
     bool rsnd_worker_started_ = false;
     std::atomic<uint32_t> rsnd_gen_{0};
     std::atomic<bool> rsnd_playing_{false};
+    std::atomic<bool> rsnd_pending_{false};
     std::atomic<uint8_t> sound_guess_mask_{0xFFu};
     uint8_t rhythm_round_logged_ = 0;
     uint8_t guess_round_logged_ = 0;
@@ -7299,17 +7321,39 @@ BOARD_WORKER = r'''
         if (rsnd_worker_started_) return;
         if (!rsnd_queue_) rsnd_queue_ = xQueueCreate(1, sizeof(RhythmSoundJob));
         if (!rsnd_queue_) return;
-        if (xTaskCreate([](void* context) {
-                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RhythmSoundAudioLoop();
-            }, "pet_rsnd", 6144, this, 2, &rsnd_task_) == pdPASS) {
+        auto task_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RhythmSoundAudioLoop();
+        };
+        // Prefer PSRAM stack so pet_rsnd still starts when internal SRAM is tight
+        // (pet_rsnd only accesses SDMMC files, RAM synth, and AudioService; never NVS/flash).
+        if (xTaskCreateWithCaps(task_fn, "pet_rsnd", 6144, this, 2, &rsnd_task_,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS ||
+            xTaskCreate(task_fn, "pet_rsnd", 6144, this, 2, &rsnd_task_) == pdPASS) {
             rsnd_worker_started_ = true;
         } else {
             ESP_LOGW(TAG, "PET_RSND_TASK_FAILED");
         }
     }
 
+    bool WaitForPromptBeforeRsnd(uint32_t wait_seq, uint32_t gen, bool allow_quiet) {
+        if (wait_seq == 0) return true;
+        for (int i = 0; i < 800; ++i) {
+            if (rsnd_gen_.load() != gen || (!allow_quiet && quiet_hours_.load()) ||
+                PromptVolumePct() == 0 || !PromptAllowed(false)) {
+                return false;
+            }
+            if (kid_app::PromptSeqReached(prompt_done_seq_.load(), wait_seq)) {
+                return true;
+            }
+            vTaskDelay(pdMS_TO_TICKS(15));
+        }
+        return rsnd_gen_.load() == gen && (allow_quiet || !quiet_hours_.load()) &&
+               PromptVolumePct() > 0 && PromptAllowed(false);
+    }
+
     void StopRhythmSoundAudio() {
         rsnd_gen_.fetch_add(1);
+        rsnd_pending_.store(false);
         if (rsnd_playing_.exchange(false))
             Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
     }
@@ -7348,46 +7392,66 @@ BOARD_WORKER = r'''
     }
 
     void QueueRhythmHit(kid_app::DrumVoice voice) {
-        if (!rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false)) return;
+        EnsureRhythmSoundWorker();
+        if (!rsnd_worker_started_ || !rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false))
+            return;
         RhythmSoundJob job{};
         job.kind = RsndKind::DrumHit;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.drum_voice = voice;
+        rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
 
-    void QueueRhythmDemo(const kid_app::RhythmPattern& pattern) {
-        if (!rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false)) return;
+    void QueueRhythmDemo(const kid_app::RhythmPattern& pattern, bool after_clip = false) {
+        EnsureRhythmSoundWorker();
+        if (!rsnd_worker_started_ || !rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false))
+            return;
         RhythmSoundJob job{};
         job.kind = RsndKind::DrumDemo;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.pattern = pattern;
+        job.after_clip = after_clip;
+        job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;
+        rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
 
     void QueueGuessSound(kid_app::SoundGuessCategory cat, uint16_t clip_id, bool after_clip) {
-        if (!rsnd_queue_ || !clip_id || quiet_hours_.load() || !PromptAllowed(false)) return;
+        EnsureRhythmSoundWorker();
+        if (!rsnd_worker_started_ || !rsnd_queue_ || !clip_id || quiet_hours_.load() ||
+            !PromptAllowed(false))
+            return;
         RhythmSoundJob job{};
         job.kind = RsndKind::GuessSound;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_cat = cat;
         job.guess_clip = clip_id;
         job.after_clip = after_clip;
+        job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;
+        rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
 
     void QueueEnglishClip(uint16_t clip_id, bool after_clip) {
-        if (!rsnd_queue_ || !clip_id || PromptVolumePct() == 0 || !PromptAllowed(false)) return;
+        EnsureRhythmSoundWorker();
+        if (!rsnd_worker_started_ || !rsnd_queue_ || !clip_id || PromptVolumePct() == 0 ||
+            !PromptAllowed(false))
+            return;
         RhythmSoundJob job{};
         job.kind = RsndKind::EnglishClip;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_clip = clip_id;
         job.after_clip = after_clip;
+        job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;
+        rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
 
     void QueueEnglishFollowCompare(uint16_t clip_id) {
-        if (!rsnd_queue_ || !clip_id || quiet_hours_.load() || !PromptAllowed(false)) {
+        EnsureRhythmSoundWorker();
+        if (!rsnd_worker_started_ || !rsnd_queue_ || !clip_id || quiet_hours_.load() ||
+            !PromptAllowed(false)) {
             eng_follow_done_.store(true);
             return;
         }
@@ -7395,6 +7459,7 @@ BOARD_WORKER = r'''
         job.kind = RsndKind::EnglishFollowCompare;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_clip = clip_id;
+        rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
 
@@ -7543,7 +7608,7 @@ BOARD_WORKER = r'''
         if (out.play_hit != kid_app::DrumVoice::None) {
             QueueRhythmHit(out.play_hit);
         } else if (out.play_demo) {
-            QueueRhythmDemo(rhythm_band_.CurrentPattern());
+            QueueRhythmDemo(rhythm_band_.CurrentPattern(), out.clip != 0);
         }
         if (!out.redraw) return;
         LogRhythmRound();
@@ -7612,7 +7677,8 @@ BOARD_WORKER = r'''
     void ApplySoundGuessOutput(const kid_app::SoundGuessOutput& out, bool published = false) {
         if (out.stop_sound || out.finished) StopRhythmSoundAudio();
         if (out.clip &&
-            (!rsnd_playing_.load() || out.stop_sound || out.finished || out.play_sound != 0)) {
+            (!(rsnd_playing_.load() || rsnd_pending_.load()) || out.stop_sound || out.finished ||
+             out.play_sound != 0)) {
             PostGameClip(out.clip);
         }
         if (out.finished) {
@@ -7731,13 +7797,20 @@ BOARD_WORKER = r'''
         auto& audio = Application::GetInstance().GetAudioService();
         std::unique_ptr<int16_t[]> chunk_storage(new (std::nothrow) int16_t[480]);
         if (!chunk_storage) {
-            vTaskDelete(nullptr);
-            return;
+            ESP_LOGW(TAG, "PET_RSND_OOM");
+            for (;;) vTaskDelay(portMAX_DELAY);
         }
         int16_t* const pcm_chunk = chunk_storage.get();
         RhythmSoundJob job{};
         for (;;) {
             if (xQueueReceive(rsnd_queue_, &job, portMAX_DELAY) != pdTRUE) continue;
+            struct RsndPendingGuard {
+                WaveshareEsp32s3ePaper3inch97* self;
+                uint32_t gen;
+                ~RsndPendingGuard() {
+                    if (self->rsnd_gen_.load() == gen) self->rsnd_pending_.store(false);
+                }
+            } pending_guard{this, job.gen};
             const bool quiet_blocked = quiet_hours_.load() && job.kind != RsndKind::EnglishClip;
             if (rsnd_gen_.load() != job.gen || quiet_blocked || PromptVolumePct() == 0 ||
                 !PromptAllowed(false))
@@ -7771,6 +7844,11 @@ BOARD_WORKER = r'''
             }
 
             if (job.kind == RsndKind::DrumDemo) {
+                if (job.after_clip) {
+                    if (!WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/false))
+                        continue;
+                    vTaskDelay(pdMS_TO_TICKS(80));
+                }
                 if (!perc_synth_.StartDemo(job.pattern, 100, true)) continue;
                 bool begun = false;
                 for (int i = 0; i < 200 && !begun; ++i) {
@@ -7806,7 +7884,15 @@ BOARD_WORKER = r'''
             }
 
             if (job.kind == RsndKind::GuessSound) {
-                if (job.after_clip) vTaskDelay(pdMS_TO_TICKS(80));
+                if (job.after_clip) {
+                    if (!WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/false)) {
+                        ESP_LOGI(TAG, "PET_SOUND_GUESS_SKIP cat=%s clip=%u reason=prompt_wait",
+                                 kid_app::SoundGuessCategoryName(job.guess_cat),
+                                 static_cast<unsigned>(job.guess_clip));
+                        continue;
+                    }
+                    vTaskDelay(pdMS_TO_TICKS(80));
+                }
                 kid_app::SoundGuessClip clip{};
                 bool loaded = false;
                 {
@@ -7816,7 +7902,12 @@ BOARD_WORKER = r'''
                                                              &guess_pack_, &clip);
                     }
                 }
-                if (!loaded || clip.samples == 0) continue;
+                if (!loaded || clip.samples == 0) {
+                    ESP_LOGW(TAG, "PET_SOUND_GUESS_SKIP cat=%s clip=%u reason=load",
+                             kid_app::SoundGuessCategoryName(job.guess_cat),
+                             static_cast<unsigned>(job.guess_clip));
+                    continue;
+                }
                 bool begun = false;
                 for (int i = 0; i < 400 && !begun; ++i) {
                     if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
@@ -7825,13 +7916,20 @@ BOARD_WORKER = r'''
                     begun = audio.BeginLocalStoryPcm(session);
                     if (!begun) vTaskDelay(pdMS_TO_TICKS(15));
                 }
-                if (!begun) continue;
+                if (!begun) {
+                    ESP_LOGW(TAG, "PET_SOUND_GUESS_SKIP cat=%s clip=%u reason=busy",
+                             kid_app::SoundGuessCategoryName(job.guess_cat),
+                             static_cast<unsigned>(job.guess_clip));
+                    continue;
+                }
                 rsnd_playing_.store(true);
-                ESP_LOGI(TAG, "PET_SOUND_GUESS_PLAY cat=%s clip=%u src=%s",
+                ESP_LOGI(TAG, "PET_SOUND_GUESS_PLAY cat=%s clip=%u src=%s samples=%u",
                          kid_app::SoundGuessCategoryName(job.guess_cat),
                          static_cast<unsigned>(job.guess_clip),
-                         kid_app::SoundGuessClipSourceName(clip.source));
+                         kid_app::SoundGuessClipSourceName(clip.source),
+                         static_cast<unsigned>(clip.samples));
                 size_t offset = 0;
+                bool aborted = false;
                 while (offset < clip.samples && rsnd_gen_.load() == job.gen &&
                        !quiet_hours_.load() && PromptAllowed(false)) {
                     size_t got = 0;
@@ -7842,11 +7940,13 @@ BOARD_WORKER = r'''
                     } else {
                         got = clip.Copy(offset, pcm_chunk, 480);
                     }
-                    if (got == 0) break;
+                    if (got == 0) {
+                        aborted = true;
+                        break;
+                    }
                     const uint8_t vol = PromptVolumePct();
                     kid_app::ScalePcm(pcm_chunk, got, vol);
                     int stalls = 0;
-                    bool aborted = false;
                     while (!audio.TryQueueLocalStoryPcm(session, pcm_chunk, got)) {
                         if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
                             !PromptAllowed(false) || ++stalls > 50) {
@@ -7859,10 +7959,20 @@ BOARD_WORKER = r'''
                     offset += got;
                 }
                 rsnd_playing_.store(false);
+                ESP_LOGI(TAG, "PET_SOUND_GUESS_DONE cat=%s clip=%u played=%u/%u aborted=%d",
+                         kid_app::SoundGuessCategoryName(job.guess_cat),
+                         static_cast<unsigned>(job.guess_clip),
+                         static_cast<unsigned>(offset),
+                         static_cast<unsigned>(clip.samples),
+                         aborted ? 1 : 0);
             }
 
             if (job.kind == RsndKind::EnglishClip) {
-                if (job.after_clip) vTaskDelay(pdMS_TO_TICKS(160));
+                if (job.after_clip) {
+                    if (!WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/true))
+                        continue;
+                    vTaskDelay(pdMS_TO_TICKS(80));
+                }
                 kid_app::EnglishCardClip clip{};
                 bool loaded = false;
                 {
