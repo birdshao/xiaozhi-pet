@@ -155,6 +155,15 @@ class BoardWiring(unittest.TestCase):
         # tests/cpp/test_melody_synth.cc (MelodyStreamer), not matched here.
         worker = (KID / "src/freertos_song_worker.cc").read_text(encoding="utf-8")
         self.assertIn("hooks_.push(self->synth_token_,", worker)
+        self.assertIn("xTaskCreateWithCaps", worker)
+        self.assertIn("MALLOC_CAP_SPIRAM", worker)
+        self.assertIn("SONG_PLAY_START", worker)
+
+    def test_song_audio_waits_for_prompt_seq_and_avoids_double_quiet_attenuation(self):
+        begin = SOUND[SOUND.index("static bool SongAudioBegin("):SOUND.index("static bool SongAudioPush(")]
+        self.assertIn("PromptSeqReached", begin)
+        push = SOUND[SOUND.index("static bool SongAudioPush("):SOUND.index("static void SongAudioCancel(")]
+        self.assertIn("kQuietVolumePct", push)
 
     def test_routine_record_is_device_sourced_and_never_from_voice(self):
         routine = SOUND[SOUND.index("void ApplyRoutineOutput("):SOUND.index("// pet_input: the dial while a sound activity runs.")]

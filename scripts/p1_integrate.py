@@ -6590,6 +6590,15 @@ BOARD_WORKER = r'''
     std::atomic<uint8_t> song_volume_{100};
 
     static bool SongAudioBegin(uint64_t token, void* context) {
+        auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+        if (!self) return false;
+        // Wait until pet_prompt has drained any queued StopPrompt()/menu prompt,
+        // so pet_prompt's CancelLocalStoryPcm() cannot kill the song session.
+        if (self->prompt_playing_.load() ||
+            !kid_app::PromptSeqReached(self->prompt_done_seq_.load(),
+                                       self->prompt_post_seq_.load())) {
+            return false;
+        }
         return StoryAudioBegin(token, context);
     }
     static bool SongAudioPush(uint64_t token, const int16_t* pcm, size_t count, void* context) {
@@ -6597,9 +6606,15 @@ BOARD_WORKER = r'''
         if (!self || !self->pet_mode_.load() || self->sleep_active_.load() ||
             Application::GetInstance().GetDeviceState() != kDeviceStateIdle)
             return false;
-        // Parent cap and quiet ceiling, then the player's own volume (fade-out,
-        // low volume for lullabies in quiet hours).
-        const uint32_t pct = static_cast<uint32_t>(self->StoryVolumePct()) * self->song_volume_.load() / 100;
+        // StoryVolumePct() already applies the parent cap and quiet-hours ceiling.
+        // Undo SongPlayer's duplicate kQuietVolumePct factor so quiet-hours lullabies
+        // stay audible at the parent's quiet ceiling while preserving the 30 s fade-out.
+        uint32_t fade_pct = self->song_volume_.load();
+        if (self->quiet_hours_.load() && kid_app::SongPlayer::kQuietVolumePct > 0) {
+            fade_pct = fade_pct * 100u / kid_app::SongPlayer::kQuietVolumePct;
+            if (fade_pct > 100u) fade_pct = 100u;
+        }
+        const uint32_t pct = static_cast<uint32_t>(self->StoryVolumePct()) * fade_pct / 100u;
         if (count > self->story_scaled_.size()) return false;
         for (size_t i = 0; i < count; ++i) self->story_scaled_[i] = pcm[i];
         kid_app::ScalePcm(self->story_scaled_.data(), count, static_cast<uint8_t>(pct));
@@ -7001,6 +7016,10 @@ BOARD_WORKER = r'''
             ESP_LOGI(TAG, "PET_SONGS_HINT hint=%s", kid_app::SongHintName(out.hint));
         if (out.load || out.play_page || out.leave) {
             menu_prompt_scheduler_.Cancel();
+        }
+        if (out.load || out.leave ||
+            (out.play_page && (prompt_playing_.load() ||
+                               (prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_) > 0)))) {
             StopPrompt();
         }
         if (out.stop_audio) {
