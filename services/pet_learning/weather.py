@@ -19,6 +19,11 @@ OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 CACHE_TTL_S = 900.0
 STALE_TTL_S = 7200.0
 TIMEOUT_S = 5.0
+REFRESH_COOLDOWN_S = 60.0
+
+_SUN_CODES = frozenset({0, 1})
+_SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
+_RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
 
 _WMO_LABELS: dict[int, tuple[str, bool]] = {
     0: ("晴天", False),
@@ -110,6 +115,56 @@ def format_weather(data: dict[str, Any], city: str, *, tomorrow: bool = False) -
     return f"{prefix}{desc}，{low_c}到{high_c}度，{_tip(rainy, low_c, high_c)}"
 
 
+def badge_from_payload(data: dict[str, Any]) -> dict[str, int] | None:
+    """Map an Open-Meteo payload to {icon: 1..5, temp_c: int} for the device badge.
+
+    Icons: 1=sun, 2=cloud/fog, 3=rain/storm, 4=snow, 5=cold (<= 8C when not rainy/snowy).
+    """
+    if not isinstance(data, dict):
+        return None
+    current = data.get("current") if isinstance(data.get("current"), dict) else {}
+    daily = data.get("daily") if isinstance(data.get("daily"), dict) else {}
+    codes = daily.get("weather_code") if isinstance(daily.get("weather_code"), list) else []
+
+    cur_temp = current.get("temperature_2m")
+    temp_c: int | None = None
+    if cur_temp is not None:
+        try:
+            temp_c = round(float(cur_temp))
+        except (TypeError, ValueError):
+            temp_c = None
+    if temp_c is None:
+        highs = daily.get("temperature_2m_max") if isinstance(daily.get("temperature_2m_max"), list) else []
+        lows = daily.get("temperature_2m_min") if isinstance(daily.get("temperature_2m_min"), list) else []
+        if highs and lows:
+            try:
+                temp_c = round((float(highs[0]) + float(lows[0])) / 2.0)
+            except (TypeError, ValueError):
+                temp_c = None
+    if temp_c is None:
+        return None
+
+    raw_code = current.get("weather_code")
+    if raw_code is None and codes:
+        raw_code = codes[0]
+    try:
+        code = int(raw_code)
+    except (TypeError, ValueError):
+        code = 2
+
+    if code in _SNOW_CODES:
+        icon = 4
+    elif code in _RAIN_CODES:
+        icon = 3
+    elif temp_c <= 8:
+        icon = 5
+    elif code in _SUN_CODES:
+        icon = 1
+    else:
+        icon = 2
+    return {"icon": icon, "temp_c": int(temp_c)}
+
+
 class OpenMeteoWeather:
     """Cached, fail-closed weather fetcher using fixed coordinates from Settings."""
 
@@ -124,6 +179,8 @@ class OpenMeteoWeather:
         self._transport = transport
         self._lock = threading.Lock()
         self._cached: tuple[float, float, dict[str, Any]] | None = None
+        self._refreshing = False
+        self._last_refresh_at: float | None = None
 
     def _fetch(self) -> dict[str, Any] | None:
         now = self._clock()
@@ -175,3 +232,41 @@ class OpenMeteoWeather:
             if stale_until <= now:
                 return None
         return format_weather(payload, self.city, tomorrow=tomorrow)
+
+    def _trigger_background_refresh(self, now: float) -> None:
+        with self._lock:
+            if self._refreshing:
+                return
+            if self._last_refresh_at is not None and now - self._last_refresh_at < REFRESH_COOLDOWN_S:
+                return
+            self._refreshing = True
+            self._last_refresh_at = now
+
+        def _worker() -> None:
+            try:
+                self._fetch()
+            finally:
+                with self._lock:
+                    self._refreshing = False
+
+        threading.Thread(target=_worker, name="weather-refresh", daemon=True).start()
+
+    def badge(self) -> dict[str, int] | None:
+        """Return {icon: 1..5, temp_c: int} from RAM cache; triggers one async refresh if cold."""
+        now = self._clock()
+        payload: dict[str, Any] | None = None
+        needs_refresh = False
+        with self._lock:
+            if self._cached is None:
+                needs_refresh = True
+            else:
+                fresh_until, stale_until, cached_payload = self._cached
+                if fresh_until <= now:
+                    needs_refresh = True
+                if stale_until > now:
+                    payload = cached_payload
+        if needs_refresh:
+            self._trigger_background_refresh(now)
+        if payload is None:
+            return None
+        return badge_from_payload(payload)

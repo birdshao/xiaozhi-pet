@@ -634,6 +634,76 @@ int main() {
         assert(back.kind == SceneKind::Parent && back.parent == ParentView{});
     }
 
+    // V14 live Home weather badge: icon 1..5 + temperature in top-left sky,
+    // never touching the status boxes, TuanTuan, NeedBubble, or the action rail.
+    {
+        SceneModel base{SceneKind::Home, Emotion::Neutral, 1, 1};
+        MonoFrame plain;
+        SceneComposer::Render(base, plain);
+
+        // icon 0 or >5 renders identically to plain Home.
+        for (uint8_t bad_icon : {uint8_t{0}, uint8_t{6}, uint8_t{255}}) {
+            SceneModel m = base;
+            m.weather_icon = bad_icon;
+            m.weather_temp_c = 18;
+            MonoFrame f;
+            SceneComposer::Render(m, f);
+            assert(f.Data() == plain.Data());
+        }
+
+        // All 5 icons look visibly distinct and stay strictly inside x=16..155, y=46..118.
+        std::vector<MonoFrame> icons(5);
+        for (uint8_t ic = 1; ic <= 5; ++ic) {
+            SceneModel m = base;
+            m.weather_icon = ic;
+            m.weather_temp_c = 18;
+            SceneComposer::Render(m, icons[ic - 1]);
+            assert(icons[ic - 1].Data() != plain.Data());
+            for (uint8_t prev = 1; prev < ic; ++prev) {
+                assert(icons[ic - 1].Data() != icons[prev - 1].Data());
+            }
+            for (int y = 0; y < MonoFrame::kHeight; ++y) {
+                for (int x = 0; x < MonoFrame::kWidth; ++x) {
+                    if (SceneComposer::InStatusBox(x, y)) assert(!icons[ic - 1].IsBlack(x, y));
+                    const bool in_badge_or_sparkle = (x >= 16 && x <= 156 && y >= 46 && y <= 120);
+                    if (!in_badge_or_sparkle) {
+                        assert(icons[ic - 1].IsBlack(x, y) == plain.IsBlack(x, y));
+                    }
+                }
+            }
+        }
+
+        // Distinct temperatures (including negative and unknown 127) render differently.
+        const int8_t temps[] = {-12, 0, 5, 18, 35, 127};
+        std::vector<MonoFrame> tframes(sizeof(temps) / sizeof(temps[0]));
+        for (size_t i = 0; i < tframes.size(); ++i) {
+            SceneModel m = base;
+            m.weather_icon = 1;
+            m.weather_temp_c = temps[i];
+            SceneComposer::Render(m, tframes[i]);
+            for (size_t j = 0; j < i; ++j) assert(tframes[i].Data() != tframes[j].Data());
+        }
+
+        // Non-Home scenes ignore weather fields.
+        for (SceneKind kind : {SceneKind::Reader, SceneKind::Sleep, SceneKind::Parent}) {
+            SceneModel p{kind, Emotion::Happy, 1, 1};
+            SceneModel w = p;
+            w.weather_icon = 3;
+            w.weather_temp_c = 22;
+            MonoFrame fp, fw;
+            SceneComposer::Render(p, fp);
+            SceneComposer::Render(w, fw);
+            assert(fp.Data() == fw.Data());
+        }
+
+        // PackScene / UnpackScene leave weather fields at defaults.
+        SceneModel w = base;
+        w.weather_icon = 4;
+        w.weather_temp_c = -5;
+        const SceneModel unpacked = kid_app::UnpackScene(kid_app::PackScene(w));
+        assert(unpacked.weather_icon == 0 && unpacked.weather_temp_c == 127);
+    }
+
     std::cout << "PASS: 1-bit frame size, clipping, deterministic scene changes, home rail\n";
     return 0;
 }

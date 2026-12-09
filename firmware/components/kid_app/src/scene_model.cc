@@ -2906,15 +2906,126 @@ void CareScene(MonoFrame& f, const CareView& c) {
     }
 }
 
+// V14 live outdoor weather badge on Home scene: cozy picture-book window card
+// in the top-left sky (x=18..151, y=50..113), clear of the status band (y<40),
+// NeedBubble (x>=164), TuanTuan (x>=200), FestivalProp (y>=162) and rail (y>=380).
+void HomeWeatherBadge(MonoFrame& f, uint8_t icon, int8_t temp_c) {
+    if (icon == 0 || icon > 5) return;
+    const bool has_temp = (temp_c >= -40 && temp_c <= 60);
+    const int x = 18, y = 50, h = 62;
+    const int w = has_temp ? 132 : 60;
+    DrawCardPlate(f, x, y, w, h, 16, 3, 2, 2);
+    // Cozy window pane frame on the left holding the 1-bit weather motif.
+    RoundRectRing(f, x + 7, y + 7, 46, 48, 10, 2);
+    FillRect(f, x + 5, y + 54, 50, 3);
+    const int icx = x + 30, icy = y + 30;
+    switch (icon) {
+        case 1:  // Sunny: crisp sun disk with 8 short rays
+            Disk(f, icx, icy, 7);
+            for (int deg = 0; deg < 360; deg += 45) {
+                const double a = deg * kPi / 180.0;
+                const double c = std::cos(a), s = std::sin(a);
+                Stroke(f, icx + static_cast<int>(std::lround(10.0 * c)),
+                       icy + static_cast<int>(std::lround(10.0 * s)),
+                       icx + static_cast<int>(std::lround(15.0 * c)),
+                       icy + static_cast<int>(std::lround(15.0 * s)), 2);
+            }
+            break;
+        case 2:  // Cloudy: crisp puffy cloud
+            Disk(f, icx - 9, icy + 5, 7);
+            Disk(f, icx - 1, icy - 2, 9);
+            Disk(f, icx + 9, icy + 4, 7);
+            FillRect(f, icx - 9, icy + 4, 19, 8);
+            Disk(f, icx - 9, icy + 5, 4, false);
+            Disk(f, icx - 1, icy - 2, 6, false);
+            Disk(f, icx + 9, icy + 4, 4, false);
+            FillRect(f, icx - 9, icy + 4, 19, 5, false);
+            break;
+        case 3:  // Rain: puffy cloud + 3 angled raindrops
+            Disk(f, icx - 8, icy - 3, 6);
+            Disk(f, icx, icy - 9, 8);
+            Disk(f, icx + 8, icy - 4, 6);
+            FillRect(f, icx - 8, icy - 4, 17, 7);
+            Disk(f, icx - 8, icy - 3, 3, false);
+            Disk(f, icx, icy - 9, 5, false);
+            Disk(f, icx + 8, icy - 4, 3, false);
+            FillRect(f, icx - 8, icy - 4, 17, 4, false);
+            for (int k = -1; k <= 1; ++k) {
+                Stroke(f, icx + k * 8 + 1, icy + 7, icx + k * 8 - 2, icy + 15, 2);
+            }
+            break;
+        case 4:  // Snow: crisp 6-branch snowflake crystal
+            for (int deg = 0; deg < 180; deg += 60) {
+                const double a = deg * kPi / 180.0;
+                const int dx = static_cast<int>(std::lround(13.0 * std::cos(a)));
+                const int dy = static_cast<int>(std::lround(13.0 * std::sin(a)));
+                Stroke(f, icx - dx, icy - dy, icx + dx, icy + dy, 2);
+            }
+            for (int deg = 0; deg < 360; deg += 60) {
+                const double a = deg * kPi / 180.0;
+                const int bx = icx + static_cast<int>(std::lround(8.0 * std::cos(a)));
+                const int by = icy + static_cast<int>(std::lround(8.0 * std::sin(a)));
+                for (int off : {-42, 42}) {
+                    const double b = (deg + off) * kPi / 180.0;
+                    Stroke(f, bx, by, bx + static_cast<int>(std::lround(4.0 * std::cos(b))),
+                           by + static_cast<int>(std::lround(4.0 * std::sin(b))), 1);
+                }
+            }
+            Disk(f, icx, icy, 2, false);
+            Disk(f, icx - 13, icy - 12, 1);
+            Disk(f, icx + 13, icy + 12, 1);
+            break;
+        case 5:  // Cold: crisp breeze curls + frost twinkles
+            Stroke(f, icx - 14, icy - 8, icx + 6, icy - 8, 2);
+            Arc(f, icx + 6, icy - 12, 4, 4, -90, 90, 2);
+            Stroke(f, icx - 16, icy + 1, icx + 11, icy + 1, 2);
+            Arc(f, icx + 11, icy - 3, 4, 4, -90, 90, 2);
+            Stroke(f, icx - 12, icy + 10, icx + 5, icy + 10, 2);
+            Arc(f, icx + 5, icy + 14, 4, 4, -90, 90, 2);
+            Sparkle(f, icx - 12, icy - 14, 3);
+            Sparkle(f, icx + 13, icy + 12, 3);
+            break;
+        default:
+            break;
+    }
+    if (!has_temp) return;
+    const int dw = 11, dh = 20, dt = 3, gap = 3;
+    const bool neg = temp_c < 0;
+    const int mag = std::abs(static_cast<int>(temp_c));
+    const bool two_digits = mag >= 10;
+    const int total_w = (neg ? 10 : 0) + (two_digits ? dw + gap : 0) + dw + gap + 8 + 9;
+    int tx = x + 57 + (70 - total_w) / 2;
+    const int ty = y + (h - dh) / 2;
+    if (neg) {
+        FillRect(f, tx, ty + dh / 2 - 1, 7, 3);
+        tx += 10;
+    }
+    if (two_digits) {
+        SizedDigit(f, tx, ty, mag / 10, dw, dh, dt);
+        tx += dw + gap;
+    }
+    SizedDigit(f, tx, ty, mag % 10, dw, dh, dt);
+    tx += dw + gap;
+    Ring(f, tx + 3, ty + 3, 3, 3, 2);  // degree mark
+    tx += 8;
+    // Crisp capital C.
+    FillRect(f, tx, ty, 9, dt);
+    FillRect(f, tx, ty, dt, dh);
+    FillRect(f, tx, ty + dh - dt, 9, dt);
+}
+
 // ---- Scenes --------------------------------------------------------------------
 
 void HomeScene(MonoFrame& f, const SceneModel& model) {
     const HomeLook& look = model.look;
     const bool bed = look.worn[kSlotBed] != 0, lamp = look.worn[kSlotLamp] != 0;
     const bool prop = look.festival >= 2, bubble = look.need && look.need_level >= 2;
+    const bool show_weather = model.weather_icon >= 1 && model.weather_icon <= 5 &&
+                              model.pose != ScenePose::Sunrise &&
+                              model.pose != ScenePose::Morning;
     // Background twinkles and a dithered cushion under the pet (V8: none
     // under the room items, the festival prop or the need bubble).
-    if (!bubble) Sparkle(f, 110, 90, 18);
+    if (!bubble && !show_weather) Sparkle(f, 110, 90, 18);
     if (!prop && !bubble) Sparkle(f, 160, 150, 9);
     // Not under the thought cloud or the low-battery bubble.
     if (model.emotion != Emotion::Thinking && model.pose != ScenePose::Yawn &&
@@ -2952,6 +3063,7 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
         Sparkle(f, slot_cx - 22, SceneComposer::kRailTop - 8, 6);
         Sparkle(f, slot_cx + 22, SceneComposer::kRailTop - 8, 6);
     }
+    if (show_weather) HomeWeatherBadge(f, model.weather_icon, model.weather_temp_c);
     StatusBand(f, model.status);
 }
 

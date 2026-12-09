@@ -168,7 +168,16 @@ struct StateReply {
     uint8_t acked_count = 0;
     DeviceCommand commands[kMaxCommandsPerReply]{};
     uint8_t command_count = 0;
+    // Optional live weather pushed by server for Home scene display.
+    bool has_weather = false;
+    uint8_t weather_icon = 0;     // 0=none, 1=sunny, 2=cloudy, 3=rain, 4=snow, 5=cold
+    int8_t weather_temp_c = 127;  // 127=unknown, else -40..60 C
 };
+
+// Optional board-registered sink invoked by ParseStateReply when a valid
+// "weather" object is present in the PUT /v1/devices/{id}/state reply.
+using WeatherSyncCallback = void (*)(void* context, uint8_t icon, int8_t temp_c);
+void SetWeatherSyncCallback(WeatherSyncCallback callback, void* context);
 
 // 200 body of PUT state. Entries without a usable command_id are skipped
 // (they cannot be answered); a bad kind/payload/expiry still yields an entry

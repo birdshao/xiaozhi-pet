@@ -808,6 +808,100 @@ void TestFollowReadCompareStateMachine() {
     assert(sess.FollowState() == EnglishFollowState::Idle && !sess.Active());
 }
 
+void TestEnglishIndexCacheHitAndInvalidation() {
+    const fs::path tmp_dir = fs::temp_directory_path() / "xiaozhi_test_english_idx_cache";
+    std::error_code ec;
+    fs::remove_all(tmp_dir, ec);
+    fs::create_directories(tmp_dir, ec);
+
+    const fs::path p1 = tmp_dir / "01_animals.kep";
+    const fs::path p2 = tmp_dir / "02_food.kep";
+    const fs::path idx_path = tmp_dir / "english.idx";
+
+    const auto b1 = BuildKep1(1, "animals", "Animals", 30);
+    const auto b2 = BuildKep1(2, "food", "Food", 20);
+    {
+        FILE* f1 = std::fopen(p1.string().c_str(), "wb");
+        assert(f1 && std::fwrite(b1.data(), 1, b1.size(), f1) == b1.size());
+        std::fclose(f1);
+        FILE* f2 = std::fopen(p2.string().c_str(), "wb");
+        assert(f2 && std::fwrite(b2.data(), 1, b2.size(), f2) == b2.size());
+        std::fclose(f2);
+    }
+
+    // 1. First scan misses cache, reads .kep files, and writes english.idx.
+    assert(!fs::exists(idx_path));
+    std::vector<EnglishDeckSummary> decks1;
+    assert(ScanEnglishDecks(tmp_dir.string().c_str(), &decks1) == 2);
+    assert(std::strcmp(decks1[0].pack_id, "01_animals") == 0 && decks1[0].word_count == 30);
+    assert(std::strcmp(decks1[1].pack_id, "02_food") == 0 && decks1[1].word_count == 20);
+    assert(fs::exists(idx_path));
+    {
+        FILE* f = std::fopen(idx_path.string().c_str(), "rb");
+        assert(f != nullptr);
+        uint8_t hdr[24]{};
+        assert(std::fread(hdr, 1, sizeof(hdr), f) == sizeof(hdr));
+        std::fclose(f);
+        assert(std::memcmp(hdr, "EIDX0001", 8) == 0);
+        assert(KepReadLe32(hdr + 8) == 1u);
+        assert(KepReadLe32(hdr + 16) == 2u);
+    }
+
+    // 2. Second scan hits english.idx WITHOUT opening .kep files:
+    // replace p1 contents with invalid bytes of identical size & restored mtime;
+    // a cache HIT still returns both decks identically, proving .kep was not read.
+    {
+        const auto orig_mtime = fs::last_write_time(p1);
+        std::vector<uint8_t> junk(b1.size(), 0xEE);
+        FILE* f1 = std::fopen(p1.string().c_str(), "wb");
+        assert(f1 && std::fwrite(junk.data(), 1, junk.size(), f1) == junk.size());
+        std::fclose(f1);
+        fs::last_write_time(p1, orig_mtime);
+
+        std::vector<EnglishDeckSummary> decks2;
+        assert(ScanEnglishDecks(tmp_dir.string().c_str(), &decks2) == 2);
+        assert(std::memcmp(static_cast<const void*>(decks1.data()),
+                           static_cast<const void*>(decks2.data()),
+                           2 * sizeof(EnglishDeckSummary)) == 0);
+
+        // Restore valid p1 before testing invalidation.
+        FILE* f1_restore = std::fopen(p1.string().c_str(), "wb");
+        assert(f1_restore && std::fwrite(b1.data(), 1, b1.size(), f1_restore) == b1.size());
+        std::fclose(f1_restore);
+    }
+
+    // 3. Changing a .kep file size automatically invalidates english.idx and rescans.
+    {
+        const auto b2_bigger = BuildKep1(2, "food", "Food", 25);
+        assert(b2_bigger.size() != b2.size());
+        FILE* f2 = std::fopen(p2.string().c_str(), "wb");
+        assert(f2 && std::fwrite(b2_bigger.data(), 1, b2_bigger.size(), f2) == b2_bigger.size());
+        std::fclose(f2);
+
+        std::vector<EnglishDeckSummary> decks3;
+        assert(ScanEnglishDecks(tmp_dir.string().c_str(), &decks3) == 2);
+        assert(std::strcmp(decks3[0].pack_id, "01_animals") == 0 && decks3[0].word_count == 30);
+        assert(std::strcmp(decks3[1].pack_id, "02_food") == 0 && decks3[1].word_count == 25);
+    }
+
+    // 4. Corrupting english.idx fails CRC check and transparently falls back to rescan.
+    {
+        FILE* f = std::fopen(idx_path.string().c_str(), "r+b");
+        assert(f != nullptr);
+        uint8_t b = 0;
+        assert(std::fseek(f, 32, SEEK_SET) == 0 && std::fread(&b, 1, 1, f) == 1);
+        b ^= 0xFF;
+        assert(std::fseek(f, 32, SEEK_SET) == 0 && std::fwrite(&b, 1, 1, f) == 1);
+        std::fclose(f);
+
+        std::vector<EnglishDeckSummary> decks4;
+        assert(ScanEnglishDecks(tmp_dir.string().c_str(), &decks4) == 2);
+        assert(decks4[1].word_count == 25);
+    }
+
+    fs::remove_all(tmp_dir, ec);
+}
+
 }  // namespace
 
 int main() {
@@ -820,6 +914,7 @@ int main() {
     TestProgressV1CompatAndEpg2RoundTrip();
     TestDynamicReviewDeckMultiPackAndMistakeResolve();
     TestFollowReadCompareStateMachine();
+    TestEnglishIndexCacheHitAndInvalidation();
     std::cout << "PASS: 500-word KEP1 English flashcards, EPG2 review loop, follow-read compare & render\n";
     return 0;
 }

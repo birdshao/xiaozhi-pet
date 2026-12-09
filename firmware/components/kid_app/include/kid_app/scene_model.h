@@ -79,6 +79,11 @@ struct SceneModel {
     bool guide_emphasis = false;
     uint8_t guide_frame = 0;        // V10+ 2-frame whitespace coaching phase (0 or 1)
     bool home_wish_ready = false;   // V10+ playful 1-press wish cue above Home rail slot
+    // V14 live outdoor weather badge on Home scene (RAM only, never packed).
+    // weather_icon: 0=unknown/none, 1=sunny, 2=cloudy, 3=rain, 4=snow, 5=cold
+    // weather_temp_c: 127=unknown, else -40..60 C
+    uint8_t weather_icon = 0;
+    int8_t weather_temp_c = 127;
 };
 
 // Why the reader has no book to show: no card mounted, the book file is not

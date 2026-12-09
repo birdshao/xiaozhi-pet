@@ -16,6 +16,7 @@ import threading
 import time
 import unicodedata
 import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Callable
@@ -170,6 +171,92 @@ class VoiceTurns:
             result = reply("fallback", BAD_TEXT, "internal_error")
         self._record(device_id, result, started)
         return result
+
+    def turn_stream(self, device_id: str, body: bytes) -> Iterator[dict[str, Any]]:
+        if not DEVICE_RE.fullmatch(device_id):
+            log.info("voice_turn kind=fallback reason=unknown_device ms=0")
+            yield reply("fallback", NOT_BOUND, "unknown_device")
+            return
+        started = time.monotonic()
+        last_result: dict[str, Any] | None = None
+        try:
+            for item in self._decide_stream(device_id, body):
+                last_result = item
+                yield item
+        except Exception:  # every failure is a fixed sentence, never an LLM
+            if last_result is None:
+                last_result = reply("fallback", BAD_TEXT, "internal_error")
+                yield last_result
+        finally:
+            if last_result is not None:
+                self._record(device_id, last_result, started)
+
+    def _decide_stream(self, device_id: str, body: bytes) -> Iterator[dict[str, Any]]:
+        text = self._parse(body)
+        if text is None:
+            yield reply("fallback", BAD_TEXT, "text_invalid")
+            return
+        try:
+            quiet = self.store.snapshot(device_id)["quiet"]
+        except ValueError:
+            yield reply("fallback", NOT_BOUND, "unknown_device")
+            return
+        match = match_fixed(text)
+        if quiet and not (match is not None and match.kind == "local_command"
+                          and match.action in QUIET_OK):
+            self._clear_chat_session(device_id)
+            yield reply("fixed", QUIET, "quiet_hours")
+            return
+        if is_wake_only(text):
+            yield reply("fixed", WAKE_GREETING, "wake_greeting")
+            return
+        if match is not None:
+            if match.kind == "local_command":
+                tts_text = match.tts_text
+                if match.action == "TELL_JOKE":
+                    tts_text = self._joke(body)
+                yield reply("local_command", tts_text, match.reason, match.action)
+                return
+            if match.kind == "time":
+                yield self._time()
+                return
+            if match.kind == "date":
+                yield self._date(match.tts_text == "tomorrow")
+                return
+            if match.kind == "weather":
+                yield self._weather(match.tts_text == "tomorrow")
+                return
+            yield self._battery(device_id)
+            return
+        if is_page_question(text):
+            yield self._page_answer(device_id)
+            return
+        goodbye = match_goodbye(text)
+        if goodbye is not None:
+            self._clear_chat_session(device_id)
+            yield reply("fixed", goodbye, "goodbye")
+            return
+        if self.open_chat is not None:
+            if hasattr(self.open_chat, "answer_stream"):
+                streamed = False
+                for item in self.open_chat.answer_stream(
+                        device_id, text, lambda: self._current_page(device_id),
+                        lambda: self._joke(body)):
+                    streamed = True
+                    yield item
+                if streamed:
+                    return
+            else:
+                answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
+                                               lambda: self._joke(body))
+                if answer is not None:
+                    yield answer
+                    return
+        social = match_social(text)
+        if social is not None:
+            yield reply("fixed", social[1], social[0])
+            return
+        yield reply("fallback", FALLBACK, "no_match")
 
     def _decide(self, device_id: str, body: bytes) -> dict[str, Any]:
         text = self._parse(body)

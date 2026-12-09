@@ -236,7 +236,13 @@ def esptool_cmd(py: Path, port: str, extra: list[str]) -> None:
     )
 
 
-def run_suite(py: Path, port: str, name: str, log_dir: Path) -> bool:
+def format_sram(val: int | None) -> str:
+    if val is None:
+        return "n/a"
+    return f"{val}B ({val / 1024:.1f}KiB)"
+
+
+def run_suite(py: Path, port: str, name: str, log_dir: Path) -> tuple[bool, int | None, dict[str, int]]:
     script, timeout_s, must_have = SUITES[name]
     for line in script.splitlines():
         if line.startswith("mark "):
@@ -267,7 +273,7 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> bool:
     crash_line = ""
     epd_fails = 0
     hwm_min = {"input": 999999, "prompt": 999999, "rsnd": 999999}
-    sram_min = 999999
+    sram_min: int | None = None
     try:
         while time.time() - t0 < timeout_s:
             line = s.readline()
@@ -298,7 +304,8 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> bool:
                         hwm_min[k] = min(hwm_min[k], v)
             m_sram = re.search(r"minimal sram:\s*(\d+)", txt)
             if m_sram:
-                sram_min = min(sram_min, int(m_sram.group(1)))
+                val = int(m_sram.group(1))
+                sram_min = val if sram_min is None else min(sram_min, val)
             if "PET_SELFTEST_DONE" in txt:
                 # collect 1.5s trailing telemetry
                 t_end = time.time() + 1.5
@@ -322,12 +329,12 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> bool:
     if hwm_min["input"] < 2000:
         ok = False
     print(f"[{name}] {'PASS' if ok else 'FAIL'} | lines={len(lines)} crashed={crashed} epd_fails={epd_fails} "
-          f"min_hwm={hwm_min} min_sram={sram_min} log={log_file}", flush=True)
+          f"min_hwm={hwm_min} min_sram={format_sram(sram_min)} log={log_file}", flush=True)
     if crashed:
         print(f"  CRASH: {crash_line}", flush=True)
     if missing:
         print(f"  MISSING MARKERS: {missing}", flush=True)
-    return ok
+    return ok, sram_min, hwm_min
 
 
 def main() -> int:
@@ -339,13 +346,26 @@ def main() -> int:
     args = parser.parse_args()
 
     all_ok = True
+    results: list[tuple[str, bool, int | None, dict[str, int]]] = []
     try:
         for name in args.suites:
-            if not run_suite(args.python, args.port, name, args.log_dir):
+            ok, sram_min, hwm_min = run_suite(args.python, args.port, name, args.log_dir)
+            results.append((name, ok, sram_min, hwm_min))
+            if not ok:
                 all_ok = False
     finally:
         print(f"\n=== Erasing {SELFTEST_OFFSET} to restore clean production boot ===", flush=True)
         esptool_cmd(args.python, args.port, ["erase-region", SELFTEST_OFFSET, "0x1000"])
+
+    print("\n=== HW E2E QA Summary ===", flush=True)
+    overall_sram: int | None = None
+    for name, ok, sram_min, hwm_min in results:
+        if sram_min is not None:
+            overall_sram = sram_min if overall_sram is None else min(overall_sram, sram_min)
+        print(f"  {name:18s} {'PASS' if ok else 'FAIL':4s} | min_sram={format_sram(sram_min)} | "
+              f"min_hwm={hwm_min}", flush=True)
+    print(f"  OVERALL            {'PASS' if all_ok else 'FAIL':4s} | min_sram={format_sram(overall_sram)}",
+          flush=True)
     return 0 if all_ok else 1
 
 

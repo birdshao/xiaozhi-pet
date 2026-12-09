@@ -7,9 +7,15 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <type_traits>
 
 #ifndef _MSC_VER
 #include <dirent.h>
+#include <sys/stat.h>
+#endif
+
+#ifdef ESP_PLATFORM
+#include "esp_log.h"
 #endif
 
 namespace kid_app {
@@ -249,7 +255,214 @@ bool EnglishPackReader::VerifyAudioSlice(const EngAudioSlice& slice) {
     return crc == slice.crc32;
 }
 
-// ---- ScanEnglishDecks ----
+// ---- ScanEnglishDecks + Binary Index Cache (english.idx) ----
+
+namespace {
+
+static_assert(std::is_trivially_copyable<EnglishDeckSummary>::value,
+              "EnglishDeckSummary must be trivially copyable for english.idx cache");
+
+#if defined(__GNUC__) || defined(__clang__)
+#define KID_ENG_NOINLINE __attribute__((noinline))
+#else
+#define KID_ENG_NOINLINE
+#endif
+
+constexpr char kEngIdxMagic[8] = {'E', 'I', 'D', 'X', '0', '0', '0', '1'};
+constexpr uint32_t kEngIdxVersion = 1;
+constexpr size_t kEngIdxHeaderBytes = 24;
+
+void EngWriteLe32(uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+    p[2] = static_cast<uint8_t>((v >> 16) & 0xFFu);
+    p[3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
+}
+
+void EngWriteLe64(uint8_t* p, uint64_t v) {
+    for (int i = 0; i < 8; ++i) {
+        p[i] = static_cast<uint8_t>((v >> (i * 8)) & 0xFFu);
+    }
+}
+
+#ifndef _MSC_VER
+struct EngDirEntry {
+    char stem[64]{};
+    uint64_t size = 0;
+    int64_t mtime_sec = 0;
+    int64_t mtime_nsec = 0;
+};
+
+int64_t EngStatMtimeNsec(const struct stat& st) {
+#if defined(__linux__)
+    return static_cast<int64_t>(st.st_mtim.tv_nsec);
+#else
+    (void)st;
+    return 0;
+#endif
+}
+
+KID_ENG_NOINLINE bool ComputeEnglishDirSig(const char* dir, uint32_t* sig_out,
+                                           std::vector<EngDirEntry>* entries_out) {
+    if (!dir || !dir[0] || !sig_out || !entries_out) return false;
+    entries_out->clear();
+    DIR* d = ::opendir(dir);
+    if (!d) return false;
+
+    char path[256];
+    while (struct dirent* ent = ::readdir(d)) {
+        const char* name = ent->d_name;
+        const size_t len = std::strlen(name);
+        if (len <= 4 || std::strcmp(name + len - 4, ".kep") != 0) continue;
+        const size_t stem_len = len - 4;
+        if (!ValidPackStem(name, stem_len)) continue;
+
+        EngDirEntry item{};
+        std::memcpy(item.stem, name, stem_len);
+        item.stem[stem_len] = '\0';
+
+        const int pn = std::snprintf(path, sizeof(path), "%s/%s.kep", dir, item.stem);
+        if (pn <= 0 || static_cast<size_t>(pn) >= sizeof(path)) continue;
+        struct stat st{};
+        if (::stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        item.size = static_cast<uint64_t>(st.st_size);
+        item.mtime_sec = static_cast<int64_t>(st.st_mtime);
+        item.mtime_nsec = EngStatMtimeNsec(st);
+        entries_out->push_back(item);
+    }
+    ::closedir(d);
+
+    std::sort(entries_out->begin(), entries_out->end(),
+              [](const EngDirEntry& a, const EngDirEntry& b) {
+                  return std::strcmp(a.stem, b.stem) < 0;
+              });
+
+    uint32_t crc = 0;
+    uint8_t meta[8];
+    EngWriteLe32(meta, static_cast<uint32_t>(sizeof(EnglishDeckSummary)));
+    EngWriteLe32(meta + 4, static_cast<uint32_t>(entries_out->size()));
+    crc = EnglishPackCrc32(meta, sizeof(meta), crc);
+
+    uint8_t num_buf[24];
+    for (const auto& e : *entries_out) {
+        const size_t slen = std::strlen(e.stem);
+        crc = EnglishPackCrc32(reinterpret_cast<const uint8_t*>(e.stem), slen + 1, crc);
+        EngWriteLe64(num_buf, e.size);
+        EngWriteLe64(num_buf + 8, static_cast<uint64_t>(e.mtime_sec));
+        EngWriteLe64(num_buf + 16, static_cast<uint64_t>(e.mtime_nsec));
+        crc = EnglishPackCrc32(num_buf, sizeof(num_buf), crc);
+    }
+    *sig_out = crc;
+    return true;
+}
+
+KID_ENG_NOINLINE bool TryLoadEnglishIndex(const char* dir, uint32_t dir_sig_hash,
+                                          std::vector<EnglishDeckSummary>* out) {
+    char path[224];
+    const int pn = std::snprintf(path, sizeof(path), "%s/english.idx", dir);
+    if (pn <= 0 || static_cast<size_t>(pn) >= sizeof(path)) return false;
+
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+
+    uint8_t hdr[kEngIdxHeaderBytes]{};
+    const bool hdr_ok = std::fread(hdr, 1, sizeof(hdr), f) == sizeof(hdr);
+    if (!hdr_ok || std::memcmp(hdr, kEngIdxMagic, sizeof(kEngIdxMagic)) != 0) {
+        std::fclose(f);
+        return false;
+    }
+    const uint32_t version = KepReadLe32(hdr + 8);
+    const uint32_t stored_sig = KepReadLe32(hdr + 12);
+    const uint32_t count = KepReadLe32(hdr + 16);
+    const uint32_t stored_crc = KepReadLe32(hdr + 20);
+    if (version != kEngIdxVersion || stored_sig != dir_sig_hash || count > kMaxEnglishDecks) {
+        std::fclose(f);
+        return false;
+    }
+
+    out->clear();
+    out->resize(count);
+    const size_t body_bytes = static_cast<size_t>(count) * sizeof(EnglishDeckSummary);
+    bool read_ok = true;
+    if (body_bytes > 0) {
+        read_ok = std::fread(static_cast<void*>(out->data()), 1, body_bytes, f) == body_bytes;
+    }
+    uint8_t extra = 0;
+    const bool at_eof = std::fread(&extra, 1, 1, f) == 0 && std::feof(f) != 0;
+    std::fclose(f);
+    if (!read_ok || !at_eof) {
+        out->clear();
+        return false;
+    }
+
+    const uint32_t calc_crc =
+        body_bytes > 0
+            ? EnglishPackCrc32(reinterpret_cast<const uint8_t*>(out->data()), body_bytes)
+            : 0u;
+    if (calc_crc != stored_crc) {
+        out->clear();
+        return false;
+    }
+
+    for (size_t i = 0; i < out->size(); ++i) {
+        EnglishDeckSummary& s = (*out)[i];
+        s.pack_id[sizeof(s.pack_id) - 1] = '\0';
+        s.slug[sizeof(s.slug) - 1] = '\0';
+        s.title_en[sizeof(s.title_en) - 1] = '\0';
+        if (!s.is_kep || s.is_review_deck || s.pack_id[0] == '\0' || s.word_count == 0 ||
+            s.word_count > kKepMaxWords || s.title_zh_w > kKepTitleZhW) {
+            out->clear();
+            return false;
+        }
+    }
+    return true;
+}
+
+KID_ENG_NOINLINE void SaveEnglishIndex(const char* dir, uint32_t dir_sig_hash,
+                                       const std::vector<EnglishDeckSummary>& decks) {
+    char tmp_path[224];
+    char dst_path[224];
+    const int tn = std::snprintf(tmp_path, sizeof(tmp_path), "%s/english.idx.tmp", dir);
+    const int dn = std::snprintf(dst_path, sizeof(dst_path), "%s/english.idx", dir);
+    if (tn <= 0 || static_cast<size_t>(tn) >= sizeof(tmp_path) || dn <= 0 ||
+        static_cast<size_t>(dn) >= sizeof(dst_path)) {
+        return;
+    }
+
+    const uint32_t count = static_cast<uint32_t>(decks.size());
+    const size_t body_bytes = static_cast<size_t>(count) * sizeof(EnglishDeckSummary);
+    const uint32_t data_crc =
+        body_bytes > 0
+            ? EnglishPackCrc32(reinterpret_cast<const uint8_t*>(decks.data()), body_bytes)
+            : 0u;
+
+    uint8_t hdr[kEngIdxHeaderBytes]{};
+    std::memcpy(hdr, kEngIdxMagic, sizeof(kEngIdxMagic));
+    EngWriteLe32(hdr + 8, kEngIdxVersion);
+    EngWriteLe32(hdr + 12, dir_sig_hash);
+    EngWriteLe32(hdr + 16, count);
+    EngWriteLe32(hdr + 20, data_crc);
+
+    FILE* f = std::fopen(tmp_path, "wb");
+    if (!f) return;
+    bool ok = std::fwrite(hdr, 1, sizeof(hdr), f) == sizeof(hdr);
+    if (ok && body_bytes > 0) {
+        ok = std::fwrite(static_cast<const void*>(decks.data()), 1, body_bytes, f) == body_bytes;
+    }
+    if (ok) ok = std::fflush(f) == 0;
+    const bool closed = std::fclose(f) == 0;
+    if (!ok || !closed) {
+        std::remove(tmp_path);
+        return;
+    }
+    std::remove(dst_path);
+    if (std::rename(tmp_path, dst_path) != 0) {
+        std::remove(tmp_path);
+    }
+}
+#endif
+
+}  // namespace
 
 size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
     if (!out) return 0;
@@ -257,20 +470,22 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
     if (!dir || !dir[0]) return 0;
 
 #ifndef _MSC_VER
-    DIR* d = ::opendir(dir);
-    if (!d) return 0;
-    while (struct dirent* ent = ::readdir(d)) {
-        const char* name = ent->d_name;
-        const size_t len = std::strlen(name);
-        if (len <= 4 || std::strcmp(name + len - 4, ".kep") != 0) continue;
-        const size_t stem_len = len - 4;
-        if (!ValidPackStem(name, stem_len)) continue;
-        char stem[64]{};
-        std::memcpy(stem, name, stem_len);
-        stem[stem_len] = '\0';
+    uint32_t dir_sig = 0;
+    std::vector<EngDirEntry> entries;
+    if (!ComputeEnglishDirSig(dir, &dir_sig, &entries) || entries.empty()) {
+        return 0;
+    }
 
+    if (TryLoadEnglishIndex(dir, dir_sig, out)) {
+#ifdef ESP_PLATFORM
+        ESP_LOGI("english_cards", "ENG_IDX_HIT decks=%u", static_cast<unsigned>(out->size()));
+#endif
+        return out->size();
+    }
+
+    for (const auto& entry : entries) {
         SoundPackFilePort file;
-        if (!file.Open(dir, stem, "kep")) continue;
+        if (!file.Open(dir, entry.stem, "kep")) continue;
         if (!ValidateEnglishPackHeader(file)) continue;
 
         uint8_t hdr[kKepHeaderBytes];
@@ -280,8 +495,9 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
 
         out->emplace_back();
         EnglishDeckSummary& sum = out->back();
+        std::memset(static_cast<void*>(&sum), 0, sizeof(EnglishDeckSummary));
         sum.is_kep = true;
-        CopyStr(sum.pack_id, sizeof(sum.pack_id), stem);
+        CopyStr(sum.pack_id, sizeof(sum.pack_id), entry.stem);
         CopyFixedAscii(sum.slug, sizeof(sum.slug), hdr + 16, 24);
         CopyFixedAscii(sum.title_en, sizeof(sum.title_en), hdr + 40, 24);
         sum.category_order = KepReadLe16(hdr + 6);
@@ -295,7 +511,6 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
             continue;
         }
     }
-    ::closedir(d);
 
     // Sort without putting 2.6 KiB EnglishDeckSummary temporaries on FreeRTOS stacks
     // (std::sort on large structs emits 2.6-5.3 KiB stack frames under Xtensa GCC).
@@ -335,6 +550,7 @@ size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out) {
         }
     }
     if (out->size() > kMaxEnglishDecks) out->resize(kMaxEnglishDecks);
+    SaveEnglishIndex(dir, dir_sig, *out);
 #endif
     return out->size();
 }

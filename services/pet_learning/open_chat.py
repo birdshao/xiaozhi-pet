@@ -24,6 +24,7 @@ import logging
 import sqlite3
 import threading
 import time
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
@@ -225,6 +226,117 @@ class OpenChat:
         self._note(device_id, "ok")
         self._history.append(device_id, text, spoken)
         return reply("open_chat", spoken, "open_chat")
+
+    def answer_stream(self, device_id: str, text: str, page_text: Callable[[], str | None],
+                      joke: Callable[[], str]) -> Iterator[dict[str, Any]]:
+        """Stream validated sentence replies; yields nothing when open chat is off."""
+        if not policy.OPEN_CHAT_SELECTABLE:
+            return
+        provider = self.provider
+        if provider is None or not provider.configured:
+            return
+        enabled, actions = self._state(device_id)
+        if not enabled:
+            self.clear_session(device_id)
+            return
+        blocked = chat_rules.check_input(text)
+        if blocked:
+            yield reply("fixed", PRIVATE_INPUT if blocked in ("phone", "address") else BLOCKED,
+                        "open_chat_input_blocked")
+            return
+        system = persona.system_prompt(self._summary(device_id), self._page(page_text),
+                                       [LLM_ACTIONS[a] for a in actions],
+                                       now_line=self._now_line(),
+                                       weather_line=self._weather_line())
+        prior = self._history.get(device_id)
+        tools = tool_schema(actions)
+
+        def _chunks():
+            stream_fn = getattr(provider, "complete_stream", None)
+            if callable(stream_fn):
+                if prior and _supports_history(stream_fn):
+                    yield from stream_fn(system, text, tools, history=prior)
+                else:
+                    yield from stream_fn(system, text, tools)
+                return
+            if prior and _supports_history(provider.complete):
+                yield provider.complete(system, text, tools, history=prior)
+            else:
+                yield provider.complete(system, text, tools)
+
+        spoken_parts: list[str] = []
+        yielded_any = False
+        total_chars = 0
+        try:
+            for chunk in _chunks():
+                enabled, current_actions = self._state(device_id)
+                if not enabled:
+                    self.clear_session(device_id)
+                    log.info("open_chat closed_mid_turn")
+                    return
+                if chunk.filtered == "input":
+                    if not yielded_any:
+                        yield reply("fixed", BLOCKED, "open_chat_input_blocked")
+                    return
+                if chunk.filtered:
+                    self._note(device_id, "block")
+                    if not yielded_any:
+                        yield reply("fallback", BLOCKED, "open_chat_output_blocked")
+                    return
+                if chunk.tool_action is not None:
+                    action = chunk.tool_action
+                    if action not in current_actions:
+                        log.warning("open_chat tool_outside_subset")
+                        self._note(device_id, "error")
+                        if not yielded_any:
+                            yield reply("fallback", CHAT_ERROR, "open_chat_error")
+                        return
+                    self._note(device_id, "ok")
+                    spoken = joke() if action == "TELL_JOKE" else ACTION_REPLIES[action]
+                    self._history.append(device_id, text, spoken)
+                    yield reply("local_command", spoken, "open_chat_tool", action)
+                    return
+                spoken, why = chat_rules.check_output(chunk.text or "", truncated=chunk.truncated)
+                if spoken is None:
+                    if why in chat_rules.FORMAT_REASONS:
+                        if yielded_any and why == "empty":
+                            continue
+                        log.warning("open_chat bad_output rule=%s", why)
+                        self._note(device_id, "error")
+                        if not yielded_any:
+                            yield reply("fallback", CHAT_ERROR, "open_chat_error")
+                        return
+                    log.info("open_chat output_blocked rule=%s", why)
+                    self._note(device_id, "block")
+                    if not yielded_any:
+                        yield reply("fallback", BLOCKED, "open_chat_output_blocked")
+                    return
+                if yielded_any and total_chars + len(spoken) > chat_rules.MAX_REPLY:
+                    break
+                if spoken_parts:
+                    combined = "".join(spoken_parts) + spoken
+                    _, combo_why = chat_rules.check_output(combined)
+                    if combo_why is not None and combo_why not in chat_rules.FORMAT_REASONS:
+                        log.info("open_chat output_blocked rule=%s", combo_why)
+                        self._note(device_id, "block")
+                        return
+                spoken_parts.append(spoken)
+                total_chars += len(spoken)
+                yielded_any = True
+                yield reply("open_chat", spoken, "open_chat")
+        except Exception as error:  # noqa: BLE001 - any provider failure counts towards the breaker
+            log.warning("open_chat provider_error kind=%s",
+                        error.kind if isinstance(error, ProviderError) else "unexpected")
+            self._note(device_id, "error")
+            if not yielded_any:
+                yield reply("fallback", CHAT_ERROR, "open_chat_error")
+            return
+        if spoken_parts:
+            self._note(device_id, "ok")
+            self._history.append(device_id, text, "".join(spoken_parts))
+        else:
+            self._note(device_id, "error")
+            yield reply("fallback", CHAT_ERROR, "open_chat_error")
 
     @staticmethod
     def _page(page_text: Callable[[], str | None]) -> str | None:
