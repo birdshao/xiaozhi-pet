@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from ..models import EventBatch, QuizAnswer, StrictModel, VoiceQuery
@@ -50,11 +51,7 @@ def create_router(store, quiz, reader):
         request.app.state.voice_turns.contexts.put(device_id, PageContext(**body.model_dump()))
         return {"status": "ok", "expires_in": 120}
 
-    # Voice-service route: authenticated by the separate voice token (the XiaoZhi server
-    # holds no device token), so it deliberately does not use device_auth.
-    @router.post("/v1/voice/{device_id}/turn")
-    async def voice_turn(device_id: str, request: Request,
-                         authorization: str | None = Header(default=None)) -> dict:
+    def _require_voice_auth(request: Request, authorization: str | None):
         turns = request.app.state.voice_turns
         scheme, _, token = (authorization or "").partition(" ")
         if scheme != "Bearer" or not turns.authorized(token):
@@ -71,6 +68,14 @@ def create_router(store, quiz, reader):
                 or any(name in request.headers for name in
                        ("x-forwarded-for", "forwarded", "x-real-ip"))):
             raise HTTPException(status_code=403, detail="VOICE_INTERNAL_ONLY")
+        return turns
+
+    # Voice-service route: authenticated by the separate voice token (the XiaoZhi server
+    # holds no device token), so it deliberately does not use device_auth.
+    @router.post("/v1/voice/{device_id}/turn")
+    async def voice_turn(device_id: str, request: Request,
+                         authorization: str | None = Header(default=None)) -> dict:
+        turns = _require_voice_auth(request, authorization)
         body = await request.body()
         # Off the event loop: an open-chat turn waits up to 6 s for the model.
         result = await run_in_threadpool(turns.turn, device_id, body)
@@ -80,6 +85,31 @@ def create_router(store, quiz, reader):
         return Response(content, media_type="application/json", headers={
             "X-Voice-Signature": turns.sign(turns.turn_id_of(body), content),
             "Cache-Control": "no-store"})
+
+    @router.post("/v1/voice/{device_id}/turn/stream")
+    async def voice_turn_stream(device_id: str, request: Request,
+                                authorization: str | None = Header(default=None)):
+        turns = _require_voice_auth(request, authorization)
+        body = await request.body()
+        turn_id = turns.turn_id_of(body)
+
+        def ndjson_stream():
+            for item in turns.turn_stream(device_id, body):
+                payload_bytes = json.dumps(
+                    item, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                ).encode("utf-8")
+                sig = turns.sign(turn_id, payload_bytes)
+                line = json.dumps(
+                    {"payload": item, "sig": sig},
+                    ensure_ascii=False, separators=(",", ":"),
+                ) + "\n"
+                yield line.encode("utf-8")
+
+        return StreamingResponse(
+            ndjson_stream(),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     router.include_router(devices)
     return router

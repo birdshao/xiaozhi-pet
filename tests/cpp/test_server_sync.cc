@@ -327,6 +327,38 @@ void TestReplies() {
     };
     assert(parse("{\"result\":\"duplicate\",\"generation\":5}"));
     assert(reply.result == StateResult::Duplicate && reply.acked_count == 0 && reply.command_count == 0);
+    assert(!reply.has_weather && reply.weather_icon == 0 && reply.weather_temp_c == 127);
+    // Optional weather object in state reply + callback delivery.
+    {
+        struct WeatherLog {
+            int calls = 0;
+            uint8_t icon = 0;
+            int8_t temp_c = 127;
+        } log{};
+        SetWeatherSyncCallback(
+            [](void* ctx, uint8_t icon, int8_t temp_c) {
+                auto* l = static_cast<WeatherLog*>(ctx);
+                ++l->calls;
+                l->icon = icon;
+                l->temp_c = temp_c;
+            },
+            &log);
+        assert(parse("{\"result\":\"accepted\",\"generation\":6,\"weather\":{\"icon\":3,\"temp_c\":18}}"));
+        assert(reply.has_weather && reply.weather_icon == 3 && reply.weather_temp_c == 18);
+        assert(log.calls == 1 && log.icon == 3 && log.temp_c == 18);
+        assert(parse("{\"result\":\"accepted\",\"generation\":7,\"weather\":{\"icon\":4,\"temp_c\":-15}}"));
+        assert(reply.has_weather && reply.weather_icon == 4 && reply.weather_temp_c == -15);
+        assert(log.calls == 2 && log.icon == 4 && log.temp_c == -15);
+        // Out-of-range temp leaves temp_c unknown (127); invalid icon ignores weather cleanly.
+        assert(parse("{\"result\":\"accepted\",\"generation\":8,\"weather\":{\"icon\":1,\"temp_c\":99}}"));
+        assert(reply.has_weather && reply.weather_icon == 1 && reply.weather_temp_c == 127);
+        assert(log.calls == 3 && log.icon == 1 && log.temp_c == 127);
+        assert(parse("{\"result\":\"accepted\",\"generation\":9,\"weather\":{\"icon\":9,\"temp_c\":20}}"));
+        assert(!reply.has_weather && log.calls == 3);
+        assert(parse("{\"result\":\"accepted\",\"generation\":10,\"weather\":null}"));
+        assert(!reply.has_weather && log.calls == 3);
+        SetWeatherSyncCallback(nullptr, nullptr);
+    }
     assert(parse("{\"result\":\"stale\",\"generation\":5,\"acked_commands\":[],\"commands\":[]}") &&
            reply.result == StateResult::Stale);
     assert(parse("{\"result\":\"generation_conflict\",\"generation\":5}") &&

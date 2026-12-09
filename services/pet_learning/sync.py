@@ -702,10 +702,17 @@ def create_router(app, store) -> APIRouter:
     async def put_state(request: Request, device_id: str = Depends(device_auth)) -> dict:
         body = await _read_limited(request)
         try:
-            return await run_in_threadpool(sync.ingest, device_id, body)
+            result = await run_in_threadpool(sync.ingest, device_id, body)
         except SyncError as error:
             headers = {"Retry-After": str(MIN_INTERVAL)} if error.status == 429 else None
             raise HTTPException(error.status, error.code, headers=headers) from None
+        turns = getattr(request.app.state, "voice_turns", None)
+        weather = getattr(turns, "weather", None) if turns is not None else None
+        if weather is not None and hasattr(weather, "badge"):
+            badge = weather.badge()
+            if badge is not None:
+                result = dict(result, weather=badge)
+        return result
 
     @router.get("/v1/devices/{device_id}/commands")
     def get_commands(device_id: str = Depends(device_auth)) -> dict:

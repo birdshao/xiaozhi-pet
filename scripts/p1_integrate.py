@@ -78,6 +78,9 @@ BOARD_WORKER = r'''
     kid_app::FreertosServerSyncWorker server_sync_{pet_service_};
     std::atomic<uint8_t> sync_battery_pct_{0};    // last PMIC reading for snapshots
     std::atomic<bool> sync_charging_{false};
+    // V14 live outdoor weather pushed by server state-sync reply (Home scene only).
+    std::atomic<uint8_t> home_weather_icon_{0};
+    std::atomic<int8_t> home_weather_temp_c_{127};
     // 500 ms pacing: full refreshes are only triggered by scene changes or
     // the planner's ghosting limit; highlights use partial refreshes.
     kid_app::FreertosPetDisplayWorker pet_display_worker_{pet_mailbox_, 500};
@@ -179,6 +182,8 @@ BOARD_WORKER = r'''
                          : kid_app::HomeLook{};
         if (scene.kind == kid_app::SceneKind::Home) {
             scene.home_wish_ready = home_wish_ready_.load();
+            scene.weather_icon = home_weather_icon_.load();
+            scene.weather_temp_c = home_weather_temp_c_.load();
         }
         if (GuideActiveAllowed() && scene.hint == kid_app::ActionHint::None &&
             (scene.kind == kid_app::SceneKind::Home ||
@@ -677,6 +682,24 @@ BOARD_WORKER = r'''
                 std::lock_guard<std::mutex> lock(self->english_sync_mutex_);
                 *out = self->english_sync_cache_;
                 return out->present;
+            },
+            this);
+        kid_app::SetWeatherSyncCallback(
+            [](void* context, uint8_t icon, int8_t temp_c) {
+                auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                if (!self) return;
+                const uint8_t prev_icon = self->home_weather_icon_.exchange(icon);
+                const int8_t prev_temp = self->home_weather_temp_c_.exchange(temp_c);
+                ESP_LOGI(TAG, "PET_WEATHER icon=%u temp_c=%d",
+                         static_cast<unsigned>(icon), static_cast<int>(temp_c));
+                if ((prev_icon != icon || prev_temp != temp_c) &&
+                    self->pet_mode_.load() && !self->sleep_active_.load()) {
+                    SceneStateLock lock(self->scene_state_mutex_);
+                    auto scene = self->UnpackPetScene(self->last_pet_scene_.load());
+                    if (scene.kind == kid_app::SceneKind::Home) {
+                        self->pet_mailbox_.Publish(self->WithVoiceFace(scene));
+                    }
+                }
             },
             this);
         kid_app::ServerSyncHooks hooks{};
@@ -1762,6 +1785,10 @@ BOARD_WORKER = r'''
         if (!selftest_seen_.load() &&
             (out.kind == kid_app::SceneKind::Home || out.kind == kid_app::SceneKind::Shelf)) {
             out.hint = kid_app::InferSceneActionHint(out, GuideEnvNow());
+        }
+        if (out.kind == kid_app::SceneKind::Home) {
+            out.weather_icon = home_weather_icon_.load();
+            out.weather_temp_c = home_weather_temp_c_.load();
         }
         return out;
     }
@@ -3257,6 +3284,9 @@ BOARD_WORKER = r'''
     kid_app::ChatEndCue chat_cue_;
     std::atomic<uint8_t> chat_cue_volume_{0};
     static constexpr uint64_t kChatEndCueSession = uint64_t{0x43554500u} << 32;
+    std::atomic<uint8_t> wake_cue_volume_{0};
+    std::atomic<bool> wake_cue_running_{false};
+    static constexpr uint64_t kWakeCueSession = uint64_t{0x57414B00u} << 32;
 
     // sleep=1: Pet power state is Idle or Nap (the rest states).
     void LogWakeGuard(const char* why, DeviceState state) {
@@ -3335,8 +3365,69 @@ BOARD_WORKER = r'''
         if (xTaskCreate([](void* context) {
                 static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ChatEndCueTask();
                 vTaskDelete(nullptr);
-            }, "pet_cue", 4096, this, 2, nullptr) != pdPASS)
+            }, "pet_cue", 3072, this, 2, nullptr) != pdPASS)
             ESP_LOGW(TAG, "PET_CHAT_END_CUE_FAILED reason=task");
+    }
+
+    static bool WakeChimePush(const int16_t* pcm, size_t count, void*) {
+        return Application::GetInstance().GetAudioService().TryQueueLocalStoryPcm(
+            kWakeCueSession, pcm, count);
+    }
+
+    void WakeChimeTask() {
+        // Gentle 2-note ascending bell chime (C6 -> G6, ~125 ms total) played
+        // at 0 ms local wake recognition before network TLS/WS finishes.
+        static constexpr kid_app::Note kNotes[] = {{84, 1}, {91, 1}};
+        kid_app::MelodyStreamer streamer;
+        if (!streamer.Start({kNotes, 2, 240}, kid_app::Timbre::Bell, wake_cue_volume_.load())) {
+            wake_cue_running_.store(false);
+            return;
+        }
+        auto& app = Application::GetInstance();
+        auto& audio = app.GetAudioService();
+        auto allowed = [&]() {
+            const auto st = app.GetDeviceState();
+            return pet_mode_.load() && !quiet_hours_.load() && !sleep_active_.load() &&
+                   (st == kDeviceStateConnecting || st == kDeviceStateListening);
+        };
+        bool begun = false;
+        for (int i = 0; i < 15 && !begun; ++i) {
+            if (!allowed()) {
+                wake_cue_running_.store(false);
+                return;
+            }
+            begun = audio.BeginLocalStoryPcm(kWakeCueSession);
+            if (!begun) vTaskDelay(pdMS_TO_TICKS(5));
+        }
+        if (!begun) {
+            wake_cue_running_.store(false);
+            return;
+        }
+        for (;;) {
+            if (!allowed()) break;  // Speaking / Idle / sleep wins immediately
+            const auto result = streamer.Step(&WakeChimePush, nullptr);
+            if (result == kid_app::MelodyStreamer::Result::Done ||
+                result == kid_app::MelodyStreamer::Result::Stuck) {
+                break;
+            }
+            if (streamer.Waiting()) vTaskDelay(pdMS_TO_TICKS(5));
+        }
+        ESP_LOGI(TAG, "PET_WAKE_CHIME_PLAYED volume=%u",
+                 static_cast<unsigned>(wake_cue_volume_.load()));
+        wake_cue_running_.store(false);
+    }
+
+    void StartWakeChime() {
+        if (wake_cue_running_.exchange(true)) return;
+        wake_cue_volume_.store(PromptVolumePct());
+        if (xTaskCreateWithCaps([](void* context) {
+                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->WakeChimeTask();
+                vTaskDeleteWithCaps(nullptr);
+            }, "pet_wake_cue", 3072, this, 2, nullptr,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+            wake_cue_running_.store(false);
+            ESP_LOGW(TAG, "PET_WAKE_CHIME_FAILED reason=task");
+        }
     }
 
     // pet_input, every loop AFTER UpdateVoiceCommand (so a command decided
@@ -3348,6 +3439,10 @@ BOARD_WORKER = r'''
             chat_cue_.OnState(false, false, 0);  // cancel
             wake_gate_.Observe(false, false, true, 0);
             return;
+        }
+        if (prev == kDeviceStateIdle && state == kDeviceStateConnecting &&
+            !quiet_hours_.load() && !sleep_active_.load() && PromptVolumePct() > 0) {
+            StartWakeChime();
         }
         const uint32_t now = NowMs();
         auto& app = Application::GetInstance();
@@ -8512,8 +8607,8 @@ def patch_board(text: str) -> str:
         // Wake word acceptance: PSRAM headroom was only ever estimated. Log the
         // free / lowest-ever-free / largest block after the audio engine is up
         // (AfeAudioEngine "After AFE create" appears at ~21 s) and again later.
-        // Read-only heap queries; the task ends itself.
-        xTaskCreate(
+        // Read-only heap queries; the task ends itself (PSRAM stack saves internal SRAM at boot).
+        xTaskCreateWithCaps(
             [](void*) {
                 for (const uint32_t wait_ms : {30000u, 90000u}) {
                     vTaskDelay(pdMS_TO_TICKS(wait_ms));
@@ -8523,20 +8618,22 @@ def patch_board(text: str) -> str:
                              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
                              static_cast<unsigned>(heap_caps_get_total_size(MALLOC_CAP_SPIRAM)));
                 }
-                vTaskDelete(nullptr);
-            }, "pet_psram_stats", 3072, nullptr, 1, nullptr);
+                vTaskDeleteWithCaps(nullptr);
+            }, "pet_psram_stats", 3072, nullptr, 1, nullptr,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         // A single short-lived low-priority task repeats the marker after
         // serial monitoring can attach following esptool hard_reset.
         // No NVS, networking, GPIO, audio or EPD changes.
         // No NVS, networking, audio or EPD changes; I2C reads only.
-        xTaskCreate(
+        xTaskCreateWithCaps(
             [](void*) {
                 vTaskDelay(pdMS_TO_TICKS(5000));
                 ESP_LOGI(TAG, "PET_FIRMWARE_BOOT_MARKER phase=delay5s");
                 vTaskDelay(pdMS_TO_TICKS(7000));
                 ESP_LOGI(TAG, "PET_FIRMWARE_BOOT_MARKER phase=delay12s");
-                vTaskDelete(nullptr);
-            }, "pet_boot_mark", 2048, nullptr, 1, nullptr);
+                vTaskDeleteWithCaps(nullptr);
+            }, "pet_boot_mark", 2048, nullptr, 1, nullptr,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         const BaseType_t pet_diag_started = xTaskCreate(
             [](void* context) {
                 auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);

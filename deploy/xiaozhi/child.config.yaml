@@ -48,3 +48,9 @@ VAD:
     threshold_low: 0.3
     model_dir: models/snakers4_silero-vad
     min_silence_duration_ms: 450
+# Bright, child-friendly Mandarin voice (Xiaoyi) instead of upstream's adult default.
+TTS:
+  EdgeTTS:
+    type: edge
+    voice: zh-CN-XiaoyiNeural
+    output_dir: tmp/

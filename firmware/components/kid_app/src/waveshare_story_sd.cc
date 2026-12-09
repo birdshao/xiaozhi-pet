@@ -1,5 +1,6 @@
 #include "kid_app/waveshare_story_sd.h"
 
+#include "content_crc32.h"
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "esp_err.h"
@@ -12,8 +13,10 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -69,6 +72,283 @@ void LogFileNameSupport() {
     ESP_LOGW(kTag, "SD_LFN mode=unknown");
 #endif
 }
+
+#if defined(__GNUC__) || defined(__clang__)
+#define KID_SD_NOINLINE __attribute__((noinline))
+#else
+#define KID_SD_NOINLINE
+#endif
+
+constexpr char kBooksIdxMagic[8] = {'B', 'I', 'D', 'X', '0', '0', '0', '1'};
+constexpr uint32_t kBooksIdxVersion = 1;
+constexpr size_t kBooksIdxHeaderBytes = 24;
+constexpr size_t kBooksIdxMetaBytes = 80;
+constexpr size_t kBooksIdxEntryBytes = kBooksIdxMetaBytes + ShelfView::kThumbBytes;
+constexpr size_t kBooksMaxSigEntries = 128;
+
+void* AllocPsramOrHeap(size_t bytes) {
+    if (bytes == 0) return nullptr;
+#ifdef ESP_PLATFORM
+    void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p) return p;
+#endif
+    return std::malloc(bytes);
+}
+
+void FreePsramOrHeap(void* p) {
+    if (!p) return;
+#ifdef ESP_PLATFORM
+    heap_caps_free(p);
+#else
+    std::free(p);
+#endif
+}
+
+struct PsramDeleter {
+    void operator()(uint8_t* p) const { FreePsramOrHeap(p); }
+};
+using PsramBuf = std::unique_ptr<uint8_t, PsramDeleter>;
+
+struct ContentPackDeleter {
+    void operator()(ContentPackReader* p) const {
+        if (!p) return;
+        p->~ContentPackReader();
+        FreePsramOrHeap(p);
+    }
+};
+
+uint16_t SdReadLe16(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0] | (static_cast<uint16_t>(p[1]) << 8));
+}
+
+uint32_t SdReadLe32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+void SdWriteLe16(uint8_t* p, uint16_t v) {
+    p[0] = static_cast<uint8_t>(v & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+}
+
+void SdWriteLe32(uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+    p[2] = static_cast<uint8_t>((v >> 16) & 0xFFu);
+    p[3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
+}
+
+void SdWriteLe64(uint8_t* p, uint64_t v) {
+    for (int i = 0; i < 8; ++i) {
+        p[i] = static_cast<uint8_t>((v >> (i * 8)) & 0xFFu);
+    }
+}
+
+struct BookSigEntry {
+    char id[kShelfIdBytes]{};
+    uint64_t size = 0;
+    int64_t mtime = 0;
+};
+
+struct BookSigDeleter {
+    void operator()(BookSigEntry* p) const { FreePsramOrHeap(p); }
+};
+
+KID_SD_NOINLINE bool ComputeBooksDirSig(uint32_t* sig_out, size_t* book_files_out) {
+    if (!sig_out || !book_files_out) return false;
+    *sig_out = 0;
+    *book_files_out = 0;
+
+    DIR* dir = opendir(kBooks);
+    if (!dir) return false;
+
+    std::unique_ptr<BookSigEntry, BookSigDeleter> entries(static_cast<BookSigEntry*>(
+        AllocPsramOrHeap(kBooksMaxSigEntries * sizeof(BookSigEntry))));
+    if (!entries) {
+        closedir(dir);
+        return false;
+    }
+
+    size_t n = 0;
+    bool overflow = false;
+    char id[kShelfIdBytes];
+    char full[32 + sizeof(dirent::d_name)];
+    while (const dirent* entry = readdir(dir)) {
+        if (!ShelfBookId(entry->d_name, id)) continue;
+        const int pn = std::snprintf(full, sizeof(full), "%s/%s", kBooks, entry->d_name);
+        if (pn <= 0 || static_cast<size_t>(pn) >= sizeof(full)) continue;
+        struct stat st{};
+        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        if (n >= kBooksMaxSigEntries) {
+            overflow = true;
+            break;
+        }
+        BookSigEntry& e = entries.get()[n++];
+        std::memcpy(e.id, id, kShelfIdBytes);
+        e.size = static_cast<uint64_t>(st.st_size);
+        e.mtime = static_cast<int64_t>(st.st_mtime);
+    }
+    closedir(dir);
+    if (overflow) return false;
+
+    std::sort(entries.get(), entries.get() + n,
+              [](const BookSigEntry& a, const BookSigEntry& b) {
+                  return std::strcmp(a.id, b.id) < 0;
+              });
+
+    uint32_t crc = 0;
+    uint8_t meta[8];
+    SdWriteLe32(meta, static_cast<uint32_t>(kBooksIdxEntryBytes));
+    SdWriteLe32(meta + 4, static_cast<uint32_t>(n));
+    crc = content_crc32::Update(meta, sizeof(meta), crc);
+
+    uint8_t num_buf[16];
+    for (size_t i = 0; i < n; ++i) {
+        const BookSigEntry& e = entries.get()[i];
+        const size_t len = std::strlen(e.id);
+        crc = content_crc32::Update(reinterpret_cast<const uint8_t*>(e.id), len + 1, crc);
+        SdWriteLe64(num_buf, e.size);
+        SdWriteLe64(num_buf + 8, static_cast<uint64_t>(e.mtime));
+        crc = content_crc32::Update(num_buf, sizeof(num_buf), crc);
+    }
+    *sig_out = crc;
+    *book_files_out = n;
+    return true;
+}
+
+KID_SD_NOINLINE bool TryLoadBooksIndex(uint32_t dir_sig_hash, BookShelf* shelf,
+                                       uint8_t* thumb_pool) {
+    char path[96];
+    std::snprintf(path, sizeof(path), "%s/books.idx", kBooks);
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+
+    uint8_t hdr[kBooksIdxHeaderBytes]{};
+    const bool hdr_ok = std::fread(hdr, 1, sizeof(hdr), f) == sizeof(hdr);
+    if (!hdr_ok || std::memcmp(hdr, kBooksIdxMagic, sizeof(kBooksIdxMagic)) != 0) {
+        std::fclose(f);
+        return false;
+    }
+    const uint32_t version = SdReadLe32(hdr + 8);
+    const uint32_t stored_sig = SdReadLe32(hdr + 12);
+    const uint32_t count = SdReadLe32(hdr + 16);
+    const uint32_t stored_crc = SdReadLe32(hdr + 20);
+    if (version != kBooksIdxVersion || stored_sig != dir_sig_hash ||
+        count > BookShelf::kMaxBooks) {
+        std::fclose(f);
+        return false;
+    }
+
+    const size_t body_bytes = static_cast<size_t>(count) * kBooksIdxEntryBytes;
+    PsramBuf body;
+    if (body_bytes > 0) {
+        body.reset(static_cast<uint8_t*>(AllocPsramOrHeap(body_bytes)));
+        if (!body) {
+            std::fclose(f);
+            return false;
+        }
+        if (std::fread(body.get(), 1, body_bytes, f) != body_bytes) {
+            std::fclose(f);
+            return false;
+        }
+    }
+    uint8_t extra = 0;
+    const bool at_eof = std::fread(&extra, 1, 1, f) == 0 && std::feof(f) != 0;
+    std::fclose(f);
+    if (!at_eof) return false;
+
+    const uint32_t calc_crc =
+        body_bytes > 0 ? content_crc32::Update(body.get(), body_bytes) : 0u;
+    if (calc_crc != stored_crc) return false;
+
+    shelf->Truncate(0);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint8_t* rec = body.get() + static_cast<size_t>(i) * kBooksIdxEntryBytes;
+        ShelfBook book{};
+        std::memcpy(book.id, rec, kShelfIdBytes);
+        book.id[kShelfIdBytes - 1] = '\0';
+        if (book.id[0] == '\0') {
+            shelf->Truncate(0);
+            return false;
+        }
+        book.entry.content_id = SdReadLe16(rec + 64);
+        book.entry.series_id = SdReadLe16(rec + 66);
+        book.entry.series_index = SdReadLe16(rec + 68);
+        book.series_count = rec[70];
+        book.page_count = rec[71];
+        book.question_count = rec[72];
+        const uint8_t flags = rec[73];
+        book.branching = (flags & 0x01u) != 0;
+        const bool has_thumb = (flags & 0x02u) != 0;
+
+        if (!shelf->Add(book)) {
+            shelf->Truncate(0);
+            return false;
+        }
+        if (has_thumb) {
+            uint8_t* slot = thumb_pool + static_cast<size_t>(i) * ShelfView::kThumbBytes;
+            std::memcpy(slot, rec + kBooksIdxMetaBytes, ShelfView::kThumbBytes);
+            shelf->SetThumb(i, slot);
+        }
+    }
+    ESP_LOGI(kTag, "SHELF_IDX_HIT books=%u", static_cast<unsigned>(shelf->Count()));
+    return true;
+}
+
+KID_SD_NOINLINE void SaveBooksIndex(uint32_t dir_sig_hash, const BookShelf& shelf) {
+    const uint32_t count = static_cast<uint32_t>(shelf.Count());
+    if (count > BookShelf::kMaxBooks) return;
+
+    const size_t body_bytes = static_cast<size_t>(count) * kBooksIdxEntryBytes;
+    const size_t total_bytes = kBooksIdxHeaderBytes + body_bytes;
+    PsramBuf buf(static_cast<uint8_t*>(AllocPsramOrHeap(total_bytes)));
+    if (!buf) return;
+    std::memset(buf.get(), 0, total_bytes);
+
+    for (uint32_t i = 0; i < count; ++i) {
+        const ShelfBook& book = shelf.At(i);
+        uint8_t* rec = buf.get() + kBooksIdxHeaderBytes + static_cast<size_t>(i) * kBooksIdxEntryBytes;
+        std::memcpy(rec, book.id, kShelfIdBytes);
+        SdWriteLe16(rec + 64, book.entry.content_id);
+        SdWriteLe16(rec + 66, book.entry.series_id);
+        SdWriteLe16(rec + 68, book.entry.series_index);
+        rec[70] = book.series_count;
+        rec[71] = book.page_count;
+        rec[72] = book.question_count;
+        rec[73] = static_cast<uint8_t>((book.branching ? 0x01u : 0u) |
+                                       (book.thumb ? 0x02u : 0u));
+        if (book.thumb) {
+            std::memcpy(rec + kBooksIdxMetaBytes, book.thumb, ShelfView::kThumbBytes);
+        }
+    }
+
+    const uint32_t data_crc =
+        body_bytes > 0 ? content_crc32::Update(buf.get() + kBooksIdxHeaderBytes, body_bytes) : 0u;
+    std::memcpy(buf.get(), kBooksIdxMagic, sizeof(kBooksIdxMagic));
+    SdWriteLe32(buf.get() + 8, kBooksIdxVersion);
+    SdWriteLe32(buf.get() + 12, dir_sig_hash);
+    SdWriteLe32(buf.get() + 16, count);
+    SdWriteLe32(buf.get() + 20, data_crc);
+
+    char tmp_path[96];
+    char dst_path[96];
+    std::snprintf(tmp_path, sizeof(tmp_path), "%s/books.idx.tmp", kBooks);
+    std::snprintf(dst_path, sizeof(dst_path), "%s/books.idx", kBooks);
+
+    FILE* f = std::fopen(tmp_path, "wb");
+    if (!f) return;
+    const bool ok = std::fwrite(buf.get(), 1, total_bytes, f) == total_bytes &&
+                    std::fflush(f) == 0;
+    const bool closed = std::fclose(f) == 0;
+    if (!ok || !closed) {
+        std::remove(tmp_path);
+        return;
+    }
+    std::remove(dst_path);
+    if (std::rename(tmp_path, dst_path) != 0) {
+        std::remove(tmp_path);
+    }
+}
 }  // namespace
 
 bool WaveshareStorySd::ContentBookPresent(uint16_t content_id) const {
@@ -112,12 +392,29 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
                                    uint32_t budget_ms, bool* timed_out) const {
     if (timed_out) *timed_out = false;
     if (!mounted_ || !shelf || !thumb_pool) return 0;
+
+    uint32_t dir_sig = 0;
+    size_t book_files = 0;
+    const bool have_sig = ComputeBooksDirSig(&dir_sig, &book_files);
+    if (have_sig) {
+        if (book_files == 0) {
+            shelf->Truncate(0);
+            return 0;
+        }
+        if (TryLoadBooksIndex(dir_sig, shelf, thumb_pool)) {
+            return shelf->Count();
+        }
+    }
+
     const int64_t deadline = esp_timer_get_time() + static_cast<int64_t>(budget_ms) * 1000;
     auto late = [deadline]() { return esp_timer_get_time() > deadline; };
     DIR* dir = opendir(kBooks);
     if (!dir) return 0;
-    // The reader holds the page tables (kilobytes): heap, not this task's stack.
-    std::unique_ptr<ContentPackReader> content(new (std::nothrow) ContentPackReader());
+    // The reader holds the page tables (kilobytes): allocate in PSRAM, not internal SRAM or stack.
+    std::unique_ptr<ContentPackReader, ContentPackDeleter> content;
+    if (void* mem = AllocPsramOrHeap(sizeof(ContentPackReader))) {
+        content.reset(new (mem) ContentPackReader());
+    }
     if (!content) {
         closedir(dir);
         ESP_LOGW(kTag, "SHELF_SCAN_NO_MEMORY");
@@ -125,21 +422,20 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
     }
     // Retain thumbnails by candidate until the shelf has been sorted. Each
     // candidate's package is fully validated once while its file is open.
-    using Scratch = std::unique_ptr<uint8_t, decltype(&heap_caps_free)>;
     constexpr size_t kReadAheadBytes = 32 * 1024;
-    Scratch scratch(static_cast<uint8_t*>(heap_caps_malloc(
-        ContentPackReader::kMonoBytes + BookShelf::kCollectMax * ShelfView::kThumbBytes,
-        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
+    PsramBuf scratch(static_cast<uint8_t*>(AllocPsramOrHeap(
+        ContentPackReader::kMonoBytes + BookShelf::kCollectMax * ShelfView::kThumbBytes)));
     if (!scratch) ESP_LOGW(kTag, "SHELF_THUMB_NO_MEMORY");
-    Scratch read_ahead(static_cast<uint8_t*>(heap_caps_malloc(
-        kReadAheadBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), &heap_caps_free);
+    PsramBuf read_ahead(static_cast<uint8_t*>(AllocPsramOrHeap(kReadAheadBytes)));
     // KPB validation requests 512-byte chunks. Read sequential sectors into
     // one block per request to the card, with an unbuffered fallback.
-    StoryPackFilePort port(read_ahead.get(), kReadAheadBytes);
+    StoryPackFilePort port(read_ahead.get(), read_ahead ? kReadAheadBytes : 0);
+    bool hit_timeout = false;
     while (const dirent* entry = readdir(dir)) {
         ShelfBook book{};
         if (!ShelfBookId(entry->d_name, book.id)) continue;
         if (late()) {
+            hit_timeout = true;
             if (timed_out) *timed_out = true;
             ESP_LOGW(kTag, "SHELF_SCAN_TIMEOUT budget_ms=%u found=%u",
                      static_cast<unsigned>(budget_ms), static_cast<unsigned>(shelf->Count()));
@@ -185,6 +481,9 @@ size_t WaveshareStorySd::ScanShelf(BookShelf* shelf, uint8_t* thumb_pool,
                  static_cast<unsigned>(book.entry.series_id),
                  static_cast<unsigned>(book.entry.series_index),
                  static_cast<unsigned>(book.series_count), book.thumb ? 1 : 0);
+    }
+    if (have_sig && !hit_timeout) {
+        SaveBooksIndex(dir_sig, *shelf);
     }
     return shelf->Count();
 }

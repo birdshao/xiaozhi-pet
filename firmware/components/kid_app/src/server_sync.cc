@@ -155,6 +155,8 @@ bool ReadDigits(const char* s, int count, int* out) {
 
 std::atomic<EnglishSyncProvider> g_english_sync_provider{nullptr};
 std::atomic<void*> g_english_sync_context{nullptr};
+std::atomic<WeatherSyncCallback> g_weather_sync_callback{nullptr};
+std::atomic<void*> g_weather_sync_context{nullptr};
 
 bool ValidReviewWordChar(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
@@ -180,6 +182,12 @@ void SetEnglishSyncProvider(EnglishSyncProvider provider, void* context) {
     g_english_sync_provider.store(nullptr, std::memory_order_release);
     g_english_sync_context.store(context, std::memory_order_relaxed);
     g_english_sync_provider.store(provider, std::memory_order_release);
+}
+
+void SetWeatherSyncCallback(WeatherSyncCallback callback, void* context) {
+    g_weather_sync_callback.store(nullptr, std::memory_order_release);
+    g_weather_sync_context.store(context, std::memory_order_relaxed);
+    g_weather_sync_callback.store(callback, std::memory_order_release);
 }
 
 size_t Base64Encode(const uint8_t* in, size_t size, char* out, size_t capacity) {
@@ -469,7 +477,28 @@ bool ParseStateReply(const char* body, size_t size, JsonDoc* doc, StateReply* ou
     if (commands >= 0 && !doc->Is(commands, JsonDoc::Type::Array)) return false;
     r.command_count = static_cast<uint8_t>(
         ParseCommandList(*doc, commands, r.commands, kMaxCommandsPerReply));
+    const int weather = doc->Get(root, "weather");
+    if (weather >= 0 && doc->Is(weather, JsonDoc::Type::Object)) {
+        uint64_t icon = 0;
+        if (doc->Uint(doc->Get(weather, "icon"), &icon) && icon <= 5) {
+            r.has_weather = true;
+            r.weather_icon = static_cast<uint8_t>(icon);
+            r.weather_temp_c = 127;
+            int64_t temp_c = 127;
+            if (doc->Int(doc->Get(weather, "temp_c"), &temp_c) &&
+                temp_c >= -40 && temp_c <= 60) {
+                r.weather_temp_c = static_cast<int8_t>(temp_c);
+            }
+        }
+    }
     *out = r;
+    if (r.has_weather) {
+        WeatherSyncCallback cb = g_weather_sync_callback.load(std::memory_order_acquire);
+        if (cb) {
+            cb(g_weather_sync_context.load(std::memory_order_relaxed),
+               r.weather_icon, r.weather_temp_c);
+        }
+    }
     return true;
 }
 

@@ -1,9 +1,22 @@
 #include "kid_app/game_course_loader.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <new>
+#include <vector>
+
+#ifndef _MSC_VER
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
+
+#ifdef ESP_PLATFORM
+#include "esp_log.h"
+#endif
 
 namespace kid_app {
 namespace {
@@ -30,6 +43,239 @@ bool ValidRoot(const char* base) {
     return n >= 2 && n <= 150 && base[0] == '/' &&
            std::strstr(base, "..") == nullptr && std::strchr(base, '\\') == nullptr;
 }
+
+#if defined(__GNUC__) || defined(__clang__)
+#define KID_COURSE_NOINLINE __attribute__((noinline))
+#else
+#define KID_COURSE_NOINLINE
+#endif
+
+constexpr char kCoursesIdxMagic[8] = {'C', 'I', 'D', 'X', '0', '0', '0', '1'};
+constexpr uint32_t kCoursesIdxVersion = 1;
+constexpr size_t kCoursesIdxHeaderBytes = 24;
+constexpr size_t kCoursesIdxSlotBytes = 24;
+constexpr size_t kCoursesIdxBodyBytes = kPilotCourseCount * kCoursesIdxSlotBytes;
+constexpr size_t kCoursesIdxTotalBytes = kCoursesIdxHeaderBytes + kCoursesIdxBodyBytes;
+
+struct CourseIdxSlotMeta {
+    uint8_t valid = 0;
+    uint8_t uses_default = 0;
+    uint16_t content_id = 0;
+    uint32_t revision = 0;
+    uint16_t round_count = 0;
+    uint16_t clip_count = 0;
+    uint64_t file_size = 0;
+};
+
+uint16_t CourseReadLe16(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0] | (static_cast<uint16_t>(p[1]) << 8));
+}
+
+uint32_t CourseReadLe32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+uint64_t CourseReadLe64(const uint8_t* p) {
+    uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) {
+        v |= static_cast<uint64_t>(p[i]) << (i * 8);
+    }
+    return v;
+}
+
+void CourseWriteLe16(uint8_t* p, uint16_t v) {
+    p[0] = static_cast<uint8_t>(v & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+}
+
+void CourseWriteLe32(uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+    p[2] = static_cast<uint8_t>((v >> 16) & 0xFFu);
+    p[3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
+}
+
+void CourseWriteLe64(uint8_t* p, uint64_t v) {
+    for (int i = 0; i < 8; ++i) {
+        p[i] = static_cast<uint8_t>((v >> (i * 8)) & 0xFFu);
+    }
+}
+
+#ifndef _MSC_VER
+struct KpgDirEntry {
+    char name[68]{};
+    uint64_t size = 0;
+    int64_t mtime_sec = 0;
+    int64_t mtime_nsec = 0;
+};
+
+int64_t CourseStatMtimeNsec(const struct stat& st) {
+#if defined(__linux__)
+    return static_cast<int64_t>(st.st_mtim.tv_nsec);
+#else
+    (void)st;
+    return 0;
+#endif
+}
+
+KID_COURSE_NOINLINE bool ComputeGamesDirSig(const char* dir, uint32_t* sig_out,
+                                            size_t* kpg_count_out) {
+    if (!dir || !dir[0] || !sig_out || !kpg_count_out) return false;
+    *sig_out = 0;
+    *kpg_count_out = 0;
+
+    DIR* d = ::opendir(dir);
+    if (!d) return false;
+
+    std::vector<KpgDirEntry> entries;
+    char path[256];
+    while (struct dirent* ent = ::readdir(d)) {
+        const char* name = ent->d_name;
+        const size_t len = std::strlen(name);
+        if (len <= 4 || len >= sizeof(KpgDirEntry::name)) continue;
+        if (std::strcmp(name + len - 4, ".kpg") != 0) continue;
+
+        KpgDirEntry item{};
+        std::memcpy(item.name, name, len + 1);
+        const int pn = std::snprintf(path, sizeof(path), "%s/%s", dir, item.name);
+        if (pn <= 0 || static_cast<size_t>(pn) >= sizeof(path)) continue;
+        struct stat st{};
+        if (::stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        item.size = static_cast<uint64_t>(st.st_size);
+        item.mtime_sec = static_cast<int64_t>(st.st_mtime);
+        item.mtime_nsec = CourseStatMtimeNsec(st);
+        entries.push_back(item);
+    }
+    ::closedir(d);
+
+    std::sort(entries.begin(), entries.end(),
+              [](const KpgDirEntry& a, const KpgDirEntry& b) {
+                  return std::strcmp(a.name, b.name) < 0;
+              });
+
+    uint32_t crc = 0;
+    uint8_t meta[8];
+    CourseWriteLe32(meta, static_cast<uint32_t>(kPilotCourseCount));
+    CourseWriteLe32(meta + 4, static_cast<uint32_t>(entries.size()));
+    crc = SoundPackReader::Crc32(meta, sizeof(meta), crc);
+
+    uint8_t num_buf[24];
+    for (const auto& e : entries) {
+        const size_t nlen = std::strlen(e.name);
+        crc = SoundPackReader::Crc32(reinterpret_cast<const uint8_t*>(e.name), nlen + 1, crc);
+        CourseWriteLe64(num_buf, e.size);
+        CourseWriteLe64(num_buf + 8, static_cast<uint64_t>(e.mtime_sec));
+        CourseWriteLe64(num_buf + 16, static_cast<uint64_t>(e.mtime_nsec));
+        crc = SoundPackReader::Crc32(num_buf, sizeof(num_buf), crc);
+    }
+    *sig_out = crc;
+    *kpg_count_out = entries.size();
+    return true;
+}
+
+KID_COURSE_NOINLINE bool TryLoadCoursesIndex(
+        const char* dir, uint32_t dir_sig_hash,
+        CourseIdxSlotMeta (&slots)[kPilotCourseCount]) {
+    char path[224];
+    const int pn = std::snprintf(path, sizeof(path), "%s/courses.idx", dir);
+    if (pn <= 0 || static_cast<size_t>(pn) >= sizeof(path)) return false;
+
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+
+    uint8_t buf[kCoursesIdxTotalBytes]{};
+    const bool read_ok = std::fread(buf, 1, sizeof(buf), f) == sizeof(buf);
+    uint8_t extra = 0;
+    const bool at_eof = std::fread(&extra, 1, 1, f) == 0 && std::feof(f) != 0;
+    std::fclose(f);
+    if (!read_ok || !at_eof) return false;
+
+    if (std::memcmp(buf, kCoursesIdxMagic, sizeof(kCoursesIdxMagic)) != 0) return false;
+    const uint32_t version = CourseReadLe32(buf + 8);
+    const uint32_t stored_sig = CourseReadLe32(buf + 12);
+    const uint32_t stored_mask = CourseReadLe32(buf + 16);
+    const uint32_t stored_crc = CourseReadLe32(buf + 20);
+    if (version != kCoursesIdxVersion || stored_sig != dir_sig_hash ||
+        (stored_mask & ~static_cast<uint32_t>(kAllPilotCoursesMask)) != 0) {
+        return false;
+    }
+
+    const uint32_t calc_crc =
+        SoundPackReader::Crc32(buf + kCoursesIdxHeaderBytes, kCoursesIdxBodyBytes);
+    if (calc_crc != stored_crc) return false;
+
+    uint32_t rebuilt_mask = 0;
+    for (uint8_t i = 0; i < kPilotCourseCount; ++i) {
+        const uint8_t* p = buf + kCoursesIdxHeaderBytes + static_cast<size_t>(i) * kCoursesIdxSlotBytes;
+        CourseIdxSlotMeta& m = slots[i];
+        m = CourseIdxSlotMeta{};
+        m.valid = p[0];
+        m.uses_default = p[1];
+        m.content_id = CourseReadLe16(p + 2);
+        m.revision = CourseReadLe32(p + 4);
+        m.round_count = CourseReadLe16(p + 8);
+        m.clip_count = CourseReadLe16(p + 10);
+        m.file_size = CourseReadLe64(p + 16);
+        if (m.valid > 1 || m.uses_default > 1) return false;
+        if (m.valid) {
+            if (m.content_id != kPilotPacks[i].content_id || m.round_count == 0 ||
+                m.clip_count == 0 || m.file_size == 0 || (i != 0 && m.uses_default != 0)) {
+                return false;
+            }
+            rebuilt_mask |= (1u << i);
+        }
+    }
+    return rebuilt_mask == stored_mask;
+}
+
+KID_COURSE_NOINLINE void SaveCoursesIndex(
+        const char* dir, uint32_t dir_sig_hash, uint16_t mask,
+        const CourseIdxSlotMeta (&slots)[kPilotCourseCount]) {
+    char tmp_path[224];
+    char dst_path[224];
+    const int tn = std::snprintf(tmp_path, sizeof(tmp_path), "%s/courses.idx.tmp", dir);
+    const int dn = std::snprintf(dst_path, sizeof(dst_path), "%s/courses.idx", dir);
+    if (tn <= 0 || static_cast<size_t>(tn) >= sizeof(tmp_path) || dn <= 0 ||
+        static_cast<size_t>(dn) >= sizeof(dst_path)) {
+        return;
+    }
+
+    uint8_t buf[kCoursesIdxTotalBytes]{};
+    for (uint8_t i = 0; i < kPilotCourseCount; ++i) {
+        const CourseIdxSlotMeta& m = slots[i];
+        uint8_t* p = buf + kCoursesIdxHeaderBytes + static_cast<size_t>(i) * kCoursesIdxSlotBytes;
+        p[0] = m.valid;
+        p[1] = m.uses_default;
+        CourseWriteLe16(p + 2, m.content_id);
+        CourseWriteLe32(p + 4, m.revision);
+        CourseWriteLe16(p + 8, m.round_count);
+        CourseWriteLe16(p + 10, m.clip_count);
+        CourseWriteLe64(p + 16, m.file_size);
+    }
+
+    const uint32_t data_crc =
+        SoundPackReader::Crc32(buf + kCoursesIdxHeaderBytes, kCoursesIdxBodyBytes);
+    std::memcpy(buf, kCoursesIdxMagic, sizeof(kCoursesIdxMagic));
+    CourseWriteLe32(buf + 8, kCoursesIdxVersion);
+    CourseWriteLe32(buf + 12, dir_sig_hash);
+    CourseWriteLe32(buf + 16, static_cast<uint32_t>(mask));
+    CourseWriteLe32(buf + 20, data_crc);
+
+    FILE* f = std::fopen(tmp_path, "wb");
+    if (!f) return;
+    const bool ok = std::fwrite(buf, 1, sizeof(buf), f) == sizeof(buf) && std::fflush(f) == 0;
+    const bool closed = std::fclose(f) == 0;
+    if (!ok || !closed) {
+        std::remove(tmp_path);
+        return;
+    }
+    std::remove(dst_path);
+    if (std::rename(tmp_path, dst_path) != 0) {
+        std::remove(tmp_path);
+    }
+}
+#endif
 }  // namespace
 
 bool GameCourseLoader::ParsePackId(const char* text, size_t bytes,
@@ -123,28 +369,53 @@ bool GameCourseLoader::LoadAtBoot(const char* games_directory) {
 }
 
 struct PilotCourseBank::SharedFileCache {
+    std::mutex mu;
     char root[160]{};
     SoundPackFilePort port;
     int active_slot = -1;
 
-    void Close() {
+    void CloseLocked() {
         port.Close();
         active_slot = -1;
     }
 
-    bool EnsureOpen(int slot, const char* pack_id, uint64_t expected_size) {
+    void Close() {
+        std::lock_guard<std::mutex> lock(mu);
+        CloseLocked();
+    }
+
+    bool EnsureOpenLocked(int slot, const char* pack_id, uint64_t expected_size) {
         if (active_slot == slot && port.Size() > 0 &&
             (expected_size == 0 || port.Size() == expected_size)) {
             return true;
         }
-        Close();
+        CloseLocked();
         if (!port.Open(root, pack_id, "kpg")) return false;
         if (expected_size != 0 && port.Size() != expected_size) {
-            Close();
+            CloseLocked();
             return false;
         }
         active_slot = slot;
         return true;
+    }
+
+    bool PrepareSlot(int slot, const char* pack_id, uint64_t* size_out) {
+        std::lock_guard<std::mutex> lock(mu);
+        if (!EnsureOpenLocked(slot, pack_id, 0)) return false;
+        *size_out = port.Size();
+        return true;
+    }
+
+    void ResetSlot(int slot) {
+        std::lock_guard<std::mutex> lock(mu);
+        if (active_slot == slot) CloseLocked();
+    }
+
+    bool ReadSlotAt(int slot, const char* pack_id, uint64_t expected_size,
+                    uint32_t offset, void* out, size_t count) {
+        std::lock_guard<std::mutex> lock(mu);
+        if (!EnsureOpenLocked(slot, pack_id, expected_size)) return false;
+        return port.ReadAt(offset, out, count);
     }
 };
 
@@ -156,16 +427,17 @@ struct PilotCourseBank::CourseSlot {
         bool Prepare(const char* id) {
             Reset();
             std::snprintf(pack_id_, sizeof(pack_id_), "%s", id);
-            if (!cache_.EnsureOpen(slot_, pack_id_, 0)) {
+            uint64_t sz = 0;
+            if (!cache_.PrepareSlot(slot_, pack_id_, &sz)) {
                 pack_id_[0] = '\0';
                 return false;
             }
-            size_ = cache_.port.Size();
+            size_ = sz;
             return true;
         }
 
         void Reset() {
-            if (cache_.active_slot == slot_) cache_.Close();
+            cache_.ResetSlot(slot_);
             pack_id_[0] = '\0';
             size_ = 0;
         }
@@ -174,8 +446,7 @@ struct PilotCourseBank::CourseSlot {
 
         bool ReadAt(uint32_t offset, void* out, size_t count) override {
             if (size_ == 0 || pack_id_[0] == '\0') return false;
-            if (!cache_.EnsureOpen(slot_, pack_id_, size_)) return false;
-            return cache_.port.ReadAt(offset, out, count);
+            return cache_.ReadSlotAt(slot_, pack_id_, size_, offset, out, count);
         }
 
     private:
@@ -198,8 +469,30 @@ struct PilotCourseBank::CourseSlot {
         return true;
     }
 
+    void SetLazy(const char* id, uint16_t expected_id) {
+        std::snprintf(lazy_id, sizeof(lazy_id), "%s", id);
+        lazy_expected_id = expected_id;
+        lazy_pending.store(true, std::memory_order_release);
+    }
+
+    bool EnsureOpened() {
+        if (!lazy_pending.load(std::memory_order_acquire)) {
+            return pack.Ready();
+        }
+        std::lock_guard<std::mutex> lock(open_mu);
+        if (lazy_pending.load(std::memory_order_relaxed)) {
+            TryOpen(lazy_id, lazy_expected_id);
+            lazy_pending.store(false, std::memory_order_release);
+        }
+        return pack.Ready();
+    }
+
     CachedFile file;
     GamePackReader pack;
+    std::mutex open_mu;
+    std::atomic<bool> lazy_pending{false};
+    char lazy_id[GameCourseLoader::kNameBytes]{};
+    uint16_t lazy_expected_id = 0;
 };
 
 PilotCourseBank::PilotCourseBank() = default;
@@ -216,16 +509,52 @@ uint16_t PilotCourseBank::LoadAtBoot(const char* games_directory, GameCourseLoad
     cache_.reset(new (std::nothrow) SharedFileCache);
     if (!cache_) return 0;
     std::snprintf(cache_->root, sizeof(cache_->root), "%s", games_directory);
+
+#ifndef _MSC_VER
+    uint32_t dir_sig = 0;
+    size_t kpg_count = 0;
+    const bool have_sig = ComputeGamesDirSig(games_directory, &dir_sig, &kpg_count);
+    CourseIdxSlotMeta cached_slots[kPilotCourseCount]{};
+    if (have_sig && kpg_count > 0 && TryLoadCoursesIndex(games_directory, dir_sig, cached_slots)) {
+        for (uint8_t i = 0; i < kPilotCourseCount; ++i) {
+            const auto& spec = kPilotPacks[i];
+            if (boot.Ready() && boot.ContentId() == spec.content_id &&
+                (std::strcmp(boot.LoadedName(), spec.name) == 0 ||
+                 (i == 0 && std::strcmp(boot.LoadedName(), kDefault) == 0))) {
+                packs_[i] = boot.Pack();
+            } else if (cached_slots[i].valid) {
+                std::unique_ptr<CourseSlot> slot(new (std::nothrow) CourseSlot(*cache_, i));
+                if (!slot) continue;
+                slot->SetLazy(cached_slots[i].uses_default ? kDefault : spec.name, spec.content_id);
+                packs_[i] = &slot->pack;
+                owned_[i] = std::move(slot);
+            }
+            if (packs_[i]) available_ |= static_cast<uint16_t>(1u << i);
+        }
+#ifdef ESP_PLATFORM
+        ESP_LOGI("kid_game_loader", "COURSES_IDX_HIT mask=%u",
+                 static_cast<unsigned>(available_));
+#endif
+        return available_;
+    }
+#endif
+
+    CourseIdxSlotMeta scanned_slots[kPilotCourseCount]{};
     for (uint8_t i = 0; i < kPilotCourseCount; ++i) {
         const auto& spec = kPilotPacks[i];
+        bool uses_default = false;
+        uint64_t fsize = 0;
         if (boot.Ready() && boot.ContentId() == spec.content_id &&
             (std::strcmp(boot.LoadedName(), spec.name) == 0 ||
              (i == 0 && std::strcmp(boot.LoadedName(), kDefault) == 0))) {
             packs_[i] = boot.Pack();
+            uses_default = (i == 0 && std::strcmp(boot.LoadedName(), kDefault) == 0);
+            fsize = boot.file_.Size();
         } else {
             std::unique_ptr<CourseSlot> slot(new (std::nothrow) CourseSlot(*cache_, i));
             if (!slot) continue;
             if (slot->TryOpen(spec.name, spec.content_id)) {
+                fsize = slot->file.Size();
                 packs_[i] = &slot->pack;
                 owned_[i] = std::move(slot);
             } else if (i == 0) {
@@ -233,23 +562,47 @@ uint16_t PilotCourseBank::LoadAtBoot(const char* games_directory, GameCourseLoad
                 if (boot.Ready() && boot.ContentId() == spec.content_id &&
                     std::strcmp(boot.LoadedName(), kDefault) == 0) {
                     packs_[i] = boot.Pack();
+                    uses_default = true;
+                    fsize = boot.file_.Size();
                 } else if (slot->TryOpen(kDefault, spec.content_id)) {
+                    fsize = slot->file.Size();
+                    uses_default = true;
                     packs_[i] = &slot->pack;
                     owned_[i] = std::move(slot);
                 }
             }
         }
-        if (packs_[i]) available_ |= static_cast<uint16_t>(1u << i);
+        if (packs_[i]) {
+            available_ |= static_cast<uint16_t>(1u << i);
+            CourseIdxSlotMeta& m = scanned_slots[i];
+            m.valid = 1;
+            m.uses_default = uses_default ? 1 : 0;
+            m.content_id = packs_[i]->ContentId();
+            m.revision = packs_[i]->Revision();
+            m.round_count = static_cast<uint16_t>(packs_[i]->RoundCount());
+            m.clip_count = static_cast<uint16_t>(packs_[i]->ClipCount());
+            m.file_size = fsize;
+        }
     }
     // Close the single temporary FILE* after boot validation; PCM streaming
     // re-opens at most one active course file on demand.
     cache_->Close();
+#ifndef _MSC_VER
+    if (have_sig && kpg_count > 0) {
+        SaveCoursesIndex(games_directory, dir_sig, available_, scanned_slots);
+    }
+#endif
     return available_;
 }
 
 GamePackReader* PilotCourseBank::Pack(PilotCourse course) const {
     if (!PilotCourseBit(course)) return nullptr;
-    return packs_[static_cast<uint8_t>(course) - 1];
+    const uint8_t idx = static_cast<uint8_t>(course) - 1;
+    if (!packs_[idx]) return nullptr;
+    if (owned_[idx] && !owned_[idx]->EnsureOpened()) {
+        return nullptr;
+    }
+    return packs_[idx];
 }
 
 const char* GameCourseResultName(GameCourseLoader::Result result) {

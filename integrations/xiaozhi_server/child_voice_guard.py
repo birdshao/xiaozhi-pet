@@ -142,6 +142,50 @@ class _Command:
         self.spoken = spoken if isinstance(spoken, str) and 0 < len(spoken) <= 320 else None
 
 
+def _parse_reply_payload(data):
+    """Validate a single PetLearning voice reply dict into a spoken reply or _Command."""
+    if not isinstance(data, dict):
+        return None
+    kind, spoken = data.get("kind"), data.get("tts_text")
+    if kind == "local_command":
+        action = data.get("action")
+        if not isinstance(action, str) or not _ACTION_RE.fullmatch(action):
+            return None
+        return _Command(action, spoken)
+    if kind in _ALLOWED_KINDS and isinstance(spoken, str) and 0 < len(spoken) <= 320:
+        if kind == "fallback" and data.get("reason") in _UNCLEAR_REASONS:
+            return _Unclear(spoken)
+        if data.get("reason") in ("quiet_hours", "goodbye"):
+            return _Closing(spoken)
+        return spoken
+    return None
+
+
+def _verify_ndjson_line(line: str, token: str, turn_id: str) -> dict | None:
+    """Parse and verify HMAC-SHA256 for one NDJSON line: {'payload': {...}, 'sig': hex}."""
+    try:
+        envelope = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(envelope, dict):
+        return None
+    payload = envelope.get("payload")
+    sig = envelope.get("sig")
+    if not isinstance(payload, dict) or not isinstance(sig, str):
+        return None
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    expected = hmac.new(
+        token.encode("utf-8"),
+        turn_id.encode("ascii") + b"\n" + canonical,
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        return None
+    return payload
+
+
 async def _voice_reply(conn, text: str):
     """Forward the ASR text to PetLearning and return the sentence it chose.
 
@@ -183,21 +227,9 @@ async def _voice_reply(conn, text: str):
                             hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, response.headers.get("x-voice-signature", "")):
             return _Unclear(NO_SERVICE)
-        data = response.json()
-        if not isinstance(data, dict):
-            return _Unclear(NO_SERVICE)
-        kind, spoken = data.get("kind"), data.get("tts_text")
-        if kind == "local_command":
-            action = data.get("action")
-            if not isinstance(action, str) or not _ACTION_RE.fullmatch(action):
-                return _Unclear(NO_SERVICE)
-            return _Command(action, spoken)
-        if kind in _ALLOWED_KINDS and isinstance(spoken, str) and 0 < len(spoken) <= 320:
-            if kind == "fallback" and data.get("reason") in _UNCLEAR_REASONS:
-                return _Unclear(spoken)
-            if data.get("reason") in ("quiet_hours", "goodbye"):
-                return _Closing(spoken)
-            return spoken
+        parsed = _parse_reply_payload(response.json())
+        if parsed is not None:
+            return parsed
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError):
         pass
     return _Unclear(NO_SERVICE)
@@ -325,6 +357,153 @@ def _is_end_prompt(conn, text) -> bool:
     return text.strip() in prompts
 
 
+def _load_stream_tts(conn):
+    """Load upstream TTS DTO classes when conn.tts supports multi-sentence streaming."""
+    tts = getattr(conn, "tts", None)
+    if tts is None or not hasattr(tts, "tts_one_sentence") or not hasattr(tts, "tts_text_queue"):
+        return None
+    try:
+        from core.providers.tts.dto.dto import ContentType, SentenceType, TTSMessageDTO
+    except ImportError:
+        return None
+    return ContentType, SentenceType, TTSMessageDTO
+
+
+async def _begin_stream_tts(conn, turn: int, tts_dto) -> bool:
+    """Start one multi-sentence TTS turn: send tts start and enqueue SentenceType.FIRST."""
+    from core.handle.sendAudioHandle import send_tts_message
+    ContentType, SentenceType, TTSMessageDTO = tts_dto
+    if not _live(conn, turn):
+        return False
+    conn.sentence_id = uuid.uuid4().hex
+    await send_tts_message(conn, "start")
+    if not _live(conn, turn):
+        await conn.websocket.send(json.dumps(
+            {"type": "tts", "state": "stop", "session_id": getattr(conn, "session_id", None)}))
+        conn.clearSpeakStatus()
+        return False
+    conn.client_is_speaking = True
+    conn.tts.tts_text_queue.put(
+        TTSMessageDTO(
+            sentence_id=conn.sentence_id,
+            sentence_type=SentenceType.FIRST,
+            content_type=ContentType.ACTION,
+        )
+    )
+    return True
+
+
+def _push_stream_sentence(conn, text: str, tts_dto) -> None:
+    ContentType, _, _ = tts_dto
+    conn.tts.tts_one_sentence(conn, ContentType.TEXT, content_detail=text)
+
+
+def _end_stream_tts(conn, turn: int, tts_dto, *, close: bool = False) -> None:
+    ContentType, SentenceType, TTSMessageDTO = tts_dto
+    if close and _live(conn, turn):
+        conn.close_after_chat = True
+    conn.tts.tts_text_queue.put(
+        TTSMessageDTO(
+            sentence_id=conn.sentence_id,
+            sentence_type=SentenceType.LAST,
+            content_type=ContentType.ACTION,
+        )
+    )
+
+
+async def _dispatch_single_reply(conn, reply, turn: int) -> None:
+    if not _live(conn, turn):
+        return
+    answer, close = _end_unclear_run(conn, reply)
+    if isinstance(answer, _Command):
+        conn.child_guard_task = asyncio.get_running_loop().create_task(_carry_out(conn, answer, turn))
+        return
+    await _speak(conn, answer, turn, close=close)
+
+
+async def _handle_stream_turn(conn, text: str, turn: int, client: httpx.AsyncClient) -> bool:
+    """Stream NDJSON sentences from /v1/voice/{id}/turn/stream into one TTS turn.
+
+    Returns True if handled; False when caller should fall back cleanly to /turn
+    (e.g. 404 on an older PetLearning server or conn.tts lacks streaming hooks).
+    """
+    tts_dto = _load_stream_tts(conn)
+    if tts_dto is None:
+        return False
+    upstream_id = os.getenv("KID_PET_UPSTREAM_DEVICE_ID", "")
+    business_id = os.getenv("KID_PET_BUSINESS_DEVICE_ID", "")
+    token = os.getenv("KID_PET_VOICE_TOKEN", "")
+    base = _approved_local_url()
+    if (not upstream_id or not business_id or len(token) < 32
+            or not base or not getattr(conn, "device_id", None)
+            or conn.device_id != upstream_id):
+        await _dispatch_single_reply(conn, _Unclear(NOT_BOUND), turn)
+        return True
+    if not isinstance(text, str):
+        await _dispatch_single_reply(conn, _Unclear(REVIEWED_FALLBACK), turn)
+        return True
+
+    turn_id = uuid.uuid4().hex
+    stream_started = False
+    close_after = False
+    try:
+        async with client.stream(
+            "POST",
+            base + "/v1/voice/" + business_id + "/turn/stream",
+            headers={"Authorization": "Bearer " + token},
+            json={"text": text, "turn_id": turn_id},
+        ) as response:
+            if response.status_code == 404:
+                return False
+            response.raise_for_status()
+            async for raw_line in response.aiter_lines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                if not _live(conn, turn):
+                    break
+                payload = _verify_ndjson_line(line, token, turn_id)
+                if payload is None:
+                    if not stream_started:
+                        await _dispatch_single_reply(conn, _Unclear(NO_SERVICE), turn)
+                        return True
+                    break
+                parsed = _parse_reply_payload(payload)
+                if parsed is None:
+                    if not stream_started:
+                        await _dispatch_single_reply(conn, _Unclear(NO_SERVICE), turn)
+                        return True
+                    break
+                if not stream_started:
+                    answer, close = _end_unclear_run(conn, parsed)
+                    if isinstance(answer, _Command):
+                        conn.child_guard_task = asyncio.get_running_loop().create_task(
+                            _carry_out(conn, answer, turn)
+                        )
+                        return True
+                    if not await _begin_stream_tts(conn, turn, tts_dto):
+                        return True
+                    stream_started = True
+                    close_after = close
+                    _push_stream_sentence(conn, str(answer), tts_dto)
+                else:
+                    if isinstance(parsed, (_Command, _Unclear)):
+                        break
+                    if isinstance(parsed, _Closing):
+                        close_after = True
+                    _push_stream_sentence(conn, str(parsed), tts_dto)
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError):
+        if not stream_started:
+            await _dispatch_single_reply(conn, _Unclear(NO_SERVICE), turn)
+            return True
+    finally:
+        if stream_started:
+            _end_stream_tts(conn, turn, tts_dto, close=close_after)
+    if not stream_started:
+        await _dispatch_single_reply(conn, _Unclear(NO_SERVICE), turn)
+    return True
+
+
 async def handle_child_guard(conn, text: str) -> bool:
     """Called before normal XiaoZhi LLM intent/chat path.
 
@@ -351,14 +530,9 @@ async def handle_child_guard(conn, text: str) -> bool:
         # Not the child speaking: never forward upstream's model prompt to PetLearning.
         await _speak(conn, GOODBYE, turn)
         return True
-    reply = await _voice_reply(conn, text)
-    if not _live(conn, turn):
-        return True  # interrupted or superseded: neither spoken nor counted
-    answer, close = _end_unclear_run(conn, reply)
-    if isinstance(answer, _Command):
-        # Manual listen mode awaits the ASR inside the websocket receive loop, which
-        # is also where the device's tool reply arrives: never wait for it here.
-        conn.child_guard_task = asyncio.get_running_loop().create_task(_carry_out(conn, answer, turn))
+    shared = _shared_http_client()
+    if shared is not None and await _handle_stream_turn(conn, text, turn, shared):
         return True
-    await _speak(conn, answer, turn, close=close)
+    reply = await _voice_reply(conn, text)
+    await _dispatch_single_reply(conn, reply, turn)
     return True
