@@ -154,5 +154,41 @@ int main() {
         assert(shelf_gate.Request(tick));
     }
 
+    // V14/V15 Home weather and parent mailbox badges: async server sync updates
+    // must pass PetRefreshGate::Equal so the physical e-Paper actually repaints.
+    {
+        kid_app::PetRefreshGate badge_gate(0);
+        kid_app::SceneModel base{kid_app::SceneKind::Home};
+        kid_app::SceneModel got{};
+        assert(badge_gate.Request(base));
+        assert(badge_gate.Acquire(0, &got) && badge_gate.Complete(true, 1));
+        assert(!badge_gate.Request(base));
+
+        kid_app::SceneModel with_weather = base;
+        with_weather.weather_icon = 3;
+        with_weather.weather_temp_c = 8;
+        assert(badge_gate.Request(with_weather));
+        assert(badge_gate.Acquire(10, &got) && badge_gate.Complete(true, 11));
+        assert(got.weather_icon == 3 && got.weather_temp_c == 8);
+        assert(!badge_gate.Request(with_weather));
+
+        kid_app::SceneModel warmer = with_weather;
+        warmer.weather_temp_c = 12;
+        assert(badge_gate.Request(warmer));
+        assert(badge_gate.Acquire(20, &got) && badge_gate.Complete(true, 21));
+        assert(got.weather_temp_c == 12);
+
+        kid_app::SceneModel with_mail = warmer;
+        with_mail.unread_mail = 1;
+        assert(badge_gate.Request(with_mail));
+        assert(badge_gate.Acquire(30, &got) && badge_gate.Complete(true, 31));
+        assert(got.unread_mail == 1);
+        assert(!badge_gate.Request(with_mail));
+
+        kid_app::SceneModel mail_cleared = with_mail;
+        mail_cleared.unread_mail = 0;
+        assert(badge_gate.Request(mail_cleared));
+    }
+
     std::cout << "PASS: ePaper cooldown, latest-scene wins, BUSY, retry and mode re-entry\n";
 }
