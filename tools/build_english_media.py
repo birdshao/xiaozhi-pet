@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Build 15 KEP1 English flashcard packs (500 words, 50 units x 10 words).
+"""Build 15 KEP1 English flashcard packs (540 words, 54 units x 10 words, V18 storybook art).
 
 Pipeline:
-  1. Loads curated 500-word curriculum from `tools/english_500_catalogue.py`
-  2. Downloads/caches OpenMoji Black SVGs (`v17.0.0`) into `build/cache/openmoji-svg-black.zip`
+  1. Loads curated 540-word curriculum from `tools/english_500_catalogue.py`
+  2. Loads high-res 1-bit storybook PNGs from `assets/english_art/` and caches OpenMoji Black SVGs
+     (`v17.0.0`) in `build/cache/openmoji-svg-black.zip`
   3. Rasterizes crisp 1-bit high-contrast e-Paper illustrations at 240x192 (hero) and
      144x112 (shelf/unit/quiz card), plus 22px bold Microsoft YaHei Chinese labels
-  4. Synthesizes all 1,520 neural TTS clips (en-US-AnaNeural + zh-CN-XiaoshuangNeural)
+  4. Synthesizes neural TTS clips (en-US-AnaNeural + zh-CN-XiaoshuangNeural)
      with disk caching and 24 kHz 4-bit IMA ADPCM encoding
-  5. Packs & validates `build/english_packs/01_animals.kep` .. `15_people_places.kep`
+  5. Packs & validates `build/english_packs/01_animals.kep` .. `15_people_places.kep` (revision=2)
      plus `english_500_manifest.json` and optional preview audition WAVs.
 """
 from __future__ import annotations
@@ -54,6 +55,7 @@ from tools.english_pack import (  # noqa: E402
 )
 
 OPENMOJI_URL = "https://github.com/hfg-gmuend/openmoji/releases/download/17.0.0/openmoji-svg-black.zip"
+ART_ROOT = ROOT / "assets" / "english_art"
 
 SESSION_CUES: tuple[tuple[str, str], ...] = (
     ("quiz_invite", "Quiz time! Press the button to play!"),
@@ -302,6 +304,12 @@ def render_art_pair(spec: str, zf: zipfile.ZipFile, cache: dict[str, tuple[bytes
         kind = spec.split(":", 1)[1]
         hero = _pack_1bit_msb(_render_shape_badge(kind, HERO_W, HERO_H))
         card = _pack_1bit_msb(_render_shape_badge(kind, CARD_W, CARD_H))
+    elif spec.startswith("img:"):
+        img_path = ART_ROOT / spec[4:]
+        with Image.open(img_path) as im:
+            gray = np.asarray(im.convert("L"), dtype=np.uint8)
+        hero = _pack_1bit_msb(_fit_gray_into_mask(gray, HERO_W, HERO_H, pad=8))
+        card = _pack_1bit_msb(_fit_gray_into_mask(gray, CARD_W, CARD_H, pad=5))
     elif spec.startswith("color:"):
         _, tag, hex_code = spec.split(":")
         svg_bytes = zf.read(f"{hex_code}.svg")
@@ -429,16 +437,27 @@ def build_all_packs(
     openmoji_zip: Path,
     concurrency: int = 16,
     preview_dir: Path | None = None,
+    only: list[str] | None = None,
 ) -> dict:
     tw, tu, errs = validate_catalogue(openmoji_zip)
     if errs:
         raise RuntimeError(f"Catalogue validation failed ({len(errs)} errors): {errs[:5]}")
 
-    # Collect all TTS synthesis jobs
+    if only:
+        only_set = set(only)
+        valid_ids = {c.pack_id for c in CATEGORIES} | {c.slug for c in CATEGORIES}
+        unknown = sorted(only_set - valid_ids)
+        if unknown:
+            raise ValueError(f"Unknown pack(s) in --only: {unknown}")
+        selected_cats = tuple(cat for cat in CATEGORIES if cat.pack_id in only_set or cat.slug in only_set)
+    else:
+        selected_cats = CATEGORIES
+
+    # Collect TTS synthesis jobs for selected packs
     jobs: list[tuple[str, str]] = []
     for _slug, cue_text in SESSION_CUES:
         jobs.append(("en", cue_text))
-    for cat in CATEGORIES:
+    for cat in selected_cats:
         jobs.append(("en", cat.intro_en))
         for w in cat.words:
             jobs.append(("en", w.spoken_en()))
@@ -454,7 +473,7 @@ def build_all_packs(
     total_bytes = 0
 
     with zipfile.ZipFile(openmoji_zip) as zf:
-        for cat in CATEGORIES:
+        for cat in selected_cats:
             title_zh_w, title_zh_bits = render_zh_bitmap(cat.title_zh, TITLE_ZH_W, TITLE_ZH_H)
             cover_hero, cover_card = render_art_pair(cat.cover_art, zf, art_cache)
             word_inputs: list[KepWordInput] = []
@@ -487,7 +506,7 @@ def build_all_packs(
                 cue_pcm16s=cue_pcms,
                 words=word_inputs,
                 audio_codec=CODEC_IMA_ADPCM,
-                revision=1,
+                revision=2,
             )
             # Round-trip self-verify every generated pack!
             parsed = parse_kep_pack(kep_bytes, verify_payloads=True)
@@ -515,29 +534,46 @@ def build_all_packs(
                 flush=True,
             )
 
-    manifest = {
-        "format": "KEP1",
-        "codec": "IMA_ADPCM_24K_MONO",
-        "categories": len(CATEGORIES),
-        "units": tu,
-        "words": tw,
-        "total_bytes": total_bytes,
-        "packs": pack_summaries,
-    }
-    (out_dir / "english_500_manifest.json").write_text(
+    manifest_path = out_dir / "english_500_manifest.json"
+    if only and manifest_path.is_file():
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        by_id = {p["pack_id"]: p for p in existing.get("packs", [])}
+        for p in pack_summaries:
+            by_id[p["pack_id"]] = p
+        merged_packs = sorted(by_id.values(), key=lambda p: p["order"])
+        manifest = {
+            "format": "KEP1",
+            "codec": "IMA_ADPCM_24K_MONO",
+            "categories": len(merged_packs),
+            "units": sum(p["units"] for p in merged_packs),
+            "words": sum(p["words"] for p in merged_packs),
+            "total_bytes": sum(p["bytes"] for p in merged_packs),
+            "packs": merged_packs,
+        }
+    else:
+        manifest = {
+            "format": "KEP1",
+            "codec": "IMA_ADPCM_24K_MONO",
+            "categories": len(selected_cats),
+            "units": sum(p["units"] for p in pack_summaries),
+            "words": sum(p["words"] for p in pack_summaries),
+            "total_bytes": total_bytes,
+            "packs": pack_summaries,
+        }
+    manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(
-        f"Done! {len(CATEGORIES)} packs, {tu} units, {tw} words, "
-        f"{total_bytes/1024/1024:.2f} MB total -> {out_dir}",
+        f"Done! {len(selected_cats)} pack(s) built ({manifest['units']} units, {manifest['words']} words, "
+        f"{manifest['total_bytes']/1024/1024:.2f} MB total) -> {out_dir}",
         flush=True,
     )
 
     if preview_dir is not None:
         preview_dir.mkdir(parents=True, exist_ok=True)
-        # Export sample audition WAVs (2 words per category + intro) + full 500-word manifest
+        # Export sample audition WAVs (2 words per category + intro) + full manifest
         wav_entries = []
-        for cat in CATEGORIES:
+        for cat in selected_cats:
             for w in cat.words[:2]:
                 stem = re.sub(r"[^a-z0-9]+", "_", w.word_en.lower()).strip("_")
                 en_name = f"{cat.pack_id}_{stem}_en.wav"
@@ -568,6 +604,12 @@ def main() -> int:
     parser.add_argument("--cache-dir", type=Path, default=ROOT / "build" / "cache")
     parser.add_argument("--preview-dir", type=Path, default=None)
     parser.add_argument("--concurrency", type=int, default=16)
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        default=None,
+        help="Optional pack_id(s) or slug(s) to rebuild (e.g. --only 01_animals 02_fruits_veg)",
+    )
     args = parser.parse_args()
 
     openmoji_zip = ensure_openmoji_zip(args.cache_dir / "openmoji-svg-black.zip")
@@ -577,6 +619,7 @@ def main() -> int:
         openmoji_zip=openmoji_zip,
         concurrency=args.concurrency,
         preview_dir=args.preview_dir,
+        only=args.only,
     )
     return 0
 
