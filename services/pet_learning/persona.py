@@ -7,8 +7,22 @@ Changing the wording here is a code-reviewed change.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 import re
 from typing import Any
+
+_HABIT_HINT_CTX: ContextVar[str | None] = ContextVar("pet_habit_hint", default=None)
+
+
+@contextmanager
+def habit_hint_context(hint: str | None) -> Iterator[None]:
+    token = _HABIT_HINT_CTX.set(hint)
+    try:
+        yield
+    finally:
+        _HABIT_HINT_CTX.reset(token)
 
 PET_NAME = re.compile(r"(?:[一-鿿]{1,6}|[A-Za-z]{1,12})")
 DEFAULT_NAME = "团团"
@@ -59,11 +73,24 @@ def _memory_lines(summary: dict[str, Any]) -> list[str]:
         mastered = english.get("mastered")
         if type(learned) is int and type(mastered) is int and learned >= 0 and mastered >= 0:
             lines.append(f"小朋友已经学了{learned}个英语单词，掌握了{mastered}个。")
+        extras = []
+        hanzi = english.get("hanzi_learned")
+        if type(hanzi) is int and hanzi > 0:
+            extras.append(f"认识了{hanzi}个汉字")
+        poetry = english.get("poetry_learned")
+        if type(poetry) is int and poetry > 0:
+            extras.append(f"读过{poetry}首古诗")
+        stars = english.get("stars")
+        if type(stars) is int and stars > 0:
+            extras.append(f"集齐了{stars}颗小星星")
+        if extras:
+            lines.append("小朋友还" + "，".join(extras) + "。")
     return lines
 
 
 def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: list[str], *,
-                  now_line: str | None = None, weather_line: str | None = None) -> str:
+                  now_line: str | None = None, weather_line: str | None = None,
+                  habit_hint: str | None = None) -> str:
     """summary: the §7.3 minimal summary; tool_labels: Chinese labels of the parent's subset."""
     name = _name(summary.get("name"))
     trait = summary.get("trait") if summary.get("trait") in TEMPLATES else "gentle"
@@ -80,6 +107,11 @@ def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: l
     if weather_line:
         parts.append("今天的天气参考：" + weather_line)
     parts.extend(_memory_lines(summary))
+    effective_hint = habit_hint if habit_hint is not None else _HABIT_HINT_CTX.get()
+    if isinstance(effective_hint, str):
+        cleaned_hint = effective_hint.strip()
+        if cleaned_hint:
+            parts.append("日常习惯提醒：" + cleaned_hint)
     if page_text:
         parts.append("小朋友正在看的绘本这一页写着：" + page_text)
         parts.append(
@@ -87,3 +119,6 @@ def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: l
             "用简单好懂的口语温柔地讲给小朋友听，最后可以轻轻问一个有趣的小问题引导观察和思考。"
         )
     return "\n".join(parts)
+
+
+build_system_prompt = system_prompt

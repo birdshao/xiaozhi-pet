@@ -28,22 +28,34 @@ def migrate(filename, *, directory=MIGRATIONS):
     with connect(filename) as db:
         # Recheck under the write lock: concurrent initializers cannot race.
         for version in range(1, len(files) + 2):
-            db.execute("BEGIN IMMEDIATE")
-            current = db.execute("PRAGMA user_version").fetchone()[0]
-            if current > len(files):
-                raise ValueError("Database schema is newer than this service")
-            if version <= current or version > len(files):
+            sql_text = files[version - 1].read_text(encoding="utf-8") if version <= len(files) else ""
+            fk_off = sql_text.startswith("-- fk_off")
+            if fk_off:
+                db.execute("PRAGMA foreign_keys=OFF")
+            try:
+                db.execute("BEGIN IMMEDIATE")
+                current = db.execute("PRAGMA user_version").fetchone()[0]
+                if current > len(files):
+                    raise ValueError("Database schema is newer than this service")
+                if version <= current or version > len(files):
+                    db.commit()
+                    continue
+                # executescript implicitly commits; execute complete statements instead.
+                statement = ""
+                for line in sql_text.splitlines(True):
+                    statement += line
+                    if sqlite3.complete_statement(statement):
+                        db.execute(statement)
+                        statement = ""
+                if statement.strip():
+                    raise ValueError("Incomplete migration statement")
+                db.execute(f"PRAGMA user_version={version}")
                 db.commit()
-                continue
-            # executescript implicitly commits; execute complete statements instead.
-            statement = ""
-            for line in files[version - 1].read_text(encoding="utf-8").splitlines(True):
-                statement += line
-                if sqlite3.complete_statement(statement):
-                    db.execute(statement)
-                    statement = ""
-            if statement.strip():
-                raise ValueError("Incomplete migration statement")
-            db.execute(f"PRAGMA user_version={version}")
-            db.commit()
+            finally:
+                if fk_off:
+                    db.execute("PRAGMA foreign_keys=ON")
+            if fk_off:
+                violations = db.execute("PRAGMA foreign_key_check").fetchall()
+                if violations:
+                    raise ValueError(f"Foreign key violation after migration {version}")
         db.execute("PRAGMA journal_mode=WAL")

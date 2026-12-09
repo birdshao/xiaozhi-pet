@@ -771,6 +771,49 @@ size_t EnglishProgressStore::CollectReviewWords(const std::vector<EnglishDeckSum
     return emit;
 }
 
+EnglishProgressSummary EnglishProgressStore::Summarize(uint16_t words_per_unit) const {
+    EnglishProgressSummary s{};
+    const uint16_t wpu = words_per_unit > 0 ? words_per_unit : kKepWordsPerUnit;
+    uint32_t en_done = 0;
+    uint32_t hz_done = 0;
+    uint32_t po_done = 0;
+    uint32_t units = 0;
+
+    for (size_t i = 0; i < count_; ++i) {
+        const Entry& e = entries_[i];
+        const uint8_t done = CompletedCount(e.slug, 32);
+        if (done == 0) continue;
+        units += done;
+        const uint32_t w = static_cast<uint32_t>(done) * wpu;
+        const EnglishDeckKind kind = DeckKindFromSlug(e.slug);
+        if (kind == EnglishDeckKind::Hanzi) hz_done += w;
+        else if (kind == EnglishDeckKind::Poetry) po_done += w;
+        else en_done += w;
+    }
+
+    for (size_t i = 0; i < review_count_; ++i) {
+        const ReviewEntry& re = review_entries_[i];
+        const uint32_t u = re.word_idx / wpu;
+        const bool in_done_unit = (u < 32u) && ((CompletedMask(re.slug) & (1u << u)) != 0);
+        if (in_done_unit) continue;
+        const EnglishDeckKind kind = DeckKindFromSlug(re.slug);
+        if (kind == EnglishDeckKind::Hanzi) ++hz_done;
+        else if (kind == EnglishDeckKind::Poetry) ++po_done;
+        else ++en_done;
+    }
+
+    auto clamp5k = [](uint32_t v) -> uint16_t {
+        return static_cast<uint16_t>(v > 5000u ? 5000u : v);
+    };
+    s.english_learned = clamp5k(en_done);
+    s.hanzi_learned = clamp5k(hz_done);
+    s.poetry_learned = clamp5k(po_done);
+    s.units_done = static_cast<uint16_t>(units > 0xFFFFu ? 0xFFFFu : units);
+    const uint32_t stars_raw = en_done + hz_done + po_done + units * 3u;
+    s.stars = static_cast<uint16_t>(stars_raw > 50000u ? 50000u : stars_raw);
+    return s;
+}
+
 bool EnglishProgressStore::Load(const char* dir) {
     if (!dir || !dir[0]) return false;
     char path[224];
@@ -953,6 +996,10 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
     uint32_t kep_total_words = 0;
     uint16_t units_done = 0;
     uint32_t unit_words_done = 0;
+    uint32_t hanzi_total = 0;
+    uint32_t poetry_total = 0;
+    uint32_t hanzi_unit_words = 0;
+    uint32_t poetry_unit_words = 0;
 
 #ifndef _MSC_VER
     if (dir && dir[0]) {
@@ -987,6 +1034,9 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
                 CopyFixedAscii(slug, sizeof(slug), hdr + 16, 24);
                 ++kep_files;
                 kep_total_words += word_count;
+                const EnglishDeckKind deck_kind = DeckKindFromSlug(slug);
+                if (deck_kind == EnglishDeckKind::Hanzi) hanzi_total += word_count;
+                else if (deck_kind == EnglishDeckKind::Poetry) poetry_total += word_count;
 
                 const uint8_t ucount =
                     static_cast<uint8_t>((word_count + kKepWordsPerUnit - 1u) / kKepWordsPerUnit);
@@ -997,7 +1047,10 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
                     ++units_done;
                     const uint16_t u_start = static_cast<uint16_t>(u * kKepWordsPerUnit);
                     const uint16_t u_rem = word_count > u_start ? (word_count - u_start) : 0;
-                    unit_words_done += (u_rem > kKepWordsPerUnit ? kKepWordsPerUnit : u_rem);
+                    const uint16_t u_cnt = u_rem > kKepWordsPerUnit ? kKepWordsPerUnit : u_rem;
+                    unit_words_done += u_cnt;
+                    if (deck_kind == EnglishDeckKind::Hanzi) hanzi_unit_words += u_cnt;
+                    else if (deck_kind == EnglishDeckKind::Poetry) poetry_unit_words += u_cnt;
                 }
 
                 for (size_t s = 0; s < top_count; ++s) {
@@ -1027,7 +1080,11 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
             if (!e) continue;
             const uint8_t done = store.CompletedCount(e->slug, 32);
             units_done = static_cast<uint16_t>(units_done + done);
-            unit_words_done += static_cast<uint32_t>(done) * kEnglishWordsPerCategory;
+            const uint32_t w = static_cast<uint32_t>(done) * kEnglishWordsPerCategory;
+            unit_words_done += w;
+            const EnglishDeckKind kind = DeckKindFromSlug(e->slug);
+            if (kind == EnglishDeckKind::Hanzi) hanzi_unit_words += w;
+            else if (kind == EnglishDeckKind::Poetry) poetry_unit_words += w;
         }
     } else {
         out->total = static_cast<uint16_t>(kep_total_words > 0xFFFFu ? 0xFFFFu : kep_total_words);
@@ -1063,6 +1120,8 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
 
     uint32_t extra_studied = 0;
     uint32_t mistakes_in_done_units = 0;
+    uint32_t hanzi_extra = 0;
+    uint32_t poetry_extra = 0;
     for (size_t i = 0; i < rev_n; ++i) {
         const auto* re = store.ReviewAt(i);
         if (!re) continue;
@@ -1070,6 +1129,9 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
         const bool in_done_unit = (u < 32u) && ((store.CompletedMask(re->slug) & (1u << u)) != 0);
         if (!in_done_unit) {
             ++extra_studied;
+            const EnglishDeckKind kind = DeckKindFromSlug(re->slug);
+            if (kind == EnglishDeckKind::Hanzi) ++hanzi_extra;
+            else if (kind == EnglishDeckKind::Poetry) ++poetry_extra;
         } else if (re->mistake_count > 0) {
             ++mistakes_in_done_units;
         }
@@ -1078,11 +1140,22 @@ void BuildEnglishSyncSummary(const char* dir, const EnglishProgressStore& store,
     const uint32_t learned_raw = unit_words_done + extra_studied;
     const uint32_t mastered_raw =
         unit_words_done > mistakes_in_done_units ? (unit_words_done - mistakes_in_done_units) : 0;
+    uint32_t hanzi_raw = hanzi_unit_words + hanzi_extra;
+    if (hanzi_total > 0 && hanzi_raw > hanzi_total) hanzi_raw = hanzi_total;
+    if (hanzi_raw > 5000u) hanzi_raw = 5000u;
+    uint32_t poetry_raw = poetry_unit_words + poetry_extra;
+    if (poetry_total > 0 && poetry_raw > poetry_total) poetry_raw = poetry_total;
+    if (poetry_raw > 5000u) poetry_raw = 5000u;
 
     out->units_done = units_done;
     out->review_due = static_cast<uint16_t>(rev_n > 0xFFFFu ? 0xFFFFu : rev_n);
     out->learned = static_cast<uint16_t>(learned_raw > out->total ? out->total : learned_raw);
     out->mastered = static_cast<uint16_t>(mastered_raw > out->learned ? out->learned : mastered_raw);
+    out->hanzi_learned = static_cast<uint16_t>(hanzi_raw);
+    out->poetry_learned = static_cast<uint16_t>(poetry_raw);
+    const uint32_t stars_raw =
+        static_cast<uint32_t>(out->learned) + static_cast<uint32_t>(units_done) * 3u;
+    out->stars = static_cast<uint16_t>(stars_raw > 50000u ? 50000u : stars_raw);
     out->present = (kep_files > 0) || (store.EntryCount() > 0) || (rev_n > 0);
 }
 
@@ -1453,14 +1526,27 @@ EnglishCardOutput EnglishCardSession::EndFollowRecord(uint32_t recorded_ms, uint
     }
     follow_state_ = EnglishFollowState::PlayingCompare;
     follow_until_ms_ = now_ms + recorded_ms + 4000u;
+    if (session_stars_ < 50000u) ++session_stars_;
     if (IsReviewDeck()) {
         EnsureWordPackOpen(card_index_);
+    }
+    if (progress_ && (UsingKepPack() || IsReviewDeck())) {
+        progress_->RecordStudied(ActiveWordSlug(card_index_), ActiveWordIndex(card_index_));
+        progress_dirty_ = true;
     }
     out.start_follow_playback = true;
     out.play_clip = WordEnClipId(card_index_);
     out.redraw = true;
     PublishSnap();
     return out;
+}
+
+EnglishProgressSummary EnglishCardSession::ProgressSummary() const {
+    const uint16_t wpu = UsingKepPack() ? kKepWordsPerUnit : kEnglishWordsPerCategory;
+    EnglishProgressSummary sum = progress_ ? progress_->Summarize(wpu) : EnglishProgressSummary{};
+    const uint32_t total_stars = static_cast<uint32_t>(sum.stars) + session_stars_;
+    sum.stars = static_cast<uint16_t>(total_stars > 50000u ? 50000u : total_stars);
+    return sum;
 }
 
 EnglishCardOutput EnglishCardSession::FinishFollowPlayback(uint32_t now_ms) {
@@ -1493,6 +1579,7 @@ bool EnglishCardSession::Start(EnglishCategory category, uint32_t seed, uint32_t
     card_index_ = 0;
     zh_shown_ = false;
     follow_state_ = EnglishFollowState::Idle;
+    session_stars_ = 0;
     intro_pending_ = false;
     rng_ = seed ? seed : 0x517CC1B7u;
     last_input_ms_ = now_ms;
@@ -1518,6 +1605,7 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
     ClosePack();
     shelf_mode_ = true;
     follow_state_ = EnglishFollowState::Idle;
+    session_stars_ = 0;
     progress_dirty_ = false;
     CopyStr(english_dir_, sizeof(english_dir_), english_dir ? english_dir : "");
     progress_ = progress ? progress : &local_progress_;
@@ -1780,6 +1868,7 @@ void EnglishCardSession::PublishSnap() {
     ++snap_seq_;
     EnglishVisualSnap& s = snap_ring_[snap_seq_ & (kSnapRingSize - 1)];
     new (&s) EnglishVisualSnap();
+    s.star_count = ProgressSummary().stars;
 
     if (mode_ == Mode::CategorySelect) {
         s.view_mode = EnglishViewMode::CategorySelect;
@@ -1847,6 +1936,7 @@ void EnglishCardSession::PublishSnap() {
 
     if (mode_ == Mode::UnitSelect) {
         s.view_mode = EnglishViewMode::UnitSelect;
+        s.follow_star_burst = (result_.rounds > 0 && result_.played >= result_.rounds);
         const char* slug = ActiveSlug();
         s.deck_kind = static_cast<uint8_t>(DeckKindFromSlug(slug));
         const uint32_t mask = progress_ ? progress_->CompletedMask(slug) : 0;
@@ -1912,6 +2002,7 @@ void EnglishCardSession::PublishSnap() {
         s.zh_active = zh_shown_ && !s.is_quiz_card;
         s.follow_allowed = follow_allowed_;
         s.follow_state = s.is_quiz_card ? EnglishFollowState::Idle : follow_state_;
+        s.follow_star_burst = (s.follow_state == EnglishFollowState::PlayingCompare);
         if (IsReviewDeck()) {
             CopyStr(s.title_zh_fallback, sizeof(s.title_zh_fallback), "今日复习");
         } else if (UsingKepPack()) {
@@ -1970,6 +2061,7 @@ void EnglishCardSession::PublishSnap() {
         s.quiz_round = static_cast<uint8_t>(quiz_round_idx_ + 1);
         s.quiz_rounds = quiz_round_count_;
         s.quiz_feedback = quiz_feedback_;
+        s.follow_star_burst = (quiz_feedback_ == GameFeedback::Right);
         s.rail_count = 3;
         s.rail_highlight = quiz_choice_.Index();
         std::snprintf(s.header_ascii, sizeof(s.header_ascii), "Quiz  %u / %u",
@@ -2188,6 +2280,7 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
         }
         ++result_.correct;
         ++result_.played;
+        if (session_stars_ < 50000u) ++session_stars_;
         quiz_phase_ = QuizPhase::Right;
         quiz_feedback_ = GameFeedback::Right;
         phase_until_ms_ = now_ms + SelfTestClock::Scaled(kRightMs);
@@ -2261,6 +2354,7 @@ EnglishCardOutput EnglishCardSession::Tick(uint32_t now_ms) {
         if (Reached(now_ms, phase_until_ms_)) {
             ++quiz_round_idx_;
             if (quiz_round_idx_ >= quiz_round_count_) {
+                if (session_stars_ <= 49997u) session_stars_ = static_cast<uint16_t>(session_stars_ + 3u);
                 if (progress_) {
                     if (!IsReviewDeck()) {
                         progress_->MarkUnitCompleted(ActiveSlug(), unit_idx_, unit_count_);

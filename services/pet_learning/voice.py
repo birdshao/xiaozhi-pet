@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from . import persona
 from .db import connect
 from .intent import QUIET_OK, is_page_question, is_wake_only, match_fixed, match_goodbye, match_social
 from .jokes import JOKES
@@ -128,7 +129,7 @@ class DeviceStateBattery:
 class VoiceTurns:
     def __init__(self, store, filename, settings, *, clock: Callable[[], float] = time.time,
                  pages=None, battery=None, contexts: ContextCache | None = None, open_chat=None,
-                 weather=None, mailbox=None):
+                 weather=None, mailbox=None, voice_prefs=None):
         self.store, self.filename, self.settings, self.clock = store, filename, settings, clock
         self.pages = pages or LegacyPageSource(store)
         self.battery = battery or DeviceStateBattery(filename)
@@ -136,6 +137,7 @@ class VoiceTurns:
         self.open_chat = open_chat
         self.weather = weather or OpenMeteoWeather(settings)
         self.mailbox = mailbox
+        self.voice_prefs = voice_prefs if voice_prefs is not None else mailbox
 
     def authorized(self, token: str | None) -> bool:
         expected = self.settings.voice_token
@@ -241,18 +243,21 @@ class VoiceTurns:
             yield reply("fixed", goodbye, "goodbye")
             return
         if self.open_chat is not None:
+            habit_hint = self._active_habit_hint(device_id)
             if hasattr(self.open_chat, "answer_stream"):
                 streamed = False
-                for item in self.open_chat.answer_stream(
-                        device_id, text, lambda: self._current_page(device_id),
-                        lambda: self._joke(body)):
-                    streamed = True
-                    yield item
+                with persona.habit_hint_context(habit_hint):
+                    for item in self.open_chat.answer_stream(
+                            device_id, text, lambda: self._current_page(device_id),
+                            lambda: self._joke(body)):
+                        streamed = True
+                        yield item
                 if streamed:
                     return
             else:
-                answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
-                                               lambda: self._joke(body))
+                with persona.habit_hint_context(habit_hint):
+                    answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
+                                                   lambda: self._joke(body))
                 if answer is not None:
                     yield answer
                     return
@@ -300,14 +305,27 @@ class VoiceTurns:
             self._clear_chat_session(device_id)
             return reply("fixed", goodbye, "goodbye")
         if self.open_chat is not None:
-            answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
-                                           lambda: self._joke(body))
+            habit_hint = self._active_habit_hint(device_id)
+            with persona.habit_hint_context(habit_hint):
+                answer = self.open_chat.answer(device_id, text, lambda: self._current_page(device_id),
+                                               lambda: self._joke(body))
             if answer is not None:
                 return answer
         social = match_social(text)
         if social is not None:
             return reply("fixed", social[1], social[0])
         return reply("fallback", FALLBACK, "no_match")
+
+    def _active_habit_hint(self, device_id: str) -> str | None:
+        prefs_store = self.voice_prefs if self.voice_prefs is not None else self.mailbox
+        if prefs_store is None or not hasattr(prefs_store, "active_habit_hint"):
+            return None
+        try:
+            tz_name = getattr(self.settings, "timezone", "Asia/Shanghai") or "Asia/Shanghai"
+            local_hhmm = datetime.fromtimestamp(self.clock(), ZoneInfo(tz_name)).strftime("%H:%M")
+            return prefs_store.active_habit_hint(device_id, local_hhmm)
+        except Exception:  # noqa: BLE001 - never block open chat on habit lookup
+            return None
 
     def _clear_chat_session(self, device_id: str) -> None:
         if self.open_chat is not None and hasattr(self.open_chat, "clear_session"):

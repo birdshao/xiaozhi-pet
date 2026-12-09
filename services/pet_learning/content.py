@@ -1,7 +1,7 @@
 """Content catalog (plan S4, §7.4): import, sha256-bound approval, derived text.
 
 Packs are validated by the same parsers the tools and firmware use (KPB2,
-KPG1, KPS1), stored as ``<packages>/<sha256>`` and only visible to devices,
+KPG1, KPS1, KEP1), stored as ``<packages>/<sha256>`` and only visible to devices,
 manifests and page Q&A once a parent approved *that exact sha256*.
 """
 from __future__ import annotations
@@ -22,12 +22,17 @@ from .db import connect, migrate
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:  # tools/ is a namespace package at the repo root
     sys.path.insert(0, str(ROOT))
-from tools import game_pack, kpb2, sound_pack  # noqa: E402
+from tools import english_pack, game_pack, kpb2, sound_pack  # noqa: E402
 
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 PACK_ID_RE = sound_pack.PACK_ID_RE
-HEADER_CRC_OFFSET = {"KPB2": 92, "KPG1": 28, "KPS1": 28}
-FINGERPRINT_KINDS = ("book", "soundpack", "game")
+HEADER_CRC_OFFSET = {
+    "KPB2": 92,
+    "KPG1": 28,
+    "KPS1": 28,
+    "KEP1": english_pack.DIRECTORY_OFFSET - 4,
+}
+FINGERPRINT_KINDS = ("book", "soundpack", "game", "english")
 STALE_UPLOAD_SECONDS = 3600
 HASH_CHUNK = 1024 * 1024
 # Items the reviewing adult must tick (docs/V4_CONTENT_REVIEW_CHECKLIST.md): exactly
@@ -38,6 +43,7 @@ REQUIRED_CHECKLIST = {
                        "questions_checked"},
     "game": _COMMON | {"prompts_text_safe", "answers_correct"},
     "soundpack": _COMMON | {"phrases_text_safe"},
+    "english": _COMMON | {"cards_text_safe", "cards_audio_matches_text"},
 }
 
 
@@ -82,6 +88,15 @@ def inspect(blob: bytes, pack_id: str | None = None) -> dict:
             meta = {"kind": "soundpack", "content_id": None, "revision": revision,
                     "title": f"声音包 {slug}", "path": f"/sounds/{slug}.kps",
                     "parsed": {"clips": len(clips)}}
+        elif magic == b"KEP1":
+            parsed = english_pack.parse_kep_pack(blob, verify_payloads=True)
+            slug = pack_id if pack_id is not None else parsed["slug"]
+            if not slug or not PACK_ID_RE.fullmatch(slug):
+                raise ContentError(422, "PACK_ID_INVALID")
+            title = parsed["title_en"].strip() or slug
+            meta = {"kind": "english", "content_id": None,
+                    "revision": parsed["revision"], "title": title,
+                    "path": f"/english/{slug}.kep", "parsed": parsed}
         else:
             raise ContentError(415, "UNSUPPORTED_PACK_FORMAT")
     except ContentError:
@@ -222,10 +237,10 @@ class ContentCatalog:
 
     def approved_by_fingerprint(self, kind: str, revision: int, header_crc: int,
                                 content_id: int | None = None) -> dict | None:
-        """KPB2/KPG1 match on content_id; KPS1 (no id) on revision + header CRC."""
+        """KPB2/KPG1 match on content_id; KPS1/KEP1 (no id) on revision + header CRC."""
         sql = "SELECT * FROM content_packages WHERE kind=? AND status='approved' AND revision=? AND header_crc=?"
         args: list = [kind, revision, header_crc]
-        if kind != "soundpack":
+        if kind not in ("soundpack", "english"):
             sql += " AND content_id=?"
             args.append(content_id)
         with connect(self.database) as db:
@@ -375,7 +390,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("--db", default=Settings.load().database)
     sub = parser.add_subparsers(dest="command", required=True)
-    imp = sub.add_parser("import-pack", help="Validate a KPB2/KPG1/KPS1 pack and store it as a draft")
+    imp = sub.add_parser("import-pack", help="Validate a KPB2/KPG1/KPS1/KEP1 pack and store it as a draft")
     imp.add_argument("file")
     imp.add_argument("--pack-id")
     args = parser.parse_args(argv)

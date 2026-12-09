@@ -1,6 +1,8 @@
 """Parent-to-child voice mailbox and per-device weather/TTS preferences (V15 Phase 2)."""
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 import time
 import unicodedata
@@ -54,6 +56,23 @@ _VOICE_IDS = frozenset(voice_id for voice_id, _ in VOICES)
 SENDER_LABELS = ("爸爸妈妈", "妈妈", "爸爸", "爷爷奶奶", "外公外婆")
 MAX_MESSAGE_LEN = 140
 _CONTROL_CATS = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
+
+HABIT_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("brush_morning", "早起刷牙", "现在差不多到早起刷牙的时间啦，可以温柔提醒宝宝去刷刷小牙齿。"),
+    ("brush_evening", "睡前刷牙", "现在差不多到睡前刷牙的时间啦，可以温柔提醒宝宝去刷刷小牙齿再准备睡觉。"),
+    ("story_bedtime", "睡前绘本", "现在差不多到睡前绘本的时间啦，可以温柔邀请宝宝一起看一本睡前小绘本。"),
+    ("english_daily", "每日学词", "现在差不多到每日学词的时间啦，可以温柔邀请宝宝一起认几个有趣的小词卡。"),
+)
+HABIT_KEYS: tuple[str, ...] = tuple(key for key, _, _ in HABIT_SPECS)
+HABIT_LABELS: dict[str, str] = {key: label for key, label, _ in HABIT_SPECS}
+HABIT_HINTS: dict[str, str] = {key: hint for key, _, hint in HABIT_SPECS}
+_HHMM_RE = re.compile(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+
+
+def _parse_hhmm(value: str) -> int:
+    if not isinstance(value, str) or not _HHMM_RE.fullmatch(value):
+        raise ValueError("INVALID_HABIT_TIME")
+    return int(value[:2]) * 60 + int(value[3:])
 
 
 class MailboxStore:
@@ -231,3 +250,101 @@ class MailboxStore:
             "tts_voice": tts_voice,
             "updated_at": ts,
         }
+
+    def get_habits(self, device_id: str) -> dict[str, str]:
+        result = {key: "" for key in HABIT_KEYS}
+        try:
+            with connect(self.filename) as db:
+                row = db.execute(
+                    "SELECT habit_reminders_json FROM device_voice_prefs WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()
+        except sqlite3.Error:
+            return result
+        if row is None or not row["habit_reminders_json"]:
+            return result
+        try:
+            raw = json.loads(row["habit_reminders_json"])
+        except ValueError:
+            return result
+        if not isinstance(raw, dict):
+            return result
+        for key in HABIT_KEYS:
+            val = raw.get(key)
+            if isinstance(val, str) and _HHMM_RE.fullmatch(val):
+                result[key] = val
+        return result
+
+    def set_habits(self, device_id: str, habits: dict[str, Any], *,
+                   now: int | None = None) -> dict[str, str]:
+        if not isinstance(habits, dict):
+            raise ValueError("INVALID_HABITS")
+        unknown = set(habits) - set(HABIT_KEYS)
+        if unknown:
+            raise ValueError("INVALID_HABIT_KEY")
+        normalized: dict[str, str] = {}
+        for key in HABIT_KEYS:
+            val = habits.get(key, "")
+            if val is None:
+                cleaned = ""
+            elif isinstance(val, str):
+                cleaned = val.strip()
+            else:
+                raise ValueError("INVALID_HABIT_TIME")
+            if cleaned and not _HHMM_RE.fullmatch(cleaned):
+                raise ValueError("INVALID_HABIT_TIME")
+            normalized[key] = cleaned
+        defaults = self._default_prefs()
+        ts = int(self.clock()) if now is None else int(now)
+        payload_json = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+        with connect(self.filename) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT INTO device_voice_prefs(device_id, weather_city, weather_lat, weather_lon, "
+                "tts_voice, updated_at, habit_reminders_json) VALUES(?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(device_id) DO UPDATE SET "
+                "habit_reminders_json=excluded.habit_reminders_json, "
+                "updated_at=excluded.updated_at",
+                (
+                    device_id,
+                    defaults["weather_city"],
+                    defaults["weather_lat"],
+                    defaults["weather_lon"],
+                    defaults["tts_voice"],
+                    ts,
+                    payload_json,
+                ),
+            )
+            db.commit()
+        return normalized
+
+    def active_habit_hint(self, device_id: str, local_hhmm: str,
+                          window_min: int = 20) -> str | None:
+        if not isinstance(local_hhmm, str):
+            return None
+        cleaned_now = local_hhmm.strip()
+        if not _HHMM_RE.fullmatch(cleaned_now):
+            return None
+        if type(window_min) is not int or window_min < 0:
+            window_min = 20
+        now_min = _parse_hhmm(cleaned_now)
+        habits = self.get_habits(device_id)
+        best: tuple[int, int, str] | None = None
+        for idx, key in enumerate(HABIT_KEYS):
+            hhmm = habits.get(key, "")
+            if not hhmm:
+                continue
+            target_min = _parse_hhmm(hhmm)
+            delta = (now_min - target_min) % 1440
+            if delta > 720:
+                delta -= 1440
+            if -5 <= delta <= window_min:
+                candidate = (abs(delta), idx, key)
+                if best is None or candidate < best:
+                    best = candidate
+        if best is None:
+            return None
+        return HABIT_HINTS[best[2]]
+
+
+VoicePrefsStore = MailboxStore

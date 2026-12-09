@@ -64,6 +64,12 @@ _DEFAULT_VOICES = (
     ("zh-CN-XiaoxiaoNeural", "晓晓（清脆自然）"),
 )
 _DEFAULT_SENDERS = ("爸爸妈妈", "妈妈", "爸爸", "爷爷奶奶", "外公外婆")
+_DEFAULT_HABIT_SPECS = (
+    ("brush_morning", "早起刷牙"),
+    ("brush_evening", "睡前刷牙"),
+    ("story_bedtime", "睡前绘本"),
+    ("english_daily", "每日学词"),
+)
 
 
 def _mailbox_constants():
@@ -72,6 +78,17 @@ def _mailbox_constants():
         return mb_mod.CITIES, mb_mod.VOICES, mb_mod.SENDER_LABELS
     except ImportError:
         return _DEFAULT_CITIES, _DEFAULT_VOICES, _DEFAULT_SENDERS
+
+
+def _habit_specs() -> tuple[tuple[str, str], ...]:
+    try:
+        from .. import mailbox as mb_mod
+        specs = getattr(mb_mod, "HABIT_SPECS", None)
+        if specs:
+            return tuple((k, label) for k, label, _ in specs)
+    except ImportError:
+        pass
+    return _DEFAULT_HABIT_SPECS
 
 # Flash messages are chosen by key from this table, so a query string never reaches the page text.
 FLASH = {
@@ -91,6 +108,7 @@ FLASH = {
     "mail_sent": ("留言已发送，孩子说「听留言」时团团会读出来。", "ok"),
     "mail_deleted": ("留言已删除。", "ok"),
     "prefs_saved": ("天气城市与播报音色已保存。", "ok"),
+    "habits_saved": ("日常习惯温柔提醒已保存。", "ok"),
     "studio_created": ("定制绘本已生成并加入书架同步队列，设备联网后会自动下载。", "ok"),
 }
 ERRORS = {
@@ -123,6 +141,7 @@ ERRORS = {
     "MAIL_INVALID": "留言内容不能为空、不能超过 140 字，且不能包含电话、网址或不适宜儿童的内容。",
     "MAIL_NOT_FOUND": "找不到这条留言。",
     "PREFS_INVALID": "请选择有效的城市和播报音色。",
+    "HABITS_INVALID": "提醒时间格式无效，请留空关闭或使用 HH:MM（如 07:30）。",
     "STUDIO_UNAVAILABLE": "定制绘本功能暂不可用。",
     "STUDIO_TOPIC_INVALID": "主题或字段不合法（主题 2 至 60 字、主角 1 至 10 字、寓意最多 40 字，且不能包含网址、电话、控制字符或不适宜儿童的内容）。",
     "STUDIO_ACK_REQUIRED": "请先勾选确认框，确认主题适合孩子后再生成并推送。",
@@ -267,8 +286,14 @@ class Panel:
                     growth = m.get("growth")
                 except ValueError:
                     pass
+            days_rows = db.execute(
+                "SELECT day,feeds,greetings,books,games FROM daily_summaries "
+                "WHERE device_id=? ORDER BY day DESC LIMIT 7",
+                (device["device_id"],),
+            ).fetchall()
+            days = [dict(r) for r in reversed(days_rows)]
             db.commit()
-        return {"device": device, "state": state, "commands": items, "today": today, "growth": growth}
+        return {"device": device, "state": state, "commands": items, "today": today, "growth": growth, "days": days}
 
     def audit_rows(self, page_no: int) -> tuple[list[dict], bool]:
         with connect(self.database) as db:
@@ -408,6 +433,12 @@ def create_router(app, database) -> APIRouter:
         return {"weather_city": "上海", "weather_lat": 31.2304, "weather_lon": 121.4737,
                 "tts_voice": voices[0][0]}
 
+    def device_habits(request: Request, device_id: str) -> dict[str, str]:
+        mb = get_mailbox(request)
+        if mb is not None and hasattr(mb, "get_habits"):
+            return mb.get_habits(device_id)
+        return {k: "" for k, _ in _habit_specs()}
+
     # -- devices ---------------------------------------------------------
 
     @router.get("/devices")
@@ -512,14 +543,39 @@ def create_router(app, database) -> APIRouter:
             return service_error(error, "/parent/devices")
         csrf = panel.csrf(request)
         cities, voices, _ = _mailbox_constants()
+        hspecs = _habit_specs()
         body = render.profile_page(
             device, view, panel.tz(), csrf,
             prefs=device_prefs(request, device_id),
             cities=cities.keys(),
             voices=voices,
             unread_mail=unread_mail(request, device_id),
+            habits=device_habits(request, device_id),
+            habit_specs=hspecs,
         )
         return page(render.layout("宠物档案", body, active="devices", csrf=csrf, notice=panel.notice(request)))
+
+    @router.post("/devices/{device_id}/habits")
+    async def habits_update(device_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        _, fields = got
+        back = f"/parent/devices/{device_id}/profile"
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        if device["status"] != "active":
+            return error_page(409, ERRORS["DEVICE_NOT_ACTIVE"], back)
+        mb = get_mailbox(request)
+        if mb is None or not hasattr(mb, "set_habits"):
+            return error_page(503, ERRORS["MAILBOX_UNAVAILABLE"], back)
+        payload = {k: fields.get(k, "").strip() for k, _ in _habit_specs()}
+        try:
+            mb.set_habits(device_id, payload)
+        except ValueError:
+            return error_page(422, ERRORS["HABITS_INVALID"], back)
+        return redirect(back, flash="habits_saved")
 
     @router.post("/devices/{device_id}/prefs")
     async def prefs_update(device_id: str, request: Request):

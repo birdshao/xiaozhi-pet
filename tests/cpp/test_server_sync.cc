@@ -1075,6 +1075,73 @@ void TestApplyCommand() {
     assert(!ReceiptForOutcome(CommandOutcome::StorageError, &receipt));
 }
 
+void TestEnglishSyncSummaryExtendedFields() {
+    static char out[kSnapshotMaxBytes + 64];
+    const StateSnapshotInput base = InputFor(SnapshotCases()[1]);
+
+    // 1. Zero hanzi/poetry/stars are omitted for 100% backward compatibility.
+    EnglishSyncSummary legacy{};
+    legacy.present = true;
+    legacy.learned = 42;
+    legacy.mastered = 18;
+    legacy.total = 500;
+    legacy.units_done = 4;
+    legacy.review_due = 3;
+    legacy.review_word_count = 1;
+    std::snprintf(legacy.review_words[0], sizeof(legacy.review_words[0]), "apple");
+
+    const size_t n1 = EncodeStateSnapshot(base, out, sizeof(out), &legacy);
+    assert(n1 > 0 && n1 <= kSnapshotMaxBytes);
+    assert(std::strstr(out, "\"hanzi_learned\"") == nullptr);
+    assert(std::strstr(out, "\"poetry_learned\"") == nullptr);
+    assert(std::strstr(out, "\"stars\"") == nullptr);
+    {
+        JsonDoc doc;
+        assert(doc.Parse(out, n1));
+        const int eng = doc.Get(doc.Root(), "english");
+        assert(doc.Is(eng, JsonDoc::Type::Object));
+        uint64_t v = 0;
+        assert(doc.Uint(doc.Get(eng, "learned"), &v) && v == 42);
+        assert(doc.Get(eng, "hanzi_learned") < 0);
+        assert(doc.Get(eng, "poetry_learned") < 0);
+        assert(doc.Get(eng, "stars") < 0);
+    }
+
+    // 2. Non-zero hanzi_learned, poetry_learned, stars are emitted cleanly.
+    EnglishSyncSummary rich = legacy;
+    rich.hanzi_learned = 18;
+    rich.poetry_learned = 7;
+    rich.stars = 45;
+    const size_t n2 = EncodeStateSnapshot(base, out, sizeof(out), &rich);
+    assert(n2 > 0 && n2 <= kSnapshotMaxBytes);
+    {
+        JsonDoc doc;
+        assert(doc.Parse(out, n2));
+        const int eng = doc.Get(doc.Root(), "english");
+        uint64_t v = 0;
+        assert(doc.Uint(doc.Get(eng, "hanzi_learned"), &v) && v == 18);
+        assert(doc.Uint(doc.Get(eng, "poetry_learned"), &v) && v == 7);
+        assert(doc.Uint(doc.Get(eng, "stars"), &v) && v == 45);
+    }
+
+    // 3. Partial fields omit zero keys & oversized values clamp to schema ceilings.
+    EnglishSyncSummary clamped = legacy;
+    clamped.hanzi_learned = 9999;
+    clamped.poetry_learned = 0;
+    clamped.stars = 60000;
+    const size_t n3 = EncodeStateSnapshot(base, out, sizeof(out), &clamped);
+    assert(n3 > 0 && n3 <= kSnapshotMaxBytes);
+    {
+        JsonDoc doc;
+        assert(doc.Parse(out, n3));
+        const int eng = doc.Get(doc.Root(), "english");
+        uint64_t v = 0;
+        assert(doc.Uint(doc.Get(eng, "hanzi_learned"), &v) && v == 5000);
+        assert(doc.Get(eng, "poetry_learned") < 0);
+        assert(doc.Uint(doc.Get(eng, "stars"), &v) && v == 50000);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1104,6 +1171,7 @@ int main(int argc, char** argv) {
     TestUploadSchedule();
     TestRequests();
     TestApplyCommand();
+    TestEnglishSyncSummaryExtendedFields();
     std::cout << "PASS: server sync codecs, golden snapshots, replies, routing, pairing, "
                  "schedule, D5 requests, command applier\n";
     return 0;
