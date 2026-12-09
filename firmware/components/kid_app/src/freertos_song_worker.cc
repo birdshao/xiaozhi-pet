@@ -1,5 +1,6 @@
 #include "kid_app/freertos_song_worker.h"
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 
 #include <algorithm>
@@ -22,7 +23,11 @@ bool FreertosSongWorker::Start(const char* book_dir, StoryPcmHooks hooks, void* 
     context_ = context;
     queue_ = xQueueCreate(1, sizeof(Request));
     if (!queue_) return false;
-    if (xTaskCreate(&FreertosSongWorker::TaskEntry, "kid_song_pcm", kStackBytes, this, 2,
+    // Prefer PSRAM stack so opening songs/lullabies succeeds even when internal
+    // SRAM is tight (Run() only reads SDMMC files, runs RAM synth, and calls AudioService).
+    if (xTaskCreateWithCaps(&FreertosSongWorker::TaskEntry, "kid_song_pcm", kStackBytes, this, 2,
+                            &task_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+        xTaskCreate(&FreertosSongWorker::TaskEntry, "kid_song_pcm", kStackBytes, this, 2,
                     &task_) != pdPASS) {
         vQueueDelete(queue_);
         queue_ = nullptr;
@@ -155,7 +160,7 @@ void FreertosSongWorker::Run() {
         if (++next_token_ == 0) ++next_token_;
         const uint64_t token = next_token_;
         bool begun = false;
-        for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        for (unsigned attempt = 0; attempt < 250; ++attempt) {
             if (xQueueReceive(queue_, &queued, 0) == pdPASS) {
                 preloaded = true;
                 break;  // a newer command always wins
@@ -166,7 +171,13 @@ void FreertosSongWorker::Run() {
             }
             vTaskDelay(pdMS_TO_TICKS(10));
         }
-        if (!begun) continue;
+        if (!begun) {
+            ESP_LOGW(kTag, "SONG_BEGIN_FAILED page=%u builtin=%u",
+                     static_cast<unsigned>(request.page), static_cast<unsigned>(builtin_));
+            continue;
+        }
+        ESP_LOGI(kTag, "SONG_PLAY_START page=%u builtin=%u",
+                 static_cast<unsigned>(request.page), static_cast<unsigned>(builtin_));
         if (builtin_) {  // synthesised: same cancel / retry rules as a card page
             synth_token_ = token;
             bool stopped = false;

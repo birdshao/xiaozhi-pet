@@ -26,7 +26,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-import fitz  # PyMuPDF native fast SVG rasterizer
+try:
+    import fitz  # PyMuPDF native fast SVG rasterizer (optional when only PNG art is rendered)
+except ImportError:  # pragma: no cover
+    fitz = None  # type: ignore[assignment]
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -113,6 +116,8 @@ def _dilate_cross(mask: np.ndarray) -> np.ndarray:
 
 
 def _render_svg_to_gray(svg_bytes: bytes) -> np.ndarray:
+    if fitz is None:
+        raise RuntimeError("PyMuPDF (fitz) is required to rasterize OpenMoji SVGs")
     doc = fitz.open(stream=svg_bytes, filetype="svg")
     pix = doc[0].get_pixmap(matrix=fitz.Matrix(8, 8), alpha=False)
     arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
