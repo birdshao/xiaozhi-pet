@@ -65,6 +65,9 @@ public:
     // Before power-off: asks the network task for one last snapshot and
     // waits up to timeout_ms for it (returns at once when it cannot sync).
     bool FlushBeforePowerOff(uint32_t timeout_ms);
+    // Non-blocking hint (e.g. right after a voice session while unread mail is
+    // shown): wakes the next 1 s tick to run an immediate upload/poll pass.
+    void TriggerSyncNow();
     bool RejectRequest(uint64_t id);
 
 private:
@@ -161,6 +164,7 @@ private:
     bool stack_logged_ = false;
     std::atomic<bool> flush_requested_{false};
     std::atomic<bool> flush_done_{true};
+    std::atomic<bool> sync_now_{false};
     char pending_id_[kDeviceIdMax + 1]{};  // id of the pairing in progress
     char pending_token_[kTokenMax + 1]{};  // claimed, not yet stored
     uint8_t auth_failures_ = 0;
@@ -169,6 +173,8 @@ private:
     uint32_t next_confirm_ms_ = 0;
     uint32_t next_poll_ms_ = 0;
     uint32_t last_post_ms_ = 0;
+    uint32_t last_trigger_upload_ms_ = 0;
+    bool have_trigger_upload_ = false;
     bool was_online_ = false;
     uint64_t accepted_generation_ = 0;     // last generation the server took
     uint64_t seen_generation_ = 0;

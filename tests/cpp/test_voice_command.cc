@@ -30,7 +30,8 @@ int main() {
     assert(ParseVoiceCommand("PAGE_NEXT") == VoiceCommand::PageNext);
     assert(ParseVoiceCommand("OPEN_READER") == VoiceCommand::OpenReader);
     for (const char* bad : {"", "sleep_request", "page_prev", "PET_FEED ", "GO_HOME\n", "open_game",
-                            "open_english", "OPEN_ENGLISH ", "START_BRUSH ", "SLEEP_REQUEST ",
+                            "open_english", "OPEN_ENGLISH ", "open_hanzi", "OPEN_HANZI ",
+                            "open_poetry", "OPEN_POETRY ", "START_BRUSH ", "SLEEP_REQUEST ",
                             "rm -rf", "TELL_TIME\n", "PET_GROOMX"})
         assert(ParseVoiceCommand(bad) == VoiceCommand::Unknown);
     assert(ParseVoiceCommand(nullptr) == VoiceCommand::Unknown);
@@ -201,8 +202,9 @@ int main() {
         }
     }
 
-    // V6-02 rest: the server's PAGE_PREV, PET_FEED, PET_GROOM, GO_HOME and V11 OPEN_ENGLISH.
-    for (const char* n : {"PAGE_PREV", "PET_FEED", "PET_GROOM", "GO_HOME", "OPEN_ENGLISH"})
+    // V6-02 rest: the server's PAGE_PREV, PET_FEED, PET_GROOM, GO_HOME and V11/V17 flashcard decks.
+    for (const char* n : {"PAGE_PREV", "PET_FEED", "PET_GROOM", "GO_HOME", "OPEN_ENGLISH",
+                          "OPEN_HANZI", "OPEN_POETRY"})
         assert(std::strcmp(VoiceCommandName(ParseVoiceCommand(n)), n) == 0);
     {
         auto home = Ctx(VoiceScene::Home);
@@ -210,7 +212,8 @@ int main() {
         night.quiet_hours = true;
         auto low = home;
         low.low_battery = true;
-        for (const char* n : {"PAGE_PREV", "PET_FEED", "PET_GROOM", "GO_HOME", "OPEN_ENGLISH"}) {
+        for (const char* n : {"PAGE_PREV", "PET_FEED", "PET_GROOM", "GO_HOME", "OPEN_ENGLISH",
+                              "OPEN_HANZI", "OPEN_POETRY"}) {
             assert(Is(Run(n, Ctx(VoiceScene::Off)), VoiceAction::None, VoiceHint::None, "off"));
             assert(Is(Run(n, Ctx(VoiceScene::Parent)), VoiceAction::None, VoiceHint::None, "parent"));
             assert(Is(Run(n, Ctx(VoiceScene::Sleeping)), VoiceAction::None, VoiceHint::None,
@@ -244,7 +247,9 @@ int main() {
             VoiceProposal want;
         } care[] = {{"PET_FEED", VoiceProposal::CareFeed},
                     {"PET_GROOM", VoiceProposal::Groom},
-                    {"OPEN_ENGLISH", VoiceProposal::OpenEnglish}};
+                    {"OPEN_ENGLISH", VoiceProposal::OpenEnglish},
+                    {"OPEN_HANZI", VoiceProposal::OpenHanzi},
+                    {"OPEN_POETRY", VoiceProposal::OpenPoetry}};
         for (const auto& row : care) {
             auto d = Run(row.name, home);
             assert(Is(d, VoiceAction::None, VoiceHint::None, "done") && d.proposal == row.want);
@@ -264,7 +269,7 @@ int main() {
         auto chat = home;
         chat.chat_active = true;
         for (const char* n : {"OPEN_GAME", "PLAY_SONG", "START_BRUSH", "START_WASH", "PET_FEED",
-                              "PET_GROOM", "OPEN_ENGLISH"}) {
+                              "PET_GROOM", "OPEN_ENGLISH", "OPEN_HANZI", "OPEN_POETRY"}) {
             const auto now = Run(n, home);
             const auto later = Run(n, chat);
             assert(later.after_chat && std::strcmp(later.result, "deferred") == 0);
@@ -290,7 +295,7 @@ int main() {
         const char* allowed[] = {"SLEEP_REQUEST", "PAGE_NEXT", "PAGE_PREV", "OPEN_READER",
                                  "OPEN_GAME",     "PET_FEED",  "PET_GROOM", "GO_HOME",
                                  "ASK_NEEDS",     "PLAY_SONG", "TELL_JOKE", "START_BRUSH",
-                                 "START_WASH",    "OPEN_ENGLISH"};
+                                 "START_WASH",    "OPEN_ENGLISH", "OPEN_HANZI", "OPEN_POETRY"};
         for (const char* n : allowed) {
             assert(IsVoiceRequestAction(n));
             assert(ParseVoiceCommand(n) != VoiceCommand::Unknown);
@@ -397,9 +402,12 @@ int main() {
                             VoiceProposal::PlaySong, VoiceProposal::TellJoke,
                             VoiceProposal::StartBrush, VoiceProposal::StartWash,
                             VoiceProposal::CareFeed, VoiceProposal::Groom,
-                            VoiceProposal::OpenEnglish})
+                            VoiceProposal::OpenEnglish, VoiceProposal::OpenHanzi,
+                            VoiceProposal::OpenPoetry})
         assert(*VoiceProposalName(p));
     assert(std::strcmp(VoiceProposalName(VoiceProposal::OpenEnglish), "open_english") == 0);
+    assert(std::strcmp(VoiceProposalName(VoiceProposal::OpenHanzi), "open_hanzi") == 0);
+    assert(std::strcmp(VoiceProposalName(VoiceProposal::OpenPoetry), "open_poetry") == 0);
     assert(std::strcmp(VoiceCommandName(VoiceCommand::Unknown), "UNKNOWN") == 0);
 
     std::cout << "voice command tests passed\n";

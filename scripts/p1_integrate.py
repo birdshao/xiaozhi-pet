@@ -1716,6 +1716,12 @@ BOARD_WORKER = r'''
             case kid_app::VoiceProposal::OpenEnglish:
                 StartEnglishCards(kid_app::GameChoice::EngAnimals);
                 break;
+            case kid_app::VoiceProposal::OpenHanzi:
+                StartEnglishCardsWithPrefix("hanzi");
+                break;
+            case kid_app::VoiceProposal::OpenPoetry:
+                StartEnglishCardsWithPrefix("poetry");
+                break;
             case kid_app::VoiceProposal::PlaySong:
                 StartSound(SoundKind::Songs);  // quiet hours: lullabies only, quietly
                 break;
@@ -1792,6 +1798,7 @@ BOARD_WORKER = r'''
     // comes back by itself. The tracker settles fast XiaoZhi flips and keeps
     // faces >= 1.5 s apart (one partial each, never a refresh storm).
     kid_app::VoiceFaceTracker voice_tracker_;   // pet_input task only
+    kid_app::VoiceLink last_voice_link_ = kid_app::VoiceLink::Off;
     std::atomic<uint8_t> voice_face_{0};        // kid_app::VoiceFace shown
     // Self-test "voice" step: forced phase (0 = XiaoZhi's real state) and
     // extra recognised sentences for "think".
@@ -1825,6 +1832,18 @@ BOARD_WORKER = r'''
                                                           : kid_app::VoiceLink::Listening;
         const bool pet = pet_mode_.load();
         if (!pet || sleep_active_.load()) link = kid_app::VoiceLink::Off;
+        const bool was_voice_active = (last_voice_link_ == kid_app::VoiceLink::Listening ||
+                                       last_voice_link_ == kid_app::VoiceLink::Speaking);
+        last_voice_link_ = link;
+        if (was_voice_active && link == kid_app::VoiceLink::Off && pet && !sleep_active_.load() &&
+            forced == kid_app::VoiceFace::None) {
+            const uint8_t unread = home_unread_mail_.load();
+            if (unread > 0) {
+                server_sync_.TriggerSyncNow();
+                ESP_LOGI(TAG, "PET_MAILBOX_SYNC_TRIGGER unread=%u",
+                         static_cast<unsigned>(unread));
+            }
+        }
         // pet_input starts in InitializeButtons(), before the EPD display
         // exists; Pet mode (and so display_) only comes later.
         const uint32_t heard = (pet ? display_->UserUtterances() : 0) + selftest_heard_.load();
@@ -7610,7 +7629,11 @@ BOARD_WORKER = r'''
         }
     }
 
-    void StartEnglishCards(kid_app::GameChoice chosen) {
+    void StartEnglishCardsWithPrefix(const char* slug_prefix) {
+        StartEnglishCards(kid_app::GameChoice::EngAnimals, slug_prefix);
+    }
+
+    void StartEnglishCards(kid_app::GameChoice chosen, const char* slug_prefix = nullptr) {
         english_choice_ = chosen;
         StopEnglishFollowCapture(/*free_buf=*/false);
         StopRhythmSoundAudio();
@@ -7643,8 +7666,14 @@ BOARD_WORKER = r'''
             english_cards_.SetFollowReadAllowed(
                 eng_follow_buf_ != nullptr && MicEnabledNow() &&
                 !quiet_hours_.load() && !battery_.LowPower());
-            started = english_cards_.StartShelf(sd_ready ? "/sdcard/english" : nullptr,
-                                                &english_progress_, seed, NowMs(), &out);
+            const char* eng_dir = sd_ready ? "/sdcard/english" : nullptr;
+            if (slug_prefix && slug_prefix[0]) {
+                started = english_cards_.StartWithSlugPrefix(eng_dir, &english_progress_,
+                                                             slug_prefix, seed, NowMs(), &out);
+            } else {
+                started = english_cards_.StartShelf(eng_dir, &english_progress_, seed, NowMs(),
+                                                    &out);
+            }
         }
         if (!started) {
             StopEnglishFollowCapture(/*free_buf=*/true);

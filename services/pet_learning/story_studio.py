@@ -13,11 +13,14 @@ assigns it to the target device via ``Distribution`` (which triggers
 from __future__ import annotations
 
 from array import array
+import asyncio
 from functools import lru_cache
 import json
 import math
+import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -43,6 +46,8 @@ PROTAGONIST_MIN_LEN = 1
 PROTAGONIST_MAX_LEN = 10
 MORAL_MAX_LEN = 40
 DEFAULT_PROTAGONIST = "团团"
+DEFAULT_TTS_VOICE = "zh-CN-XiaoyiNeural"
+EDGE_TTS_TARGET_PEAK = 0.88
 
 _INJECTION_RE = re.compile(
     r"(?i)(?:"
@@ -81,15 +86,17 @@ _PAGE_CHORDS: tuple[tuple[float, float, float], ...] = (
 )
 
 _CJK_FONT_CANDIDATES: tuple[str, ...] = (
-    "C:/Windows/Fonts/msyh.ttc",
-    "C:/Windows/Fonts/msyhbd.ttc",
-    "C:/Windows/Fonts/simhei.ttf",
-    "C:/Windows/Fonts/simsun.ttc",
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
     "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "C:/Windows/Fonts/msyhbd.ttc",
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/simsun.ttc",
     "/System/Library/Fonts/PingFang.ttc",
     "/System/Library/Fonts/STHeiti Light.ttc",
 )
@@ -309,6 +316,126 @@ def _draft_story(
 
 # ----------------------------------------------------------- audio synthesis
 
+def _offline_tts_forced() -> bool:
+    return os.environ.get("KID_PET_STUDIO_OFFLINE_TTS", "").strip().lower() in ("1", "true", "yes")
+
+
+def synthesize_edge_tts_pcm(
+    text: str,
+    voice: str = DEFAULT_TTS_VOICE,
+    *,
+    timeout_s: float = 12.0,
+) -> bytes | None:
+    """Synthesize Mandarin narration via EdgeTTS -> 24 kHz mono PCM16 bytes.
+
+    Returns ``None`` cleanly when offline mode is requested, optional libraries
+    (``edge_tts`` / ``miniaudio``) are not installed, or any network/timeout/
+    decode error occurs so the studio can fall back to the built-in chime.
+    """
+    if _offline_tts_forced():
+        return None
+    if not isinstance(text, str):
+        return None
+    clean_text = text.strip()
+    if not clean_text:
+        return None
+    selected_voice = voice.strip() if isinstance(voice, str) and voice.strip() else DEFAULT_TTS_VOICE
+
+    try:
+        import edge_tts  # type: ignore[import-not-found]
+        import miniaudio  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    effective_timeout = max(0.05, float(timeout_s))
+    result_box: dict[str, bytes | None] = {"mp3": None}
+
+    async def _collect_mp3() -> bytes:
+        comm = edge_tts.Communicate(clean_text, selected_voice)
+        buf = bytearray()
+        async for chunk in comm.stream():
+            if isinstance(chunk, dict) and chunk.get("type") == "audio":
+                data = chunk.get("data")
+                if data:
+                    buf.extend(data)
+        return bytes(buf)
+
+    def _worker() -> None:
+        async def _run_bounded() -> bytes:
+            return await asyncio.wait_for(_collect_mp3(), timeout=effective_timeout)
+
+        try:
+            result_box["mp3"] = asyncio.run(_run_bounded())
+        except Exception:
+            result_box["mp3"] = None
+
+    thread = threading.Thread(target=_worker, daemon=True)
+    thread.start()
+    thread.join(timeout=effective_timeout + 1.0)
+    if thread.is_alive():
+        return None
+
+    mp3_bytes = result_box.get("mp3")
+    if not mp3_bytes:
+        return None
+
+    try:
+        decoded = miniaudio.decode(
+            mp3_bytes,
+            output_format=miniaudio.SampleFormat.SIGNED16,
+            nchannels=1,
+            sample_rate=kpb2.SAMPLE_RATE,
+        )
+        raw_samples = getattr(decoded, "samples", None)
+        if raw_samples is None:
+            return None
+        if isinstance(raw_samples, array) and raw_samples.typecode == "h":
+            samples = array("h", raw_samples)
+        elif isinstance(raw_samples, (bytes, bytearray, memoryview)):
+            raw_b = bytes(raw_samples)
+            if len(raw_b) % 2 != 0:
+                raw_b = raw_b[:-1]
+            samples = array("h")
+            samples.frombytes(raw_b)
+            if sys.byteorder != "little":
+                samples.byteswap()
+        else:
+            samples = array("h", raw_samples)
+
+        max_samples = kpb2.MAX_PAGE_PCM // 2
+        if len(samples) > max_samples:
+            samples = samples[:max_samples]
+        if not samples:
+            return None
+
+        # Gentle peak normalization to target 0.88 full-scale
+        peak = max(abs(min(samples)), abs(max(samples)))
+        if peak > 0:
+            target = 32767.0 * EDGE_TTS_TARGET_PEAK
+            scale = target / float(peak)
+            if abs(scale - 1.0) > 0.005:
+                for i, s in enumerate(samples):
+                    v = int(round(s * scale))
+                    if v > 32767:
+                        v = 32767
+                    elif v < -32768:
+                        v = -32768
+                    samples[i] = v
+
+        if sys.byteorder != "little":
+            samples.byteswap()
+        pcm = samples.tobytes()
+        if len(pcm) > kpb2.MAX_PAGE_PCM:
+            pcm = pcm[:kpb2.MAX_PAGE_PCM]
+        if len(pcm) % 2 != 0:
+            pcm = pcm[:-1]
+        if len(pcm) < 2:
+            return None
+        return pcm
+    except Exception:
+        return None
+
+
 @lru_cache(maxsize=8)
 def _default_page_chime(page_index: int) -> bytes:
     """Pure-Python gentle pentatonic music-box chime (~1.0 s, 24 kHz mono PCM16)."""
@@ -363,6 +490,11 @@ def _default_page_chime(page_index: int) -> bytes:
     return out.tobytes()
 
 
+def _render_page_chime_pcm(page_num: int) -> bytes:
+    """Return 24 kHz mono PCM16 fallback music-box chime for 1-based ``page_num``."""
+    return _default_page_chime(max(0, int(page_num) - 1))
+
+
 # ----------------------------------------------------------- illustration rendering
 
 def _find_cjk_font_path() -> str | None:
@@ -384,130 +516,729 @@ def _wrap_text(text: str, max_chars_per_line: int, max_lines: int = 3) -> list[s
     return lines
 
 
+def _wrap_text_measured(
+    draw: Any,
+    text: str,
+    font: Any,
+    max_width: int,
+    max_lines: int = 3,
+) -> tuple[list[str], bool]:
+    """Wrap ``text`` by pixel width for ``font``; return ``(lines, truncated)``."""
+    clean = text.strip()
+    if not clean:
+        return [], False
+    lines: list[str] = []
+    current = ""
+    idx = 0
+    n = len(clean)
+    while idx < n and len(lines) < max_lines:
+        ch = clean[idx]
+        candidate = current + ch
+        if draw.textlength(candidate, font=font) <= max_width or not current:
+            current = candidate
+            idx += 1
+        else:
+            lines.append(current)
+            current = ""
+    if current and len(lines) < max_lines:
+        lines.append(current)
+    truncated = idx < n
+    return lines, truncated
+
+
+def _draw_star(
+    draw: Any,
+    cx: int,
+    cy: int,
+    r_outer: int,
+    r_inner: int,
+    *,
+    fill: int = 170,
+    outline: int = 0,
+) -> None:
+    pts = []
+    for k in range(10):
+        ang = math.radians(-90 + k * 36)
+        rad = r_outer if k % 2 == 0 else r_inner
+        pts.append((cx + int(round(rad * math.cos(ang))), cy + int(round(rad * math.sin(ang)))))
+    draw.polygon(pts, fill=fill, outline=outline)
+
+
+def _draw_sparkle(draw: Any, cx: int, cy: int, size: int, *, fill: int = 0) -> None:
+    inner = max(2, size // 3)
+    pts = [
+        (cx, cy - size),
+        (cx + inner, cy - inner),
+        (cx + size, cy),
+        (cx + inner, cy + inner),
+        (cx, cy + size),
+        (cx - inner, cy + inner),
+        (cx - size, cy),
+        (cx - inner, cy - inner),
+    ]
+    draw.polygon(pts, fill=fill)
+
+
+def _draw_cloud(
+    draw: Any,
+    cx: int,
+    cy: int,
+    *,
+    scale: float = 1.0,
+    fill: int = 255,
+    outline: int = 85,
+    smiling: bool = False,
+) -> None:
+    s = scale
+    puffs = (
+        (-36, 4, 24),
+        (-14, -12, 28),
+        (16, -8, 26),
+        (36, 6, 22),
+    )
+    for dx, dy, r in puffs:
+        px, py, pr = cx + int(dx * s), cy + int(dy * s), int(r * s)
+        draw.ellipse((px - pr, py - pr, px + pr, py + pr), fill=fill, outline=outline, width=2)
+    draw.rectangle(
+        (cx - int(36 * s), cy + int(4 * s), cx + int(36 * s), cy + int(26 * s)),
+        fill=fill,
+    )
+    # Re-fill interior cleanly to hide internal circle seams
+    for dx, dy, r in puffs:
+        px, py, pr = cx + int(dx * s), cy + int(dy * s), max(2, int(r * s) - 2)
+        draw.ellipse((px - pr, py - pr, px + pr, py + pr), fill=fill)
+    draw.line(
+        (cx - int(38 * s), cy + int(26 * s), cx + int(38 * s), cy + int(26 * s)),
+        fill=outline,
+        width=2,
+    )
+    if smiling:
+        # Friendly little cloud face
+        ey = cy + int(2 * s)
+        er = max(3, int(4 * s))
+        draw.ellipse((cx - int(14 * s) - er, ey - er, cx - int(14 * s) + er, ey + er), fill=0)
+        draw.ellipse((cx + int(14 * s) - er, ey - er, cx + int(14 * s) + er, ey + er), fill=0)
+        draw.ellipse((cx - int(24 * s), ey + int(4 * s), cx - int(14 * s), ey + int(11 * s)), fill=170)
+        draw.ellipse((cx + int(14 * s), ey + int(4 * s), cx + int(24 * s), ey + int(11 * s)), fill=170)
+        draw.arc(
+            (cx - int(10 * s), ey + int(3 * s), cx + int(10 * s), ey + int(16 * s)),
+            10,
+            170,
+            fill=0,
+            width=2,
+        )
+
+
+def _draw_flower(draw: Any, cx: int, cy: int, *, r: int = 8, stem_h: int = 24) -> None:
+    draw.line((cx, cy + r, cx, cy + r + stem_h), fill=85, width=2)
+    draw.ellipse((cx - 10, cy + r + stem_h // 2 - 3, cx, cy + r + stem_h // 2 + 4), fill=170, outline=0, width=1)
+    draw.ellipse((cx, cy + r + stem_h // 2 - 5, cx + 10, cy + r + stem_h // 2 + 2), fill=170, outline=0, width=1)
+    for k in range(5):
+        ang = math.radians(k * 72 - 90)
+        px = cx + int(round((r + 2) * math.cos(ang)))
+        py = cy + int(round((r + 2) * math.sin(ang)))
+        pr = max(4, r // 2 + 2)
+        draw.ellipse((px - pr, py - pr, px + pr, py + pr), fill=255, outline=0, width=2)
+    draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=85, outline=0, width=1)
+
+
+def _draw_tree(draw: Any, tx: int, ground_y: int, *, scale: float = 1.0) -> None:
+    s = scale
+    tw = int(11 * s)
+    th = int(62 * s)
+    draw.rectangle((tx - tw, ground_y - th, tx + tw, ground_y), fill=85, outline=0, width=2)
+    cy = ground_y - th - int(14 * s)
+    blobs = (
+        (-28, 6, 30),
+        (28, 6, 30),
+        (0, -18, 36),
+        (-16, -8, 28),
+        (16, -8, 28),
+    )
+    for dx, dy, r in blobs:
+        px, py, pr = tx + int(dx * s), cy + int(dy * s), int(r * s)
+        draw.ellipse((px - pr, py - pr, px + pr, py + pr), fill=170, outline=0, width=3)
+    for dx, dy, r in blobs:
+        px, py, pr = tx + int(dx * s), cy + int(dy * s), max(4, int(r * s) - 3)
+        draw.ellipse((px - pr, py - pr, px + pr, py + pr), fill=170)
+    # Soft sunlit crown highlight
+    draw.arc(
+        (tx - int(22 * s), cy - int(42 * s), tx + int(16 * s), cy - int(4 * s)),
+        200,
+        320,
+        fill=255,
+        width=3,
+    )
+
+
+def _draw_tuantuan(
+    draw: Any,
+    cx: int,
+    cy: int,
+    *,
+    scale: float = 1.0,
+    pose: str = "wave",
+    dark_bg: bool = False,
+) -> None:
+    """Draw charming storybook TuanTuan cat centered around ``(cx, cy)``."""
+    s = scale
+    head_r = int(46 * s)
+    head_cy = cy - int(22 * s)
+    body_w = int(38 * s)
+    body_h = int(42 * s)
+    body_cy = cy + int(34 * s)
+
+    # Optional backpack peeking behind shoulders (Page 2)
+    if pose == "backpack":
+        draw.rounded_rectangle(
+            (cx - int(54 * s), body_cy - int(28 * s), cx + int(18 * s), body_cy + int(22 * s)),
+            radius=int(12 * s),
+            fill=85,
+            outline=0,
+            width=3,
+        )
+        draw.rounded_rectangle(
+            (cx - int(48 * s), body_cy - int(8 * s), cx - int(18 * s), body_cy + int(14 * s)),
+            radius=int(6 * s),
+            fill=170,
+            outline=0,
+            width=2,
+        )
+
+    # Cute curled tail behind body
+    if pose != "sleepy":
+        draw.arc(
+            (cx + int(24 * s), body_cy - int(16 * s), cx + int(76 * s), body_cy + int(30 * s)),
+            230,
+            80,
+            fill=0,
+            width=max(4, int(7 * s)),
+        )
+        draw.arc(
+            (cx + int(26 * s), body_cy - int(14 * s), cx + int(74 * s), body_cy + int(28 * s)),
+            235,
+            75,
+            fill=170,
+            width=max(2, int(3 * s)),
+        )
+
+    # Rounded plump body (tucked snugly on Page 6 sleepy pose)
+    if pose == "sleepy":
+        draw.ellipse(
+            (cx - int(44 * s), body_cy - int(20 * s), cx + int(44 * s), body_cy + int(28 * s)),
+            fill=255,
+            outline=0,
+            width=3,
+        )
+    else:
+        draw.ellipse(
+            (cx - body_w, body_cy - body_h // 2 - int(10 * s), cx + body_w, body_cy + body_h),
+            fill=255,
+            outline=0,
+            width=3,
+        )
+        # Soft light-gray tummy patch
+        draw.ellipse(
+            (cx - int(20 * s), body_cy - int(4 * s), cx + int(20 * s), body_cy + int(28 * s)),
+            fill=170,
+        )
+        # Little feet
+        draw.ellipse((cx - int(30 * s), body_cy + int(26 * s), cx - int(8 * s), body_cy + int(42 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx + int(8 * s), body_cy + int(26 * s), cx + int(30 * s), body_cy + int(42 * s)), fill=255, outline=0, width=3)
+
+    # Backpack shoulder straps across chest
+    if pose == "backpack":
+        draw.line((cx - int(22 * s), body_cy - int(18 * s), cx - int(16 * s), body_cy + int(20 * s)), fill=85, width=5)
+        draw.line((cx + int(22 * s), body_cy - int(18 * s), cx + int(16 * s), body_cy + int(20 * s)), fill=85, width=5)
+
+    # Expressive paws by pose
+    if pose == "wave":
+        # Left paw down, right paw raised waving
+        draw.ellipse((cx - int(48 * s), body_cy - int(2 * s), cx - int(24 * s), body_cy + int(18 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx + int(32 * s), body_cy - int(34 * s), cx + int(56 * s), body_cy - int(10 * s)), fill=255, outline=0, width=3)
+        # Wave motion arcs
+        draw.arc((cx + int(50 * s), body_cy - int(44 * s), cx + int(72 * s), body_cy - int(14 * s)), 300, 50, fill=0, width=2)
+        draw.arc((cx + int(58 * s), body_cy - int(48 * s), cx + int(82 * s), body_cy - int(10 * s)), 305, 45, fill=85, width=2)
+    elif pose == "cheer":
+        # Both paws raised joyfully
+        draw.ellipse((cx - int(58 * s), body_cy - int(38 * s), cx - int(32 * s), body_cy - int(12 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx + int(32 * s), body_cy - int(38 * s), cx + int(58 * s), body_cy - int(12 * s)), fill=255, outline=0, width=3)
+        for sx, sy in ((cx - int(66 * s), body_cy - int(46 * s)), (cx + int(66 * s), body_cy - int(46 * s))):
+            _draw_sparkle(draw, sx, sy, int(9 * s), fill=0)
+    elif pose == "curious":
+        # Left paw resting, right paw near chin thinking
+        draw.ellipse((cx - int(46 * s), body_cy + int(2 * s), cx - int(22 * s), body_cy + int(22 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx + int(14 * s), head_cy + int(28 * s), cx + int(36 * s), head_cy + int(48 * s)), fill=255, outline=0, width=3)
+    elif pose == "nod":
+        # Paws clasped warmly together
+        draw.ellipse((cx - int(22 * s), body_cy - int(4 * s), cx + int(2 * s), body_cy + int(16 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx - int(2 * s), body_cy - int(4 * s), cx + int(22 * s), body_cy + int(16 * s)), fill=255, outline=0, width=3)
+    elif pose == "sleepy":
+        # Paws tucked gently on pillow edge
+        draw.ellipse((cx - int(34 * s), body_cy + int(4 * s), cx - int(12 * s), body_cy + int(22 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx + int(12 * s), body_cy + int(4 * s), cx + int(34 * s), body_cy + int(22 * s)), fill=255, outline=0, width=3)
+    else:
+        draw.ellipse((cx - int(46 * s), body_cy - int(2 * s), cx - int(24 * s), body_cy + int(18 * s)), fill=255, outline=0, width=3)
+        draw.ellipse((cx + int(24 * s), body_cy - int(2 * s), cx + int(46 * s), body_cy + int(18 * s)), fill=255, outline=0, width=3)
+
+    # Cat ears with inner ear triangles
+    left_ear = [
+        (cx - int(42 * s), head_cy - int(18 * s)),
+        (cx - int(34 * s), head_cy - int(66 * s)),
+        (cx - int(8 * s), head_cy - int(40 * s)),
+    ]
+    right_ear = [
+        (cx + int(42 * s), head_cy - int(18 * s)),
+        (cx + int(34 * s), head_cy - int(66 * s)),
+        (cx + int(8 * s), head_cy - int(40 * s)),
+    ]
+    draw.polygon(left_ear, fill=255, outline=0)
+    draw.polygon(right_ear, fill=255, outline=0)
+    draw.line(left_ear + [left_ear[0]], fill=0, width=3)
+    draw.line(right_ear + [right_ear[0]], fill=0, width=3)
+    draw.polygon(
+        [
+            (cx - int(34 * s), head_cy - int(24 * s)),
+            (cx - int(31 * s), head_cy - int(52 * s)),
+            (cx - int(15 * s), head_cy - int(38 * s)),
+        ],
+        fill=170,
+    )
+    draw.polygon(
+        [
+            (cx + int(34 * s), head_cy - int(24 * s)),
+            (cx + int(31 * s), head_cy - int(52 * s)),
+            (cx + int(15 * s), head_cy - int(38 * s)),
+        ],
+        fill=170,
+    )
+
+    # Head circle
+    draw.ellipse(
+        (cx - head_r, head_cy - head_r, cx + head_r, head_cy + head_r),
+        fill=255,
+        outline=0,
+        width=4,
+    )
+    # Subtle forehead tabby stripes
+    for dx in (-10, 0, 10):
+        draw.line(
+            (cx + int(dx * s), head_cy - head_r + 3, cx + int(dx * s), head_cy - head_r + int(14 * s)),
+            fill=85,
+            width=3,
+        )
+
+    # Cheek blushes
+    draw.ellipse((cx - int(34 * s), head_cy + int(4 * s), cx - int(19 * s), head_cy + int(13 * s)), fill=170)
+    draw.ellipse((cx + int(19 * s), head_cy + int(4 * s), cx + int(34 * s), head_cy + int(13 * s)), fill=170)
+
+    # Eyes by pose
+    if pose == "sleepy":
+        draw.arc((cx - int(28 * s), head_cy - int(12 * s), cx - int(8 * s), head_cy + int(4 * s)), 10, 170, fill=0, width=3)
+        draw.arc((cx + int(8 * s), head_cy - int(12 * s), cx + int(28 * s), head_cy + int(4 * s)), 10, 170, fill=0, width=3)
+    elif pose in ("nod", "cheer"):
+        # Happy smiling inverted-arc eyes
+        draw.arc((cx - int(28 * s), head_cy - int(16 * s), cx - int(8 * s), head_cy + int(2 * s)), 190, 350, fill=0, width=3)
+        draw.arc((cx + int(8 * s), head_cy - int(16 * s), cx + int(28 * s), head_cy + int(2 * s)), 190, 350, fill=0, width=3)
+    else:
+        look_dx = int(3 * s) if pose == "curious" else 0
+        look_dy = -int(2 * s) if pose == "curious" else 0
+        for ex in (cx - int(18 * s), cx + int(18 * s)):
+            draw.ellipse((ex - int(7 * s), head_cy - int(14 * s), ex + int(7 * s), head_cy), fill=0)
+            draw.ellipse(
+                (
+                    ex - int(3 * s) + look_dx,
+                    head_cy - int(12 * s) + look_dy,
+                    ex + int(2 * s) + look_dx,
+                    head_cy - int(7 * s) + look_dy,
+                ),
+                fill=255,
+            )
+
+    # Nose and mouth
+    draw.polygon(
+        [
+            (cx - int(5 * s), head_cy + int(3 * s)),
+            (cx + int(5 * s), head_cy + int(3 * s)),
+            (cx, head_cy + int(9 * s)),
+        ],
+        fill=0,
+    )
+    if pose == "cheer":
+        draw.pieslice(
+            (cx - int(12 * s), head_cy + int(6 * s), cx + int(12 * s), head_cy + int(24 * s)),
+            0,
+            180,
+            fill=85,
+            outline=0,
+            width=2,
+        )
+    elif pose == "curious":
+        draw.ellipse((cx - int(4 * s), head_cy + int(11 * s), cx + int(4 * s), head_cy + int(19 * s)), fill=170, outline=0, width=2)
+    else:
+        draw.arc((cx - int(13 * s), head_cy + int(5 * s), cx, head_cy + int(17 * s)), 0, 180, fill=0, width=3)
+        draw.arc((cx, head_cy + int(5 * s), cx + int(13 * s), head_cy + int(17 * s)), 0, 180, fill=0, width=3)
+
+    # Whiskers
+    whisker_col = 255 if dark_bg else 85
+    for dy in (-3, 7):
+        draw.line((cx - int(60 * s), head_cy + int(dy * s), cx - int(36 * s), head_cy + int((dy + 2) * s)), fill=whisker_col, width=2)
+        draw.line((cx + int(36 * s), head_cy + int((dy + 2) * s), cx + int(60 * s), head_cy + int(dy * s)), fill=whisker_col, width=2)
+
+
+def _draw_scene_morning(draw: Any, w: int, h: int) -> None:
+    """Page 1 (清晨出发): sunlit window frame, rising sun with rays, fluffy clouds, waving TuanTuan."""
+    # Cozy room wall and sunlit floor
+    draw.rectangle((0, 0, w, h), fill=255)
+    draw.rectangle((0, 214, w, h), fill=170)
+    draw.line((0, 214, w, 214), fill=0, width=2)
+    for fx in range(80, w, 120):
+        draw.line((fx, 214, fx - 34, h), fill=85, width=2)
+
+    # Diagonal morning sunbeam across wall and floor
+    draw.polygon([(205, 178), (330, 272), (170, 272), (62, 178)], fill=255)
+    draw.line((62, 178, 170, 272), fill=170, width=2)
+    draw.line((205, 178, 330, 272), fill=170, width=2)
+
+    # Sunlit window frame on the left
+    wx0, wy0, wx1, wy1 = 46, 22, 218, 176
+    draw.rounded_rectangle((wx0, wy0, wx1, wy1), radius=8, fill=255, outline=0, width=4)
+    # Soft sky top inside window
+    draw.rectangle((wx0 + 4, wy0 + 4, wx1 - 4, wy0 + 54), fill=170)
+    # Window panes
+    wmx, wmy = (wx0 + wx1) // 2, (wy0 + wy1) // 2
+    draw.line((wmx, wy0, wmx, wy1), fill=0, width=3)
+    draw.line((wx0, wmy, wx1, wmy), fill=0, width=3)
+    # Tied storybook curtains on window sides
+    draw.polygon([(wx0 + 2, wy0 + 2), (wx0 + 38, wy0 + 2), (wx0 + 20, wmy), (wx0 + 34, wy1 - 2), (wx0 + 2, wy1 - 2)], fill=170, outline=85)
+    draw.polygon([(wx1 - 2, wy0 + 2), (wx1 - 38, wy0 + 2), (wx1 - 20, wmy), (wx1 - 34, wy1 - 2), (wx1 - 2, wy1 - 2)], fill=170, outline=85)
+    # Window sill
+    draw.rounded_rectangle((wx0 - 12, wy1 - 4, wx1 + 12, wy1 + 10), radius=4, fill=85, outline=0, width=2)
+
+    # Rising sun with alternating rays on right sky
+    sx, sy, sr = 616, 78, 34
+    draw.ellipse((sx - sr - 10, sy - sr - 10, sx + sr + 10, sy + sr + 10), fill=170)
+    draw.ellipse((sx - sr, sy - sr, sx + sr, sy + sr), fill=255, outline=0, width=3)
+    for idx in range(12):
+        rad = math.radians(idx * 30)
+        r_in = sr + 12
+        r_out = sr + (32 if idx % 2 == 0 else 22)
+        draw.line(
+            (sx + int(r_in * math.cos(rad)), sy + int(r_in * math.sin(rad)),
+             sx + int(r_out * math.cos(rad)), sy + int(r_out * math.sin(rad))),
+            fill=0 if idx % 2 == 0 else 85,
+            width=3 if idx % 2 == 0 else 2,
+        )
+
+    # Fluffy morning clouds
+    _draw_cloud(draw, 336, 56, scale=0.82, fill=255, outline=85)
+    _draw_cloud(draw, 514, 134, scale=0.72, fill=255, outline=85)
+
+    # Waving TuanTuan
+    _draw_tuantuan(draw, 392, 174, scale=1.0, pose="wave")
+
+
+def _draw_scene_garden(draw: Any, w: int, h: int) -> None:
+    """Page 2 (花园小路): winding garden path, blooming flowers & leafy trees, TuanTuan with backpack."""
+    draw.rectangle((0, 0, w, h), fill=255)
+    _draw_cloud(draw, 220, 48, scale=0.78, fill=255, outline=170)
+    _draw_cloud(draw, 540, 52, scale=0.72, fill=255, outline=170)
+
+    # Rolling garden meadows
+    draw.pieslice((-120, 154, 480, 390), 180, 360, fill=170, outline=85, width=2)
+    draw.pieslice((280, 148, 880, 390), 180, 360, fill=170, outline=85, width=2)
+    draw.rectangle((0, 198, w, h), fill=170)
+
+    # Winding garden path curving from background to foreground
+    path_poly = [
+        (332, 166),
+        (398, 166),
+        (456, 206),
+        (548, h),
+        (256, h),
+        (322, 206),
+    ]
+    draw.polygon(path_poly, fill=255)
+    draw.line([(332, 166), (322, 206), (256, h)], fill=0, width=3)
+    draw.line([(398, 166), (456, 206), (548, h)], fill=0, width=3)
+    # Little stepping stones along path
+    for px, py, rx, ry in ((378, 226, 22, 7), (412, 248, 26, 8), (350, 260, 20, 6)):
+        draw.ellipse((px - rx, py - ry, px + rx, py + ry), fill=170, outline=85, width=1)
+
+    # Leafy trees left and right
+    _draw_tree(draw, 86, 202, scale=0.95)
+    _draw_tree(draw, 666, 200, scale=1.0)
+
+    # Blooming flowers along the garden path
+    for fx, fy in ((166, 214), (218, 232), (558, 218), (612, 234), (118, 238)):
+        _draw_flower(draw, fx, fy, r=8, stem_h=22)
+
+    # Smiling TuanTuan with little backpack
+    _draw_tuantuan(draw, 386, 174, scale=0.98, pose="backpack")
+
+
+def _draw_scene_thinking(draw: Any, w: int, h: int) -> None:
+    """Page 3 (小小思考): rolling hills, gentle brook waves, thought cloud with sparkle/?, curious TuanTuan."""
+    draw.rectangle((0, 0, w, h), fill=255)
+
+    # Layered rolling hills
+    draw.pieslice((-90, 128, 430, 360), 180, 360, fill=170, outline=85, width=2)
+    draw.pieslice((310, 140, 860, 380), 180, 360, fill=170, outline=85, width=2)
+    draw.rectangle((0, 196, w, h), fill=170)
+
+    # Gentle brook ribbon flowing through foreground
+    brook = [(0, 216), (210, 208), (470, 228), (w, 214), (w, 264), (470, h), (210, 256), (0, 262)]
+    draw.polygon(brook, fill=255)
+    draw.line([(0, 216), (210, 208), (470, 228), (w, 214)], fill=0, width=2)
+    draw.line([(0, 262), (210, 256), (470, h), (w, 264)], fill=0, width=2)
+    # Brook wave arcs
+    for wx, wy in ((64, 232), (162, 228), (382, 240), (508, 246), (620, 234), (694, 244)):
+        draw.arc((wx - 22, wy - 7, wx + 22, wy + 7), 15, 165, fill=85, width=2)
+
+    # Floating thought cloud in upper-right with trailing bubbles
+    _draw_cloud(draw, 558, 76, scale=1.35, fill=255, outline=0)
+    for bx, by, br in ((442, 122, 11), (414, 138, 7), (390, 150, 4)):
+        draw.ellipse((bx - br, by - br, bx + br, by + br), fill=255, outline=0, width=2)
+
+    # Vector question mark + sparkles inside thought cloud (font-independent!)
+    qx, qy = 556, 74
+    draw.arc((qx - 18, qy - 26, qx + 18, qy + 6), 190, 65, fill=0, width=5)
+    draw.line((qx + 9, qy + 2, qx, qy + 11), fill=0, width=5)
+    draw.line((qx, qy + 10, qx, qy + 17), fill=0, width=5)
+    draw.ellipse((qx - 4, qy + 22, qx + 4, qy + 30), fill=0)
+    _draw_sparkle(draw, qx - 38, qy - 12, 10, fill=85)
+    _draw_sparkle(draw, qx + 42, qy - 8, 12, fill=0)
+    _draw_sparkle(draw, qx + 30, qy + 18, 7, fill=85)
+
+    # Curious TuanTuan on left-center looking up at the thought cloud
+    _draw_tuantuan(draw, 276, 174, scale=0.98, pose="curious")
+
+
+def _draw_scene_companions(draw: Any, w: int, h: int) -> None:
+    """Page 4 (温暖同行): starlight arch bridge, smiling cloud friend, twinkling stars, nodding TuanTuan."""
+    draw.rectangle((0, 0, w, h), fill=255)
+
+    # Sweeping rainbow / starlight arch across the sky
+    arch_box = (86, 36, 666, 370)
+    draw.arc(arch_box, 190, 350, fill=0, width=5)
+    draw.arc((102, 52, 650, 370), 190, 350, fill=85, width=8)
+    draw.arc((120, 70, 632, 370), 190, 350, fill=170, width=10)
+    draw.arc((138, 88, 614, 370), 190, 350, fill=0, width=2)
+
+    # Twinkling stars along and above the arch
+    for sx, sy, sz in ((128, 86, 11), (222, 46, 13), (378, 28, 14), (528, 44, 12), (642, 82, 11)):
+        _draw_sparkle(draw, sx, sy, sz, fill=0)
+    for sx, sy in ((184, 96), (308, 70), (456, 64), (602, 102)):
+        _draw_star(draw, sx, sy, 10, 4, fill=170, outline=0)
+
+    # Gentle arched bridge pathway across the lower canvas
+    draw.pieslice((-40, 210, w + 40, 460), 180, 360, fill=170, outline=0, width=3)
+    draw.pieslice((60, 232, w - 60, 450), 180, 360, fill=255, outline=85, width=2)
+    # Bridge handrail posts
+    for px in range(72, w - 60, 64):
+        draw.line((px, 212, px, 236), fill=85, width=3)
+
+    # Friendly smiling little cloud companion on the right
+    _draw_cloud(draw, 548, 146, scale=1.18, fill=255, outline=0, smiling=True)
+
+    # TuanTuan nodding happily on the left-center
+    _draw_tuantuan(draw, 272, 174, scale=0.98, pose="nod")
+
+
+def _draw_scene_celebration(draw: Any, w: int, h: int) -> None:
+    """Page 5 (勇敢成功): celebratory bunting flags, floating balloons, burst of stars, cheering TuanTuan."""
+    draw.rectangle((0, 0, w, h), fill=255)
+
+    # Stage meadow base
+    draw.pieslice((-80, 218, w + 80, 430), 180, 360, fill=170, outline=0, width=3)
+
+    # Celebratory bunting garlands across top left and top right
+    left_pts = [(0, 18), (92, 44), (186, 58), (280, 48), (368, 22)]
+    right_pts = [(384, 22), (472, 48), (566, 58), (660, 44), (w, 18)]
+    for strand in (left_pts, right_pts):
+        draw.line(strand, fill=0, width=3)
+        for idx in range(len(strand) - 1):
+            x0, y0 = strand[idx]
+            x1, y1 = strand[idx + 1]
+            mx, my = (x0 + x1) // 2, (y0 + y1) // 2 + 34
+            fill = (0, 170, 85, 255)[idx % 4]
+            draw.polygon([(x0 + 6, y0 + 2), (x1 - 6, y1 + 2), (mx, my)], fill=fill, outline=0)
+
+    # Floating balloons on left and right
+    balloons = (
+        (92, 134, 24, 30, 170),
+        (146, 152, 20, 25, 255),
+        (606, 152, 20, 25, 255),
+        (660, 134, 24, 30, 85),
+    )
+    for bx, by, rx, ry, fill in balloons:
+        draw.ellipse((bx - rx, by - ry, bx + rx, by + ry), fill=fill, outline=0, width=3)
+        draw.arc((bx - rx + 6, by - ry + 6, bx, by), 185, 275, fill=255, width=2)
+        draw.polygon([(bx - 4, by + ry), (bx + 4, by + ry), (bx, by + ry + 6)], fill=0)
+        draw.line([(bx, by + ry + 6), (bx - 6, by + ry + 34), (bx + 5, by + ry + 64)], fill=85, width=2)
+
+    # Burst of celebratory stars around center
+    for sx, sy, ro, ri, fill in (
+        (238, 108, 20, 9, 170),
+        (514, 108, 20, 9, 170),
+        (292, 74, 13, 6, 255),
+        (460, 74, 13, 6, 255),
+        (216, 178, 12, 5, 85),
+        (536, 178, 12, 5, 85),
+    ):
+        _draw_star(draw, sx, sy, ro, ri, fill=fill, outline=0)
+    for sx, sy in ((334, 88), (418, 88), (264, 146), (488, 146)):
+        _draw_sparkle(draw, sx, sy, 9, fill=0)
+
+    # Cheering TuanTuan with raised paws
+    _draw_tuantuan(draw, 376, 176, scale=1.0, pose="cheer")
+
+
+def _draw_scene_goodnight(draw: Any, w: int, h: int) -> None:
+    """Page 6 (甜蜜晚安): soft dark-gray starry night sky, glowing crescent moon, cozy pillow, sleeping TuanTuan."""
+    # Starry night sky banner (soft dark-gray base with subtle textured horizon)
+    draw.rectangle((0, 0, w, 202), fill=85)
+    # Subtle stippled twilight gradient near lower sky (y=156..202)
+    for y in range(158, 202, 4):
+        offset = 2 if (y // 4) % 2 else 0
+        for x in range(offset, w, 8):
+            draw.point((x, y), fill=170)
+
+    # Glowing crescent moon in upper-left
+    mx, my, mr = 128, 78, 36
+    draw.ellipse((mx - mr - 8, my - mr - 8, mx + mr + 8, my + mr + 8), fill=170)
+    draw.ellipse((mx - mr, my - mr, mx + mr, my + mr), fill=255, outline=0, width=2)
+    draw.ellipse((mx - mr + 20, my - mr - 6, mx + mr + 20, my + mr - 6), fill=85)
+
+    # Bright twinkling night stars
+    for sx, sy, sz in (
+        (234, 48, 11),
+        (316, 68, 8),
+        (454, 52, 10),
+        (548, 74, 13),
+        (638, 46, 11),
+        (686, 104, 9),
+        (206, 122, 8),
+        (596, 128, 8),
+    ):
+        _draw_sparkle(draw, sx, sy, sz, fill=255)
+    for sx, sy in ((276, 36), (398, 34), (496, 40), (664, 78), (74, 132), (712, 62)):
+        draw.ellipse((sx - 2, sy - 2, sx + 2, sy + 2), fill=255)
+
+    # Soft sleeping cloud bed base
+    draw.rectangle((0, 198, w, h), fill=170)
+    draw.line((0, 198, w, 198), fill=0, width=2)
+
+    # Cozy plump pillow cushion centered below TuanTuan
+    px0, py0, px1, py1 = 216, 186, 536, 258
+    draw.rounded_rectangle((px0, py0, px1, py1), radius=30, fill=255, outline=0, width=4)
+    # Pillow stitching trim & corner tassels
+    draw.rounded_rectangle((px0 + 10, py0 + 10, px1 - 10, py1 - 10), radius=22, outline=170, width=2)
+    for tx, ty in ((px0 - 6, py0 + 12), (px1 + 6, py0 + 12), (px0 - 6, py1 - 12), (px1 + 6, py1 - 12)):
+        draw.ellipse((tx - 6, ty - 6, tx + 6, ty + 6), fill=170, outline=0, width=2)
+
+    # Peacefully smiling TuanTuan resting on the cozy pillow
+    _draw_tuantuan(draw, 376, 174, scale=0.98, pose="sleepy", dark_bg=True)
+
+
+_SCENE_RENDERERS: tuple[Callable[[Any, int, int], None], ...] = (
+    _draw_scene_morning,
+    _draw_scene_garden,
+    _draw_scene_thinking,
+    _draw_scene_companions,
+    _draw_scene_celebration,
+    _draw_scene_goodnight,
+)
+
+
 def _render_page_pil(page_index: int, title: str, text: str) -> bytes:
-    """Render an 800x480 8-bit grayscale storybook page using Pillow."""
+    """Render an 800x480 4-level grayscale storybook page using Pillow."""
     from PIL import Image, ImageDraw, ImageFont
 
     w, h = kpb2.WIDTH, kpb2.HEIGHT
     img = Image.new("L", (w, h), 255)
     draw = ImageDraw.Draw(img)
 
-    # Outer and inner storybook frame
-    draw.rectangle((14, 14, w - 15, h - 15), outline=0, width=4)
-    draw.rectangle((24, 24, w - 25, h - 25), outline=85, width=2)
+    # Outer storybook frame
+    draw.rounded_rectangle((10, 10, w - 11, h - 11), radius=14, outline=0, width=3)
 
-    # Top header band and page progress dots
-    draw.line((24, 62, w - 25, 62), fill=170, width=2)
-    dot_y = 43
+    # Top header bar (y=12..44): title + progress dots + "N / 6" badge
+    page_badge = f"{(page_index % PAGE_COUNT) + 1} / {PAGE_COUNT}"
+    badge_x0, badge_y0, badge_x1, badge_y1 = w - 110, 16, w - 24, 42
+    draw.rounded_rectangle((badge_x0, badge_y0, badge_x1, badge_y1), radius=12, fill=0)
+
+    # Compact page progress dots to the left of the badge
+    dot_y = 29
     for i in range(PAGE_COUNT):
-        dot_x = w - 190 + i * 24
-        fill = 0 if i <= page_index else 255
-        draw.ellipse((dot_x - 6, dot_y - 6, dot_x + 6, dot_y + 6), fill=fill, outline=0, width=2)
+        dot_x = badge_x0 - 122 + i * 19
+        fill = 0 if i <= (page_index % PAGE_COUNT) else 255
+        draw.ellipse((dot_x - 5, dot_y - 5, dot_x + 5, dot_y + 5), fill=fill, outline=0, width=2)
 
-    # Scene canvas area (y=68..318)
-    scene_bottom = 316
-    draw.rectangle((34, 70, w - 35, scene_bottom), fill=255, outline=170, width=2)
-    # Soft rolling ground horizon
-    draw.pieslice((-80, 245, 520, 440), 180, 360, fill=170, outline=85, width=2)
-    draw.pieslice((320, 255, 900, 450), 180, 360, fill=170, outline=85, width=2)
-    draw.rectangle((36, scene_bottom, w - 37, h - 27), fill=255)
-    draw.line((34, scene_bottom, w - 35, scene_bottom), fill=85, width=2)
+    # Top art frame (y=48..320) rendered onto a dedicated clipped canvas
+    art_x0, art_y0, art_x1, art_y1 = 24, 48, w - 25, 320
+    art_w = art_x1 - art_x0
+    art_h = art_y1 - art_y0
+    scene_img = Image.new("L", (art_w, art_h), 255)
+    scene_draw = ImageDraw.Draw(scene_img)
+    renderer = _SCENE_RENDERERS[page_index % len(_SCENE_RENDERERS)]
+    renderer(scene_draw, art_w, art_h)
 
-    # Scene motif per page
-    motif = page_index % PAGE_COUNT
-    if motif == 0:
-        # Rising sun with rays
-        sx, sy = 155, 145
-        draw.ellipse((sx - 34, sy - 34, sx + 34, sy + 34), fill=170, outline=0, width=3)
-        for angle_deg in range(0, 360, 45):
-            rad = math.radians(angle_deg)
-            x1 = sx + int(44 * math.cos(rad))
-            y1 = sy + int(44 * math.sin(rad))
-            x2 = sx + int(60 * math.cos(rad))
-            y2 = sy + int(60 * math.sin(rad))
-            draw.line((x1, y1, x2, y2), fill=85, width=3)
-    elif motif == 1:
-        # Fluffy clouds
-        for cx, cy in ((150, 130), (630, 125)):
-            draw.ellipse((cx - 42, cy - 18, cx + 10, cy + 20), fill=170, outline=85, width=2)
-            draw.ellipse((cx - 12, cy - 28, cx + 36, cy + 16), fill=170, outline=85, width=2)
-            draw.ellipse((cx + 12, cy - 16, cx + 52, cy + 20), fill=170, outline=85, width=2)
-    elif motif == 2:
-        # Trees on left and right
-        for tx in (145, 655):
-            draw.rectangle((tx - 10, 200, tx + 10, 275), fill=85, outline=0, width=2)
-            draw.ellipse((tx - 46, 130, tx + 46, 214), fill=170, outline=0, width=3)
-    elif motif == 3:
-        # Warm hearts
-        for hx, hy, hr in ((165, 155, 22), (635, 150, 20)):
-            draw.ellipse((hx - hr, hy - hr, hx + 2, hy + 2), fill=170, outline=0, width=2)
-            draw.ellipse((hx - 2, hy - hr, hx + hr, hy + 2), fill=170, outline=0, width=2)
-            draw.polygon([(hx - hr, hy - 4), (hx + hr, hy - 4), (hx, hy + hr + 10)], fill=170, outline=0)
-    elif motif == 4:
-        # Celebratory stars
-        for sx, sy, sr in ((150, 135, 24), (235, 115, 15), (645, 135, 24), (565, 115, 15)):
-            pts = []
-            for k in range(10):
-                ang = math.radians(-90 + k * 36)
-                rad = sr if k % 2 == 0 else sr // 2
-                pts.append((sx + int(rad * math.cos(ang)), sy + int(rad * math.sin(ang))))
-            draw.polygon(pts, fill=170, outline=0)
-    else:
-        # Crescent moon and twinkling stars
-        mx, my = 155, 140
-        draw.ellipse((mx - 34, my - 34, mx + 34, my + 34), fill=85, outline=0, width=3)
-        draw.ellipse((mx - 14, my - 38, mx + 44, my + 24), fill=255)
-        for sx, sy in ((230, 115), (610, 118), (665, 150), (575, 160)):
-            draw.line((sx - 10, sy, sx + 10, sy), fill=0, width=2)
-            draw.line((sx, sy - 10, sx, sy + 10), fill=0, width=2)
+    mask = Image.new("L", (art_w, art_h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, art_w - 1, art_h - 1), radius=16, fill=255)
+    img.paste(scene_img, (art_x0, art_y0), mask)
+    draw.rounded_rectangle((art_x0, art_y0, art_x1, art_y1), radius=16, outline=0, width=3)
 
-    # TuanTuan cat face emblem in the center of the scene
-    cx, cy, cr = 400, 196, 62
-    # Ears
-    draw.polygon([(cx - 52, cy - 30), (cx - 42, cy - 86), (cx - 10, cy - 56)], fill=170, outline=0)
-    draw.polygon([(cx + 52, cy - 30), (cx + 42, cy - 86), (cx + 10, cy - 56)], fill=170, outline=0)
-    # Head
-    draw.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=255, outline=0, width=4)
-    # Eyes (sleepy arcs on final page, bright circles otherwise)
-    if motif == 5:
-        draw.arc((cx - 34, cy - 16, cx - 10, cy + 4), 0, 180, fill=0, width=3)
-        draw.arc((cx + 10, cy - 16, cx + 34, cy + 4), 0, 180, fill=0, width=3)
-    else:
-        draw.ellipse((cx - 28, cy - 18, cx - 12, cy - 2), fill=0)
-        draw.ellipse((cx + 12, cy - 18, cx + 28, cy - 2), fill=0)
-        draw.ellipse((cx - 24, cy - 15, cx - 19, cy - 10), fill=255)
-        draw.ellipse((cx + 16, cy - 15, cx + 21, cy - 10), fill=255)
-    # Nose and smile
-    draw.polygon([(cx - 6, cy + 4), (cx + 6, cy + 4), (cx, cy + 12)], fill=0)
-    draw.arc((cx - 16, cy + 6, cx, cy + 22), 0, 180, fill=0, width=3)
-    draw.arc((cx, cy + 6, cx + 16, cy + 22), 0, 180, fill=0, width=3)
-    # Whiskers
-    for dy in (-4, 8):
-        draw.line((cx - 76, cy + dy, cx - 44, cy + dy + 2), fill=85, width=2)
-        draw.line((cx + 44, cy + dy + 2, cx + 76, cy + dy), fill=85, width=2)
+    # Bottom caption panel (y=330..452)
+    cap_x0, cap_y0, cap_x1, cap_y1 = 24, 330, w - 25, 452
+    draw.rounded_rectangle((cap_x0, cap_y0, cap_x1, cap_y1), radius=14, fill=255, outline=85, width=2)
 
-    # Text rendering
     font_path = _find_cjk_font_path()
-    page_tag = f"{page_index + 1}/{PAGE_COUNT}"
     if font_path:
         try:
             header_font = ImageFont.truetype(font_path, 22)
-            body_font = ImageFont.truetype(font_path, 26)
-            draw.text((40, 31), title[:24], fill=0, font=header_font)
-            draw.text((w - 50, 31), page_tag, fill=85, font=header_font, anchor="ra")
-            lines = _wrap_text(text, 25, max_lines=3)
-            for idx, line in enumerate(lines):
-                draw.text((44, 334 + idx * 38), line, fill=0, font=body_font)
+            badge_font = ImageFont.truetype(font_path, 17)
+            draw.text((28, 29), title[:20], fill=0, font=header_font, anchor="lm")
+            draw.text(
+                ((badge_x0 + badge_x1) // 2, (badge_y0 + badge_y1) // 2),
+                page_badge,
+                fill=255,
+                font=badge_font,
+                anchor="mm",
+            )
+
+            max_text_w = (cap_x1 - cap_x0) - 36
+            chosen_font = ImageFont.truetype(font_path, 30)
+            lines, truncated = _wrap_text_measured(draw, text, chosen_font, max_text_w, max_lines=3)
+            if truncated or len(lines) >= 3:
+                smaller_font = ImageFont.truetype(font_path, 28)
+                smaller_lines, _ = _wrap_text_measured(draw, text, smaller_font, max_text_w, max_lines=3)
+                chosen_font = smaller_font
+                lines = smaller_lines
+
+            if lines:
+                line_step = 36 if len(lines) <= 2 else 34
+                total_h = (len(lines) - 1) * line_step
+                center_y = (cap_y0 + cap_y1) // 2
+                first_y = center_y - total_h // 2
+                center_x = (cap_x0 + cap_x1) // 2
+                for idx, line in enumerate(lines):
+                    draw.text((center_x, first_y + idx * line_step), line, fill=0, font=chosen_font, anchor="mm")
             return img.tobytes()
         except OSError:
             pass
 
     default_font = ImageFont.load_default()
-    draw.text((w - 76, 36), page_tag, fill=0, font=default_font)
+    draw.text(
+        ((badge_x0 + badge_x1) // 2, (badge_y0 + badge_y1) // 2),
+        page_badge,
+        fill=255,
+        font=default_font,
+        anchor="mm",
+    )
     # Decorative text-area guide lines when no CJK font is available
     for idx in range(3):
-        ly = 356 + idx * 32
-        draw.line((54, ly, w - 55, ly), fill=170, width=2)
+        ly = 360 + idx * 30
+        draw.line((56, ly, w - 57, ly), fill=170, width=2)
     return img.tobytes()
 
 
@@ -660,6 +1391,7 @@ class StoryStudio:
         *,
         clock: Callable[[], float] = time.time,
         audio_synthesizer: Callable[[int, str], bytes] | None = None,
+        enable_tts: bool | None = None,
     ) -> None:
         self.database = database
         self.catalog = catalog
@@ -667,7 +1399,39 @@ class StoryStudio:
         self.provider_getter = provider_getter
         self.clock = clock
         self.audio_synthesizer = audio_synthesizer
+        self.enable_tts = enable_tts
         self._alloc_lock = threading.Lock()
+
+    def _is_tts_enabled(self) -> bool:
+        if self.enable_tts is not None:
+            return bool(self.enable_tts)
+        if _offline_tts_forced():
+            return False
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return False
+        main_mod = sys.modules.get("__main__")
+        if getattr(main_mod, "__package__", None) == "unittest":
+            return False
+        argv0 = Path(sys.argv[0]).name if sys.argv else ""
+        if argv0.startswith("test_") and argv0.endswith(".py"):
+            return False
+        return True
+
+    def _device_tts_voice(self, device_id: str) -> str:
+        try:
+            with connect(self.database) as db:
+                row = db.execute(
+                    "SELECT tts_voice FROM device_voice_prefs WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()
+        except sqlite3.Error:
+            return DEFAULT_TTS_VOICE
+        if row is None:
+            return DEFAULT_TTS_VOICE
+        voice = row["tts_voice"]
+        if isinstance(voice, str) and voice.strip():
+            return voice.strip()
+        return DEFAULT_TTS_VOICE
 
     def _allocate_content_id(self) -> int:
         with connect(self.database) as db:
@@ -690,15 +1454,29 @@ class StoryStudio:
         if row["status"] != "active":
             raise StudioError(409, "DEVICE_NOT_ACTIVE")
 
-    def _synthesize_audio(self, page_number: int, text: str) -> bytes:
+    def _synthesize_audio(
+        self,
+        page_number: int,
+        text: str,
+        voice: str = DEFAULT_TTS_VOICE,
+    ) -> tuple[bytes, bool]:
         if self.audio_synthesizer is not None:
             pcm = self.audio_synthesizer(page_number, text)
             if not isinstance(pcm, (bytes, bytearray)) or len(pcm) < 2 or len(pcm) % 2 != 0:
                 raise StudioError(500, "STUDIO_AUDIO_INVALID")
             if len(pcm) > kpb2.MAX_PAGE_PCM:
                 raise StudioError(500, "STUDIO_AUDIO_INVALID")
-            return bytes(pcm)
-        return _default_page_chime(page_number - 1)
+            return bytes(pcm), False
+        if self._is_tts_enabled():
+            tts_pcm = synthesize_edge_tts_pcm(text, voice)
+            if (
+                isinstance(tts_pcm, (bytes, bytearray))
+                and len(tts_pcm) >= 2
+                and len(tts_pcm) % 2 == 0
+                and len(tts_pcm) <= kpb2.MAX_PAGE_PCM
+            ):
+                return bytes(tts_pcm), True
+        return _render_page_chime_pcm(page_number), False
 
     def create_and_push(
         self,
@@ -717,10 +1495,14 @@ class StoryStudio:
         provider = self.provider_getter() if callable(self.provider_getter) else self.provider_getter
         title, pages_text, used_llm = _draft_story(clean_topic, clean_protagonist, clean_moral, provider)
 
+        tts_voice = self._device_tts_voice(device_id)
+        tts_pages = 0
         rendered_pages = []
         for idx, page_text in enumerate(pages_text):
             mono, grey = render_page_frames(idx, title, page_text)
-            pcm = self._synthesize_audio(idx + 1, page_text)
+            pcm, used_tts = self._synthesize_audio(idx + 1, page_text, tts_voice)
+            if used_tts:
+                tts_pages += 1
             rendered_pages.append({
                 "mono": mono,
                 "grey": grey,
@@ -768,6 +1550,7 @@ class StoryStudio:
             "bytes": pkg["bytes"],
             "pages": pages_text,
             "used_llm": used_llm,
+            "tts_pages": tts_pages,
         }
 
     def list_device_books(self, device_id: str) -> list[dict[str, Any]]:

@@ -42,7 +42,7 @@ LLM_ACTIONS: dict[str, str] = {
     "OPEN_READER": "讲故事", "PAGE_PREV": "上一页", "PAGE_NEXT": "下一页", "OPEN_GAME": "玩游戏",
     "GO_HOME": "回首页", "PET_FEED": "喂团团（只打开选菜画面）", "PET_GROOM": "梳毛", "PLAY_SONG": "唱歌",
     "START_BRUSH": "刷牙", "START_WASH": "洗手", "SLEEP_REQUEST": "睡觉", "ASK_NEEDS": "看看团团饿不饿",
-    "TELL_JOKE": "讲笑话", "OPEN_ENGLISH": "学英语",
+    "TELL_JOKE": "讲笑话", "OPEN_ENGLISH": "学英语", "OPEN_HANZI": "学识字", "OPEN_POETRY": "读古诗",
 }
 DEFAULT_LLM_ACTIONS = policy.DEFAULT_LLM_ACTIONS
 parse_actions = policy.parse_actions

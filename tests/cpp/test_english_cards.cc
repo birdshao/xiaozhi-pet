@@ -902,6 +902,117 @@ void TestEnglishIndexCacheHitAndInvalidation() {
     fs::remove_all(tmp_dir, ec);
 }
 
+void TestDeckKindAndStartWithSlugPrefix() {
+    // 1. DeckKindFromSlug classification.
+    assert(DeckKindFromSlug(nullptr) == EnglishDeckKind::English);
+    assert(DeckKindFromSlug("") == EnglishDeckKind::English);
+    assert(DeckKindFromSlug("animals") == EnglishDeckKind::English);
+    assert(DeckKindFromSlug("english_core") == EnglishDeckKind::English);
+    assert(DeckKindFromSlug("hanzi") == EnglishDeckKind::Hanzi);
+    assert(DeckKindFromSlug("hanzi_nature") == EnglishDeckKind::Hanzi);
+    assert(DeckKindFromSlug("poetry") == EnglishDeckKind::Poetry);
+    assert(DeckKindFromSlug("poetry_tang") == EnglishDeckKind::Poetry);
+    assert(DeckKindFromSlug("my_hanzi") == EnglishDeckKind::English);
+    assert(DeckKindFromSlug("__review__") == EnglishDeckKind::English);
+
+    // 2. Temp KEP1 directory with English + Hanzi (2 units) + Poetry (1 unit).
+    const fs::path tmp_dir = fs::temp_directory_path() / "xiaozhi_test_slug_prefix";
+    std::error_code ec;
+    fs::remove_all(tmp_dir, ec);
+    fs::create_directories(tmp_dir, ec);
+    {
+        auto b1 = BuildKep1(1, "animals", "Animals", 20);
+        auto b2 = BuildKep1(10, "hanzi_nature", "Hanzi Nature", 20);
+        auto b3 = BuildKep1(20, "poetry_tang", "Tang Poetry", 10);
+        FILE* f1 = std::fopen((tmp_dir / "01_animals.kep").string().c_str(), "wb");
+        assert(f1 && std::fwrite(b1.data(), 1, b1.size(), f1) == b1.size());
+        std::fclose(f1);
+        FILE* f2 = std::fopen((tmp_dir / "10_hanzi_nature.kep").string().c_str(), "wb");
+        assert(f2 && std::fwrite(b2.data(), 1, b2.size(), f2) == b2.size());
+        std::fclose(f2);
+        FILE* f3 = std::fopen((tmp_dir / "20_poetry_tang.kep").string().c_str(), "wb");
+        assert(f3 && std::fwrite(b3.data(), 1, b3.size(), f3) == b3.size());
+        std::fclose(f3);
+    }
+
+    // Seed >= 3 review words so __review__ is inserted at deck index 0, verifying we skip it.
+    EnglishProgressStore prog;
+    prog.RecordStudied("animals", 0);
+    prog.RecordStudied("animals", 1);
+    prog.RecordStudied("animals", 2);
+    assert(prog.Save(tmp_dir.string().c_str()));
+
+    MonoFrame frame;
+    auto check_render = [&](const EnglishCardSession& s) {
+        SceneModel sm{};
+        sm.kind = SceneKind::Game;
+        sm.game = s.View();
+        SceneComposer::Render(sm, frame);
+        AssertStatusBoxClean(frame);
+    };
+
+    // 3. Open "hanzi" directly -> skips __review__ and enters UnitSelect (2 units), deck_kind == 1.
+    {
+        EnglishCardSession sess;
+        EnglishCardOutput out{};
+        assert(sess.StartWithSlugPrefix(tmp_dir.string().c_str(), &prog, "hanzi", 11, 1000, &out));
+        assert(out.redraw);
+        assert(sess.CurrentMode() == EnglishCardSession::Mode::UnitSelect);
+        assert(std::strcmp(sess.ActiveSlug(), "hanzi_nature") == 0);
+        assert(sess.View().eng_snap != nullptr);
+        assert(sess.View().eng_snap->deck_kind == static_cast<uint8_t>(EnglishDeckKind::Hanzi));
+        check_render(sess);
+
+        // Press -> Browse unit 0, verify deck_kind == 1 and both zh_active states render cleanly.
+        out = sess.Input(GameInput::Press, 1200);
+        assert(sess.CurrentMode() == EnglishCardSession::Mode::Browse);
+        assert(sess.View().eng_snap->deck_kind == static_cast<uint8_t>(EnglishDeckKind::Hanzi));
+        check_render(sess);
+        out = sess.Input(GameInput::Press, 1300);
+        assert(sess.ZhHighlighted());
+        check_render(sess);
+        sess.ClosePack();
+    }
+
+    // 4. Open "poetry" directly -> 10 words (1 unit) skips UnitSelect directly to Browse, deck_kind == 2.
+    {
+        EnglishCardSession sess;
+        EnglishCardOutput out{};
+        assert(sess.StartWithSlugPrefix(tmp_dir.string().c_str(), &prog, "poetry", 22, 2000, &out));
+        assert(out.redraw && out.play_clip == kEngKepClipEnBase + 0);
+        assert(sess.CurrentMode() == EnglishCardSession::Mode::Browse);
+        assert(std::strcmp(sess.ActiveSlug(), "poetry_tang") == 0);
+        assert(sess.View().eng_snap != nullptr);
+        assert(sess.View().eng_snap->deck_kind == static_cast<uint8_t>(EnglishDeckKind::Poetry));
+        check_render(sess);
+
+        out = sess.Input(GameInput::Press, 2100);
+        assert(sess.ZhHighlighted() && out.play_clip == kEngKepClipZhBase + 0);
+        check_render(sess);
+        sess.ClosePack();
+    }
+
+    // 5. Missing prefix or empty prefix -> graceful fallback to shelf (CategorySelect, deck_kind == 0).
+    {
+        EnglishCardSession sess;
+        EnglishCardOutput out{};
+        assert(sess.StartWithSlugPrefix(tmp_dir.string().c_str(), &prog, "music", 33, 3000, &out));
+        assert(out.redraw);
+        assert(sess.CurrentMode() == EnglishCardSession::Mode::CategorySelect);
+        assert(sess.View().eng_snap != nullptr);
+        assert(sess.View().eng_snap->deck_kind == static_cast<uint8_t>(EnglishDeckKind::English));
+        check_render(sess);
+        sess.ClosePack();
+
+        assert(sess.StartWithSlugPrefix(tmp_dir.string().c_str(), &prog, nullptr, 34, 3100, &out));
+        assert(sess.CurrentMode() == EnglishCardSession::Mode::CategorySelect);
+        assert(sess.View().eng_snap->deck_kind == 0);
+        sess.ClosePack();
+    }
+
+    fs::remove_all(tmp_dir, ec);
+}
+
 }  // namespace
 
 int main() {
@@ -915,6 +1026,7 @@ int main() {
     TestDynamicReviewDeckMultiPackAndMistakeResolve();
     TestFollowReadCompareStateMachine();
     TestEnglishIndexCacheHitAndInvalidation();
+    TestDeckKindAndStartWithSlugPrefix();
     std::cout << "PASS: 500-word KEP1 English flashcards, EPG2 review loop, follow-read compare & render\n";
     return 0;
 }

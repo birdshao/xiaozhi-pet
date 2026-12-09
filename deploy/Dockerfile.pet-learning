@@ -3,9 +3,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/ && \
     pip config set global.extra-index-url https://pypi.org/simple && \
     pip config set global.timeout 120
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends fonts-wqy-zenhei && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY services/requirements.txt services/requirements.txt
-RUN pip install --no-cache-dir -r services/requirements.txt
+RUN pip install --no-cache-dir -r services/requirements.txt \
+    "Pillow>=10,<12" "edge-tts>=6.1,<8" "miniaudio>=1.59,<2"
 COPY services services
 # services/pet_learning/content.py imports the pack readers from the repo-level tools/ namespace package
 COPY tools/pet_learning_admin.py tools/game_pack.py tools/kpb2.py tools/sound_pack.py tools/make_prompt_audio.py tools/menu_prompts.py tools/

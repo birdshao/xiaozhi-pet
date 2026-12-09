@@ -79,6 +79,8 @@ ACTIONS = frozenset({
     "ASK_NEEDS", "PLAY_SONG", "TELL_JOKE", "START_BRUSH", "START_WASH",
     # V11: English flashcards shelf proposal.
     "OPEN_ENGLISH",
+    # V17: Direct Hanzi & Classical Poetry card-deck launches.
+    "OPEN_HANZI", "OPEN_POETRY",
 })
 # Spoken as a question on purpose ("团团饿了吗？"): the question mark is allowed.
 QUESTION_OK = frozenset({"ASK_NEEDS"})
@@ -175,6 +177,17 @@ def _commands() -> dict[str, FixedMatch]:
             "学食物英语", "学身体英语", "学交通英语", "学家庭英语",
             "english", "learn english", "english cards",
         ),
+        ("OPEN_HANZI", "好呀，我们一起学象形识字。"): (
+            "识字", "学识字", "学汉字", "认汉字", "认字", "象形识字", "识字卡片",
+            "打开识字", "团团教我认字", "团团学识字", "我想学识字", "我要学识字", "看识字卡片",
+            "我想学象形识字", "我要学象形识字", "学象形识字", "学象形字", "看象形识字",
+        ),
+        ("OPEN_POETRY", "好呀，我们一起来读古诗。"): (
+            "古诗", "背古诗", "读古诗", "学古诗", "听古诗", "古诗童谣", "朗诵古诗",
+            "古诗卡片", "打开古诗", "团团背古诗", "团团读古诗", "我想背古诗", "我要听古诗",
+            "我想背一首古诗", "我要背一首古诗", "背一首古诗", "读一首古诗", "听一首古诗",
+            "来一首古诗", "来首古诗", "我想读古诗", "我要背古诗", "背首古诗",
+        ),
     }
     table = {}
     for (action, reply), phrases in rows.items():
@@ -244,6 +257,10 @@ _ALIASES = {
     "打开书架": "讲故事",
     "去书架": "讲故事",
     "看书架": "讲故事",
+    # FunASR homophones confirmed on real board.
+    "我想学校行识字": "我想学识字",
+    "请妈妈留言": "听妈妈留言",
+    "请爸爸留言": "听爸爸留言",
 }
 
 _WAKE_NAMES = ("小智", "团团", "小知", "晓智")  # 小知/晓智: ASR mis-hearings seen on the board

@@ -1589,6 +1589,25 @@ bool EnglishCardSession::StartShelf(const char* english_dir, EnglishProgressStor
     return true;
 }
 
+bool EnglishCardSession::StartWithSlugPrefix(const char* english_dir,
+                                             EnglishProgressStore* progress,
+                                             const char* slug_prefix, uint32_t seed,
+                                             uint32_t now_ms, EnglishCardOutput* out) {
+    if (!StartShelf(english_dir, progress, seed, now_ms, out)) return false;
+    if (slug_prefix && slug_prefix[0]) {
+        const size_t prefix_len = std::strlen(slug_prefix);
+        for (size_t i = 0; i < decks_.size(); ++i) {
+            if (decks_[i].is_review_deck) continue;
+            if (std::strncmp(decks_[i].slug, slug_prefix, prefix_len) == 0) {
+                deck_idx_ = static_cast<uint8_t>(i);
+                EnterUnitSelect(now_ms, out);
+                return true;
+            }
+        }
+    }
+    return true;
+}
+
 void EnglishCardSession::EnterCategorySelect(uint32_t now_ms, EnglishCardOutput* out) {
     mode_ = Mode::CategorySelect;
     follow_state_ = EnglishFollowState::Idle;
@@ -1764,6 +1783,7 @@ void EnglishCardSession::PublishSnap() {
 
     if (mode_ == Mode::CategorySelect) {
         s.view_mode = EnglishViewMode::CategorySelect;
+        s.deck_kind = 0;
         const uint8_t total = static_cast<uint8_t>(decks_.size());
         CopyStr(s.title_zh_fallback, sizeof(s.title_zh_fallback), "学英语");
         std::snprintf(s.header_ascii, sizeof(s.header_ascii), "%u / %u",
@@ -1828,6 +1848,7 @@ void EnglishCardSession::PublishSnap() {
     if (mode_ == Mode::UnitSelect) {
         s.view_mode = EnglishViewMode::UnitSelect;
         const char* slug = ActiveSlug();
+        s.deck_kind = static_cast<uint8_t>(DeckKindFromSlug(slug));
         const uint32_t mask = progress_ ? progress_->CompletedMask(slug) : 0;
         if (UsingKepPack()) {
             s.has_title_zh_bits = true;
@@ -1885,6 +1906,9 @@ void EnglishCardSession::PublishSnap() {
         s.deck_words = unit_words_;
         s.deck_cursor = card_index_;
         s.is_quiz_card = (card_index_ >= unit_words_);
+        const char* kind_slug =
+            (IsReviewDeck() && !s.is_quiz_card) ? ActiveWordSlug(card_index_) : ActiveSlug();
+        s.deck_kind = static_cast<uint8_t>(DeckKindFromSlug(kind_slug));
         s.zh_active = zh_shown_ && !s.is_quiz_card;
         s.follow_allowed = follow_allowed_;
         s.follow_state = s.is_quiz_card ? EnglishFollowState::Idle : follow_state_;
@@ -1941,6 +1965,7 @@ void EnglishCardSession::PublishSnap() {
 
     if (mode_ == Mode::Quiz) {
         s.view_mode = EnglishViewMode::Quiz;
+        s.deck_kind = static_cast<uint8_t>(DeckKindFromSlug(ActiveSlug()));
         const QuizRound& qr = quiz_rounds_[quiz_round_idx_];
         s.quiz_round = static_cast<uint8_t>(quiz_round_idx_ + 1);
         s.quiz_rounds = quiz_round_count_;
