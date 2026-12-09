@@ -108,14 +108,17 @@ int main() {
         assert(Run("PAGE_NEXT", c).action == VoiceAction::PageNext);
     }
 
-    // Tell a story: from home; not at night; not over a game; no-op in the reader.
+    // Tell a story: from home (also calmly at night); not over a game; no-op in the reader.
     {
         auto c = Ctx(VoiceScene::Home);
         assert(Is(Run("OPEN_READER", c), VoiceAction::OpenReader, VoiceHint::None, "done"));
+        assert(!Run("OPEN_READER", c).silent);
         c.low_battery = true;  // reading is quiet, unlike the rail's Game item
         assert(Run("OPEN_READER", c).action == VoiceAction::OpenReader);
         c.quiet_hours = true;
-        assert(Is(Run("OPEN_READER", c), VoiceAction::None, VoiceHint::QuietHours, "quiet"));
+        auto night_reader = Run("OPEN_READER", c);
+        assert(Is(night_reader, VoiceAction::OpenReader, VoiceHint::None, "done"));
+        assert(night_reader.silent);
         assert(Is(Run("OPEN_READER", Ctx(VoiceScene::Game)), VoiceAction::None, VoiceHint::Busy,
                   "busy"));
         assert(Is(Run("OPEN_READER", Ctx(VoiceScene::Reader)), VoiceAction::None, VoiceHint::None,
@@ -240,22 +243,29 @@ int main() {
         }
         assert(Is(Run("GO_HOME", home), VoiceAction::None, VoiceHint::None, "already"));
 
-        // Feed / groom / English flashcards: home only, not at night, not on a
-        // low battery; voice only opens the activity and never writes rewards.
+        // Feed / groom: home only, not at night, not on a low battery;
+        // voice only opens the activity and never writes rewards.
         const struct {
             const char* name;
             VoiceProposal want;
-        } care[] = {{"PET_FEED", VoiceProposal::CareFeed},
-                    {"PET_GROOM", VoiceProposal::Groom},
-                    {"OPEN_ENGLISH", VoiceProposal::OpenEnglish},
-                    {"OPEN_HANZI", VoiceProposal::OpenHanzi},
-                    {"OPEN_POETRY", VoiceProposal::OpenPoetry}};
+            bool allow_quiet;
+        } care[] = {{"PET_FEED", VoiceProposal::CareFeed, false},
+                    {"PET_GROOM", VoiceProposal::Groom, false},
+                    {"OPEN_ENGLISH", VoiceProposal::OpenEnglish, true},
+                    {"OPEN_HANZI", VoiceProposal::OpenHanzi, true},
+                    {"OPEN_POETRY", VoiceProposal::OpenPoetry, true}};
         for (const auto& row : care) {
             auto d = Run(row.name, home);
             assert(Is(d, VoiceAction::None, VoiceHint::None, "done") && d.proposal == row.want);
-            assert(!d.after_chat);
-            assert(Is(Run(row.name, night), VoiceAction::None, VoiceHint::QuietHours, "quiet"));
-            assert(Run(row.name, night).proposal == VoiceProposal::None);
+            assert(!d.after_chat && !d.silent);
+            auto dn = Run(row.name, night);
+            if (row.allow_quiet) {
+                assert(Is(dn, VoiceAction::None, VoiceHint::None, "done") && dn.proposal == row.want);
+                assert(dn.silent);
+            } else {
+                assert(Is(dn, VoiceAction::None, VoiceHint::QuietHours, "quiet"));
+                assert(dn.proposal == VoiceProposal::None);
+            }
             assert(Is(Run(row.name, low), VoiceAction::None, VoiceHint::LowBattery, "low_battery"));
             assert(Run(row.name, low).proposal == VoiceProposal::None);
             for (VoiceScene s : {VoiceScene::Reader, VoiceScene::Game})
@@ -369,7 +379,7 @@ int main() {
         slot.OnDecision(VoiceCommand::Unknown, Run("NOPE", chat), 300);             // unknown
         auto quiet_chat = chat;
         quiet_chat.quiet_hours = true;
-        slot.OnDecision(VoiceCommand::OpenReader, Run("OPEN_READER", quiet_chat), 300);  // quiet
+        slot.OnDecision(VoiceCommand::OpenGame, Run("OPEN_GAME", quiet_chat), 300);  // quiet
         assert(slot.Pending() == VoiceCommand::PetGroom);
         // ... an action that ran supersedes it (the child asked for something else).
         slot.OnDecision(VoiceCommand::TellTime, Run("TELL_TIME", chat), 400);

@@ -200,11 +200,14 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             if (c.scene != VoiceScene::Reader)
                 return Refused(VoiceHint::NotInReader, "not_in_reader");
             return Done(VoiceAction::PageNext);
-        case VoiceCommand::OpenReader:
+        case VoiceCommand::OpenReader: {
             if (c.scene == VoiceScene::Reader) return Ignored("already");
             if (c.scene == VoiceScene::Game) return Refused(VoiceHint::Busy, "busy");
-            if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
-            return Done(VoiceAction::OpenReader);
+            // Quiet hours: reading stays calm at the parent's quiet volume ceiling.
+            VoiceDecision d = Done(VoiceAction::OpenReader);
+            d.silent = c.quiet_hours;
+            return d;
+        }
         case VoiceCommand::AskNeeds: {
             if (!at_home) return Refused(VoiceHint::Busy, "busy");
             VoiceDecision d = Proposed(VoiceProposal::AskNeeds);
@@ -226,15 +229,18 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Screen(VoiceProposal::OpenGame, c);
         case VoiceCommand::OpenEnglish:
         case VoiceCommand::OpenHanzi:
-        case VoiceCommand::OpenPoetry:
+        case VoiceCommand::OpenPoetry: {
             if (c.scene == VoiceScene::Game || c.scene == VoiceScene::Reader)
                 return Refused(VoiceHint::Busy, "busy");
-            if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
-            return Screen(command == VoiceCommand::OpenHanzi    ? VoiceProposal::OpenHanzi
-                          : command == VoiceCommand::OpenPoetry ? VoiceProposal::OpenPoetry
-                                                                : VoiceProposal::OpenEnglish,
-                          c);
+            // Quiet hours: flashcards open calmly at the parent's quiet ceiling (mic follow-read off).
+            VoiceDecision d = Screen(command == VoiceCommand::OpenHanzi    ? VoiceProposal::OpenHanzi
+                                     : command == VoiceCommand::OpenPoetry ? VoiceProposal::OpenPoetry
+                                                                           : VoiceProposal::OpenEnglish,
+                                     c);
+            d.silent = c.quiet_hours;
+            return d;
+        }
         case VoiceCommand::PlaySong: {
             if (!at_home) return Refused(VoiceHint::Busy, "busy");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
