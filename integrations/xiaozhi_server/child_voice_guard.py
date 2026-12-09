@@ -79,6 +79,25 @@ _ALLOWED_KINDS = ("fixed", "approved_content", "fallback", "open_chat")
 # child mode and the config disables it; this is the third line of defence.
 _UPSTREAM_END_PROMPT = "请你以```时间过得真快```未来头，用富有感情、依依不舍的话来结束这场对话吧。！"
 _LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_GUARD_HTTP_CLIENTS: dict[int, httpx.AsyncClient] = {}
+
+
+def _shared_http_client() -> httpx.AsyncClient | None:
+    """Reuse a keep-alive AsyncClient per event loop in production; skip if tests patch httpx.AsyncClient."""
+    if httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
+        return None
+    loop_id = id(asyncio.get_running_loop())
+    client = _GUARD_HTTP_CLIENTS.get(loop_id)
+    if client is None or client.is_closed:
+        client = _REAL_ASYNC_CLIENT(
+            timeout=httpx.Timeout(SERVICE_TIMEOUT_S, connect=1.0),
+            follow_redirects=False,
+            trust_env=False,
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=4, keepalive_expiry=60.0),
+        )
+        _GUARD_HTTP_CLIENTS[loop_id] = client
+    return client
 
 
 def _approved_local_url() -> str | None:
@@ -142,13 +161,21 @@ async def _voice_reply(conn, text: str):
         return _Unclear(REVIEWED_FALLBACK)
     turn_id = uuid.uuid4().hex
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(SERVICE_TIMEOUT_S, connect=1.0),
-                                     follow_redirects=False, trust_env=False) as client:
-            response = await client.post(
+        shared = _shared_http_client()
+        if shared is not None:
+            response = await shared.post(
                 base + "/v1/voice/" + business_id + "/turn",
                 headers={"Authorization": "Bearer " + token},
                 json={"text": text, "turn_id": turn_id},
             )
+        else:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(SERVICE_TIMEOUT_S, connect=1.0),
+                                         follow_redirects=False, trust_env=False) as client:
+                response = await client.post(
+                    base + "/v1/voice/" + business_id + "/turn",
+                    headers={"Authorization": "Bearer " + token},
+                    json={"text": text, "turn_id": turn_id},
+                )
         response.raise_for_status()
         # The reply must be signed with the shared voice token over turn_id + body,
         # so only the real PetLearning service can make the pet speak.

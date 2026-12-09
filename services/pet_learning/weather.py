@@ -164,3 +164,14 @@ class OpenMeteoWeather:
         if payload is None:
             return None
         return format_weather(payload, self.city, tomorrow=tomorrow)
+
+    def cached_report(self, *, tomorrow: bool = False) -> str | None:
+        """Read-only RAM cache lookup (0 ms, never triggers network I/O)."""
+        now = self._clock()
+        with self._lock:
+            if self._cached is None:
+                return None
+            _, stale_until, payload = self._cached
+            if stale_until <= now:
+                return None
+        return format_weather(payload, self.city, tomorrow=tomorrow)

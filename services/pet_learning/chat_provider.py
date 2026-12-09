@@ -80,6 +80,20 @@ class GlmProvider:
         self._key = settings.glm_api_key
         self.model = settings.glm_model
         self._transport = transport
+        self._client_lock = threading.Lock()
+        self._client: httpx.Client | None = None
+
+    def _http_client(self) -> httpx.Client:
+        with self._client_lock:
+            if self._client is None or self._client.is_closed:
+                self._client = httpx.Client(
+                    follow_redirects=False,
+                    trust_env=False,
+                    transport=self._transport,
+                    limits=httpx.Limits(max_connections=8, max_keepalive_connections=4,
+                                        keepalive_expiry=60.0),
+                )
+            return self._client
 
     @property
     def configured(self) -> bool:
@@ -159,18 +173,18 @@ class GlmProvider:
             # Every phase is also capped by what is left of the total.
             budget = left()
             timeout = httpx.Timeout(min(TIMEOUT_S, budget), connect=min(2.0, budget))
-            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False,
-                              transport=self._transport) as client:
-                with client.stream("POST", GLM_URL, json=body,
-                                   headers={"Authorization": "Bearer " + self._key}) as response:
-                    raw = bytearray()
-                    for chunk in response.iter_bytes():
-                        raw += chunk
-                        left()
-                        if len(raw) > MAX_RESPONSE_BYTES:
-                            raise ProviderError("format")
+            client = self._http_client()
+            with client.stream("POST", GLM_URL, json=body,
+                               headers={"Authorization": "Bearer " + self._key},
+                               timeout=timeout) as response:
+                raw = bytearray()
+                for chunk in response.iter_bytes():
+                    raw += chunk
                     left()
-                    return response.status_code, bytes(raw)
+                    if len(raw) > MAX_RESPONSE_BYTES:
+                        raise ProviderError("format")
+                left()
+                return response.status_code, bytes(raw)
         except httpx.TimeoutException:
             raise ProviderError("timeout") from None
         except httpx.HTTPError:

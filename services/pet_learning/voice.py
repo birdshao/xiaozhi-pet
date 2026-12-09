@@ -17,7 +17,7 @@ import time
 import unicodedata
 import zlib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -195,6 +195,8 @@ class VoiceTurns:
                 return reply("local_command", tts_text, match.reason, match.action)
             if match.kind == "time":
                 return self._time()
+            if match.kind == "date":
+                return self._date(match.tts_text == "tomorrow")
             if match.kind == "weather":
                 return self._weather(match.tts_text == "tomorrow")
             return self._battery(device_id)
@@ -260,6 +262,14 @@ class VoiceTurns:
         if local.minute == 0:
             return reply("fixed", f"现在是{local.hour}点整。", "tell_time")
         return reply("fixed", f"现在是{local.hour}点{local.minute}分。", "tell_time")
+
+    def _date(self, tomorrow: bool = False) -> dict[str, Any]:
+        local = datetime.fromtimestamp(self.clock(), ZoneInfo(self.settings.timezone))
+        if tomorrow:
+            local = local + timedelta(days=1)
+        wk = ("一", "二", "三", "四", "五", "六", "日")[local.weekday()]
+        day_label = "明天" if tomorrow else "今天"
+        return reply("fixed", f"{day_label}是{local.month}月{local.day}日，星期{wk}。", "tell_date")
 
     def _battery(self, device_id: str) -> dict[str, Any]:
         snapshot = self.battery.latest(device_id)

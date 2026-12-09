@@ -41,7 +41,7 @@ LLM_ACTIONS: dict[str, str] = {
     "OPEN_READER": "讲故事", "PAGE_PREV": "上一页", "PAGE_NEXT": "下一页", "OPEN_GAME": "玩游戏",
     "GO_HOME": "回首页", "PET_FEED": "喂团团（只打开选菜画面）", "PET_GROOM": "梳毛", "PLAY_SONG": "唱歌",
     "START_BRUSH": "刷牙", "START_WASH": "洗手", "SLEEP_REQUEST": "睡觉", "ASK_NEEDS": "看看团团饿不饿",
-    "TELL_JOKE": "讲笑话",
+    "TELL_JOKE": "讲笑话", "OPEN_ENGLISH": "学英语",
 }
 DEFAULT_LLM_ACTIONS = policy.DEFAULT_LLM_ACTIONS
 parse_actions = policy.parse_actions
@@ -128,10 +128,12 @@ def _supports_history(complete_fn: Callable[..., Any]) -> bool:
 class OpenChat:
     def __init__(self, filename, settings, provider: Callable[[], Any], *,
                  summary: Callable[[str], dict[str, Any]] | None = None,
+                 weather_cached: Callable[[], str | None] | None = None,
                  clock: Callable[[], float] = time.time) -> None:
         self.filename, self.settings, self.clock = filename, settings, clock
         self._provider = provider
         self.summary = summary
+        self.weather_cached = weather_cached
         self._history = SessionHistory(clock=lambda: self.clock())
 
     def clear_session(self, device_id: str) -> None:
@@ -173,7 +175,9 @@ class OpenChat:
             return reply("fixed", PRIVATE_INPUT if blocked in ("phone", "address") else BLOCKED,
                          "open_chat_input_blocked")
         system = persona.system_prompt(self._summary(device_id), self._page(page_text),
-                                       [LLM_ACTIONS[a] for a in actions])
+                                       [LLM_ACTIONS[a] for a in actions],
+                                       now_line=self._now_line(),
+                                       weather_line=self._weather_line())
         prior = self._history.get(device_id)
         try:
             tools = tool_schema(actions)
@@ -236,6 +240,21 @@ class OpenChat:
             return self.summary(device_id)
         except Exception:  # noqa: BLE001 - the persona works without memory
             return {}
+
+    def _now_line(self) -> str:
+        local = datetime.fromtimestamp(self.clock(), ZoneInfo(self.settings.timezone))
+        wk = ("一", "二", "三", "四", "五", "六", "日")[local.weekday()]
+        period = ("凌晨" if local.hour < 6 else "早上" if local.hour < 9 else "上午" if local.hour < 12
+                  else "中午" if local.hour < 14 else "下午" if local.hour < 18 else "晚上")
+        return f"现在是{local.year}年{local.month}月{local.day}日星期{wk}{period}。"
+
+    def _weather_line(self) -> str | None:
+        if self.weather_cached is None:
+            return None
+        try:
+            return self.weather_cached()
+        except Exception:  # noqa: BLE001 - never block open chat on weather cache
+            return None
 
     # -- breaker ----------------------------------------------------------
 

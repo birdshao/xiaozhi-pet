@@ -39,3 +39,12 @@ selected_module:
   TTS: EdgeTTS
   Memory: nomem              # no XiaoZhi memory
   Intent: nointent           # the child guard owns intent
+# Children (3-8 y) pause slightly longer mid-sentence than adults; upstream's 200 ms
+# chops slow phrasing in half while 450 ms stays snappy without cutting thoughts short.
+VAD:
+  SileroVAD:
+    type: silero
+    threshold: 0.5
+    threshold_low: 0.3
+    model_dir: models/snakers4_silero-vad
+    min_silence_duration_ms: 450

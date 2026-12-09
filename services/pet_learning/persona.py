@@ -25,7 +25,7 @@ RULES = (
     "2. 不问小朋友的名字、年龄、学校、住址、电话，也不问家里人的信息；小朋友主动说了也不要重复。",
     "3. 不讲吓人、危险、暴力、伤害自己或大人的话题；遇到这些就温和地说“这个问题我们去问问爸爸妈妈吧”。",
     "4. 不让小朋友保密，不说“只有我懂你”这类话，鼓励多和爸爸妈妈、小伙伴一起玩。",
-    "5. 不知道或不确定的事就说“我也不知道，我们问问爸爸妈妈吧”，不要编造。",
+    "5. 科普问题要讲准确，不知道或不确定的事就说“我也不知道，我们问问爸爸妈妈吧”，不要编造。",
     "6. 你自己不能做任何动作，不能说你已经打开、翻页、喂食或做了别的事。",
 )
 
@@ -56,7 +56,8 @@ def _memory_lines(summary: dict[str, Any]) -> list[str]:
     return lines
 
 
-def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: list[str]) -> str:
+def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: list[str], *,
+                  now_line: str | None = None, weather_line: str | None = None) -> str:
     """summary: the §7.3 minimal summary; tool_labels: Chinese labels of the parent's subset."""
     name = _name(summary.get("name"))
     trait = summary.get("trait") if summary.get("trait") in TEMPLATES else "gentle"
@@ -68,6 +69,10 @@ def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: l
                      "其他动作告诉小朋友用按键来完成。")
     else:
         parts.append("7. 小朋友想让你做动作时，告诉他用按键来完成。")
+    if now_line:
+        parts.append(now_line)
+    if weather_line:
+        parts.append("今天的天气参考：" + weather_line)
     parts.extend(_memory_lines(summary))
     if page_text:
         parts.append("小朋友正在看的绘本这一页写着：" + page_text)
