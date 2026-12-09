@@ -26,6 +26,8 @@ constexpr uint32_t kStackBytes = 10240;
 constexpr UBaseType_t kEventCapacity = 16;
 constexpr uint32_t kTickMs = 1000;
 constexpr uint32_t kPollMs = 15 * 60 * 1000u;  // GET commands when nothing else is sent
+constexpr uint32_t kTriggerSyncMinMs = 5000;    // cooldown for TriggerSyncNow()
+constexpr uint32_t kBootSyncDelayMs = 19000;    // wait for AFE/MultiNet7 boot SRAM spike to settle before first TLS
 constexpr uint32_t kStaleMs = 60000;        // an outcome that never came back
 constexpr uint32_t kConfirmRetryMs = 10000;
 constexpr uint32_t kRotateCheckMs = 6 * 3600 * 1000u;
@@ -568,6 +570,11 @@ void FreertosServerSyncWorker::Run() {
             was_online_ = false;
             continue;
         }
+        // Let AFE/MultiNet7/AEC3 finish allocating internal DMA SRAM after boot
+        // before opening the first mbedTLS session (~36 KiB peak).
+        if (!flush_pending_ && !pairing_.Active() && now < kBootSyncDelayMs) {
+            continue;
+        }
         if (!was_online_) {
             was_online_ = true;
             schedule_.OnConnected(now);
@@ -619,7 +626,18 @@ void FreertosServerSyncWorker::Run() {
         if (needs_repair_) continue;
         const bool new_generation = generation != accepted_generation_;
         const bool due = schedule_.Due(now, new_generation);
-        if (due) {
+        bool triggered = false;
+        if (sync_now_.exchange(false) && CanSync() && !needs_repair_) {
+            const bool cooled =
+                !have_trigger_upload_ ||
+                static_cast<uint32_t>(now - last_trigger_upload_ms_) >= kTriggerSyncMinMs;
+            if (cooled) {
+                triggered = true;
+                have_trigger_upload_ = true;
+                last_trigger_upload_ms_ = now;
+            }
+        }
+        if (due || triggered) {
             Upload(now);
             next_poll_ms_ = NowMs() + kPollMs;
         }
@@ -627,11 +645,11 @@ void FreertosServerSyncWorker::Run() {
         // A snapshot held back by the 10 s generation gap keeps the flush waiting
         // (bounded by the caller's timeout): a commit after the last upload is
         // never skipped.
-        if (flush_pending_ && (due || generation == accepted_generation_)) {
+        if (flush_pending_ && (due || triggered || generation == accepted_generation_)) {
             flush_pending_ = false;
             flush_done_.store(true);
         }
-        if (!due && Reached(now, next_poll_ms_)) {
+        if (!due && !triggered && Reached(now, next_poll_ms_)) {
             PollCommands(now);
             next_poll_ms_ = NowMs() + kPollMs;
         }
@@ -1036,6 +1054,10 @@ bool FreertosServerSyncWorker::FlushBeforePowerOff(uint32_t timeout_ms) {
         vTaskDelay(pdMS_TO_TICKS(100));
     }
     return flush_done_.load();
+}
+
+void FreertosServerSyncWorker::TriggerSyncNow() {
+    sync_now_.store(true);
 }
 
 void FreertosServerSyncWorker::PublishLink() {

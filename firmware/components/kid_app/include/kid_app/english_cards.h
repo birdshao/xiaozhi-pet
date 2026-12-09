@@ -124,6 +124,19 @@ enum class EnglishViewMode : uint8_t {
     Quiz = 3,
 };
 
+enum class EnglishDeckKind : uint8_t {
+    English = 0,
+    Hanzi = 1,
+    Poetry = 2,
+};
+
+inline EnglishDeckKind DeckKindFromSlug(const char* slug) {
+    if (!slug) return EnglishDeckKind::English;
+    if (std::strncmp(slug, "hanzi", 5) == 0) return EnglishDeckKind::Hanzi;
+    if (std::strncmp(slug, "poetry", 6) == 0) return EnglishDeckKind::Poetry;
+    return EnglishDeckKind::English;
+}
+
 enum class EnglishFollowState : uint8_t {
     Idle = 0,
     Recording = 1,
@@ -465,6 +478,7 @@ struct EnglishCardThumb {
 
 struct EnglishVisualSnap {
     EnglishViewMode view_mode = EnglishViewMode::Browse;
+    uint8_t deck_kind = 0;      // 0=English, 1=Hanzi, 2=Poetry
     bool hero_present = false;
     bool has_hero_bits = false;
     bool has_title_zh_bits = false;
@@ -705,6 +719,11 @@ public:
     // 500-word TF-card shelf entry (scans <english_dir>/*.kep; falls back to 6 built-in categories).
     bool StartShelf(const char* english_dir, EnglishProgressStore* progress, uint32_t seed,
                     uint32_t now_ms, EnglishCardOutput* out);
+    // Opens the first non-review deck whose slug starts with slug_prefix directly;
+    // falls back gracefully to the shelf if no deck matches.
+    bool StartWithSlugPrefix(const char* english_dir, EnglishProgressStore* progress,
+                             const char* slug_prefix, uint32_t seed, uint32_t now_ms,
+                             EnglishCardOutput* out);
     void ClosePack();
 
     EnglishCardOutput Input(GameInput input, uint32_t now_ms);

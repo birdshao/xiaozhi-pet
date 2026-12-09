@@ -357,6 +357,7 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
     const uint8_t card_idx = snap ? snap->deck_cursor : (g.sb <= deck_words ? g.sb : 0);
     const bool is_quiz_card = snap ? snap->is_quiz_card : (card_idx >= deck_words);
     const bool zh_active = snap ? snap->zh_active : ((g.sc != 0) && !is_quiz_card);
+    const uint8_t deck_kind = snap ? snap->deck_kind : 0;
     const bool follow_allowed = snap && snap->follow_allowed && !is_quiz_card;
     const EnglishFollowState follow_state =
         (snap && !is_quiz_card) ? snap->follow_state : EnglishFollowState::Idle;
@@ -423,22 +424,32 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
     {
         const int bx = 222, by = 42, bw = 54, bh = 30;
         if (zh_active) {
+            const char* badge = deck_kind == 1 ? "讲解"
+                              : deck_kind == 2 ? "赏析"
+                                               : "中文";
             FillRoundRect(f, bx, by, bw, bh, 11, true);
-            const int zw = MeasureZhTextWidth("中文", 1, ZhSize::Medium);
-            DrawZhText(f, bx + (bw - zw) / 2, by + 6, "中文", false, 1, ZhSize::Medium);
+            const int zw = MeasureZhTextWidth(badge, 1, ZhSize::Medium);
+            DrawZhText(f, bx + (bw - zw) / 2, by + 6, badge, false, 1, ZhSize::Medium);
         } else {
             FillRoundRect(f, bx, by, bw, bh, 11, false);
             RoundRectRing(f, bx, by, bw, bh, 11, 3);
-            DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", true, 0);
+            if (deck_kind == 1 || deck_kind == 2) {
+                const char* badge = deck_kind == 1 ? "字" : "诗";
+                const int zw = MeasureZhTextWidth(badge, 1, ZhSize::Medium);
+                DrawZhText(f, bx + (bw - zw) / 2, by + 6, badge, true, 1, ZhSize::Medium);
+            } else {
+                DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", true, 0);
+            }
         }
     }
 
     // 3. Lower-left Deck Progress Panel (up to 10 dots in 2x5 grid + Quiz star badge)
     {
         DrawCardPlate(f, 40, 304, 212, 152, 20, 3, 3, 3);
-        const char* sub_title = is_quiz_card ? "听音小挑战"
-                              : zh_active    ? "中文释义"
-                                             : "纯英文点读";
+        const char* sub_title = is_quiz_card   ? "听音小挑战"
+                              : deck_kind == 1 ? (zh_active ? "字形讲解" : "象形识字")
+                              : deck_kind == 2 ? (zh_active ? "古诗赏析" : "古诗朗诵")
+                                               : (zh_active ? "中文释义" : "纯英文点读");
         const int tw = MeasureZhTextWidth(sub_title, 1, ZhSize::Medium);
         DrawZhText(f, 146 - tw / 2, 318, sub_title, true, 1, ZhSize::Medium);
         Stroke(f, 64, 344, 228, 344, 2);
@@ -466,9 +477,10 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
             FilledStar(f, star_x, 384, 12, true);
         }
 
-        const char* tip = is_quiz_card ? "短按开始闯关"
-                        : zh_active    ? "再按重听英文"
-                                       : "短按听中文";
+        const char* tip = is_quiz_card   ? "短按开始闯关"
+                        : deck_kind == 1 ? (zh_active ? "再按听读音" : "短按听讲解")
+                        : deck_kind == 2 ? (zh_active ? "再按听朗诵" : "短按听赏析")
+                                         : (zh_active ? "再按重听英文" : "短按听中文");
         const int tip_w = MeasureZhTextWidth(tip, 1, ZhSize::Medium);
         DrawZhText(f, 146 - tip_w / 2, 424, tip, true, 1, ZhSize::Medium);
     }
@@ -569,7 +581,11 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
     } else if (follow_state == EnglishFollowState::PlayingCompare) {
         DrawEnglishRightCoach(f, "跟读对比", "拨轮翻卡", "长按返回");
     } else {
-        DrawEnglishRightCoach(f, "拨轮翻卡", is_quiz_card ? "短按开始" : "短按中文",
+        const char* press_coach = is_quiz_card   ? "短按开始"
+                                : deck_kind == 1 ? "短按讲解"
+                                : deck_kind == 2 ? "短按赏析"
+                                                 : "短按中文";
+        DrawEnglishRightCoach(f, "拨轮翻卡", press_coach,
                               follow_allowed ? "按住跟读" : "长按返回");
     }
 }

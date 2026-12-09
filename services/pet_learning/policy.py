@@ -34,7 +34,7 @@ OPEN_CHAT_SELECTABLE = True
 # Actions the model may request, panel order (mirrors open_chat.LLM_ACTIONS; a test pins it).
 LLM_ACTIONS = ("OPEN_READER", "PAGE_PREV", "PAGE_NEXT", "OPEN_GAME", "GO_HOME", "PET_FEED", "PET_GROOM",
                "PLAY_SONG", "START_BRUSH", "START_WASH", "SLEEP_REQUEST", "ASK_NEEDS", "TELL_JOKE",
-               "OPEN_ENGLISH")
+               "OPEN_ENGLISH", "OPEN_HANZI", "OPEN_POETRY")
 DEFAULT_LLM_ACTIONS = LLM_ACTIONS[:10]
 
 

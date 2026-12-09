@@ -383,6 +383,8 @@ async def _begin_stream_tts(conn, turn: int, tts_dto) -> bool:
         conn.clearSpeakStatus()
         return False
     conn.client_is_speaking = True
+    if hasattr(conn.tts, "tts_audio_first_sentence"):
+        conn.tts.tts_audio_first_sentence = True
     conn.tts.tts_text_queue.put(
         TTSMessageDTO(
             sentence_id=conn.sentence_id,
@@ -398,13 +400,15 @@ def _push_stream_sentence(conn, text: str, tts_dto) -> None:
     conn.tts.tts_one_sentence(conn, ContentType.TEXT, content_detail=text)
 
 
-def _end_stream_tts(conn, turn: int, tts_dto, *, close: bool = False) -> None:
+def _end_stream_tts(conn, turn: int, tts_dto, *, close: bool = False,
+                    sentence_id: str | None = None) -> None:
     ContentType, SentenceType, TTSMessageDTO = tts_dto
     if close and _live(conn, turn):
         conn.close_after_chat = True
+    sid = sentence_id if sentence_id is not None else conn.sentence_id
     conn.tts.tts_text_queue.put(
         TTSMessageDTO(
-            sentence_id=conn.sentence_id,
+            sentence_id=sid,
             sentence_type=SentenceType.LAST,
             content_type=ContentType.ACTION,
         )
@@ -445,6 +449,7 @@ async def _handle_stream_turn(conn, text: str, turn: int, client: httpx.AsyncCli
 
     turn_id = uuid.uuid4().hex
     stream_started = False
+    stream_sentence_id: str | None = None
     close_after = False
     try:
         async with client.stream(
@@ -484,6 +489,7 @@ async def _handle_stream_turn(conn, text: str, turn: int, client: httpx.AsyncCli
                     if not await _begin_stream_tts(conn, turn, tts_dto):
                         return True
                     stream_started = True
+                    stream_sentence_id = conn.sentence_id
                     close_after = close
                     _push_stream_sentence(conn, str(answer), tts_dto)
                 else:
@@ -498,7 +504,7 @@ async def _handle_stream_turn(conn, text: str, turn: int, client: httpx.AsyncCli
             return True
     finally:
         if stream_started:
-            _end_stream_tts(conn, turn, tts_dto, close=close_after)
+            _end_stream_tts(conn, turn, tts_dto, close=close_after, sentence_id=stream_sentence_id)
     if not stream_started:
         await _dispatch_single_reply(conn, _Unclear(NO_SERVICE), turn)
     return True
