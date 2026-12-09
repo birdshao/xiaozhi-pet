@@ -2175,10 +2175,19 @@ BOARD_WORKER = r'''
         std::snprintf(shelf_pick_, sizeof(shelf_pick_), "%s", shelf_.At(index).id);
         story_phase_.store(static_cast<uint8_t>(StoryPhase::Opening));
         // 12 KiB: the outline (a few KiB) is built on this task's stack.
-        if (xTaskCreate([](void* context) {
-                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ShelfPickWork();
-                vTaskDelete(nullptr);
-            }, "pet_shelf", 12288, this, 2, nullptr) != pdPASS) {
+        // Prefer PSRAM stack so opening a book succeeds even when internal SRAM is tight
+        // (ShelfPickWork only uses SDMMC files, RAM outline, mutexes, and AudioService; never NVS).
+        auto psram_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ShelfPickWork();
+            vTaskDeleteWithCaps(nullptr);
+        };
+        auto dram_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ShelfPickWork();
+            vTaskDelete(nullptr);
+        };
+        if (xTaskCreateWithCaps(psram_fn, "pet_shelf", 12288, this, 2, nullptr,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+            xTaskCreate(dram_fn, "pet_shelf", 12288, this, 2, nullptr) != pdPASS) {
             ESP_LOGW(TAG, "PET_SHELF_PICK_TASK_FAILED");
             story_phase_.store(static_cast<uint8_t>(StoryPhase::Shelf));
             shelf_pick_busy_.store(false);
@@ -3421,10 +3430,17 @@ BOARD_WORKER = r'''
 
     void StartChatEndCue() {
         chat_cue_volume_.store(PromptVolumePct());
-        if (xTaskCreate([](void* context) {
-                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ChatEndCueTask();
-                vTaskDelete(nullptr);
-            }, "pet_cue", 3072, this, 2, nullptr) != pdPASS)
+        auto psram_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ChatEndCueTask();
+            vTaskDeleteWithCaps(nullptr);
+        };
+        auto dram_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->ChatEndCueTask();
+            vTaskDelete(nullptr);
+        };
+        if (xTaskCreateWithCaps(psram_fn, "pet_cue", 3072, this, 2, nullptr,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+            xTaskCreate(dram_fn, "pet_cue", 3072, this, 2, nullptr) != pdPASS)
             ESP_LOGW(TAG, "PET_CHAT_END_CUE_FAILED reason=task");
     }
 
@@ -6898,11 +6914,19 @@ BOARD_WORKER = r'''
     // scrubbed after every hand-over and at the end.
     void StartParrotPlayback() {
         parrot_play_gen_.fetch_add(1);
-        if (xTaskCreate([](void* context) {
-                auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
-                self->ParrotPlayLoop();
-                vTaskDelete(nullptr);
-            }, "pet_parrot", 4096, this, 2, nullptr) != pdPASS) {
+        auto psram_fn = [](void* context) {
+            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+            self->ParrotPlayLoop();
+            vTaskDeleteWithCaps(nullptr);
+        };
+        auto dram_fn = [](void* context) {
+            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+            self->ParrotPlayLoop();
+            vTaskDelete(nullptr);
+        };
+        if (xTaskCreateWithCaps(psram_fn, "pet_parrot", 4096, this, 2, nullptr,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+            xTaskCreate(dram_fn, "pet_parrot", 4096, this, 2, nullptr) != pdPASS) {
             std::lock_guard<std::mutex> lock(parrot_mutex_);
             parrot_.PlaybackRefused();
             ESP_LOGW(TAG, "PET_PARROT_PLAY_FAILED reason=task");
