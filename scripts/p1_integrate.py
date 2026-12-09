@@ -81,6 +81,8 @@ BOARD_WORKER = r'''
     // V14 live outdoor weather pushed by server state-sync reply (Home scene only).
     std::atomic<uint8_t> home_weather_icon_{0};
     std::atomic<int8_t> home_weather_temp_c_{127};
+    // V15 parent voice-mailbox unread count pushed by server state-sync reply (Home scene only).
+    std::atomic<uint8_t> home_unread_mail_{0};
     // 500 ms pacing: full refreshes are only triggered by scene changes or
     // the planner's ghosting limit; highlights use partial refreshes.
     kid_app::FreertosPetDisplayWorker pet_display_worker_{pet_mailbox_, 500};
@@ -184,6 +186,7 @@ BOARD_WORKER = r'''
             scene.home_wish_ready = home_wish_ready_.load();
             scene.weather_icon = home_weather_icon_.load();
             scene.weather_temp_c = home_weather_temp_c_.load();
+            scene.unread_mail = home_unread_mail_.load();
         }
         if (GuideActiveAllowed() && scene.hint == kid_app::ActionHint::None &&
             (scene.kind == kid_app::SceneKind::Home ||
@@ -693,6 +696,22 @@ BOARD_WORKER = r'''
                 ESP_LOGI(TAG, "PET_WEATHER icon=%u temp_c=%d",
                          static_cast<unsigned>(icon), static_cast<int>(temp_c));
                 if ((prev_icon != icon || prev_temp != temp_c) &&
+                    self->pet_mode_.load() && !self->sleep_active_.load()) {
+                    SceneStateLock lock(self->scene_state_mutex_);
+                    auto scene = self->UnpackPetScene(self->last_pet_scene_.load());
+                    if (scene.kind == kid_app::SceneKind::Home) {
+                        self->pet_mailbox_.Publish(self->WithVoiceFace(scene));
+                    }
+                }
+            },
+            this);
+        kid_app::SetMailboxSyncCallback(
+            [](uint8_t unread_mail, void* context) {
+                auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                if (!self) return;
+                const uint8_t prev = self->home_unread_mail_.exchange(unread_mail);
+                ESP_LOGI(TAG, "PET_MAILBOX unread=%u", static_cast<unsigned>(unread_mail));
+                if (prev != unread_mail &&
                     self->pet_mode_.load() && !self->sleep_active_.load()) {
                     SceneStateLock lock(self->scene_state_mutex_);
                     auto scene = self->UnpackPetScene(self->last_pet_scene_.load());
@@ -1789,6 +1808,7 @@ BOARD_WORKER = r'''
         if (out.kind == kid_app::SceneKind::Home) {
             out.weather_icon = home_weather_icon_.load();
             out.weather_temp_c = home_weather_temp_c_.load();
+            out.unread_mail = home_unread_mail_.load();
         }
         return out;
     }

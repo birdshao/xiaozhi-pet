@@ -157,6 +157,8 @@ std::atomic<EnglishSyncProvider> g_english_sync_provider{nullptr};
 std::atomic<void*> g_english_sync_context{nullptr};
 std::atomic<WeatherSyncCallback> g_weather_sync_callback{nullptr};
 std::atomic<void*> g_weather_sync_context{nullptr};
+std::atomic<MailboxSyncCallback> g_mailbox_sync_callback{nullptr};
+std::atomic<void*> g_mailbox_sync_context{nullptr};
 
 bool ValidReviewWordChar(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
@@ -188,6 +190,12 @@ void SetWeatherSyncCallback(WeatherSyncCallback callback, void* context) {
     g_weather_sync_callback.store(nullptr, std::memory_order_release);
     g_weather_sync_context.store(context, std::memory_order_relaxed);
     g_weather_sync_callback.store(callback, std::memory_order_release);
+}
+
+void SetMailboxSyncCallback(MailboxSyncCallback cb, void* ctx) {
+    g_mailbox_sync_callback.store(nullptr, std::memory_order_release);
+    g_mailbox_sync_context.store(ctx, std::memory_order_relaxed);
+    g_mailbox_sync_callback.store(cb, std::memory_order_release);
 }
 
 size_t Base64Encode(const uint8_t* in, size_t size, char* out, size_t capacity) {
@@ -491,12 +499,26 @@ bool ParseStateReply(const char* body, size_t size, JsonDoc* doc, StateReply* ou
             }
         }
     }
+    const int mail = doc->Get(root, "unread_mail");
+    if (mail >= 0) {
+        uint64_t unread = 0;
+        if (doc->Uint(mail, &unread)) {
+            r.has_unread_mail = true;
+            r.unread_mail = static_cast<uint8_t>(unread > 99 ? 99 : unread);
+        }
+    }
     *out = r;
     if (r.has_weather) {
         WeatherSyncCallback cb = g_weather_sync_callback.load(std::memory_order_acquire);
         if (cb) {
             cb(g_weather_sync_context.load(std::memory_order_relaxed),
                r.weather_icon, r.weather_temp_c);
+        }
+    }
+    {
+        MailboxSyncCallback mail_cb = g_mailbox_sync_callback.load(std::memory_order_acquire);
+        if (mail_cb) {
+            mail_cb(r.unread_mail, g_mailbox_sync_context.load(std::memory_order_relaxed));
         }
     }
     return true;

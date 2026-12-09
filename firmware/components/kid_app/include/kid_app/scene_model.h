@@ -84,6 +84,9 @@ struct SceneModel {
     // weather_temp_c: 127=unknown, else -40..60 C
     uint8_t weather_icon = 0;
     int8_t weather_temp_c = 127;
+    // V15 parent voice-mailbox badge on Home scene (RAM only, never packed).
+    // unread_mail: 0=none, 1..99 unread parent voice messages waiting.
+    uint8_t unread_mail = 0;
 };
 
 // Why the reader has no book to show: no card mounted, the book file is not

@@ -609,11 +609,20 @@ class StateSync:
                                  (device_id,)).fetchone()
                 if row and row[0]:
                     result["name"] = row[0]
-            state = db.execute("SELECT temperament FROM device_state WHERE device_id=?", (device_id,)).fetchone()
-            result["trait"] = state[0] if state else "gentle"
+            state = db.execute("SELECT temperament, english_json FROM device_state WHERE device_id=?",
+                               (device_id,)).fetchone()
+            result["trait"] = state["temperament"] if state else "gentle"
+            tombstoned = self._tombstoned(db, device_id)
+            if not tombstoned and state is not None:
+                english = parse_english_json(state["english_json"])
+                if english is not None:
+                    learned = english.get("learned")
+                    mastered = english.get("mastered")
+                    if type(learned) is int and type(mastered) is int and learned >= 0 and mastered >= 0:
+                        result["english"] = {"learned": learned, "mastered": mastered}
             current = db.execute("SELECT memory_json FROM memory_current WHERE device_id=?",
                                  (device_id,)).fetchone()
-            if current is None or self._tombstoned(db, device_id):
+            if current is None or tombstoned:
                 return result
             m = json.loads(current[0])
             likes = []
@@ -708,10 +717,23 @@ def create_router(app, store) -> APIRouter:
             raise HTTPException(error.status, error.code, headers=headers) from None
         turns = getattr(request.app.state, "voice_turns", None)
         weather = getattr(turns, "weather", None) if turns is not None else None
+        mailbox = getattr(request.app.state, "mailbox", None)
         if weather is not None and hasattr(weather, "badge"):
-            badge = weather.badge()
+            if mailbox is not None and hasattr(mailbox, "get_prefs"):
+                prefs = await run_in_threadpool(mailbox.get_prefs, device_id)
+                badge = weather.badge(
+                    city=prefs["weather_city"],
+                    lat=prefs["weather_lat"],
+                    lon=prefs["weather_lon"],
+                )
+            else:
+                badge = weather.badge()
             if badge is not None:
                 result = dict(result, weather=badge)
+        if mailbox is not None and hasattr(mailbox, "unread_count"):
+            unread = await run_in_threadpool(mailbox.unread_count, device_id)
+            if unread > 0:
+                result = dict(result, unread_mail=min(99, unread))
         return result
 
     @router.get("/v1/devices/{device_id}/commands")

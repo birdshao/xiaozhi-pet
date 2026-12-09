@@ -165,6 +165,9 @@ def badge_from_payload(data: dict[str, Any]) -> dict[str, int] | None:
     return {"icon": icon, "temp_c": int(temp_c)}
 
 
+CACHE_MAX_LOCATIONS = 64
+
+
 class OpenMeteoWeather:
     """Cached, fail-closed weather fetcher using fixed coordinates from Settings."""
 
@@ -178,23 +181,35 @@ class OpenMeteoWeather:
         self._ttl = ttl
         self._transport = transport
         self._lock = threading.Lock()
-        self._cached: tuple[float, float, dict[str, Any]] | None = None
-        self._refreshing = False
-        self._last_refresh_at: float | None = None
+        self._cache: dict[tuple[str, float, float], tuple[float, float, dict[str, Any]]] = {}
+        self._refreshing: set[tuple[str, float, float]] = set()
+        self._last_refresh_at: dict[tuple[str, float, float], float] = {}
 
-    def _fetch(self) -> dict[str, Any] | None:
+    def _resolve_location(
+        self, city: str | None = None, lat: float | None = None, lon: float | None = None
+    ) -> tuple[str, float, float, tuple[str, float, float]]:
+        resolved_city = city.strip() if isinstance(city, str) and city.strip() else self.city
+        resolved_lat = self.lat if lat is None else float(lat)
+        resolved_lon = self.lon if lon is None else float(lon)
+        key = (resolved_city, round(resolved_lat, 3), round(resolved_lon, 3))
+        return resolved_city, resolved_lat, resolved_lon, key
+
+    def _fetch(self, *, city: str | None = None, lat: float | None = None,
+               lon: float | None = None) -> dict[str, Any] | None:
+        _, resolved_lat, resolved_lon, key = self._resolve_location(city, lat, lon)
         now = self._clock()
         stale: dict[str, Any] | None = None
         with self._lock:
-            if self._cached is not None:
-                fresh_until, stale_until, cached_payload = self._cached
+            entry = self._cache.get(key)
+            if entry is not None:
+                fresh_until, stale_until, cached_payload = entry
                 if fresh_until > now:
                     return cached_payload
                 if stale_until > now:
                     stale = cached_payload
         params = {
-            "latitude": f"{self.lat:.4f}",
-            "longitude": f"{self.lon:.4f}",
+            "latitude": f"{resolved_lat:.4f}",
+            "longitude": f"{resolved_lon:.4f}",
             "current": "temperature_2m,weather_code",
             "daily": "weather_code,temperature_2m_max,temperature_2m_min",
             "forecast_days": "2",
@@ -213,60 +228,75 @@ class OpenMeteoWeather:
             return stale
         with self._lock:
             t_done = self._clock()
-            self._cached = (t_done + self._ttl, t_done + STALE_TTL_S, payload)
+            if len(self._cache) >= CACHE_MAX_LOCATIONS and key not in self._cache:
+                oldest = min(self._cache, key=lambda k: self._cache[k][0])
+                del self._cache[oldest]
+                self._last_refresh_at.pop(oldest, None)
+            self._cache[key] = (t_done + self._ttl, t_done + STALE_TTL_S, payload)
         return payload
 
-    def report(self, *, tomorrow: bool = False) -> str | None:
-        payload = self._fetch()
+    def report(self, *, tomorrow: bool = False, city: str | None = None,
+               lat: float | None = None, lon: float | None = None) -> str | None:
+        resolved_city, resolved_lat, resolved_lon, _ = self._resolve_location(city, lat, lon)
+        payload = self._fetch(city=resolved_city, lat=resolved_lat, lon=resolved_lon)
         if payload is None:
             return None
-        return format_weather(payload, self.city, tomorrow=tomorrow)
+        return format_weather(payload, resolved_city, tomorrow=tomorrow)
 
-    def cached_report(self, *, tomorrow: bool = False) -> str | None:
+    def cached_report(self, *, tomorrow: bool = False, city: str | None = None,
+                      lat: float | None = None, lon: float | None = None) -> str | None:
         """Read-only RAM cache lookup (0 ms, never triggers network I/O)."""
+        resolved_city, _, _, key = self._resolve_location(city, lat, lon)
         now = self._clock()
         with self._lock:
-            if self._cached is None:
+            entry = self._cache.get(key)
+            if entry is None:
                 return None
-            _, stale_until, payload = self._cached
+            _, stale_until, payload = entry
             if stale_until <= now:
                 return None
-        return format_weather(payload, self.city, tomorrow=tomorrow)
+        return format_weather(payload, resolved_city, tomorrow=tomorrow)
 
-    def _trigger_background_refresh(self, now: float) -> None:
+    def _trigger_background_refresh(
+        self, key: tuple[str, float, float], city: str, lat: float, lon: float, now: float
+    ) -> None:
         with self._lock:
-            if self._refreshing:
+            if key in self._refreshing:
                 return
-            if self._last_refresh_at is not None and now - self._last_refresh_at < REFRESH_COOLDOWN_S:
+            last_at = self._last_refresh_at.get(key)
+            if last_at is not None and now - last_at < REFRESH_COOLDOWN_S:
                 return
-            self._refreshing = True
-            self._last_refresh_at = now
+            self._refreshing.add(key)
+            self._last_refresh_at[key] = now
 
         def _worker() -> None:
             try:
-                self._fetch()
+                self._fetch(city=city, lat=lat, lon=lon)
             finally:
                 with self._lock:
-                    self._refreshing = False
+                    self._refreshing.discard(key)
 
         threading.Thread(target=_worker, name="weather-refresh", daemon=True).start()
 
-    def badge(self) -> dict[str, int] | None:
+    def badge(self, *, city: str | None = None, lat: float | None = None,
+              lon: float | None = None) -> dict[str, int] | None:
         """Return {icon: 1..5, temp_c: int} from RAM cache; triggers one async refresh if cold."""
+        resolved_city, resolved_lat, resolved_lon, key = self._resolve_location(city, lat, lon)
         now = self._clock()
         payload: dict[str, Any] | None = None
         needs_refresh = False
         with self._lock:
-            if self._cached is None:
+            entry = self._cache.get(key)
+            if entry is None:
                 needs_refresh = True
             else:
-                fresh_until, stale_until, cached_payload = self._cached
+                fresh_until, stale_until, cached_payload = entry
                 if fresh_until <= now:
                     needs_refresh = True
                 if stale_until > now:
                     payload = cached_payload
         if needs_refresh:
-            self._trigger_background_refresh(now)
+            self._trigger_background_refresh(key, resolved_city, resolved_lat, resolved_lon, now)
         if payload is None:
             return None
         return badge_from_payload(payload)
