@@ -15,7 +15,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import chat_provider, distribution
+from . import chat_provider, commands, distribution
+from .db import connect
 from .mailbox import MailboxStore
 from .open_chat import OpenChat
 from .config import Settings
@@ -24,6 +25,7 @@ from . import pairing
 from .routers import device, voice, parent
 from .quiz import QuizEngine
 from .story_reader import StoryReader
+from .story_studio import StoryStudio
 from .store import PetStore
 from . import panel, profile, sync
 from .voice import VoiceTurns
@@ -114,6 +116,22 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     pairing.mount(app, database)
     app.include_router(sync.create_router(app, store))
     app.include_router(distribution.create_router(app, database))
+
+    def _enqueue_content_sync(device_id: str) -> None:
+        now = int(app.state.content_catalog.clock())
+        with connect(database) as db:
+            db.execute("BEGIN IMMEDIATE")
+            commands.supersede(db, device_id, "SYNC_CONTENT", now)
+            commands.enqueue(db, device_id, "SYNC_CONTENT", {}, now, actor="parent")
+
+    app.state.content_catalog.on_sync_needed(_enqueue_content_sync)
+    app.state.story_studio = StoryStudio(
+        database,
+        app.state.content_catalog,
+        app.state.content_distribution,
+        lambda: app.state.chat_provider,
+    )
+
     app.include_router(profile.create_router(app, database))
     app.include_router(panel.create_router(app, database))
     chat_weather_device = threading.local()

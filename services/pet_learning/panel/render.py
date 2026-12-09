@@ -69,6 +69,12 @@ KNOWN_BOOK_TITLES = {
 CLEAR_LABELS = {"none": "无", "pending": "等待设备确认", "applied": "已清空", "rejected": "设备已拒绝",
                 "expired": "已过期（设备未确认）"}
 DEVICE_STATUS = {"active": "使用中", "revoked": "已撤销"}
+STUDIO_STATE_LABELS = {
+    "pending": ("等待下载", "wait"),
+    "downloading": ("下载中", "wait"),
+    "installed": ("已安装", "ok"),
+    "failed": ("失败", "bad"),
+}
 
 
 def clock(epoch: int | None, tz: str) -> str:
@@ -158,8 +164,9 @@ def hidden(csrf: str, **fields: Any) -> Safe:
 # -- devices -----------------------------------------------------------------
 
 def device_tabs(device_id: str, active: str, *, unread_mail: int = 0) -> Safe:
-    tabs = (("overview", "", "概览"), ("mailbox", "/mailbox", "留言条"), ("profile", "/profile", "宠物档案"),
-            ("memory", "/memory", "记忆"), ("notes", "/notes", "家长备注"), ("chat", "/chat", "开放问答"))
+    tabs = (("overview", "", "概览"), ("mailbox", "/mailbox", "留言条"), ("studio", "/studio", "定制绘本"),
+            ("profile", "/profile", "宠物档案"), ("memory", "/memory", "记忆"), ("notes", "/notes", "家长备注"),
+            ("chat", "/chat", "开放问答"))
     parts = []
     for key, path, label in tabs:
         pill = f'<span class="pill-count">{e(unread_mail)}</span>' if key == "mailbox" and unread_mail > 0 else ""
@@ -289,6 +296,28 @@ def growth_dashboard_card(device_id: str, d: dict, *, unread_mail: int = 0, pref
     )
 
 
+def ota_status_card(device: dict, state: dict | None, now: int) -> Safe:
+    online = is_online(device, now)
+    fw_ver = device.get("fw_version") or (state or {}).get("fw_version") or "—"
+    if online:
+        conn_badge = badge("在线", "ok")
+    elif device.get("status") == "active":
+        conn_badge = badge("离线", "muted")
+    else:
+        conn_badge = badge(DEVICE_STATUS.get(device.get("status", ""), device.get("status", "")), "muted")
+    return Safe(
+        '<div class="card"><h2>固件与安全升级 (OTA)</h2>'
+        f'<dl><dt>当前上报固件</dt><dd><code class="ota-code">{e(fw_ver)}</code></dd>'
+        f'<dt>连接状态</dt><dd>{conn_badge}</dd>'
+        '<dt>目标应用槽</dt><dd><code class="ota-code">ota_1</code>（<code class="ota-code">0x410000</code>）</dd></dl>'
+        '<ul class="ota-list">'
+        '<li>仅更新 <code class="ota-code">ota_1</code> 应用分区（<code class="ota-code">0x410000</code>），不改写 bootloader 与分区表。</li>'
+        '<li>自动保留 NVS 配对凭证、Wi-Fi 信息与宠物成长记录，升级后无需重新配对。</li>'
+        '<li>TF 卡中的绘本、音频与本地文件保持原样，不会被覆盖或清空。</li>'
+        '</ul></div>'
+    )
+
+
 def device_overview(d: dict, now: int, tz: str, csrf: str, *,
                     unread_mail: int = 0, prefs: dict | None = None) -> Safe:
     device, state = d["device"], d["state"]
@@ -315,6 +344,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
 <dt>宠物状态</dt><dd>{pet}</dd>
 <dt>英语进度</dt><dd>{english_summary(state)}</dd>
 <dt>固件版本</dt><dd>{e(device['fw_version'] or (state or {}).get('fw_version') or '—')}</dd></dl></div>
+{ota_status_card(device, state, now)}
 <div class="card"><h2>命令回执</h2>
 <p class="hint">「修改性格」「清空记忆」需要在设备上由家长确认后才会生效。</p>{command_table(d['commands'], tz)}</div>
 <div class="card">{revoke or '<p class="muted">此设备已撤销。</p>'}</div>""")
@@ -415,6 +445,67 @@ def profile_page(device: dict, view: dict, tz: str, csrf: str, *,
 <dt>设备上已确认的性格</dt><dd>{e(shown(view['temperament_confirmed']))}</dd>
 <dt>设备最近上报</dt><dd>{e(shown(view['device_temperament']))}</dd></dl>
 {command_line(cmd, tz)}{form}</div>{prefs_card}""")
+
+
+# -- studio ------------------------------------------------------------------
+
+def studio_page(device: dict, books: list[dict], tz: str, csrf: str, *,
+                provider_configured: bool, unread_mail: int = 0) -> Safe:
+    device_id = device["device_id"]
+    writable = device["status"] == "active"
+    mode_hint = (
+        "已连接云端故事生成模型，将结合您的主题创作 6 页童话绘本并自动制作配图与音乐盒音效。"
+        if provider_configured
+        else "当前未配置云端大模型，将使用内置温馨绘本模板生成 6 页定制故事并推送到团团书架。"
+    )
+    if writable:
+        form = (
+            f'<form method="post" action="/parent/devices/{e(device_id)}/studio">{hidden(csrf)}'
+            '<label>绘本主题（2 至 60 字，必填）'
+            '<input name="topic" required minlength="2" maxlength="60" '
+            'placeholder="例如：团团学会自己收拾玩具"></label>'
+            '<label>主角名字（1 至 10 字，默认团团）'
+            '<input name="protagonist" maxlength="10" value="团团" placeholder="团团"></label>'
+            '<label>引导小习惯或寓意（可选，最多 40 字）'
+            '<input name="moral" maxlength="40" placeholder="例如：玩完玩具要送它们回家"></label>'
+            '<label class="check studio-ack">'
+            '<input type="checkbox" name="ack_review" value="1" required> '
+            '我已确认主题适合孩子，生成后自动推送到团团书架</label>'
+            '<button class="primary" type="submit">生成并推送绘本</button></form>'
+        )
+    else:
+        form = '<p class="muted">设备已撤销，不能再生成或推送定制绘本。</p>'
+
+    if books:
+        rows = []
+        for b in books:
+            size_kib = max(1, (int(b.get("bytes", 0)) + 1023) // 1024)
+            if b.get("wanted") == "remove":
+                st_badge = badge("待移除", "muted")
+            else:
+                st_label, st_kind = STUDIO_STATE_LABELS.get(b.get("state", ""), (b.get("state", "未知"), "muted"))
+                st_badge = badge(st_label, st_kind)
+            rows.append(
+                f"<tr><td>{e(b.get('title') or '未命名绘本')}</td>"
+                f"<td>#{e(b.get('content_id'))}</td>"
+                f"<td>{e(size_kib)} KiB</td>"
+                f"<td>{st_badge}</td>"
+                f"<td>{e(clock(b.get('created_at'), tz))}</td></tr>"
+            )
+        shelf = (
+            '<div class="scroll"><table><thead><tr>'
+            '<th>绘本标题</th><th>编号</th><th>大小</th><th>同步状态</th><th>创建时间</th>'
+            f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+        )
+    else:
+        shelf = '<p class="muted">还没有推送过定制绘本。在上方输入一个主题，为孩子创作第一本专属故事吧。</p>'
+
+    return Safe(
+        f"{device_tabs(device_id, 'studio', unread_mail=unread_mail)}"
+        '<div class="card"><h2>定制绘本工坊</h2>'
+        f'<p class="hint">{e(mode_hint)}</p>{form}</div>'
+        f'<div class="card"><h2>已推送的绘本</h2>{shelf}</div>'
+    )
 
 
 # -- mailbox -----------------------------------------------------------------

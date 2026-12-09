@@ -8,6 +8,7 @@ on:
       - 'scripts/p1_epd_bench_patch.py'
       - 'scripts/p1_app_only_artifact.py'
       - 'scripts/p0_*'
+      - 'tools/audit_stack_frames.py'
       - 'version-lock.json'
       - '.github/workflows/p1-integrated-firmware.yml'
   pull_request:
@@ -44,6 +45,8 @@ on:
       - 'tools/make_reader_test_book.py'
       - 'scripts/p4_audio_queue_patch.py'
       - 'scripts/p0_*'
+      - 'tools/audit_stack_frames.py'
+      - 'tests/test_v16_stack_frame_audit.py'
       - 'version-lock.json'
       - '.github/workflows/p1-integrated-firmware.yml'
   workflow_dispatch:
@@ -109,6 +112,9 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_v9_game_rules_wiring.py' -v
       - name: V4-08 microphone games privacy contract (loudness only) and board wiring
         run: python3 -m unittest discover -s tests -p 'test_v4_mic_games.py' -v
+      - name: Check Xtensa stack-frame auditor unit tests (offline)
+        shell: bash
+        run: python3 -m unittest discover -s tests -p 'test_v16_stack_frame_audit.py' -v
       - name: Clone pinned upstream and verify board config
         shell: bash
         run: bash scripts/p0_checkout.sh "$GITHUB_WORKSPACE/.upstream/xiaozhi-esp32"
@@ -150,6 +156,11 @@ jobs:
           cd "$GITHUB_WORKSPACE/.upstream/xiaozhi-esp32"
           python scripts/build.py waveshare/esp32-s3-epaper-3.97 --name esp32-s3-epaper-3.97
           ccache --show-stats
+      - name: Audit Xtensa FreeRTOS task stack frames (<1024 B)
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          python3 tools/audit_stack_frames.py --build-dir "$GITHUB_WORKSPACE/.upstream/xiaozhi-esp32/build"
       - name: Check wake word in the built config, models and assets partition
         shell: bash
         env:
