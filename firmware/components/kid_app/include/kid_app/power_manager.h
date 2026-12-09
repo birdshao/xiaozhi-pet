@@ -60,6 +60,7 @@ public:
     static constexpr uint32_t kNightOffAfterNapMs = 5u * 60 * 1000;
     static constexpr uint32_t kLowBatteryOffAfterNapMs = 5u * 60 * 1000;
     static constexpr uint32_t kMorningAwakeMs = 60u * 1000;
+    static constexpr uint32_t kWifiPsCooldownMs = 15u * 1000u;
 
     // Pet mode entered, or power-off returned: Active from now on.
     void Reset(uint32_t now_ms);
@@ -91,5 +92,24 @@ private:
 
 const char* PowerStateName(PowerState state);
 const char* SleepReasonName(SleepReason reason);
+
+// V17 Phase C: Pure-C++ Wi-Fi power-save policy with cooldown hysteresis.
+// Maps to ESP-IDF wifi_ps_type_t (WIFI_PS_NONE / MIN_MODEM / MAX_MODEM).
+enum class WifiPowerHint : uint8_t { Performance = 0, MinModem = 1, MaxModem = 2 };
+
+struct WifiPowerContext {
+    PowerState power_state = PowerState::Active;
+    bool voice_active = false;
+    bool sync_active = false;
+    bool online = true;
+    bool low_battery = false;
+    uint32_t last_burst_end_ms = 0;
+};
+
+// Prevents Wi-Fi PS mode flapping between multi-turn voice/sync bursts.
+static constexpr uint32_t kWifiPsCooldownMs = PowerManager::kWifiPsCooldownMs;
+
+WifiPowerHint RecommendWifiPowerMode(uint32_t now_ms, const WifiPowerContext& ctx);
+const char* WifiPowerHintName(WifiPowerHint hint);
 
 }  // namespace kid_app
