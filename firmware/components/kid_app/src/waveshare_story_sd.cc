@@ -11,7 +11,9 @@
 #include "sdkconfig.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -216,17 +218,37 @@ KID_SD_NOINLINE bool ComputeBooksDirSig(uint32_t* sig_out, size_t* book_files_ou
     return true;
 }
 
+bool ReadExactFd(int fd, uint8_t* dst, size_t len) {
+    size_t got = 0;
+    while (got < len) {
+        const ssize_t n = ::read(fd, dst + got, len - got);
+        if (n <= 0) return false;
+        got += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+bool WriteExactFd(int fd, const uint8_t* src, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        const ssize_t n = ::write(fd, src + sent, len - sent);
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
+    return true;
+}
+
 KID_SD_NOINLINE bool TryLoadBooksIndex(uint32_t dir_sig_hash, BookShelf* shelf,
                                        uint8_t* thumb_pool) {
     char path[96];
     std::snprintf(path, sizeof(path), "%s/books.idx", kBooks);
-    FILE* f = std::fopen(path, "rb");
-    if (!f) return false;
+    const int fd = ::open(path, O_RDONLY);
+    if (fd < 0) return false;
 
     uint8_t hdr[kBooksIdxHeaderBytes]{};
-    const bool hdr_ok = std::fread(hdr, 1, sizeof(hdr), f) == sizeof(hdr);
+    const bool hdr_ok = ReadExactFd(fd, hdr, sizeof(hdr));
     if (!hdr_ok || std::memcmp(hdr, kBooksIdxMagic, sizeof(kBooksIdxMagic)) != 0) {
-        std::fclose(f);
+        ::close(fd);
         return false;
     }
     const uint32_t version = SdReadLe32(hdr + 8);
@@ -235,7 +257,7 @@ KID_SD_NOINLINE bool TryLoadBooksIndex(uint32_t dir_sig_hash, BookShelf* shelf,
     const uint32_t stored_crc = SdReadLe32(hdr + 20);
     if (version != kBooksIdxVersion || stored_sig != dir_sig_hash ||
         count > BookShelf::kMaxBooks) {
-        std::fclose(f);
+        ::close(fd);
         return false;
     }
 
@@ -244,17 +266,17 @@ KID_SD_NOINLINE bool TryLoadBooksIndex(uint32_t dir_sig_hash, BookShelf* shelf,
     if (body_bytes > 0) {
         body.reset(static_cast<uint8_t*>(AllocPsramOrHeap(body_bytes)));
         if (!body) {
-            std::fclose(f);
+            ::close(fd);
             return false;
         }
-        if (std::fread(body.get(), 1, body_bytes, f) != body_bytes) {
-            std::fclose(f);
+        if (!ReadExactFd(fd, body.get(), body_bytes)) {
+            ::close(fd);
             return false;
         }
     }
     uint8_t extra = 0;
-    const bool at_eof = std::fread(&extra, 1, 1, f) == 0 && std::feof(f) != 0;
-    std::fclose(f);
+    const bool at_eof = ::read(fd, &extra, 1) == 0;
+    ::close(fd);
     if (!at_eof) return false;
 
     const uint32_t calc_crc =
@@ -335,11 +357,10 @@ KID_SD_NOINLINE void SaveBooksIndex(uint32_t dir_sig_hash, const BookShelf& shel
     std::snprintf(tmp_path, sizeof(tmp_path), "%s/books.idx.tmp", kBooks);
     std::snprintf(dst_path, sizeof(dst_path), "%s/books.idx", kBooks);
 
-    FILE* f = std::fopen(tmp_path, "wb");
-    if (!f) return;
-    const bool ok = std::fwrite(buf.get(), 1, total_bytes, f) == total_bytes &&
-                    std::fflush(f) == 0;
-    const bool closed = std::fclose(f) == 0;
+    const int fd = ::open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    const bool ok = WriteExactFd(fd, buf.get(), total_bytes);
+    const bool closed = ::close(fd) == 0;
     if (!ok || !closed) {
         std::remove(tmp_path);
         return;
