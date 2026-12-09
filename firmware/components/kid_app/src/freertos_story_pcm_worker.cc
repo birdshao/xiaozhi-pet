@@ -1,6 +1,7 @@
 #include "kid_app/freertos_story_pcm_worker.h"
 #include "kid_app/book_reader.h"
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include <algorithm>
 #include <array>
@@ -33,7 +34,11 @@ bool FreertosStoryPcmWorker::Start(
     if (!queue_) { file_.Close(); return false; }
     hooks_ = hooks;
     context_ = context;
-    if (xTaskCreate(&FreertosStoryPcmWorker::TaskEntry, "kid_story_pcm",
+    // Prefer PSRAM stack to preserve internal SRAM for Wi-Fi/TLS/AFE/NVS.
+    if (xTaskCreateWithCaps(&FreertosStoryPcmWorker::TaskEntry, "kid_story_pcm",
+                            kAudioStackBytes, this, 2, &task_,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+        xTaskCreate(&FreertosStoryPcmWorker::TaskEntry, "kid_story_pcm",
                     kAudioStackBytes, this, 2, &task_) != pdPASS) {
         vQueueDelete(queue_);
         queue_ = nullptr;
@@ -170,7 +175,7 @@ void FreertosStoryPcmWorker::Run() {
         // Wait for the single audio output task to drain them. Never lose
         // the newly requested clip simply because Begin was momentarily busy.
         bool begun = false;
-        for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        for (unsigned attempt = 0; attempt < 250; ++attempt) {
             if (xQueueReceive(queue_, &queued, 0) == pdPASS) {
                 preloaded = true;
                 break;  // A newer clip/stop always wins.
@@ -181,7 +186,18 @@ void FreertosStoryPcmWorker::Run() {
             }
             vTaskDelay(pdMS_TO_TICKS(10));
         }
-        if (!begun) continue;
+        if (!begun) {
+            if (!preloaded) {
+                ESP_LOGW(kTag, "STORY_BEGIN_FAILED clip=%u page=%u",
+                         static_cast<unsigned>(request.clip),
+                         static_cast<unsigned>(request.page));
+            }
+            continue;
+        }
+        ESP_LOGI(kTag, "STORY_PLAY_START clip=%u page=%u bytes=%u",
+                 static_cast<unsigned>(request.clip),
+                 static_cast<unsigned>(request.page),
+                 static_cast<unsigned>(total));
         uint32_t offset = 0;
         unsigned failed = 0;
         bool read_error = false;

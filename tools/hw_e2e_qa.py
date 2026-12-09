@@ -129,6 +129,8 @@ end
     ),
     "C_story_care_ps": (
         """PETSELFTEST1
+phase day
+volume 30
 waitidle 10000
 pet
 wait 3000
@@ -136,9 +138,9 @@ mark home
 tap press 3000
 mark shelf_open
 tap down 1500
-tap press 4500
+tap press 8000
 mark book_open
-tap down 3000
+tap down 7000
 hold press 1200 2500
 hold press 1200 2500
 mark back_home
@@ -166,8 +168,18 @@ twait 68000
 mark ps_checked
 end
 """,
-        110,
-        ["PET_SELFTEST_MARK name=book_open", "PET_SELFTEST_MARK name=care_feed", "PET_SELFTEST_MARK name=ps_checked", "PET_POWER_PS mode=min_modem", "PET_SELFTEST_DONE"],
+        125,
+        [
+            "PET_SHELF_PICK",
+            "ok=1",
+            "PET_BOOK_OPEN",
+            "STORY_PLAY_START",
+            "PET_SELFTEST_MARK name=book_open",
+            "PET_SELFTEST_MARK name=care_feed",
+            "PET_SELFTEST_MARK name=ps_checked",
+            "PET_POWER_PS mode=min_modem",
+            "PET_SELFTEST_DONE",
+        ],
     ),
     "D_voice_cmds": (
         """PETSELFTEST1
@@ -211,7 +223,83 @@ end
             "PET_SELFTEST_DONE",
         ],
     ),
+    "E_sound_lullaby": (
+        """PETSELFTEST1
+phase day
+volume 30
+waitidle 15000
+pet
+wait 4000
+vcmd PLAY_SONG
+wait 2500
+tap press 2500
+tap press 5000
+vcmd GO_HOME
+wait 2000
+vcmd OPEN_GAME
+wait 1500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap press 2000
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap press 6500
+vcmd GO_HOME
+wait 2000
+vcmd OPEN_GAME
+wait 1500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap press 2000
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap down 500
+tap press 6500
+tap press 1500
+vcmd GO_HOME
+wait 2000
+mark e_done
+end
+""",
+        110,
+        [
+            "SONG_PLAY_START",
+            "PET_SOUND_GUESS_PLAY",
+            "aborted=0",
+            "PET_RHYTHM_DEMO_PLAY",
+            "PET_RHYTHM_HIT_PLAY",
+            "PET_SELFTEST_MARK name=e_done",
+            "PET_SELFTEST_DONE",
+        ],
+    ),
 }
+
+FORBIDDEN_TOKENS = (
+    "PET_GAME_FAILED",
+    "STORY_BEGIN_FAILED",
+    "SONG_BEGIN_FAILED",
+    "PET_SHELF_PICK_TASK_FAILED",
+    "PET_SONG_AUDIO_UNAVAILABLE",
+    "PET_STORY_AUDIO_UNAVAILABLE",
+    "PET_RSND_TASK_FAILED",
+    "PET_RHYTHM_HIT_SKIP",
+    "PET_RHYTHM_DEMO_SKIP",
+    "PET_PARROT_PLAY_FAILED",
+    "PET_RUNTIME_TOGGLE_TASK_FAILED",
+)
 
 CRASH_TOKENS = (
     "Guru Meditation",
@@ -325,8 +413,11 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> tuple[bool, int 
 
     joined = "\n".join(lines)
     missing = [m for m in must_have if m not in joined]
-    ok = (not crashed) and (epd_fails == 0) and (len(missing) == 0)
-    if hwm_min["input"] < 2000:
+    forbidden = [tok for tok in FORBIDDEN_TOKENS if tok in joined]
+    ok = (not crashed) and (epd_fails == 0) and (len(missing) == 0) and (len(forbidden) == 0)
+    if hwm_min["input"] < 2000 or hwm_min["prompt"] < 2000:
+        ok = False
+    if sram_min is not None and sram_min < 20000:
         ok = False
     print(f"[{name}] {'PASS' if ok else 'FAIL'} | lines={len(lines)} crashed={crashed} epd_fails={epd_fails} "
           f"min_hwm={hwm_min} min_sram={format_sram(sram_min)} log={log_file}", flush=True)
@@ -334,6 +425,8 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> tuple[bool, int 
         print(f"  CRASH: {crash_line}", flush=True)
     if missing:
         print(f"  MISSING MARKERS: {missing}", flush=True)
+    if forbidden:
+        print(f"  FORBIDDEN ERRORS: {forbidden}", flush=True)
     return ok, sram_min, hwm_min
 
 

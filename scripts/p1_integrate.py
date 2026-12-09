@@ -141,6 +141,11 @@ BOARD_WORKER = r'''
         if (!self || !self->pet_mode_.load() || self->sleep_active_.load() ||
             Application::GetInstance().GetDeviceState() != kDeviceStateIdle)
             return false;
+        if (self->prompt_playing_.load() ||
+            !kid_app::PromptSeqReached(self->prompt_done_seq_.load(),
+                                       self->prompt_post_seq_.load())) {
+            return false;
+        }
         return Application::GetInstance().GetAudioService().BeginLocalStoryPcm(token);
     }
     static bool StoryAudioPush(uint64_t token, const int16_t* pcm,
@@ -571,10 +576,21 @@ BOARD_WORKER = r'''
     void TriggerSdSaveTask(bool restore) {
         if (save_sd_busy_.exchange(true)) return;
         save_sd_restore_mode_.store(restore);
-        if (xTaskCreate([](void* context) {
-                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RunSdSaveTask();
-                vTaskDelete(nullptr);
-            }, "pet_save_sd", 8192, this, 2, nullptr) != pdPASS) {
+        auto psram_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RunSdSaveTask();
+            vTaskDeleteWithCaps(nullptr);
+        };
+        auto dram_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->RunSdSaveTask();
+            vTaskDelete(nullptr);
+        };
+        // Backup never writes NVS, so prefer PSRAM stack; Restore commits NVS and needs internal DRAM.
+        const BaseType_t started =
+            (!restore && xTaskCreateWithCaps(psram_fn, "pet_save_sd", 8192, this, 2, nullptr,
+                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS)
+                ? pdPASS
+                : xTaskCreate(dram_fn, "pet_save_sd", 8192, this, 2, nullptr);
+        if (started != pdPASS) {
             save_sd_busy_.store(false);
             save_sd_done_status_.store(static_cast<uint8_t>(
                 restore ? kid_app::ParentSaveStatus::RestoreFailed
@@ -944,13 +960,25 @@ BOARD_WORKER = r'''
     void RequestPetModeToggle() {
         if (epd_bench_active_.load()) return;
         if (pet_toggle_busy_.exchange(true)) return;
-        const BaseType_t started = xTaskCreate(
-            [](void* context) {
-                auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
-                self->TogglePetRuntime();
-                self->pet_toggle_busy_.store(false);
-                vTaskDelete(nullptr);
-            }, "pet_toggle", 8192, this, 2, nullptr);
+        auto psram_fn = [](void* context) {
+            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+            self->TogglePetRuntime();
+            self->pet_toggle_busy_.store(false);
+            vTaskDeleteWithCaps(nullptr);
+        };
+        auto dram_fn = [](void* context) {
+            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+            self->TogglePetRuntime();
+            self->pet_toggle_busy_.store(false);
+            vTaskDelete(nullptr);
+        };
+        // Once the ledger is initialized at boot, TogglePetRuntime never touches NVS directly.
+        const BaseType_t started =
+            (pet_ledger_ready_ &&
+             xTaskCreateWithCaps(psram_fn, "pet_toggle", 8192, this, 2, nullptr,
+                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS)
+                ? pdPASS
+                : xTaskCreate(dram_fn, "pet_toggle", 8192, this, 2, nullptr);
         if (started != pdPASS) {
             pet_toggle_busy_.store(false);
             ESP_LOGE(TAG, "PET_RUNTIME_TOGGLE_TASK_FAILED");
@@ -1205,6 +1233,9 @@ BOARD_WORKER = r'''
                 home_menu_.Selected() == kid_app::HomeItem::Chat) {
                 ESP_LOGI(TAG, "PET_HOME_CHAT_STOP");
                 Application::GetInstance().ToggleChatState();
+                return;
+            }
+            if (voice_state == kDeviceStateListening || voice_state == kDeviceStateSpeaking) {
                 return;
             }
         }
@@ -1714,13 +1745,13 @@ BOARD_WORKER = r'''
                 OpenGameMenu(0);
                 break;
             case kid_app::VoiceProposal::OpenEnglish:
-                StartEnglishCards(kid_app::GameChoice::EngAnimals);
+                StartEnglishCards(kid_app::GameChoice::EngAnimals, nullptr, /*from_home=*/true);
                 break;
             case kid_app::VoiceProposal::OpenHanzi:
-                StartEnglishCardsWithPrefix("hanzi");
+                StartEnglishCardsWithPrefix("hanzi", /*from_home=*/true);
                 break;
             case kid_app::VoiceProposal::OpenPoetry:
-                StartEnglishCardsWithPrefix("poetry");
+                StartEnglishCardsWithPrefix("poetry", /*from_home=*/true);
                 break;
             case kid_app::VoiceProposal::PlaySong:
                 StartSound(SoundKind::Songs);  // quiet hours: lullabies only, quietly
@@ -2044,6 +2075,12 @@ BOARD_WORKER = r'''
                 }
                 ESP_LOGI(TAG, "PET_SHELF_RESCAN books=%u ms=%u", static_cast<unsigned>(count),
                          static_cast<unsigned>(NowMs() - started));
+                if (shelf_.UseShelf() && !story_pcm_.Ready() &&
+                    !story_pcm_.Start("/sdcard/books", nullptr,
+                                      {&StoryAudioBegin, &StoryAudioPush, &StoryAudioCancel},
+                                      this)) {
+                    ESP_LOGW(TAG, "PET_STORY_AUDIO_UNAVAILABLE");
+                }
                 if (pet_mode_.load() && !game_active_.load() &&
                     pet_event_mode_.load() == kid_app::PetMode::Story &&
                     static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
@@ -2161,6 +2198,7 @@ BOARD_WORKER = r'''
         if (step.home) ShelfGoHome();
         if (step.pick) {
             menu_prompt_scheduler_.Cancel();
+            StopPrompt();
             ESP_LOGI(TAG, "PET_SHELF_PICKED index=%u", static_cast<unsigned>(step.index));
             OpenShelfBook(step.index);
         }
@@ -2426,6 +2464,11 @@ BOARD_WORKER = r'''
             return;
         }
         if (sleep_active_.load()) return;
+        menu_prompt_scheduler_.Cancel();
+        if (prompt_playing_.load() ||
+            (prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_) > 0)) {
+            StopPrompt();
+        }
         const auto kind = clip.kind == kid_app::BookClipKind::Page     ? kid_app::StoryClip::Page
                           : clip.kind == kid_app::BookClipKind::Prompt ? kid_app::StoryClip::Prompt
                           : clip.kind == kid_app::BookClipKind::Reveal ? kid_app::StoryClip::Reveal
@@ -2918,9 +2961,13 @@ BOARD_WORKER = r'''
                 if (request.care_count && !uxQueueMessagesWaiting(prompt_queue_)) {
                     kid_app::PromptRequest rest{};  // V8: the care lines still play
                     rest.token = request.token;
+                    rest.care_next = true;
                     rest.care_count = request.care_count;
                     rest.care = request.care;
-                    xQueueSend(prompt_queue_, &rest, 0);
+                    uint32_t next_seq = prompt_post_seq_.fetch_add(1) + 1;
+                    if (next_seq == 0) next_seq = prompt_post_seq_.fetch_add(1) + 1;
+                    rest.seq = next_seq;
+                    if (xQueueSend(prompt_queue_, &rest, 0) != pdPASS) MarkPromptSeqDone(next_seq);
                 }
                 continue;
             }
@@ -3031,8 +3078,12 @@ BOARD_WORKER = r'''
                 ESP_LOGI(TAG, "PET_PROMPT_PLAY index=%u token=%u samples=%u src=%s", what,
                          static_cast<unsigned>(request.token), static_cast<unsigned>(clip.samples),
                          kid_app::SoundSourceName(clip.source));
+            if (PromptVolumePct() == 0) {
+                prompt_playing_.store(false);
+                continue;
+            }
             bool started = false, allowed = true;
-            for (int i = 0; i < 80 && !started; ++i) {  // older audio drains first
+            for (int i = 0; i < 150 && !started; ++i) {  // older audio drains first
                 if (uxQueueMessagesWaiting(prompt_queue_)) break;
                 allowed = PromptAllowed(bedtime);
                 if (!allowed) break;
@@ -3093,7 +3144,10 @@ BOARD_WORKER = r'''
                 next.care_next = true;
                 for (uint8_t i = used; i < request.care_count; ++i)
                     next.care[next.care_count++] = request.care[i];
-                xQueueSend(prompt_queue_, &next, 0);  // full = a newer request won
+                uint32_t next_seq = prompt_post_seq_.fetch_add(1) + 1;
+                if (next_seq == 0) next_seq = prompt_post_seq_.fetch_add(1) + 1;
+                next.seq = next_seq;
+                if (xQueueSend(prompt_queue_, &next, 0) != pdPASS) MarkPromptSeqDone(next_seq);
             }
             if (!state_lost && !interrupted) {
                 const uint32_t finished_ms = NowMs();
@@ -3108,10 +3162,14 @@ BOARD_WORKER = r'''
 
     void StartPetInput() {
         prompt_queue_ = xQueueCreate(1, sizeof(kid_app::PromptRequest));
+        auto prompt_fn = [](void* context) {
+            static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->PromptTaskLoop();
+        };
+        // Prefer 8 KiB PSRAM stack (pet_prompt only uses SDMMC, AudioService, RAM state; never NVS).
         if (!prompt_queue_ ||
-            xTaskCreate([](void* context) {
-                static_cast<WaveshareEsp32s3ePaper3inch97*>(context)->PromptTaskLoop();
-            }, "pet_prompt", 6144, this, 2, &pet_prompt_task_) != pdPASS)
+            (xTaskCreateWithCaps(prompt_fn, "pet_prompt", 8192, this, 2, &pet_prompt_task_,
+                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+             xTaskCreate(prompt_fn, "pet_prompt", 6144, this, 2, &pet_prompt_task_) != pdPASS))
             ESP_LOGW(TAG, "PET_PROMPT_TASK_FAILED");
         pet_input_queue_ = xQueueCreate(16, sizeof(RawKeyEdge));
         if (!pet_input_queue_ ||
@@ -4391,6 +4449,7 @@ BOARD_WORKER = r'''
     std::atomic<bool> motion_enabled_{true};
     std::atomic<bool> rhythm_refresh_{false};      // pet_boot_diag re-runs UpdateRhythm
     std::array<int16_t, 480> story_scaled_{};      // story worker only (StoryAudioPush)
+    std::array<int16_t, 480> song_scaled_{};       // song worker only (SongAudioPush)
 
     bool ParentMenuOpen() const { return pet_mailbox_.parent_only.load(); }
 
@@ -5016,11 +5075,11 @@ BOARD_WORKER = r'''
             if (noisy_in_quiet) {
                 ESP_LOGI(TAG, "PET_GAME_REFUSED reason=quiet game=%s",
                          kid_app::GameChoiceName(out.chosen));
-                PostGameClip(kid_app::kGameClipTryAgain);
                 if (chosen_row && chosen_row->group == kid_app::ActivityGroup::Care)
                     OpenCareMenu(kid_app::ActivityIndexOf(out.chosen));
                 else
                     OpenGameMenuOn(out.chosen);
+                PostGameClip(kid_app::kGameClipTryAgain);
                 return;
             }
             if (chosen_row && chosen_row->needs == kid_app::ActivityNeeds::Mic && !MicEnabledNow()) {
@@ -6525,6 +6584,7 @@ BOARD_WORKER = r'''
             ESP_LOGI(TAG, "PET_CARE_END kind=%s next=%s sleep=%d", kid_app::CareKindName(kind),
                      kid_app::CareKindName(out.next), out.sleep ? 1 : 0);
             if (out.next != kid_app::CareKind::None) {  // bedtime: tidy -> diary -> lullaby
+                menu_prompt_scheduler_.Cancel();
                 StartCare(out.next);
                 return;
             }
@@ -6615,11 +6675,11 @@ BOARD_WORKER = r'''
             if (fade_pct > 100u) fade_pct = 100u;
         }
         const uint32_t pct = static_cast<uint32_t>(self->StoryVolumePct()) * fade_pct / 100u;
-        if (count > self->story_scaled_.size()) return false;
-        for (size_t i = 0; i < count; ++i) self->story_scaled_[i] = pcm[i];
-        kid_app::ScalePcm(self->story_scaled_.data(), count, static_cast<uint8_t>(pct));
+        if (count > self->song_scaled_.size()) return false;
+        for (size_t i = 0; i < count; ++i) self->song_scaled_[i] = pcm[i];
+        kid_app::ScalePcm(self->song_scaled_.data(), count, static_cast<uint8_t>(pct));
         return Application::GetInstance().GetAudioService().TryQueueLocalStoryPcm(
-            token, self->story_scaled_.data(), count);
+            token, self->song_scaled_.data(), count);
     }
     static void SongAudioCancel(void*) {
         Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
@@ -6709,6 +6769,10 @@ BOARD_WORKER = r'''
     // bedtime (V9 S4, songs only): the ritual's lullaby, no list (OpenBedtime).
     // False when nothing opened; a bedtime caller then goes on to the lull.
     bool StartSound(SoundKind kind, bool bedtime = false) {
+        menu_prompt_scheduler_.Cancel();
+        if (kind == SoundKind::Parrot || kind == SoundKind::Brush || kind == SoundKind::Wash) {
+            StopPrompt();
+        }
         const uint32_t now = NowMs();
         kid_app::SongOutput song_out{};
         kid_app::ParrotOutput parrot_out{};
@@ -6959,9 +7023,12 @@ BOARD_WORKER = r'''
             total = parrot_.PlaybackSamples();
         }
         bool started = false;
-        for (int i = 0; i < 80 && !started; ++i) {  // older audio drains first
+        for (int i = 0; i < 250 && !started; ++i) {  // wait for any trailing prompt to drain
             if (parrot_play_gen_.load() != gen || !PromptAllowed(false)) break;
-            started = audio.BeginLocalStoryPcm(session);
+            if (!prompt_playing_.load() &&
+                kid_app::PromptSeqReached(prompt_done_seq_.load(), prompt_post_seq_.load())) {
+                started = audio.BeginLocalStoryPcm(session);
+            }
             if (!started) vTaskDelay(pdMS_TO_TICKS(10));
         }
         size_t offset = 0;
@@ -7094,8 +7161,10 @@ BOARD_WORKER = r'''
             if (out.tick_habit || out.prompt_habit) {
                 StopSound();
                 StartCare(kid_app::CareKind::Habit);
-                if (out.tick_habit && care_.Active())
+                if (out.tick_habit && care_.Active()) {
+                    menu_prompt_scheduler_.Cancel();
                     ApplyCareOutput(care_.Input(kid_app::GameInput::Press, NowMs()));
+                }
                 return;
             }
             EndGame("routine_done");
@@ -7340,6 +7409,7 @@ BOARD_WORKER = r'''
     kid_app::EnglishCardSession english_cards_;   // pet_input (pack I/O under rsnd_pack_mutex_)
     kid_app::EnglishProgressStore english_progress_;
     kid_app::GameChoice english_choice_ = kid_app::GameChoice::EngAnimals;
+    bool english_launched_from_home_ = false;
     std::mutex eng_follow_mutex_;
     int16_t* eng_follow_buf_ = nullptr;           // PSRAM recording buffer (never stored/uploaded)
     size_t eng_follow_samples_ = 0;
@@ -7420,6 +7490,7 @@ BOARD_WORKER = r'''
                 if (cat == kid_app::SoundGuessCategory::Music) continue;
                 guess_pack_.Close();
                 guess_file_.Close();
+                guess_pack_.SetLazyVerify(true);
                 if (guess_file_.Open("/sdcard/sounds", kid_app::SoundGuessPackName(cat)) &&
                     guess_pack_.Open(guess_file_) && kid_app::SoundGuessPlayable(cat, &guess_pack_)) {
                     mask = static_cast<uint8_t>(mask | (1u << c));
@@ -7446,6 +7517,14 @@ BOARD_WORKER = r'''
         xQueueOverwrite(rsnd_queue_, &job);
     }
 
+    uint32_t PendingPromptWaitSeq(bool after_clip) const {
+        if (after_clip || prompt_playing_.load() ||
+            (prompt_queue_ && uxQueueMessagesWaiting(prompt_queue_) > 0)) {
+            return prompt_post_seq_.load();
+        }
+        return 0;
+    }
+
     void QueueRhythmDemo(const kid_app::RhythmPattern& pattern, bool after_clip = false) {
         EnsureRhythmSoundWorker();
         if (!rsnd_worker_started_ || !rsnd_queue_ || quiet_hours_.load() || !PromptAllowed(false))
@@ -7455,7 +7534,7 @@ BOARD_WORKER = r'''
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.pattern = pattern;
         job.after_clip = after_clip;
-        job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;
+        job.wait_prompt_seq = PendingPromptWaitSeq(after_clip);
         rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
@@ -7471,7 +7550,7 @@ BOARD_WORKER = r'''
         job.guess_cat = cat;
         job.guess_clip = clip_id;
         job.after_clip = after_clip;
-        job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;
+        job.wait_prompt_seq = PendingPromptWaitSeq(after_clip);
         rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
@@ -7486,7 +7565,7 @@ BOARD_WORKER = r'''
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_clip = clip_id;
         job.after_clip = after_clip;
-        job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;
+        job.wait_prompt_seq = PendingPromptWaitSeq(after_clip);
         rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
@@ -7502,6 +7581,7 @@ BOARD_WORKER = r'''
         job.kind = RsndKind::EnglishFollowCompare;
         job.gen = rsnd_gen_.fetch_add(1) + 1;
         job.guess_clip = clip_id;
+        job.wait_prompt_seq = PendingPromptWaitSeq(false);
         rsnd_pending_.store(true);
         xQueueOverwrite(rsnd_queue_, &job);
     }
@@ -7610,6 +7690,7 @@ BOARD_WORKER = r'''
     }
 
     void StartRhythmBand() {
+        menu_prompt_scheduler_.Cancel();
         StopRhythmSoundAudio();
         EnsureRhythmSoundWorker();
         uint32_t seed = game_seed_.exchange(0);
@@ -7662,6 +7743,7 @@ BOARD_WORKER = r'''
     }
 
     void StartSoundGuess(kid_app::GameChoice chosen) {
+        menu_prompt_scheduler_.Cancel();
         const auto category = static_cast<kid_app::SoundGuessCategory>(
             static_cast<uint8_t>(chosen) - static_cast<uint8_t>(kid_app::GameChoice::SoundAnimals));
         StopRhythmSoundAudio();
@@ -7671,6 +7753,7 @@ BOARD_WORKER = r'''
             std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
             guess_pack_.Close();
             guess_file_.Close();
+            guess_pack_.SetLazyVerify(true);
             if (sound_sd_.load() == kSoundSdMounted &&
                 guess_file_.Open("/sdcard/sounds", kid_app::SoundGuessPackName(category)) &&
                 guess_pack_.Open(guess_file_)) {
@@ -7738,12 +7821,15 @@ BOARD_WORKER = r'''
         }
     }
 
-    void StartEnglishCardsWithPrefix(const char* slug_prefix) {
-        StartEnglishCards(kid_app::GameChoice::EngAnimals, slug_prefix);
+    void StartEnglishCardsWithPrefix(const char* slug_prefix, bool from_home = false) {
+        StartEnglishCards(kid_app::GameChoice::EngAnimals, slug_prefix, from_home);
     }
 
-    void StartEnglishCards(kid_app::GameChoice chosen, const char* slug_prefix = nullptr) {
+    void StartEnglishCards(kid_app::GameChoice chosen, const char* slug_prefix = nullptr,
+                           bool from_home = false) {
+        menu_prompt_scheduler_.Cancel();
         english_choice_ = chosen;
+        english_launched_from_home_ = from_home;
         StopEnglishFollowCapture(/*free_buf=*/false);
         StopRhythmSoundAudio();
         EnsureRhythmSoundWorker();
@@ -7764,6 +7850,7 @@ BOARD_WORKER = r'''
             std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
             guess_pack_.Close();
             guess_file_.Close();
+            guess_pack_.SetLazyVerify(true);
             if (sd_ready &&
                 guess_file_.Open("/sdcard/sounds", kid_app::kEnglishSoundPackId) &&
                 guess_pack_.Open(guess_file_)) {
@@ -7815,8 +7902,12 @@ BOARD_WORKER = r'''
             RefreshEnglishSyncSummary(/*reload_from_sd=*/false);
             const auto end = english_cards_.Result().end;
             const bool return_to_menu =
+                !english_launched_from_home_ &&
                 (end == kid_app::GameEnd::Home || end == kid_app::GameEnd::Completed);
             EndGame(kid_app::GameEndName(end), /*publish_home=*/!return_to_menu);
+            if (end == kid_app::GameEnd::Completed && out.play_clip != 0 && !out.tone_clip) {
+                PostGameClip(kid_app::kGameClipRight);
+            }
             if (return_to_menu) OpenGameMenuOn(english_choice_);
             return;
         }
@@ -7863,8 +7954,18 @@ BOARD_WORKER = r'''
             if (job.kind == RsndKind::DrumHit) {
                 if (!perc_synth_.StartHit(job.drum_voice, 100)) continue;
                 audio.CancelLocalStoryPcm();
-                rsnd_playing_.store(true);
-                if (audio.BeginLocalStoryPcm(session)) {
+                bool begun = false;
+                for (int i = 0; i < 40 && !begun; ++i) {
+                    if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||
+                        !PromptAllowed(false))
+                        break;
+                    begun = audio.BeginLocalStoryPcm(session);
+                    if (!begun) vTaskDelay(pdMS_TO_TICKS(5));
+                }
+                if (begun) {
+                    rsnd_playing_.store(true);
+                    ESP_LOGI(TAG, "PET_RHYTHM_HIT_PLAY voice=%u",
+                             static_cast<unsigned>(job.drum_voice));
                     while (!perc_synth_.Done() && rsnd_gen_.load() == job.gen &&
                            !quiet_hours_.load() && PromptAllowed(false)) {
                         const size_t got = perc_synth_.Render(pcm_chunk, 240);
@@ -7881,13 +7982,17 @@ BOARD_WORKER = r'''
                             vTaskDelay(pdMS_TO_TICKS(10));
                         }
                     }
+                    rsnd_playing_.store(false);
+                } else {
+                    perc_synth_.Reset();
+                    ESP_LOGW(TAG, "PET_RHYTHM_HIT_SKIP voice=%u reason=busy",
+                             static_cast<unsigned>(job.drum_voice));
                 }
-                rsnd_playing_.store(false);
                 continue;
             }
 
             if (job.kind == RsndKind::DrumDemo) {
-                if (job.after_clip) {
+                if (job.wait_prompt_seq != 0) {
                     if (!WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/false))
                         continue;
                     vTaskDelay(pdMS_TO_TICKS(80));
@@ -7903,9 +8008,12 @@ BOARD_WORKER = r'''
                 }
                 if (!begun) {
                     perc_synth_.Reset();
+                    ESP_LOGW(TAG, "PET_RHYTHM_DEMO_SKIP reason=busy");
                     continue;
                 }
                 rsnd_playing_.store(true);
+                ESP_LOGI(TAG, "PET_RHYTHM_DEMO_PLAY beats=%u",
+                         static_cast<unsigned>(job.pattern.beat_count));
                 while (!perc_synth_.Done() && rsnd_gen_.load() == job.gen &&
                        !quiet_hours_.load() && PromptAllowed(false)) {
                     const size_t got = perc_synth_.Render(pcm_chunk, 480);
@@ -7927,7 +8035,7 @@ BOARD_WORKER = r'''
             }
 
             if (job.kind == RsndKind::GuessSound) {
-                if (job.after_clip) {
+                if (job.wait_prompt_seq != 0) {
                     if (!WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/false)) {
                         ESP_LOGI(TAG, "PET_SOUND_GUESS_SKIP cat=%s clip=%u reason=prompt_wait",
                                  kid_app::SoundGuessCategoryName(job.guess_cat),
@@ -8011,7 +8119,7 @@ BOARD_WORKER = r'''
             }
 
             if (job.kind == RsndKind::EnglishClip) {
-                if (job.after_clip) {
+                if (job.wait_prompt_seq != 0) {
                     if (!WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/true))
                         continue;
                     vTaskDelay(pdMS_TO_TICKS(80));
@@ -8070,6 +8178,11 @@ BOARD_WORKER = r'''
             }
 
             if (job.kind == RsndKind::EnglishFollowCompare) {
+                if (job.wait_prompt_seq != 0 &&
+                    !WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen, /*allow_quiet=*/false)) {
+                    eng_follow_done_.store(true);
+                    continue;
+                }
                 bool begun = false;
                 for (int i = 0; i < 400 && !begun; ++i) {
                     if (rsnd_gen_.load() != job.gen || quiet_hours_.load() ||

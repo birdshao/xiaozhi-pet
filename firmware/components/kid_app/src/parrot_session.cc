@@ -180,6 +180,12 @@ ParrotOutput ParrotSession::Input(GameInput input, uint32_t now_ms) {
         return o;
     }
     if (phase_ == ParrotPhase::Ready && input == GameInput::Long) return Stop(true);
+    // Playing: long-press (or voice GO_HOME) stops audio, wipes RAM and leaves.
+    if (phase_ == ParrotPhase::Playing && input == GameInput::Long) {
+        ParrotOutput o = Stop(true);
+        o.stop_audio = true;
+        return o;
+    }
     // Playing: a turn of the dial stops the voice (wiped) and is ready again.
     if (phase_ == ParrotPhase::Playing && turn) {
         ParrotOutput o = Stop(false);

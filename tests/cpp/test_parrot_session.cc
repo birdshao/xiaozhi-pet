@@ -194,6 +194,11 @@ int main() {
             const ParrotOutput o = p.Input(GameInput::Down, 5);
             assert(o.stop_audio && !o.leave && p.Phase() == ParrotPhase::Ready);
         });
+        expect_clean_after([&](ParrotSession& p) {  // Long while playing stops audio and leaves
+            Take(p, 0, 16000, 9000);
+            const ParrotOutput o = p.Input(GameInput::Long, 5);
+            assert(o.stop_audio && o.leave && !p.Active());
+        });
         expect_clean_after([&](ParrotSession& p) {  // the arbiter refused the playback
             Take(p, 0, 16000, 9000);
             p.PlaybackRefused();

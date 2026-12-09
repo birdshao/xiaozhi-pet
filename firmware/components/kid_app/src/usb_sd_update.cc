@@ -2,6 +2,7 @@
 
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -16,6 +17,7 @@ constexpr uint32_t kUsbUpdateStackBytes = 10 * 1024;
 struct UsbTaskConfig {
     const char* root = nullptr;
     SdUpdateHooks hooks{};
+    bool psram_stack = false;
 };
 
 UsbTaskConfig g_usb_task_config{};
@@ -27,7 +29,8 @@ void Run(void* arg) {
     config.tx_buffer_size = 512;
     if (!usb_serial_jtag_is_driver_installed() && usb_serial_jtag_driver_install(&config) != ESP_OK) {
         ESP_LOGW("kid_sd_usb", "USB serial driver unavailable");
-        vTaskDelete(nullptr);
+        if (cfg && cfg->psram_stack) vTaskDeleteWithCaps(nullptr);
+        else vTaskDelete(nullptr);
         return;
     }
     // Existing application logs and updater replies share the same driver.
@@ -93,10 +96,16 @@ void StartUsbSdUpdate(bool mounted, SdUpdateHooks hooks) {
     if (started) return;
     started = true;
     g_usb_task_config.root = mounted ? root : nullptr;
-    if (xTaskCreate(&Run, "pet_sd_usb", kUsbUpdateStackBytes,
-                    &g_usb_task_config, 2, nullptr) != pdPASS) {
-        started = false;
-        ESP_LOGW("kid_sd_usb", "USB update task unavailable");
+    g_usb_task_config.psram_stack = true;
+    if (xTaskCreateWithCaps(&Run, "pet_sd_usb", kUsbUpdateStackBytes,
+                            &g_usb_task_config, 2, nullptr,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        g_usb_task_config.psram_stack = false;
+        if (xTaskCreate(&Run, "pet_sd_usb", kUsbUpdateStackBytes,
+                        &g_usb_task_config, 2, nullptr) != pdPASS) {
+            started = false;
+            ESP_LOGW("kid_sd_usb", "USB update task unavailable");
+        }
     }
 }
 
