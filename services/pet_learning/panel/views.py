@@ -25,12 +25,14 @@ from pydantic import ValidationError
 
 from .. import commands
 from ..auth import AuthError, CSRF_COOKIE, SESSION_COOKIE, SESSION_SECONDS
+from ..content import ContentError
 from ..db import connect
 from ..pairing import DEVICE_RE, PAIRING_ID_RE, CODE_RE, PairingError
 # Notes are reached only through profile.py (the isolation test pins who imports notes.py).
 from ..open_chat import LLM_ACTIONS as LLM_ACTION_LABELS
 from ..profile import InitBody, NotesError, PolicyBody, ProfileBody, ProfileError, validate_notes
 from ..routers.parent import check_origin, client_ip
+from ..story_studio import StudioError
 from ..sync import SyncError, TOMBSTONED, parse_english_json  # noqa: F401  (TOMBSTONED documents the tombstone states shown)
 from . import render
 from .render import e
@@ -89,6 +91,7 @@ FLASH = {
     "mail_sent": ("留言已发送，孩子说「听留言」时团团会读出来。", "ok"),
     "mail_deleted": ("留言已删除。", "ok"),
     "prefs_saved": ("天气城市与播报音色已保存。", "ok"),
+    "studio_created": ("定制绘本已生成并加入书架同步队列，设备联网后会自动下载。", "ok"),
 }
 ERRORS = {
     "PAIRING_THROTTLED": "操作过于频繁，请稍后再试。",
@@ -120,6 +123,11 @@ ERRORS = {
     "MAIL_INVALID": "留言内容不能为空、不能超过 140 字，且不能包含电话、网址或不适宜儿童的内容。",
     "MAIL_NOT_FOUND": "找不到这条留言。",
     "PREFS_INVALID": "请选择有效的城市和播报音色。",
+    "STUDIO_UNAVAILABLE": "定制绘本功能暂不可用。",
+    "STUDIO_TOPIC_INVALID": "主题或字段不合法（主题 2 至 60 字、主角 1 至 10 字、寓意最多 40 字，且不能包含网址、电话、控制字符或不适宜儿童的内容）。",
+    "STUDIO_ACK_REQUIRED": "请先勾选确认框，确认主题适合孩子后再生成并推送。",
+    "STUDIO_OUTPUT_UNSAFE": "生成的故事未通过儿童安全检查，请换一个更温和的主题重试。",
+    "STUDIO_CAPACITY_FULL": "定制绘本编号已满，请先清理旧绘本。",
 }
 
 
@@ -593,6 +601,61 @@ def create_router(app, database) -> APIRouter:
         if not mb.delete(device_id, int(msg_id)):
             return error_page(404, ERRORS["MAIL_NOT_FOUND"], back)
         return redirect(back, flash="mail_deleted")
+
+    # -- studio ----------------------------------------------------------
+
+    @router.get("/devices/{device_id}/studio")
+    def studio_view(device_id: str, request: Request):
+        if (denied := get_page(request)) is not None:
+            return denied
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        studio = getattr(request.app.state, "story_studio", None)
+        books = studio.list_device_books(device_id) if studio is not None else []
+        provider = getattr(request.app.state, "chat_provider", None)
+        provider_configured = bool(provider is not None and getattr(provider, "configured", False))
+        csrf = panel.csrf(request)
+        body = render.studio_page(
+            device, books, panel.tz(), csrf,
+            provider_configured=provider_configured,
+            unread_mail=unread_mail(request, device_id),
+        )
+        return page(render.layout("定制绘本", body, active="devices", csrf=csrf, notice=panel.notice(request)))
+
+    @router.post("/devices/{device_id}/studio")
+    async def studio_create(device_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        back = f"/parent/devices/{device_id}/studio"
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        if device["status"] != "active":
+            return error_page(409, ERRORS["DEVICE_NOT_ACTIVE"], back)
+        if fields.get("ack_review") != "1":
+            return error_page(422, ERRORS["STUDIO_ACK_REQUIRED"], back)
+        studio = getattr(request.app.state, "story_studio", None)
+        if studio is None:
+            return error_page(503, ERRORS["STUDIO_UNAVAILABLE"], back)
+        topic = fields.get("topic", "")
+        protagonist = fields.get("protagonist", "")
+        moral = fields.get("moral", "")
+        try:
+            await run_in_threadpool(
+                studio.create_and_push,
+                device_id,
+                topic,
+                protagonist=protagonist,
+                moral=moral,
+                reviewer=f"parent:{account}",
+                ip=client_ip(request),
+            )
+        except (StudioError, ContentError) as error:
+            return service_error(error, back)
+        return redirect(back, flash="studio_created")
 
     @router.post("/devices/{device_id}/profile/init")
     async def profile_init(device_id: str, request: Request):

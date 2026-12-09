@@ -12,8 +12,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -27,6 +29,13 @@ STRICT_OBJ_LIMITS = {
     "scene_model.cc.obj": 1024,
     "game_course_loader.cc.obj": 1024,
     "custom_lcd_display.cc.obj": 1024,
+}
+
+# Optional objects audited when present in kid_dir (server_sync runs on the 10 KiB kid_srv task).
+OPTIONAL_OBJ_LIMITS = {
+    "server_sync.cc.obj": 1536,
+    "care_scene.cc.obj": 1024,
+    "care_session.cc.obj": 1024,
 }
 
 # Specific board functions invoked on pet_input or pet_rsnd.
@@ -43,8 +52,36 @@ STRICT_BOARD_FUNCTIONS = (
 STRICT_BOARD_LIMIT = 1024
 
 
-def scan_object(objdump: Path, obj_path: Path) -> list[tuple[int, str]]:
-    out = subprocess.check_output([str(objdump), "-d", "-C", str(obj_path)], text=True, errors="ignore")
+def find_objdump(explicit: Path | None = None) -> Path | None:
+    """Locate xtensa-esp32s3-elf-objdump across Linux/macOS CI and Windows dev hosts."""
+    if explicit is not None:
+        return explicit if explicit.is_file() else None
+
+    for name in ("xtensa-esp32s3-elf-objdump", "xtensa-esp32s3-elf-objdump.exe"):
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+
+    tools_env = os.environ.get("IDF_TOOLS_PATH", "").strip()
+    tools_root = Path(tools_env) if tools_env else (Path.home() / ".espressif")
+    candidates = sorted(
+        (
+            p
+            for p in tools_root.glob("tools/xtensa-esp-elf/*/xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump*")
+            if p.is_file()
+        ),
+        reverse=True,
+    )
+    if candidates:
+        return candidates[0]
+
+    if DEFAULT_OBJDUMP.is_file():
+        return DEFAULT_OBJDUMP
+    return None
+
+
+def parse_disassembly(text: str) -> list[tuple[int, str]]:
+    """Parse objdump -d -C text and return (stack_bytes, symbol_header) sorted descending."""
     frames: list[tuple[int, str]] = []
     cur = ""
     lines: list[str] = []
@@ -63,10 +100,10 @@ def scan_object(objdump: Path, obj_path: Path) -> list[tuple[int, str]]:
                 frames.append((ent + extra, cur))
                 break
 
-    for line in out.splitlines():
-        if line.endswith(">:"):
+    for line in text.splitlines():
+        if line.rstrip().endswith(">:"):
             flush()
-            cur = line
+            cur = line.rstrip()
             lines = []
         else:
             lines.append(line)
@@ -75,14 +112,21 @@ def scan_object(objdump: Path, obj_path: Path) -> list[tuple[int, str]]:
     return frames
 
 
+def scan_object(objdump: Path, obj_path: Path) -> list[tuple[int, str]]:
+    out = subprocess.check_output([str(objdump), "-d", "-C", str(obj_path)], text=True, errors="ignore")
+    return parse_disassembly(out)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--objdump", type=Path, default=DEFAULT_OBJDUMP)
+    parser.add_argument("--objdump", type=Path, default=None)
     parser.add_argument("--build-dir", type=Path, default=DEFAULT_BUILD_DIR)
     args = parser.parse_args()
 
-    if not args.objdump.is_file():
-        print(f"objdump not found: {args.objdump}", file=sys.stderr)
+    objdump = find_objdump(args.objdump)
+    if objdump is None:
+        hint = str(args.objdump) if args.objdump is not None else "PATH / IDF_TOOLS_PATH / ~/.espressif"
+        print(f"objdump not found: {hint}", file=sys.stderr)
         return 2
 
     failures: list[str] = []
@@ -94,7 +138,18 @@ def main() -> int:
         if not obj_path.is_file():
             failures.append(f"missing object: {obj_path}")
             continue
-        frames = scan_object(args.objdump, obj_path)
+        frames = scan_object(objdump, obj_path)
+        top = frames[0] if frames else (0, "<none>")
+        print(f"[{obj_name:28s}] max_frame={top[0]:5d} B (limit={limit} B)  {top[1][:80]}")
+        for sz, fn in frames:
+            if sz >= limit:
+                failures.append(f"{obj_name}: {sz} B >= {limit} B in {fn}")
+
+    for obj_name, limit in OPTIONAL_OBJ_LIMITS.items():
+        obj_path = kid_dir / obj_name
+        if not obj_path.is_file():
+            continue
+        frames = scan_object(objdump, obj_path)
         top = frames[0] if frames else (0, "<none>")
         print(f"[{obj_name:28s}] max_frame={top[0]:5d} B (limit={limit} B)  {top[1][:80]}")
         for sz, fn in frames:
@@ -103,7 +158,7 @@ def main() -> int:
 
     board_obj = board_dir / "waveshare-s3-epaper-3.97.cc.obj"
     if board_obj.is_file():
-        frames = scan_object(args.objdump, board_obj)
+        frames = scan_object(objdump, board_obj)
         for sz, fn in frames:
             if any(name in fn for name in STRICT_BOARD_FUNCTIONS):
                 status = "FAIL" if sz >= STRICT_BOARD_LIMIT else "OK"
