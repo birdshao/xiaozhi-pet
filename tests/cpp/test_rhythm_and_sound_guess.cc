@@ -14,6 +14,7 @@
 #include "kid_app/scene_model.h"
 #include "kid_app/song_player.h"
 #include "kid_app/sound_guess.h"
+#include "kid_app/prompt_scheduler.h"
 #include "kid_app/sound_pack_reader.h"
 #include "kid_app/sound_view.h"
 
@@ -560,6 +561,20 @@ void TestDoubledBuiltinSongs() {
            quiet_player.View(10).count == lullabies);
 }
 
+void TestPromptSeqHandoff() {
+    assert(PromptSeqReached(0, 0));
+    assert(PromptSeqReached(5, 0));
+    assert(!PromptSeqReached(0, 1));
+    assert(!PromptSeqReached(4, 5));
+    assert(PromptSeqReached(5, 5));
+    assert(PromptSeqReached(6, 5));
+    // Wrap-around across uint32_t max.
+    assert(!PromptSeqReached(0xFFFFFFFEu, 0xFFFFFFFFu));
+    assert(PromptSeqReached(0xFFFFFFFFu, 0xFFFFFFFFu));
+    assert(PromptSeqReached(1u, 0xFFFFFFFFu));
+    assert(!PromptSeqReached(0xFFFFFFFFu, 1u));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -569,6 +584,7 @@ int main(int argc, char** argv) {
     TestSoundGuessCatalogueAndSynth();
     TestSoundGuessOfflineAndRefusal(argv[1]);
     TestDoubledBuiltinSongs();
+    TestPromptSeqHandoff();
     std::cout << "rhythm and sound guess tests passed\n";
     return 0;
 }

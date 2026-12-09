@@ -22,7 +22,13 @@ struct PromptRequest {
     bool care_next = false;    // a continuation: do not cut the line before it
     uint16_t guide = 0;        // V10: operation guide KPS1 clip id (750..799), 0 = none
     uint16_t menu_prompt = 0;  // V10+: menu/card/book/wish spoken KPS1 clip id (800..949), 0 = none
+    uint32_t seq = 0;          // monotonic PostPrompt sequence for pet_prompt -> pet_rsnd handoff
 };
+
+// Wrap-safe check that pet_prompt has finished processing `wait_seq`.
+constexpr bool PromptSeqReached(uint32_t done_seq, uint32_t wait_seq) {
+    return wait_seq == 0 || static_cast<int32_t>(done_seq - wait_seq) >= 0;
+}
 
 // Option name prompts on the home rail (V2-07): speak the item a child
 // stops on, not every item passed while dialling. Single owner (board
