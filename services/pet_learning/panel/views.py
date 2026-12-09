@@ -458,10 +458,13 @@ def create_router(app, database) -> APIRouter:
         if device is None:
             return not_found()
         csrf = panel.csrf(request)
+        ota_store = getattr(request.app.state, "ota_store", None)
+        latest_ota = ota_store.latest_release() if ota_store is not None else None
         body = render.device_overview(
             panel.detail(device), int(panel.clock()), panel.tz(), csrf,
             unread_mail=unread_mail(request, device_id),
             prefs=device_prefs(request, device_id),
+            latest_ota=latest_ota,
         )
         return page(render.layout(f"设备 {device_id}", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 

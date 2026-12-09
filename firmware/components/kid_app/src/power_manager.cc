@@ -104,4 +104,37 @@ const char* SleepReasonName(SleepReason reason) {
     return "none";
 }
 
+WifiPowerHint RecommendWifiPowerMode(uint32_t now_ms, const WifiPowerContext& ctx) {
+    // Voice or HTTPS/OTA sync bursts always need zero radio wake latency.
+    if (ctx.voice_active || ctx.sync_active) {
+        return WifiPowerHint::Performance;
+    }
+    // Offline card/book/game/care mode saves radio power while remaining 100% responsive.
+    if (!ctx.online) {
+        return WifiPowerHint::MaxModem;
+    }
+    // Nap, Off, or low battery aggressively save modem power unless voice/sync is active.
+    if (ctx.power_state == PowerState::Nap || ctx.power_state == PowerState::Off ||
+        ctx.low_battery) {
+        return WifiPowerHint::MaxModem;
+    }
+    if (ctx.power_state == PowerState::Idle) {
+        // Wrap-safe uint32_t difference prevents PS mode flapping after recent bursts.
+        if (static_cast<uint32_t>(now_ms - ctx.last_burst_end_ms) < kWifiPsCooldownMs) {
+            return WifiPowerHint::Performance;
+        }
+        return WifiPowerHint::MinModem;
+    }
+    return WifiPowerHint::Performance;
+}
+
+const char* WifiPowerHintName(WifiPowerHint hint) {
+    switch (hint) {
+        case WifiPowerHint::Performance: return "performance";
+        case WifiPowerHint::MinModem: return "min_modem";
+        case WifiPowerHint::MaxModem: return "max_modem";
+    }
+    return "unknown";
+}
+
 }  // namespace kid_app

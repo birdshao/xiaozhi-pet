@@ -319,7 +319,8 @@ def growth_dashboard_card(device_id: str, d: dict, *, unread_mail: int = 0, pref
     )
 
 
-def ota_status_card(device: dict, state: dict | None, now: int) -> Safe:
+def ota_status_card(device: dict, state: dict | None, now: int, *,
+                    latest_ota: dict | None = None) -> Safe:
     online = is_online(device, now)
     fw_ver = device.get("fw_version") or (state or {}).get("fw_version") or "—"
     if online:
@@ -328,10 +329,26 @@ def ota_status_card(device: dict, state: dict | None, now: int) -> Safe:
         conn_badge = badge("离线", "muted")
     else:
         conn_badge = badge(DEVICE_STATUS.get(device.get("status", ""), device.get("status", "")), "muted")
+    latest_rows = ""
+    if latest_ota:
+        ver = str(latest_ota.get("version") or "—")
+        size_kib = max(1, (int(latest_ota.get("size_bytes") or 0) + 1023) // 1024)
+        short_sha = str(latest_ota.get("sha256") or "")[:12]
+        min_bat = int(latest_ota.get("min_battery_pct") or 40)
+        notes = str(latest_ota.get("notes") or "").strip()
+        notes_row = f"<dt>发布说明</dt><dd>{e(notes)}</dd>" if notes else ""
+        latest_rows = (
+            f'<dt>最新安全版本</dt><dd><code class="ota-code">{e(ver)}</code>'
+            f'（<code class="ota-code">{e(size_kib)} KiB</code>，'
+            f'SHA-256 <code class="ota-code">{e(short_sha)}</code>，'
+            f'最低电量 <code class="ota-code">{e(min_bat)}%</code>）</dd>'
+            f"{notes_row}"
+        )
     return Safe(
         '<div class="card"><h2>固件与安全升级 (OTA)</h2>'
         f'<dl><dt>当前上报固件</dt><dd><code class="ota-code">{e(fw_ver)}</code></dd>'
         f'<dt>连接状态</dt><dd>{conn_badge}</dd>'
+        f'{latest_rows}'
         '<dt>目标应用槽</dt><dd><code class="ota-code">ota_1</code>（<code class="ota-code">0x410000</code>）</dd></dl>'
         '<ul class="ota-list">'
         '<li>仅更新 <code class="ota-code">ota_1</code> 应用分区（<code class="ota-code">0x410000</code>），不改写 bootloader 与分区表。</li>'
@@ -425,7 +442,8 @@ def growth_trend_card(days: list[dict] | None) -> Safe:
 
 
 def device_overview(d: dict, now: int, tz: str, csrf: str, *,
-                    unread_mail: int = 0, prefs: dict | None = None) -> Safe:
+                    unread_mail: int = 0, prefs: dict | None = None,
+                    latest_ota: dict | None = None) -> Safe:
     device, state = d["device"], d["state"]
     online = is_online(device, now)
     revoke = ""
@@ -451,7 +469,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
 <dt>宠物状态</dt><dd>{pet}</dd>
 <dt>英语进度</dt><dd>{english_summary(state)}</dd>
 <dt>固件版本</dt><dd>{e(device['fw_version'] or (state or {}).get('fw_version') or '—')}</dd></dl></div>
-{ota_status_card(device, state, now)}
+{ota_status_card(device, state, now, latest_ota=latest_ota)}
 <div class="card"><h2>命令回执</h2>
 <p class="hint">「修改性格」「清空记忆」需要在设备上由家长确认后才会生效。</p>{command_table(d['commands'], tz)}</div>
 <div class="card">{revoke or '<p class="muted">此设备已撤销。</p>'}</div>""")

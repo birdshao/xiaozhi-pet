@@ -27,7 +27,7 @@ from .quiz import QuizEngine
 from .story_reader import StoryReader
 from .story_studio import StoryStudio
 from .store import PetStore
-from . import panel, profile, sync
+from . import ota, panel, profile, sync
 from .voice import VoiceTurns
 
 
@@ -133,6 +133,7 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     )
 
     app.include_router(profile.create_router(app, database))
+    app.include_router(ota.create_router(app, database))
     app.include_router(panel.create_router(app, database))
     chat_weather_device = threading.local()
 

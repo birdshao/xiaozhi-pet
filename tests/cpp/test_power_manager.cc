@@ -263,6 +263,135 @@ int main() {
     assert(std::strcmp(SleepReasonName(SleepReason::Morning), "morning") == 0);
     assert(std::strcmp(SleepReasonName(SleepReason::None), "none") == 0);
 
-    std::cout << "PASS: power states, night/nap phases, battery gate, busy, morning window\n";
+    // V17 Phase C: Wi-Fi power-save policy with 15 s cooldown hysteresis.
+    static_assert(kWifiPsCooldownMs == 15000u, "Wi-Fi PS cooldown must be 15 s");
+    static_assert(PM::kWifiPsCooldownMs == kWifiPsCooldownMs, "Class/namespace constant parity");
+    {
+        // Active + online + normal battery stays in Performance.
+        WifiPowerContext ctx;
+        ctx.power_state = PowerState::Active;
+        ctx.online = true;
+        ctx.last_burst_end_ms = 0;
+        assert(RecommendWifiPowerMode(0, ctx) == WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(100000, ctx) == WifiPowerHint::Performance);
+
+        // Voice active always forces Performance regardless of state, offline, or low battery.
+        for (PowerState st : {PowerState::Active, PowerState::Idle, PowerState::Nap, PowerState::Off}) {
+            WifiPowerContext v;
+            v.power_state = st;
+            v.voice_active = true;
+            v.online = false;
+            v.low_battery = true;
+            v.last_burst_end_ms = 0;
+            assert(RecommendWifiPowerMode(900000, v) == WifiPowerHint::Performance);
+        }
+
+        // Sync active always forces Performance regardless of state, offline, or low battery.
+        for (PowerState st : {PowerState::Active, PowerState::Idle, PowerState::Nap, PowerState::Off}) {
+            WifiPowerContext s;
+            s.power_state = st;
+            s.sync_active = true;
+            s.online = false;
+            s.low_battery = true;
+            s.last_burst_end_ms = 0;
+            assert(RecommendWifiPowerMode(900000, s) == WifiPowerHint::Performance);
+        }
+
+        // Offline mode (when voice/sync are idle) saves radio power with MaxModem across all states,
+        // even inside the 15 s cooldown window.
+        for (PowerState st : {PowerState::Active, PowerState::Idle, PowerState::Nap, PowerState::Off}) {
+            WifiPowerContext off;
+            off.power_state = st;
+            off.online = false;
+            off.last_burst_end_ms = 50000;
+            assert(RecommendWifiPowerMode(50100, off) == WifiPowerHint::MaxModem);
+            assert(RecommendWifiPowerMode(90000, off) == WifiPowerHint::MaxModem);
+        }
+
+        // Idle mode respects the 15 s cooldown hysteresis before dropping to MinModem.
+        WifiPowerContext idle;
+        idle.power_state = PowerState::Idle;
+        idle.online = true;
+        idle.last_burst_end_ms = 20000;
+        assert(RecommendWifiPowerMode(20000, idle) == WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(20000 + kWifiPsCooldownMs - 1, idle) == WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(20000 + kWifiPsCooldownMs, idle) == WifiPowerHint::MinModem);
+        assert(RecommendWifiPowerMode(20000 + kWifiPsCooldownMs + 60000, idle) == WifiPowerHint::MinModem);
+
+        // Wrap-around uint32_t clock during Idle cooldown hysteresis (~49.7 day rollover).
+        WifiPowerContext wrap;
+        wrap.power_state = PowerState::Idle;
+        wrap.online = true;
+        wrap.last_burst_end_ms = 0xFFFFFF00u;  // 256 ms before rollover
+        assert(RecommendWifiPowerMode(0xFFFFFFFFu, wrap) == WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(0x00000000u, wrap) == WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(wrap.last_burst_end_ms + kWifiPsCooldownMs - 1u, wrap) ==
+               WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(wrap.last_burst_end_ms + kWifiPsCooldownMs, wrap) ==
+               WifiPowerHint::MinModem);
+        assert(RecommendWifiPowerMode(wrap.last_burst_end_ms + kWifiPsCooldownMs + 5000u, wrap) ==
+               WifiPowerHint::MinModem);
+
+        // Nap, Off, and LowBattery use MaxModem (even inside cooldown) when no burst is active.
+        WifiPowerContext nap;
+        nap.power_state = PowerState::Nap;
+        nap.online = true;
+        nap.last_burst_end_ms = 10000;
+        assert(RecommendWifiPowerMode(10500, nap) == WifiPowerHint::MaxModem);
+
+        WifiPowerContext off_state = nap;
+        off_state.power_state = PowerState::Off;
+        assert(RecommendWifiPowerMode(10500, off_state) == WifiPowerHint::MaxModem);
+
+        WifiPowerContext low_active;
+        low_active.power_state = PowerState::Active;
+        low_active.online = true;
+        low_active.low_battery = true;
+        low_active.last_burst_end_ms = 10000;
+        assert(RecommendWifiPowerMode(10500, low_active) == WifiPowerHint::MaxModem);
+
+        WifiPowerContext low_idle = low_active;
+        low_idle.power_state = PowerState::Idle;
+        assert(RecommendWifiPowerMode(10500, low_idle) == WifiPowerHint::MaxModem);
+
+        // Integrated PowerManager + WifiPowerHint lifecycle check.
+        PowerManager pm;
+        uint32_t now = 1000;
+        pm.Reset(now);
+        const auto c = OnBattery();
+        WifiPowerContext live;
+        live.power_state = pm.State();
+        live.last_burst_end_ms = now;
+        assert(RecommendWifiPowerMode(now, live) == WifiPowerHint::Performance);
+
+        // Enter Idle at 61 s; last burst was 60 s ago -> immediately MinModem.
+        now += PM::kIdleAfterMs;
+        assert(pm.Tick(now, c) == PowerEvent::EnterIdle);
+        live.power_state = pm.State();
+        assert(RecommendWifiPowerMode(now, live) == WifiPowerHint::MinModem);
+
+        // Sync burst while Idle -> Performance, then 15 s cooldown after burst ends.
+        live.sync_active = true;
+        assert(RecommendWifiPowerMode(now + 100, live) == WifiPowerHint::Performance);
+        live.sync_active = false;
+        live.last_burst_end_ms = now + 100;
+        assert(RecommendWifiPowerMode(now + 100 + kWifiPsCooldownMs - 1, live) ==
+               WifiPowerHint::Performance);
+        assert(RecommendWifiPowerMode(now + 100 + kWifiPsCooldownMs, live) ==
+               WifiPowerHint::MinModem);
+
+        // Transition to Nap -> MaxModem.
+        now = 1000 + PM::kNapAfterMs;
+        assert(pm.Tick(now, c) == PowerEvent::EnterNap);
+        live.power_state = pm.State();
+        assert(RecommendWifiPowerMode(now, live) == WifiPowerHint::MaxModem);
+
+        assert(std::strcmp(WifiPowerHintName(WifiPowerHint::Performance), "performance") == 0);
+        assert(std::strcmp(WifiPowerHintName(WifiPowerHint::MinModem), "min_modem") == 0);
+        assert(std::strcmp(WifiPowerHintName(WifiPowerHint::MaxModem), "max_modem") == 0);
+        assert(std::strcmp(WifiPowerHintName(static_cast<WifiPowerHint>(99)), "unknown") == 0);
+    }
+
+    std::cout << "PASS: power states, night/nap phases, battery gate, busy, morning window, wifi ps hysteresis\n";
     return 0;
 }
