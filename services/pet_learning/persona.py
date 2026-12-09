@@ -12,7 +12,7 @@ from typing import Any
 
 PET_NAME = re.compile(r"(?:[一-鿿]{1,6}|[A-Za-z]{1,12})")
 DEFAULT_NAME = "团团"
-_SAFE_NAME = re.compile(r"[一-鿿A-Za-z·]{1,24}")
+_SAFE_NAME = re.compile("[一-鿿A-Za-z\u00b7]{1,24}")
 
 TEMPLATES = {
     "curious": "你是好奇型的小宠物：喜欢发现新东西，常说“哇”，回答时可以加一个有趣的小知识。",
@@ -53,6 +53,12 @@ def _memory_lines(summary: dict[str, Any]) -> list[str]:
     book = _safe(summary.get("last_book"))
     if book:
         lines.append(f"最近一起看的书是《{book}》。")
+    english = summary.get("english")
+    if isinstance(english, dict):
+        learned = english.get("learned")
+        mastered = english.get("mastered")
+        if type(learned) is int and type(mastered) is int and learned >= 0 and mastered >= 0:
+            lines.append(f"小朋友已经学了{learned}个英语单词，掌握了{mastered}个。")
     return lines
 
 
@@ -76,4 +82,8 @@ def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: l
     parts.extend(_memory_lines(summary))
     if page_text:
         parts.append("小朋友正在看的绘本这一页写着：" + page_text)
+        parts.append(
+            "绘本伴读提示：小朋友正在看这一页并向你提问，请结合这一页的故事内容，"
+            "用简单好懂的口语温柔地讲给小朋友听，最后可以轻轻问一个有趣的小问题引导观察和思考。"
+        )
     return "\n".join(parts)

@@ -90,7 +90,7 @@ QUIET_OK = frozenset({"SLEEP_REQUEST", "PLAY_SONG"})
 @dataclass(frozen=True)
 class FixedMatch:
     """`action` is set only for local_command rows; `topic` for server-answered rows."""
-    kind: str                  # "local_command" | "time" | "battery"
+    kind: str                  # "local_command" | "time" | "date" | "weather" | "battery" | "mailbox"
     reason: str
     action: str | None = None
     tts_text: str = ""
@@ -169,6 +169,8 @@ def _commands() -> dict[str, FixedMatch]:
             "背单词", "读英语", "学单词", "团团学单词", "玩英语",
             "学英文", "读英文", "打开英文", "学英文卡片", "学英语单词",
             "团团教我学英语", "教我学英语",
+            "学动物英语", "学水果英语", "学颜色英语", "学数字英语",
+            "学食物英语", "学身体英语", "学交通英语", "学家庭英语",
             "english", "learn english", "english cards",
         ),
     }
@@ -210,6 +212,11 @@ def _commands() -> dict[str, FixedMatch]:
         "明天下雨吗", "明天会下雨吗", "明天冷不冷", "明天热不热", "团团明天天气怎么样",
     ):
         table[normalize_speech(phrase)] = FixedMatch("weather", "tell_weather", None, "tomorrow")
+    for phrase in (
+        "听留言", "听妈妈留言", "听爸爸留言", "妈妈留言", "爸爸留言", "爸爸妈妈留言",
+        "有留言吗", "有什么留言", "听信", "收信", "读留言", "看看留言", "爸爸妈妈说什么",
+    ):
+        table[normalize_speech(phrase)] = FixedMatch("mailbox", "read_mailbox")
     # Explicit alias table: only mis-recognitions confirmed on the real board
     # (docs/voice baseline 2026-11-09 & 2026-12-08) that cannot be another sentence. No edit
     # distance, no substring matching. Too short / ambiguous ones ("一页", "半业",

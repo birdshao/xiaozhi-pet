@@ -359,6 +359,40 @@ void TestReplies() {
         assert(!reply.has_weather && log.calls == 3);
         SetWeatherSyncCallback(nullptr, nullptr);
     }
+    // Optional unread_mail in state reply + callback delivery (fires with 0 when absent).
+    {
+        struct MailLog {
+            int calls = 0;
+            uint8_t last_unread = 255;
+        } mlog{};
+        SetMailboxSyncCallback(
+            [](uint8_t unread_mail, void* ctx) {
+                auto* l = static_cast<MailLog*>(ctx);
+                ++l->calls;
+                l->last_unread = unread_mail;
+            },
+            &mlog);
+        assert(parse("{\"result\":\"accepted\",\"generation\":11,\"unread_mail\":2}"));
+        assert(reply.has_unread_mail && reply.unread_mail == 2);
+        assert(mlog.calls == 1 && mlog.last_unread == 2);
+        // Clamped at 99 for oversized positive counts.
+        assert(parse("{\"result\":\"accepted\",\"generation\":12,\"unread_mail\":150}"));
+        assert(reply.has_unread_mail && reply.unread_mail == 99);
+        assert(mlog.calls == 2 && mlog.last_unread == 99);
+        // Absent unread_mail resets to 0 AND still invokes callback with 0.
+        assert(parse("{\"result\":\"accepted\",\"generation\":13}"));
+        assert(!reply.has_unread_mail && reply.unread_mail == 0);
+        assert(mlog.calls == 3 && mlog.last_unread == 0);
+        // Explicit 0 sets has_unread_mail=true, unread_mail=0 and invokes callback.
+        assert(parse("{\"result\":\"accepted\",\"generation\":14,\"unread_mail\":0}"));
+        assert(reply.has_unread_mail && reply.unread_mail == 0);
+        assert(mlog.calls == 4 && mlog.last_unread == 0);
+        // Invalid/null unread_mail leaves unread_mail=0 and invokes callback with 0.
+        assert(parse("{\"result\":\"accepted\",\"generation\":15,\"unread_mail\":null}"));
+        assert(!reply.has_unread_mail && reply.unread_mail == 0);
+        assert(mlog.calls == 5 && mlog.last_unread == 0);
+        SetMailboxSyncCallback(nullptr, nullptr);
+    }
     assert(parse("{\"result\":\"stale\",\"generation\":5,\"acked_commands\":[],\"commands\":[]}") &&
            reply.result == StateResult::Stale);
     assert(parse("{\"result\":\"generation_conflict\",\"generation\":5}") &&

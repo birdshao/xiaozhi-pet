@@ -157,12 +157,16 @@ def hidden(csrf: str, **fields: Any) -> Safe:
 
 # -- devices -----------------------------------------------------------------
 
-def device_tabs(device_id: str, active: str) -> Safe:
-    tabs = (("overview", "", "概览"), ("profile", "/profile", "宠物档案"), ("memory", "/memory", "记忆"),
-            ("notes", "/notes", "家长备注"), ("chat", "/chat", "开放问答"))
-    return Safe('<div class="tabs">' + "".join(
-        f'<a href="/parent/devices/{e(device_id)}{e(path)}"{" class=on" if key == active else ""}>{e(label)}</a>'
-        for key, path, label in tabs) + "</div>")
+def device_tabs(device_id: str, active: str, *, unread_mail: int = 0) -> Safe:
+    tabs = (("overview", "", "概览"), ("mailbox", "/mailbox", "留言条"), ("profile", "/profile", "宠物档案"),
+            ("memory", "/memory", "记忆"), ("notes", "/notes", "家长备注"), ("chat", "/chat", "开放问答"))
+    parts = []
+    for key, path, label in tabs:
+        pill = f'<span class="pill-count">{e(unread_mail)}</span>' if key == "mailbox" and unread_mail > 0 else ""
+        parts.append(
+            f'<a href="/parent/devices/{e(device_id)}{e(path)}"{" class=on" if key == active else ""}>'
+            f'{e(label)}{pill}</a>')
+    return Safe('<div class="tabs">' + "".join(parts) + "</div>")
 
 
 def pet_summary(state: dict | None) -> Safe:
@@ -249,7 +253,44 @@ def command_table(items: list[dict], tz: str) -> Safe:
                 f'<th>完成时间</th></tr></thead><tbody>{body}</tbody></table></div>')
 
 
-def device_overview(d: dict, now: int, tz: str, csrf: str) -> Safe:
+def growth_dashboard_card(device_id: str, d: dict, *, unread_mail: int = 0, prefs: dict | None = None) -> Safe:
+    today = d.get("today")
+    feeds = e(today.get("feeds", 0)) if isinstance(today, dict) else Safe("—")
+    books = e(today.get("books", 0)) if isinstance(today, dict) else Safe("—")
+    games = e(today.get("games", 0)) if isinstance(today, dict) else Safe("—")
+    state = d.get("state")
+    eng = state.get("english") if state else None
+    if eng:
+        learned = int(eng.get("learned", 0) or 0)
+        mastered = int(eng.get("mastered", 0) or 0)
+        total = int(eng.get("total", 0) or 0)
+        pct = min(100, round(learned * 100 / total)) if total > 0 else 0
+        bar_max = total if total > 0 else 1
+        bar_val = min(learned, bar_max) if total > 0 else 0
+        eng_block = (
+            f'<div class="dash-progress"><div class="row"><span>英语掌握进度</span>'
+            f'<span>已学 {e(learned)} / {e(total)} 词（已掌握 {e(mastered)} 词，{e(pct)}%）</span></div>'
+            f'<progress value="{e(bar_val)}" max="{e(bar_max)}">{e(pct)}%</progress></div>')
+    else:
+        eng_block = '<p class="hint">英语学习进度尚未同步。</p>'
+    city = (prefs or {}).get("weather_city") or "上海"
+    return Safe(
+        '<div class="card"><h2>成长概览</h2>'
+        '<div class="kpi-grid">'
+        f'<div class="kpi"><span class="kpi-val">{feeds}</span><span class="kpi-label">今日喂食</span></div>'
+        f'<div class="kpi"><span class="kpi-val">{books}</span><span class="kpi-label">今日绘本</span></div>'
+        f'<div class="kpi"><span class="kpi-val">{games}</span><span class="kpi-label">今日游戏</span></div>'
+        f'<a class="kpi" href="/parent/devices/{e(device_id)}/mailbox">'
+        f'<span class="kpi-val">{e(unread_mail)}</span><span class="kpi-label">未读留言</span></a>'
+        '</div>'
+        f'{eng_block}'
+        f'<div class="dash-foot"><span>天气城市：{badge(city, "wait")}</span>'
+        f'<a href="/parent/devices/{e(device_id)}/profile#prefs">修改城市与音色</a></div></div>'
+    )
+
+
+def device_overview(d: dict, now: int, tz: str, csrf: str, *,
+                    unread_mail: int = 0, prefs: dict | None = None) -> Safe:
     device, state = d["device"], d["state"]
     online = is_online(device, now)
     revoke = ""
@@ -262,7 +303,8 @@ def device_overview(d: dict, now: int, tz: str, csrf: str) -> Safe:
     if state:
         snap = f"{clock(state['received_at'], tz)}（{ago(state['received_at'], now)}）"
         pet = pet_summary(state)
-    return Safe(f"""{device_tabs(device['device_id'], 'overview')}
+    return Safe(f"""{device_tabs(device['device_id'], 'overview', unread_mail=unread_mail)}
+{growth_dashboard_card(device['device_id'], d, unread_mail=unread_mail, prefs=prefs)}
 <div class="card"><h2>状态</h2><dl>
 <dt>设备 ID</dt><dd>{e(device['device_id'])}</dd>
 <dt>设备状态</dt><dd>{badge("在线", "ok") if online else badge(DEVICE_STATUS.get(device['status'], device['status']) if device['status'] != 'active' else '离线', 'muted')}</dd>
@@ -315,7 +357,9 @@ def command_line(cmd: dict | None, tz: str) -> Safe:
                 f'（{e(clock(cmd["created_at"], tz))}）</p>')
 
 
-def profile_page(device: dict, view: dict, tz: str, csrf: str) -> Safe:
+def profile_page(device: dict, view: dict, tz: str, csrf: str, *,
+                 prefs: dict | None = None, cities: Iterable[str] | None = None,
+                 voices: Iterable[tuple[str, str]] | None = None, unread_mail: int = 0) -> Safe:
     device_id = device["device_id"]
     writable = device["status"] == "active"
     options = lambda current: "".join(  # noqa: E731
@@ -342,13 +386,79 @@ def profile_page(device: dict, view: dict, tz: str, csrf: str) -> Safe:
                 f'<label>性格<select name="temperament">{options(view["temperament"])}</select></label>'
                 f'<button class="primary" type="submit">保存</button>{resend}</form>')
     shown = lambda t: TEMPERAMENT_LABELS.get(t, t) if t else "—"  # noqa: E731
-    return Safe(f"""{device_tabs(device_id, 'profile')}{notice}
+    prefs_card = ""
+    if prefs is not None and cities is not None and voices is not None:
+        cur_city = prefs.get("weather_city") or "上海"
+        cur_voice = prefs.get("tts_voice") or ""
+        city_opts = "".join(
+            f'<option value="{e(c)}"{" selected" if c == cur_city else ""}>{e(c)}</option>'
+            for c in cities)
+        voice_opts = "".join(
+            f'<option value="{e(vid)}"{" selected" if vid == cur_voice else ""}>{e(vlabel)}</option>'
+            for vid, vlabel in voices)
+        if writable:
+            prefs_form = (
+                f'<form method="post" action="/parent/devices/{e(device_id)}/prefs">{hidden(csrf)}'
+                f'<label>天气城市<select name="weather_city">{city_opts}</select></label>'
+                f'<label>播报音色<select name="tts_voice">{voice_opts}</select></label>'
+                f'<button class="primary" type="submit">保存偏好</button></form>')
+        else:
+            prefs_form = '<p class="muted">设备已撤销，不能再修改偏好设置。</p>'
+        prefs_card = (
+            '<div class="card" id="prefs"><h2>城市天气与播报音色</h2>'
+            '<p class="hint">天气查询和日常对话将使用这里选择的城市与播报音色，保存后立即生效。</p>'
+            f'{prefs_form}</div>')
+    return Safe(f"""{device_tabs(device_id, 'profile', unread_mail=unread_mail)}{notice}
 <div class="card"><h2>宠物档案</h2><dl>
 <dt>名字</dt><dd>{e(view['pet_name'] or '—')}</dd>
 <dt>想要的性格</dt><dd>{e(shown(view['temperament']))}</dd>
 <dt>设备上已确认的性格</dt><dd>{e(shown(view['temperament_confirmed']))}</dd>
 <dt>设备最近上报</dt><dd>{e(shown(view['device_temperament']))}</dd></dl>
-{command_line(cmd, tz)}{form}</div>""")
+{command_line(cmd, tz)}{form}</div>{prefs_card}""")
+
+
+# -- mailbox -----------------------------------------------------------------
+
+def mailbox_page(device: dict, messages: list[dict], tz: str, csrf: str, senders: Iterable[str], *,
+                 unread_mail: int | None = None) -> Safe:
+    device_id = device["device_id"]
+    writable = device["status"] == "active"
+    unread = unread_mail if unread_mail is not None else sum(1 for m in messages if not m.get("read_at"))
+    sender_opts = "".join(f'<option value="{e(s)}">{e(s)}</option>' for s in senders)
+    if writable:
+        compose = (
+            f'<form method="post" action="/parent/devices/{e(device_id)}/mailbox">{hidden(csrf)}'
+            f'<label>留言人<select name="sender">{sender_opts}</select></label>'
+            f'<label>留言内容（最多 140 字）'
+            f'<textarea name="text" rows="3" maxlength="140" required '
+            f'placeholder="例如：宝贝今天记得按时喝水，晚上回来给你讲故事！"></textarea></label>'
+            f'<button class="primary" type="submit">发送留言</button></form>')
+    else:
+        compose = '<p class="muted">设备已撤销，不能再发送留言。</p>'
+    if messages:
+        cards = []
+        for m in messages:
+            is_read = bool(m.get("read_at"))
+            item_cls = "mail-item mail-read" if is_read else "mail-item mail-unread"
+            status = badge("已听", "ok") if is_read else badge("未读", "warn")
+            read_info = f'<p class="hint">已听时间：{e(clock(m.get("read_at"), tz))}</p>' if is_read else ""
+            delete_form = (
+                f'<form method="post" action="/parent/devices/{e(device_id)}/mailbox/{e(m["id"])}/delete" '
+                f'class="mail-actions" data-confirm="确定删除这条留言吗？">{hidden(csrf)}'
+                f'<button type="submit" class="btn-sm danger">删除</button></form>')
+            cards.append(
+                f'<div class="{item_cls}">'
+                f'<div class="mail-head"><div class="mail-meta"><strong>{e(m["sender"])}</strong>'
+                f'{status}<span class="hint">{e(clock(m.get("created_at"), tz))}</span></div>{delete_form}</div>'
+                f'<p class="mail-text">{e(m["text"])}</p>{read_info}</div>')
+        history = '<div class="mail-list">' + "".join(cards) + "</div>"
+    else:
+        history = '<p class="muted">暂无留言。写下第一条暖心留言，团团会在孩子唤醒时提醒查看。</p>'
+    return Safe(f"""{device_tabs(device_id, 'mailbox', unread_mail=unread)}
+<div class="card"><h2>家长留言条</h2>
+<p class="hint">发送后，团团屏幕会亮起「来信」提示；孩子对团团说「听留言」或「有留言吗」，团团就会读给孩子听。</p>
+{compose}</div>
+<div class="card"><h2>留言记录</h2>{history}</div>""")
 
 
 # -- open chat (S6) -----------------------------------------------------------
@@ -367,7 +477,8 @@ CHAT_RISK = ("打开后，团团听不懂固定说法时，会把孩子的这句
              "大模型连续出错或一天被拦 5 次会自动关闭，需要您在这里重新打开。建议先在大人陪同下试用。")
 
 
-def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: str) -> Safe:
+def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: str, *,
+              unread_mail: int = 0) -> Safe:
     device_id = device["device_id"]
     writable = device["status"] == "active"
     on = view["open_chat"]
@@ -409,7 +520,7 @@ def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: s
     actions = (f'<form method="post" action="{action}/actions">{hidden(csrf, base_rev=view["rev"])}'
                f'{boxes}'
                + (step_up + '<button type="submit">保存动作</button>' if writable else "") + '</form>')
-    return Safe(f"""{device_tabs(device_id, 'chat')}
+    return Safe(f"""{device_tabs(device_id, 'chat', unread_mail=unread_mail)}
 <div class="card"><h2>开放问答</h2><dl><dt>状态</dt><dd>{state}</dd>{reason}</dl>
 <div class="flash warn">{e(CHAT_RISK)}</div>{switch}</div>
 <div class="card"><h2>允许大模型执行的动作</h2>
@@ -418,7 +529,7 @@ def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: s
 
 # -- memory ------------------------------------------------------------------
 
-def memory_page(device: dict, view: dict, tz: str, csrf: str) -> Safe:
+def memory_page(device: dict, view: dict, tz: str, csrf: str, *, unread_mail: int = 0) -> Safe:
     device_id = device["device_id"]
     clear = view["memory_clear"]
     tomb = clear["state"] in {"pending", "rejected", "expired"}
@@ -470,17 +581,18 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str) -> Safe:
         days = ('<div class="card"><h2>每日摘要</h2><div class="scroll"><table><thead><tr><th>日期</th><th>喂食</th>'
                 f'<th>问候</th><th>读书</th><th>游戏</th></tr></thead><tbody>{rows}</tbody></table></div></div>')
     english_card = english_progress_card(view.get("english"))
-    return Safe(f"""{device_tabs(device_id, 'memory')}{warnings}
+    return Safe(f"""{device_tabs(device_id, 'memory', unread_mail=unread_mail)}{warnings}
 <div class="card"><h2>清空记忆</h2><p class="hint">清空需要在设备上由家长确认后才会真正生效。</p>
 <p>{state_line}</p>{actions}</div>{body}{english_card}{days}""")
 
 
 # -- notes -------------------------------------------------------------------
 
-def notes_page(device: dict, notes: dict | None, tz: str, csrf: str, values: dict | None = None) -> Safe:
+def notes_page(device: dict, notes: dict | None, tz: str, csrf: str, values: dict | None = None, *,
+               unread_mail: int = 0) -> Safe:
     device_id = device["device_id"]
     if notes is None:
-        return Safe(f'{device_tabs(device_id, "notes")}<div class="card"><p class="muted">'
+        return Safe(f'{device_tabs(device_id, "notes", unread_mail=unread_mail)}<div class="card"><p class="muted">'
                     "未配置备注加密密钥（KID_PET_NOTES_KEY），备注功能不可用。</p></div>")
     v = values or {"nickname": notes["nickname"] or "", "birthday": notes["birthday"] or "",
                    "note": notes["note"] or ""}
@@ -496,7 +608,7 @@ def notes_page(device: dict, notes: dict | None, tz: str, csrf: str, values: dic
         delete = (f'<form method="post" action="/parent/devices/{e(device_id)}/notes/delete" '
                   f'data-confirm="确定删除这份备注吗？">{hidden(csrf)}'
                   f'<button class="danger" type="submit">删除备注</button></form>')
-    return Safe(f"""{device_tabs(device_id, 'notes')}
+    return Safe(f"""{device_tabs(device_id, 'notes', unread_mail=unread_mail)}
 <div class="card"><h2>家长备注</h2>
 <p class="hint">备注加密存储，只在家长面板里读写，不会同步给设备或语音服务。</p>
 <p>最近更新：{e(clock(notes['updated_at'], tz))}</p>{form}</div>

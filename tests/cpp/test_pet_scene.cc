@@ -704,6 +704,121 @@ int main() {
         assert(unpacked.weather_icon == 0 && unpacked.weather_temp_c == 127);
     }
 
+    // V15 Home parent voice-mailbox envelope badge: x=18..151, y=118..154,
+    // strictly isolated from Weather badge, FestivalProp, NeedBubble and TuanTuan.
+    {
+        SceneModel base{SceneKind::Home, Emotion::Neutral, 1, 1};
+        MonoFrame plain;
+        SceneComposer::Render(base, plain);
+
+        // unread_mail == 0 renders identically to plain Home.
+        {
+            SceneModel m = base;
+            m.unread_mail = 0;
+            MonoFrame f;
+            SceneComposer::Render(m, f);
+            assert(f.Data() == plain.Data());
+        }
+
+        // Counts 1, 2, 9, 10 render distinctly and strictly inside x=18..151, y=118..154;
+        // counts > 9 cap at "9+" (so 10 and 99 match).
+        const uint8_t counts[] = {1, 2, 9, 10};
+        std::vector<MonoFrame> cframes(sizeof(counts) / sizeof(counts[0]));
+        for (size_t i = 0; i < cframes.size(); ++i) {
+            SceneModel m = base;
+            m.unread_mail = counts[i];
+            SceneComposer::Render(m, cframes[i]);
+            assert(cframes[i].Data() != plain.Data());
+            for (size_t j = 0; j < i; ++j) assert(cframes[i].Data() != cframes[j].Data());
+            for (int y = 0; y < MonoFrame::kHeight; ++y) {
+                for (int x = 0; x < MonoFrame::kWidth; ++x) {
+                    if (SceneComposer::InStatusBox(x, y)) assert(!cframes[i].IsBlack(x, y));
+                    const bool in_mail_box = (x >= 18 && x <= 151 && y >= 118 && y <= 154);
+                    if (!in_mail_box) {
+                        assert(cframes[i].IsBlack(x, y) == plain.IsBlack(x, y));
+                    }
+                }
+            }
+        }
+        {
+            SceneModel m99 = base;
+            m99.unread_mail = 99;
+            MonoFrame f99;
+            SceneComposer::Render(m99, f99);
+            assert(f99.Data() == cframes[3].Data());
+        }
+
+        // Strict isolation alongside Weather badge, FestivalProp, NeedBubble and TuanTuan.
+        {
+            SceneModel crowded = base;
+            crowded.weather_icon = 1;
+            crowded.weather_temp_c = 22;
+            crowded.look.festival = 2;
+            crowded.look.need = 1;
+            crowded.look.need_level = 3;
+            MonoFrame without_mail, with_mail;
+            SceneComposer::Render(crowded, without_mail);
+            crowded.unread_mail = 3;
+            SceneComposer::Render(crowded, with_mail);
+            assert(with_mail.Data() != without_mail.Data());
+            for (int y = 0; y < MonoFrame::kHeight; ++y) {
+                for (int x = 0; x < MonoFrame::kWidth; ++x) {
+                    const bool in_mail_box = (x >= 18 && x <= 151 && y >= 118 && y <= 154);
+                    if (!in_mail_box) {
+                        assert(with_mail.IsBlack(x, y) == without_mail.IsBlack(x, y));
+                    }
+                }
+            }
+        }
+
+        // Suppressed on Sunrise and Morning poses.
+        for (kid_app::ScenePose pose : {kid_app::ScenePose::Sunrise, kid_app::ScenePose::Morning}) {
+            SceneModel p = base;
+            p.pose = pose;
+            SceneModel pm = p;
+            pm.unread_mail = 4;
+            MonoFrame fp, fpm;
+            SceneComposer::Render(p, fp);
+            SceneComposer::Render(pm, fpm);
+            assert(fp.Data() == fpm.Data());
+        }
+
+        // Ignored on non-Home scenes.
+        for (SceneKind kind : {SceneKind::Reader, SceneKind::Sleep, SceneKind::Parent}) {
+            SceneModel p{kind, Emotion::Happy, 1, 1};
+            SceneModel pm = p;
+            pm.unread_mail = 5;
+            MonoFrame fp, fpm;
+            SceneComposer::Render(p, fp);
+            SceneComposer::Render(pm, fpm);
+            assert(fp.Data() == fpm.Data());
+        }
+
+        // PackScene / UnpackScene leave unread_mail at default 0.
+        {
+            SceneModel m = base;
+            m.unread_mail = 7;
+            const SceneModel unpacked = kid_app::UnpackScene(kid_app::PackScene(m));
+            assert(unpacked.unread_mail == 0);
+        }
+
+        // Star-milestone wearable pixel art (Head #5, Neck #4, Face #3) stays above rail and off corners.
+        const std::pair<uint8_t, uint8_t> star_wearables[] = {{0, 5}, {1, 4}, {2, 3}};
+        for (const auto& sw : star_wearables) {
+            SceneModel m = base;
+            m.look.worn[sw.first] = sw.second;
+            MonoFrame f;
+            SceneComposer::Render(m, f);
+            assert(f.Data() != plain.Data());
+            for (int y = 0; y < MonoFrame::kHeight; ++y) {
+                for (int x = 0; x < MonoFrame::kWidth; ++x) {
+                    if (SceneComposer::InStatusBox(x, y)) assert(!f.IsBlack(x, y));
+                    if (y >= SceneComposer::kRailTop) assert(f.IsBlack(x, y) == plain.IsBlack(x, y));
+                }
+            }
+        }
+    }
+
     std::cout << "PASS: 1-bit frame size, clipping, deterministic scene changes, home rail\n";
     return 0;
 }

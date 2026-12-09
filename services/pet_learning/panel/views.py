@@ -40,8 +40,36 @@ LOGIN_CSRF_COOKIE = "__Host-pet_login_csrf"
 LOGIN_CSRF_SECONDS = 1800
 MAX_FORM_BYTES = 8192
 PAGE_SIZE = 50
+MSG_ID_RE = re.compile(r"^[1-9][0-9]{0,11}$")
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+
+_DEFAULT_CITIES: dict[str, tuple[float, float]] = {
+    "上海": (31.2304, 121.4737), "北京": (39.9042, 116.4074), "广州": (23.1291, 113.2644),
+    "深圳": (22.5431, 114.0579), "杭州": (30.2741, 120.1551), "南京": (32.0603, 118.7969),
+    "苏州": (31.2989, 120.5853), "成都": (30.5728, 104.0668), "重庆": (29.4316, 106.9123),
+    "武汉": (30.5928, 114.3055), "西安": (34.3416, 108.9398), "天津": (39.3434, 117.3616),
+    "长沙": (28.2282, 112.9388), "郑州": (34.7466, 113.6253), "青岛": (36.0671, 120.3826),
+    "厦门": (24.4798, 118.0894), "宁波": (29.8683, 121.5440), "无锡": (31.4912, 120.3119),
+    "合肥": (31.8206, 117.2272), "福州": (26.0745, 119.2965), "济南": (36.6512, 117.1201),
+    "大连": (38.9140, 121.6147), "沈阳": (41.8057, 123.4315), "哈尔滨": (45.8038, 126.5349),
+    "长春": (43.8171, 125.3235), "昆明": (24.8801, 102.8329), "南宁": (22.8170, 108.3665),
+    "海口": (20.0440, 110.1999), "拉萨": (29.6500, 91.1000), "乌鲁木齐": (43.8256, 87.6168),
+}
+_DEFAULT_VOICES = (
+    ("zh-CN-XiaoyiNeural", "小艺（温柔姐姐）"),
+    ("zh-CN-YunxiaNeural", "云夏（可爱童声）"),
+    ("zh-CN-XiaoxiaoNeural", "晓晓（清脆自然）"),
+)
+_DEFAULT_SENDERS = ("爸爸妈妈", "妈妈", "爸爸", "爷爷奶奶", "外公外婆")
+
+
+def _mailbox_constants():
+    try:
+        from .. import mailbox as mb_mod
+        return mb_mod.CITIES, mb_mod.VOICES, mb_mod.SENDER_LABELS
+    except ImportError:
+        return _DEFAULT_CITIES, _DEFAULT_VOICES, _DEFAULT_SENDERS
 
 # Flash messages are chosen by key from this table, so a query string never reaches the page text.
 FLASH = {
@@ -58,6 +86,9 @@ FLASH = {
     "chat_enabled": ("开放问答已打开。", "ok"),
     "chat_disabled": ("开放问答已关闭。", "ok"),
     "chat_actions_saved": ("允许大模型执行的动作已保存。", "ok"),
+    "mail_sent": ("留言已发送，孩子说「听留言」时团团会读出来。", "ok"),
+    "mail_deleted": ("留言已删除。", "ok"),
+    "prefs_saved": ("天气城市与播报音色已保存。", "ok"),
 }
 ERRORS = {
     "PAIRING_THROTTLED": "操作过于频繁，请稍后再试。",
@@ -85,6 +116,10 @@ ERRORS = {
     "POLICY_REV_CONFLICT": "设置刚刚被修改过，请刷新页面后重试。",
     "LLM_ACTIONS_INVALID": "动作选择无效。",
     "PARENT_REAUTH_REQUIRED": "请重新输入密码和验证码。",
+    "MAILBOX_UNAVAILABLE": "留言条功能暂不可用。",
+    "MAIL_INVALID": "留言内容不能为空、不能超过 140 字，且不能包含电话、网址或不适宜儿童的内容。",
+    "MAIL_NOT_FOUND": "找不到这条留言。",
+    "PREFS_INVALID": "请选择有效的城市和播报音色。",
 }
 
 
@@ -213,8 +248,19 @@ class Panel:
             self.app.state.state_sync._expire(db, now, device["device_id"])
             state = self.state_row(db, device["device_id"])
             items = self.recent_commands(db, device["device_id"], state["awaiting"] if state else [])
+            mem_row = db.execute("SELECT memory_json FROM memory_current WHERE device_id=?",
+                                 (device["device_id"],)).fetchone()
+            today = None
+            growth = None
+            if mem_row is not None:
+                try:
+                    m = json.loads(mem_row[0])
+                    today = m.get("today")
+                    growth = m.get("growth")
+                except ValueError:
+                    pass
             db.commit()
-        return {"device": device, "state": state, "commands": items}
+        return {"device": device, "state": state, "commands": items, "today": today, "growth": growth}
 
     def audit_rows(self, page_no: int) -> tuple[list[dict], bool]:
         with connect(self.database) as db:
@@ -339,6 +385,21 @@ def create_router(app, database) -> APIRouter:
     def not_found():
         return error_page(404, ERRORS["DEVICE_NOT_FOUND"])
 
+    def get_mailbox(request: Request):
+        return getattr(request.app.state, "mailbox", None)
+
+    def unread_mail(request: Request, device_id: str) -> int:
+        mb = get_mailbox(request)
+        return int(mb.unread_count(device_id)) if mb is not None else 0
+
+    def device_prefs(request: Request, device_id: str) -> dict:
+        mb = get_mailbox(request)
+        if mb is not None:
+            return mb.get_prefs(device_id)
+        _, voices, _ = _mailbox_constants()
+        return {"weather_city": "上海", "weather_lat": 31.2304, "weather_lon": 121.4737,
+                "tts_voice": voices[0][0]}
+
     # -- devices ---------------------------------------------------------
 
     @router.get("/devices")
@@ -358,7 +419,11 @@ def create_router(app, database) -> APIRouter:
         if device is None:
             return not_found()
         csrf = panel.csrf(request)
-        body = render.device_overview(panel.detail(device), int(panel.clock()), panel.tz(), csrf)
+        body = render.device_overview(
+            panel.detail(device), int(panel.clock()), panel.tz(), csrf,
+            unread_mail=unread_mail(request, device_id),
+            prefs=device_prefs(request, device_id),
+        )
         return page(render.layout(f"设备 {device_id}", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 
     @router.post("/devices/{device_id}/revoke")
@@ -438,8 +503,96 @@ def create_router(app, database) -> APIRouter:
         except ProfileError as error:
             return service_error(error, "/parent/devices")
         csrf = panel.csrf(request)
-        return page(render.layout("宠物档案", render.profile_page(device, view, panel.tz(), csrf), active="devices",
-                                  csrf=csrf, notice=panel.notice(request)))
+        cities, voices, _ = _mailbox_constants()
+        body = render.profile_page(
+            device, view, panel.tz(), csrf,
+            prefs=device_prefs(request, device_id),
+            cities=cities.keys(),
+            voices=voices,
+            unread_mail=unread_mail(request, device_id),
+        )
+        return page(render.layout("宠物档案", body, active="devices", csrf=csrf, notice=panel.notice(request)))
+
+    @router.post("/devices/{device_id}/prefs")
+    async def prefs_update(device_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        _, fields = got
+        back = f"/parent/devices/{device_id}/profile"
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        if device["status"] != "active":
+            return error_page(409, ERRORS["DEVICE_NOT_ACTIVE"], back)
+        mb = get_mailbox(request)
+        if mb is None:
+            return error_page(503, ERRORS["MAILBOX_UNAVAILABLE"], back)
+        weather_city = fields.get("weather_city", "").strip()
+        tts_voice = fields.get("tts_voice", "").strip()
+        try:
+            mb.set_prefs(device_id, weather_city=weather_city, tts_voice=tts_voice)
+        except ValueError:
+            return error_page(422, ERRORS["PREFS_INVALID"], back)
+        return redirect(back, flash="prefs_saved")
+
+    # -- mailbox ---------------------------------------------------------
+
+    @router.get("/devices/{device_id}/mailbox")
+    def mailbox_view(device_id: str, request: Request):
+        if (denied := get_page(request)) is not None:
+            return denied
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        mb = get_mailbox(request)
+        messages = mb.list_messages(device_id, limit=20) if mb is not None else []
+        unread = int(mb.unread_count(device_id)) if mb is not None else 0
+        _, _, senders = _mailbox_constants()
+        csrf = panel.csrf(request)
+        body = render.mailbox_page(device, messages, panel.tz(), csrf, senders, unread_mail=unread)
+        return page(render.layout("留言条", body, active="devices", csrf=csrf, notice=panel.notice(request)))
+
+    @router.post("/devices/{device_id}/mailbox")
+    async def mailbox_send(device_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        _, fields = got
+        back = f"/parent/devices/{device_id}/mailbox"
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        if device["status"] != "active":
+            return error_page(409, ERRORS["DEVICE_NOT_ACTIVE"], back)
+        mb = get_mailbox(request)
+        if mb is None:
+            return error_page(503, ERRORS["MAILBOX_UNAVAILABLE"], back)
+        sender = fields.get("sender", "").strip()
+        text = fields.get("text", "").replace("\r\n", "\n").strip()
+        try:
+            mb.send(device_id, sender, text)
+        except ValueError:
+            return error_page(422, ERRORS["MAIL_INVALID"], back)
+        return redirect(back, flash="mail_sent")
+
+    @router.post("/devices/{device_id}/mailbox/{msg_id}/delete")
+    async def mailbox_delete(device_id: str, msg_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        back = f"/parent/devices/{device_id}/mailbox"
+        device = find(device_id)
+        if device is None:
+            return not_found()
+        if not MSG_ID_RE.fullmatch(msg_id):
+            return error_page(404, ERRORS["MAIL_NOT_FOUND"], back)
+        mb = get_mailbox(request)
+        if mb is None:
+            return error_page(503, ERRORS["MAILBOX_UNAVAILABLE"], back)
+        if not mb.delete(device_id, int(msg_id)):
+            return error_page(404, ERRORS["MAIL_NOT_FOUND"], back)
+        return redirect(back, flash="mail_deleted")
 
     @router.post("/devices/{device_id}/profile/init")
     async def profile_init(device_id: str, request: Request):
@@ -499,8 +652,8 @@ def create_router(app, database) -> APIRouter:
             return not_found()
         view = request.app.state.state_sync.memories(device_id)
         csrf = panel.csrf(request)
-        return page(render.layout("记忆", render.memory_page(device, view, panel.tz(), csrf), active="devices",
-                                  csrf=csrf, notice=panel.notice(request)))
+        body = render.memory_page(device, view, panel.tz(), csrf, unread_mail=unread_mail(request, device_id))
+        return page(render.layout("记忆", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 
     async def memory_action(device_id: str, request: Request, action: str, flash: str):
         got = await write(request)
@@ -548,8 +701,8 @@ def create_router(app, database) -> APIRouter:
         except NotesError as error:
             return service_error(error, f"/parent/devices/{device_id}")
         csrf = panel.csrf(request)
-        return page(render.layout("家长备注", render.notes_page(device, data, panel.tz(), csrf), active="devices",
-                                  csrf=csrf, notice=panel.notice(request)))
+        body = render.notes_page(device, data, panel.tz(), csrf, unread_mail=unread_mail(request, device_id))
+        return page(render.layout("家长备注", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 
     @router.post("/devices/{device_id}/notes")
     async def notes_save(device_id: str, request: Request):
@@ -572,7 +725,8 @@ def create_router(app, database) -> APIRouter:
             data = load_notes(request, device_id)
             values = {"nickname": nickname or "", "birthday": birthday or "", "note": note or ""}
             csrf = panel.csrf(request)
-            return page(render.layout("家长备注", render.notes_page(device, data, panel.tz(), csrf, values),
+            return page(render.layout("家长备注", render.notes_page(device, data, panel.tz(), csrf, values,
+                                                                   unread_mail=unread_mail(request, device_id)),
                                       active="devices", csrf=csrf, notice=(ERRORS.get(code, "操作失败。"), "bad")),
                         status)
         try:
@@ -617,7 +771,8 @@ def create_router(app, database) -> APIRouter:
         except ProfileError as error:
             return service_error(error, "/parent/devices")
         csrf = panel.csrf(request)
-        body = render.chat_page(device, view, LLM_ACTION_LABELS, panel.tz(), csrf)
+        body = render.chat_page(device, view, LLM_ACTION_LABELS, panel.tz(), csrf,
+                                unread_mail=unread_mail(request, device_id))
         return page(render.layout("开放问答", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 
     async def chat_update(device_id: str, request: Request, make_body, flash: str):

@@ -172,12 +172,21 @@ struct StateReply {
     bool has_weather = false;
     uint8_t weather_icon = 0;     // 0=none, 1=sunny, 2=cloudy, 3=rain, 4=snow, 5=cold
     int8_t weather_temp_c = 127;  // 127=unknown, else -40..60 C
+    // Optional parent voice-mailbox unread count pushed by server (0..99).
+    bool has_unread_mail = false;
+    uint8_t unread_mail = 0;
 };
 
 // Optional board-registered sink invoked by ParseStateReply when a valid
 // "weather" object is present in the PUT /v1/devices/{id}/state reply.
 using WeatherSyncCallback = void (*)(void* context, uint8_t icon, int8_t temp_c);
 void SetWeatherSyncCallback(WeatherSyncCallback callback, void* context);
+
+// Optional board-registered sink invoked by ParseStateReply on every valid
+// PUT /v1/devices/{id}/state reply with the unread parent mailbox count
+// (0 when "unread_mail" is absent so the Home badge clears automatically).
+using MailboxSyncCallback = void (*)(uint8_t unread_mail, void* ctx);
+void SetMailboxSyncCallback(MailboxSyncCallback cb, void* ctx);
 
 // 200 body of PUT state. Entries without a usable command_id are skipped
 // (they cannot be answered); a bad kind/payload/expiry still yields an entry

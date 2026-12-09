@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -15,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import chat_provider, distribution
+from .mailbox import MailboxStore
 from .open_chat import OpenChat
 from .config import Settings
 from .auth import ParentAuth
@@ -60,7 +62,8 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     app.state.pet_store = store
     app.state.quiz_engine = quiz
     app.state.story_reader = reader
-    app.state.voice_turns = VoiceTurns(store, database, settings)
+    app.state.mailbox = MailboxStore(database, settings)
+    app.state.voice_turns = VoiceTurns(store, database, settings, mailbox=app.state.mailbox)
     # S6: swappable provider (tests put a FakeChatProvider here); read on every turn.
     app.state.chat_provider = chat_provider.from_settings(settings)
 
@@ -113,10 +116,28 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     app.include_router(distribution.create_router(app, database))
     app.include_router(profile.create_router(app, database))
     app.include_router(panel.create_router(app, database))
+    chat_weather_device = threading.local()
+
+    def open_chat_summary(device_id: str) -> dict:
+        chat_weather_device.device_id = device_id
+        return app.state.state_sync.summary(device_id)
+
+    def open_chat_weather() -> str | None:
+        device_id = getattr(chat_weather_device, "device_id", None)
+        chat_weather_device.device_id = None
+        if device_id:
+            prefs = app.state.mailbox.get_prefs(device_id)
+            return app.state.voice_turns.weather.cached_report(
+                city=prefs["weather_city"],
+                lat=prefs["weather_lat"],
+                lon=prefs["weather_lon"],
+            )
+        return app.state.voice_turns.weather.cached_report()
+
     app.state.voice_turns.open_chat = OpenChat(
         database, settings, lambda: app.state.chat_provider,
-        summary=app.state.state_sync.summary,
-        weather_cached=lambda: app.state.voice_turns.weather.cached_report(),
+        summary=open_chat_summary,
+        weather_cached=open_chat_weather,
     )
 
     return app

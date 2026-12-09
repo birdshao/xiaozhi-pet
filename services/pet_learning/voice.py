@@ -128,13 +128,14 @@ class DeviceStateBattery:
 class VoiceTurns:
     def __init__(self, store, filename, settings, *, clock: Callable[[], float] = time.time,
                  pages=None, battery=None, contexts: ContextCache | None = None, open_chat=None,
-                 weather=None):
+                 weather=None, mailbox=None):
         self.store, self.filename, self.settings, self.clock = store, filename, settings, clock
         self.pages = pages or LegacyPageSource(store)
         self.battery = battery or DeviceStateBattery(filename)
         self.contexts = contexts or ContextCache()
         self.open_chat = open_chat
         self.weather = weather or OpenMeteoWeather(settings)
+        self.mailbox = mailbox
 
     def authorized(self, token: str | None) -> bool:
         expected = self.settings.voice_token
@@ -224,7 +225,10 @@ class VoiceTurns:
                 yield self._date(match.tts_text == "tomorrow")
                 return
             if match.kind == "weather":
-                yield self._weather(match.tts_text == "tomorrow")
+                yield self._weather(device_id, match.tts_text == "tomorrow")
+                return
+            if match.kind == "mailbox":
+                yield self._mailbox(device_id)
                 return
             yield self._battery(device_id)
             return
@@ -285,7 +289,9 @@ class VoiceTurns:
             if match.kind == "date":
                 return self._date(match.tts_text == "tomorrow")
             if match.kind == "weather":
-                return self._weather(match.tts_text == "tomorrow")
+                return self._weather(device_id, match.tts_text == "tomorrow")
+            if match.kind == "mailbox":
+                return self._mailbox(device_id)
             return self._battery(device_id)
         if is_page_question(text):
             return self._page_answer(device_id)
@@ -368,11 +374,27 @@ class VoiceTurns:
             return reply("fixed", NO_BATTERY, "battery_stale")
         return reply("fixed", f"还有百分之{pct}的电。", "tell_battery")
 
-    def _weather(self, tomorrow: bool = False) -> dict[str, Any]:
-        text = self.weather.report(tomorrow=tomorrow)
+    def _weather(self, device_id: str, tomorrow: bool = False) -> dict[str, Any]:
+        if self.mailbox is not None and hasattr(self.mailbox, "get_prefs"):
+            prefs = self.mailbox.get_prefs(device_id)
+            text = self.weather.report(
+                tomorrow=tomorrow,
+                city=prefs["weather_city"],
+                lat=prefs["weather_lat"],
+                lon=prefs["weather_lon"],
+            )
+        else:
+            text = self.weather.report(tomorrow=tomorrow)
         if not text:
             return reply("fixed", NO_WEATHER, "weather_unavailable")
         return reply("fixed", text, "tell_weather")
+
+    def _mailbox(self, device_id: str) -> dict[str, Any]:
+        msg = (self.mailbox.pop_next_unread(device_id, now=int(self.clock()))
+               if self.mailbox is not None else None)
+        if msg is not None:
+            return reply("fixed", f"{msg['sender']}给你留言啦：{msg['text']}", "read_mailbox")
+        return reply("fixed", "现在还没有爸爸妈妈的新留言哦。", "mailbox_empty")
 
     def _page_answer(self, device_id: str) -> dict[str, Any]:
         context = self.contexts.get(device_id)

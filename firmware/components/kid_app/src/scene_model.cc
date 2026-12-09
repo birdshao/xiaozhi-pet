@@ -2135,7 +2135,7 @@ void HeadItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
             Disk(f, cx + s(70), cy - s(96), std::max(3, s(12)), false);
             Ring(f, cx + s(70), cy - s(96), std::max(3, s(12)), std::max(3, s(12)), w);
             break;
-        case 3: {  // crown with three points
+        case 3: {  // crown with three points and crisp rim jewels
             const int top = cy - s(98);
             FillRect(f, cx - s(56), top, 2 * s(56), s(18));
             for (int k = -1; k <= 1; ++k) {
@@ -2144,9 +2144,16 @@ void HeadItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
                 Disk(f, x, top - s(36), std::max(2, s(7)));
             }
             Disk(f, cx, top + s(9), std::max(2, s(6)), false);
+            for (int side : {-1, 1}) Disk(f, cx + side * s(34), top + s(9), std::max(1, s(4)), false);
             break;
         }
-        case 4:  // flower on the left ear
+        case 4:  // flower on the left ear with white knockout halo for crisp ear contrast
+            for (int k = 0; k < 5; ++k) {
+                const double a = (-90 + 72 * k) * kPi / 180.0;
+                Disk(f, cx - s(68) + static_cast<int>(std::lround(s(16) * std::cos(a))),
+                     cy - s(98) + static_cast<int>(std::lround(s(16) * std::sin(a))),
+                     std::max(4, s(14)), false);
+            }
             for (int k = 0; k < 5; ++k) {
                 const double a = (-90 + 72 * k) * kPi / 180.0;
                 Disk(f, cx - s(68) + static_cast<int>(std::lround(s(16) * std::cos(a))),
@@ -2156,6 +2163,21 @@ void HeadItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
             Disk(f, cx - s(68), cy - s(98), std::max(3, s(9)), false);
             Ring(f, cx - s(68), cy - s(98), std::max(3, s(9)), std::max(3, s(9)), std::max(1, s(3)));
             break;
+        case 5: {  // star crown (star-milestone head wearable)
+            const int top = cy - s(98);
+            FillRoundRect(f, cx - s(54), top, 2 * s(54), s(16), std::max(2, s(5)));
+            for (int side : {-1, 1}) {
+                const int px = cx + side * s(38);
+                FillTriangle(f, px - s(14), top + 1, px + s(14), top + 1, px, top - s(24));
+                Disk(f, px, top - s(26), std::max(2, s(5)));
+                Disk(f, cx + side * s(30), top + s(8), std::max(1, s(3)), false);
+            }
+            FilledStar(f, cx, top - s(22), std::max(6, s(22)), false);
+            FilledStar(f, cx, top - s(22), std::max(5, s(18)), true);
+            Disk(f, cx, top - s(22), std::max(2, s(5)), false);
+            Disk(f, cx, top + s(8), std::max(2, s(4)), false);
+            break;
+        }
         default:
             break;
     }
@@ -2198,6 +2220,13 @@ void NeckItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
             Disk(f, cx, cy + s(150), std::max(6, s(22)));
             FilledStar(f, cx, cy + s(151), std::max(4, s(14)), false);
             break;
+        case 4:  // explorer scarf (bandana neckerchief with compass star)
+            FillTriangle(f, cx - s(76), cy + s(92), cx + s(76), cy + s(92), cx, cy + s(162), false);
+            FillTriangle(f, cx - s(70), cy + s(94), cx + s(70), cy + s(94), cx, cy + s(156));
+            FillRoundRect(f, cx - s(78), cy + s(88), 2 * s(78), s(16), std::max(2, s(7)));
+            Stroke(f, cx - s(54), cy + s(96), cx + s(54), cy + s(96), std::max(1, s(3)), false);
+            FilledStar(f, cx, cy + s(122), std::max(4, s(13)), false);
+            break;
         default:
             break;
     }
@@ -2216,6 +2245,13 @@ void FaceItem(MonoFrame& f, uint8_t item, int cx, int cy, int scale) {
                 false);
         }
         Stroke(f, cx - s(18), ey - s(6), cx + s(18), ey - s(6), w);
+    } else if (item == 3) {  // star glasses (star-milestone face wearable)
+        for (int side : {-1, 1}) {
+            const int sx = cx + side * ex;
+            FilledStar(f, sx, ey, std::max(8, s(30)), true);
+            FilledStar(f, sx, ey, std::max(4, s(16)), false);
+        }
+        Stroke(f, cx - s(20), ey - s(2), cx + s(20), ey - s(2), w);
     }
 }
 
@@ -3014,6 +3050,57 @@ void HomeWeatherBadge(MonoFrame& f, uint8_t icon, int8_t temp_c) {
     FillRect(f, tx, ty + dh - dt, 9, dt);
 }
 
+// V15 parent voice-mailbox badge on Home scene: crisp rounded card right below
+// HomeWeatherBadge (x=18..149, y=118..153), strictly within x=18..151, y=118..154,
+// clear of StatusBand (y<40), HomeWeatherBadge (y<=113), Sparkle(160,150,9) (x>=151),
+// FestivalProp (y>=158), NeedBubble (x>=164), TuanTuan (x>=200) and ActionRail (y>=380).
+void HomeMailBadge(MonoFrame& f, uint8_t unread_mail) {
+    if (unread_mail == 0) return;
+    const int x = 18, y = 118, w = 130, h = 34;
+    DrawCardPlate(f, x, y, w, h, 10, 2, 2, 2);
+
+    // Mini sealed envelope on the left (x=27..56, y=125..144).
+    const int ex = x + 9, ey = y + 7, ew = 30, eh = 20;
+    RoundRectRing(f, ex, ey, ew, eh, 3, 2);
+    Stroke(f, ex + 2, ey + eh - 2, ex + 10, ey + 11, 1);
+    Stroke(f, ex + ew - 3, ey + eh - 2, ex + ew - 11, ey + 11, 1);
+    Stroke(f, ex + 2, ey + 2, ex + ew / 2, ey + 11, 2);
+    Stroke(f, ex + ew - 3, ey + 2, ex + ew / 2, ey + 11, 2);
+    Disk(f, ex + ew / 2, ey + 11, 4, false);
+    Heart(f, ex + ew / 2, ey + 11, 3, true);
+
+    // Crisp 1-bit pixel-drawn "MAIL" label (x=64..105, y=129..140).
+    const int my = y + 11, lh = 12;
+    const int mx = x + 46;
+    FillRect(f, mx, my, 2, lh);
+    FillRect(f, mx + 9, my, 2, lh);
+    Stroke(f, mx + 1, my + 1, mx + 5, my + 6, 2);
+    Stroke(f, mx + 9, my + 1, mx + 5, my + 6, 2);
+    const int ax = mx + 14;
+    FillRect(f, ax + 2, my, 5, 2);
+    FillRect(f, ax, my + 2, 2, lh - 2);
+    FillRect(f, ax + 7, my + 2, 2, lh - 2);
+    FillRect(f, ax + 2, my + 6, 5, 2);
+    const int ix = ax + 12;
+    FillRect(f, ix, my, 6, 2);
+    FillRect(f, ix + 2, my, 2, lh);
+    FillRect(f, ix, my + lh - 2, 6, 2);
+    const int lx = ix + 9;
+    FillRect(f, lx, my, 2, lh);
+    FillRect(f, lx, my + lh - 2, 7, 2);
+
+    // Compact inverted count pill on the right (x=110..141, y=124..145): 1..9 or 9+.
+    const int px = x + 92, py = y + 6, pw = 32, ph = 22;
+    FillRoundRect(f, px, py, pw, ph, 8, true);
+    if (unread_mail <= 9) {
+        SizedDigit(f, px + 11, py + 4, static_cast<int>(unread_mail), 10, 14, 2, false);
+    } else {
+        SizedDigit(f, px + 5, py + 4, 9, 9, 14, 2, false);
+        FillRect(f, px + 18, py + 10, 8, 2, false);
+        FillRect(f, px + 21, py + 7, 2, 8, false);
+    }
+}
+
 // ---- Scenes --------------------------------------------------------------------
 
 void HomeScene(MonoFrame& f, const SceneModel& model) {
@@ -3023,6 +3110,9 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
     const bool show_weather = model.weather_icon >= 1 && model.weather_icon <= 5 &&
                               model.pose != ScenePose::Sunrise &&
                               model.pose != ScenePose::Morning;
+    const bool show_mail = model.unread_mail > 0 &&
+                           model.pose != ScenePose::Sunrise &&
+                           model.pose != ScenePose::Morning;
     // Background twinkles and a dithered cushion under the pet (V8: none
     // under the room items, the festival prop or the need bubble).
     if (!bubble && !show_weather) Sparkle(f, 110, 90, 18);
@@ -3064,6 +3154,7 @@ void HomeScene(MonoFrame& f, const SceneModel& model) {
         Sparkle(f, slot_cx + 22, SceneComposer::kRailTop - 8, 6);
     }
     if (show_weather) HomeWeatherBadge(f, model.weather_icon, model.weather_temp_c);
+    if (show_mail) HomeMailBadge(f, model.unread_mail);
     StatusBand(f, model.status);
 }
 
