@@ -113,8 +113,11 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     app.include_router(distribution.create_router(app, database))
     app.include_router(profile.create_router(app, database))
     app.include_router(panel.create_router(app, database))
-    app.state.voice_turns.open_chat = OpenChat(database, settings, lambda: app.state.chat_provider,
-                                               summary=app.state.state_sync.summary)
+    app.state.voice_turns.open_chat = OpenChat(
+        database, settings, lambda: app.state.chat_provider,
+        summary=app.state.state_sync.summary,
+        weather_cached=lambda: app.state.voice_turns.weather.cached_report(),
+    )
 
     return app
 

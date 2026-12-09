@@ -165,9 +165,10 @@ def _commands() -> dict[str, FixedMatch]:
         ),
         ("OPEN_ENGLISH", "好呀，我们一起学英语。"): (
             "我要学英语", "学英语", "学英语吧", "我想学英语", "团团学英语",
-            "打开英语", "英语卡片", "看英语卡片", "打开英语卡片",
+            "打开英语", "英语卡片", "看英语卡片", "打开英语卡片", "英语词卡",
             "背单词", "读英语", "学单词", "团团学单词", "玩英语",
-            "学英文", "读英文", "打开英文",
+            "学英文", "读英文", "打开英文", "学英文卡片", "学英语单词",
+            "团团教我学英语", "教我学英语",
             "english", "learn english", "english cards",
         ),
     }
@@ -182,6 +183,16 @@ def _commands() -> dict[str, FixedMatch]:
         "团团几点了", "团团现在几点", "团团现在几点了", "请问现在几点", "请问几点了", "现在什么时间",
     ):
         table[normalize_speech(phrase)] = FixedMatch("time", "tell_time")
+    for phrase in (
+        "今天几号", "今天是几号", "今天几月几号", "今天几月几日",
+        "今天星期几", "今天是星期几", "今天周几", "今天是周几", "今天礼拜几",
+        "今天是什么日子", "团团今天几号", "团团今天星期几",
+    ):
+        table[normalize_speech(phrase)] = FixedMatch("date", "tell_date", None, "today")
+    for phrase in (
+        "明天几号", "明天是几号", "明天星期几", "明天是星期几", "明天周几", "明天是周几", "团团明天星期几",
+    ):
+        table[normalize_speech(phrase)] = FixedMatch("date", "tell_date", None, "tomorrow")
     for phrase in (
         "还有多少电", "还剩多少电", "电量还有多少", "团团还有多少电",
         "团团还剩多少电", "团团电量还有多少", "电量多少", "还有电吗", "快没电了吗",

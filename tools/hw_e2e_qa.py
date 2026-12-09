@@ -169,6 +169,48 @@ end
         110,
         ["PET_SELFTEST_MARK name=book_open", "PET_SELFTEST_MARK name=care_feed", "PET_SELFTEST_MARK name=ps_checked", "PET_POWER_PS mode=min_modem", "PET_SELFTEST_DONE"],
     ),
+    "D_voice_cmds": (
+        """PETSELFTEST1
+waitidle 10000
+pet
+wait 3000
+mark vcmd_start
+vcmd ASK_NEEDS
+wait 2500
+vcmd TELL_JOKE
+wait 2500
+vcmd OPEN_ENGLISH
+wait 8500
+mark vcmd_eng
+vcmd GO_HOME
+wait 3000
+vcmd OPEN_GAME
+wait 3000
+mark vcmd_game
+vcmd GO_HOME
+wait 3000
+vcmd OPEN_READER
+wait 4000
+mark vcmd_reader
+vcmd GO_HOME
+wait 3000
+mark vcmd_done
+end
+""",
+        105,
+        [
+            "PET_POWER_PS mode=none",
+            "PET_VOICE_CMD name=ASK_NEEDS result=done",
+            "PET_VOICE_CMD name=TELL_JOKE result=done",
+            "PET_VOICE_CMD name=OPEN_ENGLISH result=done",
+            "PET_ENGLISH_START",
+            "kps=1",
+            "PET_VOICE_CMD name=OPEN_GAME result=done",
+            "PET_VOICE_CMD name=OPEN_READER result=done",
+            "PET_SELFTEST_MARK name=vcmd_done",
+            "PET_SELFTEST_DONE",
+        ],
+    ),
 }
 
 CRASH_TOKENS = (

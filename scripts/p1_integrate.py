@@ -1629,12 +1629,15 @@ BOARD_WORKER = r'''
                     ApplyBookStep(book_.OnInput(kid_app::InputKind::DialUp, NowMs()), "voice");
                 }
                 break;
-            case kid_app::VoiceAction::GoHome:  // the dial's long press
+            case kid_app::VoiceAction::GoHome:  // straight home from menu, English cards, or any game
                 if (context.scene == kid_app::VoiceScene::Game) {
-                    if (game_mode_ == GameMode::Menu)  // V9: home, not one level up
-                        HandleMenuOutput(game_menu_.Home());
-                    else
+                    for (int depth = 0; depth < 5 && game_active_.load(); ++depth) {
+                        if (game_mode_ == GameMode::Menu) {  // V9: home, not one level up
+                            HandleMenuOutput(game_menu_.Home());
+                            break;
+                        }
                         HandleGameInput(kid_app::InputKind::DialLong);
+                    }
                 } else if (book_.Active()) {
                     ApplyBookStep(book_.OnInput(kid_app::InputKind::DialLong, NowMs()), "voice");
                 } else if (static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf ||
@@ -3093,16 +3096,20 @@ BOARD_WORKER = r'''
         }
     }
 
-    // pet_input only. Safe no-op when Wi-Fi is not initialized; caches last
-    // applied mode to avoid redundant esp_wifi_set_ps calls on every tick.
+    // pet_input only. Safe no-op when Wi-Fi is not initialized; queries live
+    // driver PS state via esp_wifi_get_ps so upstream WifiStation LOW_POWER
+    // (MAX_MODEM) transitions cannot leave the board silently stuck in MAX_MODEM.
     void ApplyPetWifiPowerSave(wifi_ps_type_t mode, const char* reason) {
-        const int target = static_cast<int>(mode);
-        if (last_wifi_ps_ == target) return;
         wifi_mode_t wifi_mode = WIFI_MODE_NULL;
         if (esp_wifi_get_mode(&wifi_mode) != ESP_OK || wifi_mode == WIFI_MODE_NULL) return;
+        wifi_ps_type_t cur_ps = WIFI_PS_NONE;
+        if (esp_wifi_get_ps(&cur_ps) == ESP_OK && cur_ps == mode) {
+            last_wifi_ps_ = static_cast<int>(mode);
+            return;
+        }
         const esp_err_t err = esp_wifi_set_ps(mode);
         if (err == ESP_OK) {
-            last_wifi_ps_ = target;
+            last_wifi_ps_ = static_cast<int>(mode);
             ESP_LOGI(TAG, "PET_POWER_PS mode=%s reason=%s", WifiPsModeName(mode), reason);
         } else {
             ESP_LOGW(TAG, "PET_POWER_PS_FAILED mode=%s reason=%s err=%d",

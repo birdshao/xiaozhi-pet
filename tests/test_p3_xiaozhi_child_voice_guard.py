@@ -989,7 +989,11 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             "class _Log:\n    def bind(self, **kw): return self\n    def info(self, m): pass\n"
             "logger = _Log()\n"
             "class SentenceType:\n    FIRST = 'first'\n"
-            "def audio_bytes_to_data_stream(b, **kw): kw['callback'](b)\n\n"
+            "stream_calls = 0\n"
+            "def audio_bytes_to_data_stream(b, **kw):\n"
+            "    global stream_calls\n"
+            "    stream_calls += 1\n"
+            "    kw['callback'](b)\n\n"
             "class TTSProviderBase(ABC):\n"
             "    def __init__(self):\n"
             "        self.delete_audio_file = True\n"
@@ -1030,6 +1034,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             tts.to_tts_stream("我在呢。", opus_handler=out.append)
             tts.to_tts_stream("我在呢。", opus_handler=out.append)
             self.assertEqual(tts.calls, 1)
+            self.assertEqual(scope["stream_calls"], 1)  # Opus frames cached: zero ffmpeg/encode on hit!
             self.assertEqual(out, [b"audio-" + "我在呢。".encode("utf-8")] * 2)
             # Long sentences (>80 chars) bypass cache
             long_text = "绘" * 81
