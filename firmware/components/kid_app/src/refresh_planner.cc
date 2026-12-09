@@ -41,7 +41,10 @@ bool RefreshPlanner::TouchesPet(const SceneModel& a, const SceneModel& b) {
            a.look != b.look ||                // and the V8 home look (clothes, needs)
            a.hint != b.hint ||                // V10 action guide badge above the rail
            a.guide_emphasis != b.guide_emphasis ||
-           a.guide_frame != b.guide_frame;
+           a.guide_frame != b.guide_frame ||
+           a.weather_icon != b.weather_icon ||
+           a.weather_temp_c != b.weather_temp_c ||
+           a.unread_mail != b.unread_mail;
 }
 
 bool RefreshPlanner::TouchesStatus(const SceneModel& a, const SceneModel& b) {
