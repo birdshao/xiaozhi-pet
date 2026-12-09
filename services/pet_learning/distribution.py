@@ -54,7 +54,7 @@ class ReportBody(StrictModel):
 
 
 class InventoryItem(StrictModel):
-    kind: Literal["book", "soundpack", "game"]
+    kind: Literal["book", "soundpack", "game", "english"]
     content_id: int | None = Field(default=None, ge=0, le=65535)
     revision: int = Field(ge=0, le=4294967295)
     header_crc: int = Field(ge=0, le=4294967295)
@@ -252,7 +252,7 @@ class Distribution:
                 sql = ("SELECT package_id,status FROM content_packages WHERE kind=? AND revision=? "
                        "AND header_crc=?")
                 args = [item["kind"], item["revision"], item["header_crc"]]
-                if item["kind"] != "soundpack":
+                if item["kind"] not in ("soundpack", "english"):
                     sql += " AND content_id=?"
                     args.append(item.get("content_id"))
                 best = None

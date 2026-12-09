@@ -75,6 +75,29 @@ void DrawEnglishTopHeader(MonoFrame& f, const EnglishVisualSnap* snap, const cha
     }
 }
 
+void DrawEnglishStarBadge(MonoFrame& f, int right_x, int top_y, uint16_t stars, bool highlight) {
+    if (stars == 0) return;
+    char num[12]{};
+    const unsigned shown = stars > 9999u ? 9999u : static_cast<unsigned>(stars);
+    std::snprintf(num, sizeof(num), "%u", shown);
+    const int tw = MeasureAsciiText(num, kEngSmallGlyphs, 0);
+    const int bw = std::max(58, tw + 36);
+    const int bh = 28;
+    const int bx = right_x - bw;
+    const int by = top_y;
+    if (highlight) {
+        FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, 16, false);
+        FillRoundRect(f, bx, by, bw, bh, 14, true);
+        FilledStar(f, bx + 16, by + bh / 2, 9, false);
+        DrawAsciiText(f, bx + 28, by - 1, num, kEngSmallGlyphs, kEngSmallBitmap, false, 0);
+    } else {
+        FillRoundRect(f, bx, by, bw, bh, 14, false);
+        RoundRectRing(f, bx, by, bw, bh, 14, 2);
+        FilledStar(f, bx + 16, by + bh / 2, 9, true);
+        DrawAsciiText(f, bx + 28, by - 1, num, kEngSmallGlyphs, kEngSmallBitmap, true, 0);
+    }
+}
+
 void DrawEnglishRailCard(MonoFrame& f, int x, const EnglishCardThumb& card, bool selected,
                          bool show_label) {
     const int cx = x + kGameCardW / 2;
@@ -86,21 +109,31 @@ void DrawEnglishRailCard(MonoFrame& f, int x, const EnglishCardThumb& card, bool
         DrawCardPlate(f, x, kGameCardY, kGameCardW, kGameCardH, 22, 3);
     }
 
+    // Reserve clean horizontal clearance when a top-right count label (e.g. "10W") is shown
+    // so it never collides with the 144x112 inner illustration frame border.
+    const bool has_top_badge = !card.starred && card.top_ascii[0] != '\0';
+    const int top_tw = has_top_badge ? MeasureAsciiText(card.top_ascii, kEngSmallGlyphs, 0) : 0;
+    const int top_x = x + kGameCardW - 14 - top_tw;
+    int art_x = cx - kKepCardW / 2;
+    if (has_top_badge && art_x + kKepCardW + 6 > top_x) {
+        art_x = std::max(x + 14, top_x - 6 - kKepCardW);
+    }
+    const int art_cx = art_x + kKepCardW / 2;
+
     // Main artwork (144x112 KEP1 bitmap or fallback GameArtIcon)
     const int art_cy = show_label ? (kGameCardY + 66) : (kGameCardY + kGameCardH / 2);
     if (card.has_art_bits) {
-        BlitMonoMask(f, cx - kKepCardW / 2, art_cy - kKepCardH / 2, kKepCardW, kKepCardH,
+        BlitMonoMask(f, art_x, art_cy - kKepCardH / 2, kKepCardW, kKepCardH,
                      kKepCardW / 8, card.art_bits, true);
     } else if (card.fallback_art != 0) {
-        GameArtIcon(f, card.fallback_art, cx, art_cy, show_label ? 58 : 66);
+        GameArtIcon(f, card.fallback_art, art_cx, art_cy, show_label ? 58 : 66);
     }
 
     // Top-right progress tag or completion star
     if (card.starred) {
         FilledStar(f, x + kGameCardW - 24, kGameCardY + 22, 13, true);
-    } else if (card.top_ascii[0]) {
-        const int tw = MeasureAsciiText(card.top_ascii, kEngSmallGlyphs, 0);
-        DrawAsciiText(f, x + kGameCardW - 14 - tw, kGameCardY + 10, card.top_ascii,
+    } else if (has_top_badge) {
+        DrawAsciiText(f, top_x, kGameCardY + 10, card.top_ascii,
                       kEngSmallGlyphs, kEngSmallBitmap, true, 0);
     }
 
@@ -244,6 +277,9 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
         HalfBodyBehind(f, 154, 152, 70, HalfBodyPose::PointRight);
         CatHead(f, 154, 152, 70, Emotion::Happy, Eyes::ByEmotion);
         HalfBodyFront(f, 154, 152, 70, HalfBodyPose::PointRight);
+        if (snap && snap->star_count > 0) {
+            DrawEnglishStarBadge(f, 314, 44, snap->star_count, snap->follow_star_burst);
+        }
 
         // Upper Hero Stage Card (x = 324..640, y = 34..280, center x = 482)
         DrawCardPlate(f, 324, 34, 316, 246, 28, 4, 4, 4);
@@ -312,6 +348,9 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
 
         // Upper Stage Card
         DrawCardPlate(f, 324, 34, 316, 246, 28, 4, 4, 4);
+        if (snap && snap->star_count > 0) {
+            DrawEnglishStarBadge(f, 626, 44, snap->star_count, snap->follow_star_burst);
+        }
         if ((fb == GameFeedback::Right || fb == GameFeedback::Reveal) && snap && snap->word_en[0]) {
             DrawEngSmallCentered(f, 482, 54, snap->header_ascii, true, 0);
             DrawEnglishWordFit(f, 482, 108, snap->word_en);
@@ -505,6 +544,9 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
         const char* cta = "短按开始听音找卡";
         const int cw = MeasureZhTextWidth(cta, 1, ZhSize::Large);
         DrawZhText(f, kCx - cw / 2, 391, cta, false, 1, ZhSize::Large);
+        if (snap && snap->star_count > 0) {
+            DrawEnglishStarBadge(f, kCardX + kCardW - 14, kCardY + 12, snap->star_count, false);
+        }
     } else {
         // Hero illustration (240x192 KEP1 bitmap or fallback GameArtIcon)
         if (snap && snap->has_hero_bits) {
@@ -526,6 +568,9 @@ void EnglishCardScene(MonoFrame& f, const GameView& g) {
             FillRoundRect(f, bx - 2, by - 2, bw + 4, bh + 4, 16, false);
             FillRoundRect(f, bx, by, bw, bh, 14, true);
             DrawZhText(f, bx + (bw - bw_txt) / 2, by + 5, badge, false, 1, ZhSize::Medium);
+        } else if (snap && snap->star_count > 0) {
+            DrawEnglishStarBadge(f, kCardX + kCardW - 14, kCardY + 12, snap->star_count,
+                                 snap->follow_star_burst);
         }
 
         // Dotted divider

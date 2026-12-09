@@ -105,6 +105,9 @@ class EnglishProgress(DeviceModel):
     units_done: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
     review_due: int = Field(ge=0, le=MAX_ENGLISH_COUNT)
     review_words: list[str] = Field(default_factory=list, max_length=MAX_REVIEW_WORDS)
+    hanzi_learned: int = Field(default=0, ge=0, le=5000)
+    poetry_learned: int = Field(default=0, ge=0, le=5000)
+    stars: int = Field(default=0, ge=0, le=50000)
 
     @field_validator("review_words")
     @classmethod
@@ -118,6 +121,17 @@ class EnglishProgress(DeviceModel):
         return cleaned
 
 
+_ENGLISH_OPT_BOUNDS = (("hanzi_learned", 5000), ("poetry_learned", 5000), ("stars", 50000))
+
+
+def _dump_english_progress(eng: EnglishProgress) -> dict[str, Any]:
+    data = eng.model_dump()
+    for key, _ in _ENGLISH_OPT_BOUNDS:
+        if data.get(key, 0) == 0:
+            data.pop(key, None)
+    return data
+
+
 def parse_english_json(raw: str | None) -> dict[str, Any] | None:
     if not raw:
         return None
@@ -125,7 +139,14 @@ def parse_english_json(raw: str | None) -> dict[str, Any] | None:
         data = json.loads(raw)
     except ValueError:
         return None
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    for key, upper in _ENGLISH_OPT_BOUNDS:
+        if key in data:
+            val = data[key]
+            if type(val) is not int or val < 0 or val > upper:
+                data.pop(key, None)
+    return data
 
 
 class StateSnapshot(DeviceModel):
@@ -384,7 +405,7 @@ class StateSync:
             hook(db, device_id, changed, now)
         tombstoned = self._tombstoned(db, device_id, snap.generation)
         english_json = (None if (tombstoned or snap.english is None)
-                        else json.dumps(snap.english.model_dump(), sort_keys=True))
+                        else json.dumps(_dump_english_progress(snap.english), sort_keys=True))
         db.execute(
             "INSERT INTO device_state(device_id,generation,state_sha,received_at,ledger_schema,fw_version,"
             "rtc_day,pet_json,battery_pct,charging,inventory_json,sd_free_kib,parent_settings_json,"
@@ -619,7 +640,12 @@ class StateSync:
                     learned = english.get("learned")
                     mastered = english.get("mastered")
                     if type(learned) is int and type(mastered) is int and learned >= 0 and mastered >= 0:
-                        result["english"] = {"learned": learned, "mastered": mastered}
+                        eng_ctx: dict[str, int] = {"learned": learned, "mastered": mastered}
+                        for key, upper in _ENGLISH_OPT_BOUNDS:
+                            val = english.get(key)
+                            if type(val) is int and 0 < val <= upper:
+                                eng_ctx[key] = val
+                        result["english"] = eng_ctx
             current = db.execute("SELECT memory_json FROM memory_current WHERE device_id=?",
                                  (device_id,)).fetchone()
             if current is None or tombstoned:

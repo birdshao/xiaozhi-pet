@@ -486,7 +486,9 @@ struct EnglishVisualSnap {
     bool is_quiz_card = false;
     bool zh_active = false;
     bool follow_allowed = false;
+    bool follow_star_burst = false;
     EnglishFollowState follow_state = EnglishFollowState::Idle;
+    uint16_t star_count = 0;
     uint16_t hero_fallback_art = 0;
     uint16_t title_zh_w = 0;
     uint16_t word_zh_w = 0;
@@ -584,6 +586,15 @@ private:
 // Scans `<dir>/*.kep` for valid KEP1 packs, sorted by (category_order, pack_id).
 size_t ScanEnglishDecks(const char* dir, std::vector<EnglishDeckSummary>* out);
 
+// Unified cross-deck progress breakdown (English / Hanzi / Poetry) + star motivation.
+struct EnglishProgressSummary {
+    uint16_t english_learned = 0;
+    uint16_t hanzi_learned = 0;
+    uint16_t poetry_learned = 0;
+    uint16_t units_done = 0;
+    uint16_t stars = 0;
+};
+
 // Lightweight TF-card unit progress store (/sdcard/english/progress.dat + RAM cache).
 // Never touches PetAtomicLedger (kBytes == 1924 stays frozen).
 class EnglishProgressStore {
@@ -626,6 +637,7 @@ public:
     }
     size_t CollectReviewWords(const std::vector<EnglishDeckSummary>& decks, ReviewWordRef* out,
                               size_t max_out) const;
+    EnglishProgressSummary Summarize(uint16_t words_per_unit = kKepWordsPerUnit) const;
 
 private:
     int FindIndex(const char* slug) const;
@@ -756,6 +768,8 @@ public:
     bool ZhHighlighted() const { return zh_shown_; }
     bool UsingKepPack() const { return open_pack_ && open_pack_->Ready(); }
     EnglishPackReader* ActivePack() { return (open_pack_ && open_pack_->Ready()) ? open_pack_.get() : nullptr; }
+    uint16_t SessionStars() const { return session_stars_; }
+    EnglishProgressSummary ProgressSummary() const;
 
     GameView View() const;
     const GameResult& Result() const { return result_; }
@@ -819,6 +833,7 @@ private:
     bool follow_allowed_ = false;
     EnglishFollowState follow_state_ = EnglishFollowState::Idle;
     uint32_t follow_until_ms_ = 0;
+    uint16_t session_stars_ = 0;
     uint32_t rng_ = 1;
     uint32_t last_input_ms_ = 0;
 

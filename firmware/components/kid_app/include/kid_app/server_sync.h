@@ -80,6 +80,9 @@ struct EnglishSyncSummary {
     uint16_t total = 500;
     uint16_t units_done = 0;
     uint16_t review_due = 0;
+    uint16_t hanzi_learned = 0;
+    uint16_t poetry_learned = 0;
+    uint16_t stars = 0;
     static constexpr size_t kMaxReviewWords = 6;
     uint8_t review_word_count = 0;
     char review_words[kMaxReviewWords][24]{};

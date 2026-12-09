@@ -1013,6 +1013,178 @@ void TestDeckKindAndStartWithSlugPrefix() {
     fs::remove_all(tmp_dir, ec);
 }
 
+void TestUnifiedProgressStarsAndRailLabelClearance() {
+    // 1. Unified EnglishProgressStore::Summarize across English, Hanzi, and Poetry slugs.
+    EnglishProgressStore store;
+    store.MarkUnitCompleted("animals", 0, 3);       // 10 English words, 1 unit
+    store.RecordStudied("animals", 2);              // inside completed unit 0 -> no double count
+    store.RecordStudied("animals", 11);             // +1 English word in unit 1
+    store.MarkUnitCompleted("hanzi_nature", 0, 2);  // 10 Hanzi chars, 1 unit
+    store.RecordStudied("hanzi_nature", 12);        // +1 Hanzi char in unit 1
+    store.RecordStudied("hanzi_nature", 13);        // +1 Hanzi char in unit 1
+    store.RecordStudied("poetry_tang", 0);          // +1 Poetry card
+    store.RecordStudied("poetry_tang", 1);          // +1 Poetry card
+
+    const EnglishProgressSummary sum = store.Summarize(kKepWordsPerUnit);
+    assert(sum.english_learned == 11);
+    assert(sum.hanzi_learned == 12);
+    assert(sum.poetry_learned == 2);
+    assert(sum.units_done == 2);
+    // Monotonic stars: total learned (25) + 2 completed units * 3 bonus = 31.
+    assert(sum.stars == 31);
+
+    // Offline BuildEnglishSyncSummary (no .kep dir) also computes unified counts & stars.
+    EnglishSyncSummary offline_sync{};
+    BuildEnglishSyncSummary(nullptr, store, &offline_sync);
+    assert(offline_sync.present);
+    assert(offline_sync.units_done == 2);
+    assert(offline_sync.hanzi_learned == 10);   // 1*8 + 2 extra
+    assert(offline_sync.poetry_learned == 2);   // 2 extra
+    assert(offline_sync.stars == offline_sync.learned + offline_sync.units_done * 3);
+
+    // 2. KEP1 directory BuildEnglishSyncSummary across English + Hanzi + Poetry packs.
+    const fs::path tmp_dir = fs::temp_directory_path() / "xiaozhi_test_v17_b2_stars";
+    std::error_code ec;
+    fs::remove_all(tmp_dir, ec);
+    fs::create_directories(tmp_dir, ec);
+    {
+        auto b1 = BuildKep1(1, "animals", "Animals", 20);
+        auto b2 = BuildKep1(10, "hanzi_nature", "Hanzi Nature", 30);
+        auto b3 = BuildKep1(20, "poetry_tang", "Tang Poetry", 10);
+        FILE* f1 = std::fopen((tmp_dir / "01_animals.kep").string().c_str(), "wb");
+        assert(f1 && std::fwrite(b1.data(), 1, b1.size(), f1) == b1.size());
+        std::fclose(f1);
+        FILE* f2 = std::fopen((tmp_dir / "10_hanzi_nature.kep").string().c_str(), "wb");
+        assert(f2 && std::fwrite(b2.data(), 1, b2.size(), f2) == b2.size());
+        std::fclose(f2);
+        FILE* f3 = std::fopen((tmp_dir / "20_poetry_tang.kep").string().c_str(), "wb");
+        assert(f3 && std::fwrite(b3.data(), 1, b3.size(), f3) == b3.size());
+        std::fclose(f3);
+    }
+
+    EnglishSyncSummary kep_sync{};
+    BuildEnglishSyncSummary(tmp_dir.string().c_str(), store, &kep_sync);
+    assert(kep_sync.present);
+    assert(kep_sync.total == 60);
+    assert(kep_sync.units_done == 2);
+    assert(kep_sync.learned == 25);
+    assert(kep_sync.hanzi_learned == 12);
+    assert(kep_sync.poetry_learned == 2);
+    assert(kep_sync.stars == 31);
+
+    // 3. Follow-along star motivation in Browse + rendered star badge clearance.
+    {
+        EnglishCardSession sess;
+        EnglishCardOutput out{};
+        assert(sess.Start(EnglishCategory::Animals, 55, 1000, &out));
+        sess.SetFollowReadAllowed(true);
+        assert(sess.SessionStars() == 0);
+        assert(sess.View().eng_snap != nullptr && sess.View().eng_snap->star_count == 0);
+
+        // Short (< 280 ms) follow-along awards no star.
+        sess.BeginFollowRecord(1100);
+        out = sess.EndFollowRecord(200, 1300);
+        assert(sess.SessionStars() == 0 && sess.View().eng_snap->star_count == 0);
+
+        // Valid (>= 280 ms) follow-along awards +1 star & triggers star burst badge!
+        sess.BeginFollowRecord(1400);
+        out = sess.EndFollowRecord(900, 2300);
+        assert(out.start_follow_playback);
+        assert(sess.SessionStars() == 1);
+        assert(sess.View().eng_snap->star_count == 1);
+        assert(sess.View().eng_snap->follow_star_burst);
+
+        MonoFrame frame;
+        SceneModel sm{};
+        sm.kind = SceneKind::Game;
+        sm.game = sess.View();
+        SceneComposer::Render(sm, frame);
+        AssertStatusBoxClean(frame);
+        // Star badge sits inside top-right of main flashcard (x in [616..676], y in [54..82]).
+        int badge_ink = 0;
+        for (int y = 54; y < 82; ++y) {
+            for (int x = 616; x < 676; ++x) {
+                if (frame.IsBlack(x, y)) ++badge_ink;
+            }
+        }
+        assert(badge_ink > 300);
+
+        // Finishing follow playback clears burst while keeping earned star count.
+        sess.FinishFollowPlayback(3500);
+        assert(!sess.View().eng_snap->follow_star_burst);
+        assert(sess.View().eng_snap->star_count == 1);
+        sm.game = sess.View();
+        SceneComposer::Render(sm, frame);
+        AssertStatusBoxClean(frame);
+    }
+
+    // 4. Unit Picker bottom rail card: "10W" count label has ZERO collision with 144x112 frame border!
+    {
+        EnglishVisualSnap snap{};
+        snap.view_mode = EnglishViewMode::UnitSelect;
+        snap.deck_kind = static_cast<uint8_t>(EnglishDeckKind::Hanzi);
+        snap.star_count = 12;
+        snap.hero_present = true;
+        std::snprintf(snap.title_zh_fallback, sizeof(snap.title_zh_fallback), "象形识字");
+        std::snprintf(snap.header_ascii, sizeof(snap.header_ascii), "Unit 1 / 3");
+        std::snprintf(snap.hero_title_en, sizeof(snap.hero_title_en), "Unit 1");
+        std::snprintf(snap.hero_sub_en, sizeof(snap.hero_sub_en), "Words 1 - 10");
+        snap.rail_count = 3;
+        snap.rail_highlight = 0;
+        for (uint8_t i = 0; i < 3; ++i) {
+            auto& c = snap.rail_cards[i];
+            c.present = true;
+            c.has_art_bits = true;
+            std::snprintf(c.top_ascii, sizeof(c.top_ascii), "10W");
+            std::snprintf(c.bot_ascii, sizeof(c.bot_ascii), "Unit %u", static_cast<unsigned>(i + 1));
+            // Draw exact 144x112 outer border rectangle [2..141, 2..109] matching hanzi_nature.kep!
+            auto set_art_px = [&](int px, int py) {
+                c.art_bits[py * (kKepCardW / 8) + (px >> 3)] |= static_cast<uint8_t>(0x80u >> (px & 7));
+            };
+            for (int px = 2; px <= kKepCardW - 3; ++px) {
+                set_art_px(px, 2);
+                set_art_px(px, kKepCardH - 3);
+            }
+            for (int py = 2; py <= kKepCardH - 3; ++py) {
+                set_art_px(2, py);
+                set_art_px(kKepCardW - 3, py);
+            }
+        }
+
+        GameView g{};
+        g.sound = kSoundEnglish;
+        g.sd = static_cast<uint8_t>(EnglishViewMode::UnitSelect);
+        g.eng_snap = &snap;
+        SceneModel sm{};
+        sm.kind = SceneKind::Game;
+        sm.game = g;
+        MonoFrame frame;
+        SceneComposer::Render(sm, frame);
+        AssertStatusBoxClean(frame);
+
+        // Verify card 0 (leftmost card in 3-card rail, GameCardX(0, 3) = 23) has a strictly white
+        // >= 5px vertical corridor separating the 144x112 illustration border from the "10W" label!
+        const int card0_x = 23;
+        int art_right_ink = 0;
+        int label_ink = 0;
+        for (int y = 320; y <= 345; ++y) {
+            if (frame.IsBlack(card0_x + 170, y)) ++art_right_ink;  // 29 + (144 - 3) = 170
+            for (int x = card0_x + 179; x <= card0_x + 224; ++x) {
+                if (frame.IsBlack(x, y)) ++label_ink;
+            }
+        }
+        assert(art_right_ink > 10);
+        assert(label_ink > 40);
+        for (int y = 318; y <= 430; ++y) {
+            for (int x = card0_x + 174; x <= card0_x + 178; ++x) {
+                assert(!frame.IsBlack(x, y));
+            }
+        }
+    }
+
+    fs::remove_all(tmp_dir, ec);
+}
+
 }  // namespace
 
 int main() {
@@ -1027,6 +1199,7 @@ int main() {
     TestFollowReadCompareStateMachine();
     TestEnglishIndexCacheHitAndInvalidation();
     TestDeckKindAndStartWithSlugPrefix();
+    TestUnifiedProgressStarsAndRailLabelClearance();
     std::cout << "PASS: 500-word KEP1 English flashcards, EPG2 review loop, follow-read compare & render\n";
     return 0;
 }

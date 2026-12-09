@@ -189,6 +189,20 @@ def battery_text(state: dict | None) -> str:
     return f"{state['battery_pct']}%" + ("（充电中）" if state["charging"] else "")
 
 
+def _extra_learning_parts(eng: dict) -> list[str]:
+    parts: list[str] = []
+    hanzi = eng.get("hanzi_learned")
+    if type(hanzi) is int and hanzi > 0:
+        parts.append(f"识字 {hanzi} 字")
+    poetry = eng.get("poetry_learned")
+    if type(poetry) is int and poetry > 0:
+        parts.append(f"古诗 {poetry} 首")
+    stars = eng.get("stars")
+    if type(stars) is int and stars > 0:
+        parts.append(f"星星 {stars} 颗")
+    return parts
+
+
 def english_summary(state: dict | None) -> Safe:
     eng = state.get("english") if state else None
     if not eng:
@@ -198,7 +212,11 @@ def english_summary(state: dict | None) -> Safe:
     total = int(eng.get("total", 0) or 0)
     review_due = int(eng.get("review_due", 0) or 0)
     pct = min(100, round(learned * 100 / total)) if total > 0 else 0
-    return Safe(f'已学 {e(learned)} / {e(total)} 词（{e(pct)}%） | 已掌握 {e(mastered)} 词 | 待复习 {e(review_due)} 词')
+    base = f'已学 {e(learned)} / {e(total)} 词（{e(pct)}%） | 已掌握 {e(mastered)} 词 | 待复习 {e(review_due)} 词'
+    extras = _extra_learning_parts(eng)
+    if extras:
+        base += " | " + " | ".join(str(e(item)) for item in extras)
+    return Safe(base)
 
 
 def english_progress_card(english: dict | None) -> Safe:
@@ -274,10 +292,15 @@ def growth_dashboard_card(device_id: str, d: dict, *, unread_mail: int = 0, pref
         pct = min(100, round(learned * 100 / total)) if total > 0 else 0
         bar_max = total if total > 0 else 1
         bar_val = min(learned, bar_max) if total > 0 else 0
+        extra_parts = _extra_learning_parts(eng)
+        extra_html = (
+            '<div class="learning-extras">' + "".join(str(badge(p, "ok")) for p in extra_parts) + "</div>"
+            if extra_parts else ""
+        )
         eng_block = (
             f'<div class="dash-progress"><div class="row"><span>英语掌握进度</span>'
             f'<span>已学 {e(learned)} / {e(total)} 词（已掌握 {e(mastered)} 词，{e(pct)}%）</span></div>'
-            f'<progress value="{e(bar_val)}" max="{e(bar_max)}">{e(pct)}%</progress></div>')
+            f'<progress value="{e(bar_val)}" max="{e(bar_max)}">{e(pct)}%</progress>{extra_html}</div>')
     else:
         eng_block = '<p class="hint">英语学习进度尚未同步。</p>'
     city = (prefs or {}).get("weather_city") or "上海"
@@ -318,6 +341,89 @@ def ota_status_card(device: dict, state: dict | None, now: int) -> Safe:
     )
 
 
+def growth_trend_card(days: list[dict] | None) -> Safe:
+    items = list(days)[-7:] if days else []
+    if not items:
+        return Safe(
+            '<div class="card"><h2>成长趋势</h2>'
+            '<p class="muted">暂无近 7 日成长记录，设备同步每日摘要后将自动展示趋势图。</p></div>'
+        )
+    series: list[tuple[str, int, int]] = []
+    for row in items:
+        day_no = row.get("day")
+        label = clock(int(day_no) * 86400, "UTC")[5:10] if isinstance(day_no, int) and day_no > 0 else "—"
+        care = max(0, int(row.get("feeds", 0) or 0) + int(row.get("greetings", 0) or 0))
+        play = max(0, int(row.get("books", 0) or 0) + int(row.get("games", 0) or 0))
+        series.append((label, care, play))
+    max_val = max([1] + [max(c, p) for _, c, p in series])
+    pad_left = 34
+    plot_w = 510
+    base_y = 148
+    chart_h = 120
+    top_y = base_y - chart_h
+    mid_y = base_y - chart_h // 2
+    svg_parts: list[str] = [
+        f'<line class="trend-grid" x1="{pad_left}" y1="{top_y}" x2="{pad_left + plot_w}" y2="{top_y}"/>',
+        f'<line class="trend-grid" x1="{pad_left}" y1="{mid_y}" x2="{pad_left + plot_w}" y2="{mid_y}"/>',
+        f'<line class="trend-base" x1="{pad_left}" y1="{base_y}" x2="{pad_left + plot_w}" y2="{base_y}"/>',
+        f'<text class="trend-axis" x="{pad_left - 6}" y="{top_y + 4}" text-anchor="end">{e(max_val)}</text>',
+        f'<text class="trend-axis" x="{pad_left - 6}" y="{base_y + 4}" text-anchor="end">0</text>',
+    ]
+    if max_val >= 2:
+        svg_parts.append(
+            f'<text class="trend-axis" x="{pad_left - 6}" y="{mid_y + 4}" text-anchor="end">{e(max_val // 2)}</text>'
+        )
+    n = len(series)
+    slot_w = plot_w / n
+    bar_w = min(22, max(10, int(slot_w * 0.28)))
+    bar_gap = 4
+    for idx, (label, care, play) in enumerate(series):
+        cx = pad_left + slot_w * (idx + 0.5)
+        x_care = round(cx - bar_w - bar_gap / 2, 1)
+        x_play = round(cx + bar_gap / 2, 1)
+        h_care = max(2, round(care * chart_h / max_val)) if care > 0 else 0
+        h_play = max(2, round(play * chart_h / max_val)) if play > 0 else 0
+        if h_care > 0:
+            y_care = base_y - h_care
+            svg_parts.append(
+                f'<rect class="trend-bar-care" x="{x_care}" y="{y_care}" width="{bar_w}" height="{h_care}" rx="3">'
+                f'<title>{e(label)} 互动/照顾 {e(care)} 次</title></rect>'
+            )
+            svg_parts.append(
+                f'<text class="trend-val" x="{round(x_care + bar_w / 2, 1)}" y="{y_care - 4}" '
+                f'text-anchor="middle">{e(care)}</text>'
+            )
+        if h_play > 0:
+            y_play = base_y - h_play
+            svg_parts.append(
+                f'<rect class="trend-bar-play" x="{x_play}" y="{y_play}" width="{bar_w}" height="{h_play}" rx="3">'
+                f'<title>{e(label)} 阅读/游戏 {e(play)} 次</title></rect>'
+            )
+            svg_parts.append(
+                f'<text class="trend-val" x="{round(x_play + bar_w / 2, 1)}" y="{y_play - 4}" '
+                f'text-anchor="middle">{e(play)}</text>'
+            )
+        svg_parts.append(
+            f'<text class="trend-label" x="{round(cx, 1)}" y="{base_y + 18}" text-anchor="middle">{e(label)}</text>'
+        )
+    svg = (
+        '<svg class="trend-svg" viewBox="0 0 560 190" role="img" aria-label="近 7 日成长趋势图">'
+        + "".join(svg_parts)
+        + "</svg>"
+    )
+    legend = (
+        '<div class="trend-legend">'
+        '<span class="trend-legend-item"><span class="trend-swatch trend-swatch-care"></span>互动/照顾（喂食 + 问候）</span>'
+        '<span class="trend-legend-item"><span class="trend-swatch trend-swatch-play"></span>阅读/游戏（绘本 + 游戏）</span>'
+        "</div>"
+    )
+    return Safe(
+        '<div class="card"><h2>成长趋势</h2>'
+        '<p class="hint">近 7 日每日互动与阅读游戏柱状图（按设备同步的每日摘要统计）。</p>'
+        f'{svg}{legend}</div>'
+    )
+
+
 def device_overview(d: dict, now: int, tz: str, csrf: str, *,
                     unread_mail: int = 0, prefs: dict | None = None) -> Safe:
     device, state = d["device"], d["state"]
@@ -334,6 +440,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
         pet = pet_summary(state)
     return Safe(f"""{device_tabs(device['device_id'], 'overview', unread_mail=unread_mail)}
 {growth_dashboard_card(device['device_id'], d, unread_mail=unread_mail, prefs=prefs)}
+{growth_trend_card(d.get('days'))}
 <div class="card"><h2>状态</h2><dl>
 <dt>设备 ID</dt><dd>{e(device['device_id'])}</dd>
 <dt>设备状态</dt><dd>{badge("在线", "ok") if online else badge(DEVICE_STATUS.get(device['status'], device['status']) if device['status'] != 'active' else '离线', 'muted')}</dd>
@@ -389,7 +496,9 @@ def command_line(cmd: dict | None, tz: str) -> Safe:
 
 def profile_page(device: dict, view: dict, tz: str, csrf: str, *,
                  prefs: dict | None = None, cities: Iterable[str] | None = None,
-                 voices: Iterable[tuple[str, str]] | None = None, unread_mail: int = 0) -> Safe:
+                 voices: Iterable[tuple[str, str]] | None = None, unread_mail: int = 0,
+                 habits: dict[str, str] | None = None,
+                 habit_specs: Iterable[tuple[str, str]] | None = None) -> Safe:
     device_id = device["device_id"]
     writable = device["status"] == "active"
     options = lambda current: "".join(  # noqa: E731
@@ -438,13 +547,33 @@ def profile_page(device: dict, view: dict, tz: str, csrf: str, *,
             '<div class="card" id="prefs"><h2>城市天气与播报音色</h2>'
             '<p class="hint">天气查询和日常对话将使用这里选择的城市与播报音色，保存后立即生效。</p>'
             f'{prefs_form}</div>')
+    habits_card = ""
+    if habits is not None and habit_specs is not None:
+        if writable:
+            habit_inputs = "".join(
+                f'<label>{e(hlabel)}'
+                f'<input type="time" name="{e(hkey)}" value="{e(habits.get(hkey, ""))}"></label>'
+                for hkey, hlabel in habit_specs
+            )
+            habits_form = (
+                f'<form method="post" action="/parent/devices/{e(device_id)}/habits">{hidden(csrf)}'
+                f'<div class="habit-grid">{habit_inputs}</div>'
+                f'<button class="primary" type="submit">保存提醒</button></form>'
+            )
+        else:
+            habits_form = '<p class="muted">设备已撤销，不能再修改日常习惯提醒。</p>'
+        habits_card = (
+            '<div class="card" id="habits"><h2>日常习惯温柔提醒</h2>'
+            '<p class="hint">设定时间后，到点前后团团会在陪伴聊天时温柔提醒孩子；留空表示关闭对应提醒。</p>'
+            f'{habits_form}</div>'
+        )
     return Safe(f"""{device_tabs(device_id, 'profile', unread_mail=unread_mail)}{notice}
 <div class="card"><h2>宠物档案</h2><dl>
 <dt>名字</dt><dd>{e(view['pet_name'] or '—')}</dd>
 <dt>想要的性格</dt><dd>{e(shown(view['temperament']))}</dd>
 <dt>设备上已确认的性格</dt><dd>{e(shown(view['temperament_confirmed']))}</dd>
 <dt>设备最近上报</dt><dd>{e(shown(view['device_temperament']))}</dd></dl>
-{command_line(cmd, tz)}{form}</div>{prefs_card}""")
+{command_line(cmd, tz)}{form}</div>{prefs_card}{habits_card}""")
 
 
 # -- studio ------------------------------------------------------------------

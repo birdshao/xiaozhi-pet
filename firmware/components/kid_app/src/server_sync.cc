@@ -177,6 +177,8 @@ bool ValidReviewWord(const char* s) {
 }
 
 uint16_t ClampEnglishCount(uint16_t v) { return v > 10000u ? 10000u : v; }
+uint16_t ClampHanziPoetryCount(uint16_t v) { return v > 5000u ? 5000u : v; }
+uint16_t ClampStarCount(uint16_t v) { return v > 50000u ? 50000u : v; }
 
 }  // namespace
 
@@ -409,7 +411,19 @@ size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capac
             w.Format("%s\"%s\"", first_word ? "" : ",", eng->review_words[i]);
             first_word = false;
         }
-        w.Put("]}");
+        w.Put("]");
+        if (eng->hanzi_learned > 0) {
+            w.Format(",\"hanzi_learned\":%u",
+                     static_cast<unsigned>(ClampHanziPoetryCount(eng->hanzi_learned)));
+        }
+        if (eng->poetry_learned > 0) {
+            w.Format(",\"poetry_learned\":%u",
+                     static_cast<unsigned>(ClampHanziPoetryCount(eng->poetry_learned)));
+        }
+        if (eng->stars > 0) {
+            w.Format(",\"stars\":%u", static_cast<unsigned>(ClampStarCount(eng->stars)));
+        }
+        w.Put("}");
     }
     w.Put("}");
     if (!w.ok || w.used > kSnapshotMaxBytes) {
