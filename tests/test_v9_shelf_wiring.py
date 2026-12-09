@@ -65,6 +65,9 @@ class ShelfWiringTest(unittest.TestCase):
         self.assertNotIn('SelectBook', trigger)
         self.assertIn('StoryPhase::Opening', trigger)
         self.assertIn('ShelfPickWork()', trigger)
+        self.assertIn('xTaskCreateWithCaps', trigger)
+        self.assertIn('MALLOC_CAP_SPIRAM', trigger)
+        self.assertIn('vTaskDeleteWithCaps(nullptr)', trigger)
         # The dial does nothing while the book is opening.
         self.assertIn('event.kind == kid_app::InputKind::DialLong)', handle)
         self.assertIn('ShelfGoHome();', handle)
