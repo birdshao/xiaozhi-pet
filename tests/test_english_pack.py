@@ -5,6 +5,9 @@ import math
 import struct
 import unittest
 
+from PIL import Image
+
+from tools.build_english_media import ART_ROOT, render_art_pair
 from tools.english_500_catalogue import CATEGORIES, validate_catalogue
 from tools.english_pack import (
     CARD_BYTES,
@@ -31,9 +34,46 @@ class TestEnglishPack(unittest.TestCase):
     def test_catalogue_500_words_invariants(self) -> None:
         tw, tu, errs = validate_catalogue(None)
         self.assertEqual(len(CATEGORIES), 15)
-        self.assertEqual(tu, 50)
-        self.assertEqual(tw, 500)
+        self.assertEqual(tu, 54)
+        self.assertEqual(tw, 540)
+        self.assertEqual(len(CATEGORIES[0].words), 80)
+        self.assertEqual(CATEGORIES[0].cover_art, "img:animals/lion.png")
         self.assertEqual(errs, [])
+
+        img_word_specs: list[str] = []
+        for cat in CATEGORIES:
+            for field in (cat.title_en, cat.title_zh, cat.intro_en):
+                self.assertNotIn("\u00b7", field)
+            if cat.cover_art.startswith("img:"):
+                cover_path = ART_ROOT / cat.cover_art[4:]
+                self.assertTrue(cover_path.is_file(), f"Missing cover art: {cover_path}")
+            for w in cat.words:
+                for field in (w.word_en, w.word_zh, w.sub_en, w.phrase_en, w.quiz_en):
+                    self.assertNotIn("\u00b7", field)
+                if w.art.startswith("img:"):
+                    img_word_specs.append(w.art)
+
+        self.assertEqual(len(img_word_specs), 128)
+        self.assertEqual(len(set(img_word_specs)), 128)
+        for spec in img_word_specs:
+            png_path = ART_ROOT / spec[4:]
+            self.assertTrue(png_path.is_file(), f"Missing PNG: {png_path}")
+            with Image.open(png_path) as im:
+                self.assertEqual(im.format, "PNG")
+                im.load()
+                self.assertGreater(im.width, 0)
+                self.assertGreater(im.height, 0)
+
+    def test_render_art_pair_img_spec(self) -> None:
+        cache: dict[str, tuple[bytes, bytes]] = {}
+        hero, card = render_art_pair("img:animals/lion.png", None, cache)  # type: ignore[arg-type]
+        self.assertEqual(len(hero), HERO_BYTES)
+        self.assertEqual(len(card), CARD_BYTES)
+        self.assertTrue(any(hero), "Rendered hero 1-bit bitmap should contain black ink")
+        self.assertTrue(any(card), "Rendered card 1-bit bitmap should contain black ink")
+        # Cache hit returns identical pair
+        hero2, card2 = render_art_pair("img:animals/lion.png", None, cache)  # type: ignore[arg-type]
+        self.assertEqual((hero2, card2), (hero, card))
 
     def test_ima_adpcm_roundtrip_snr(self) -> None:
         pcm = _sine_pcm16(440.0, 0.25)

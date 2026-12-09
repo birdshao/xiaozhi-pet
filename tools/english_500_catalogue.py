@@ -1,10 +1,12 @@
-"""Curated 500-word English picture-audio flashcard curriculum (15 categories, 50 units x 10 words).
+"""Curated 540-word English picture-audio flashcard curriculum (15 categories, 54 units x 10 words).
 
 Each word specifies:
-  - word_en : Display word (Title Case ASCII, <= 22 chars, globally unique across all 500 words)
+  - word_en : Display word (Title Case ASCII, <= 22 chars, globally unique across all 540 words)
   - word_zh : Short Simplified Chinese meaning (rendered to 22px bold 1-bit bitmap in KEP1)
   - sub_en  : Short English cue displayed beneath the word on the flashcard (<= 38 ASCII chars)
-  - art     : OpenMoji Black SVG hex code (e.g. "1F408") or composite spec:
+  - art     : High-res storybook PNG ("img:<relpath>" under assets/english_art/), OpenMoji Black SVG
+              hex code (e.g. "1F408"), or composite spec:
+                "img:<relpath>"           (high-res 1-bit storybook PNG in assets/english_art/)
                 "num:<text>:<dots>"       (giant bold numeral + dot/star count)
                 "color:<name>:<hex>"      (iconic object + halftone pattern swatch)
                 "shape:<kind>"            (crisp geometric silhouette)
@@ -16,6 +18,8 @@ from __future__ import annotations
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @dataclass(frozen=True)
@@ -87,60 +91,104 @@ def _num(word_en: str, word_zh: str, sub_en: str, art: str) -> WordSpec:
 
 
 CATEGORIES: tuple[CategorySpec, ...] = (
-    # ------------------------------------------------------------------ 1. Animals (40)
+    # ------------------------------------------------------------------ 1. Animals (80)
     CategorySpec(
         order=1,
         pack_id="01_animals",
         slug="animals",
         title_en="Animals",
         title_zh="动物世界",
-        cover_art="1F981",
+        cover_art="img:animals/lion.png",
         intro_en="Animals! Let's meet cute animal friends!",
         words=(
             # Unit 1: Pets & Farm
-            _w("Cat", "小猫", "Meow, a cute little cat!", "1F408"),
-            _w("Dog", "小狗", "Woof, a friendly puppy dog!", "1F415"),
-            _w("Rabbit", "兔子", "Hop hop, a soft rabbit!", "1F407"),
-            _w("Duck", "鸭子", "Quack quack, little duck!", "1F986"),
-            _w("Bird", "小鸟", "Tweet tweet, a singing bird!", "1F426"),
-            _w("Fish", "小鱼", "Splash, a swimming fish!", "1F41F"),
-            _w("Frog", "青蛙", "Ribbit, jumps the frog!", "1F438"),
-            _w("Pig", "小猪", "Oink oink, a pink pig!", "1F416"),
-            _w("Cow", "奶牛", "Moo, says the big cow!", "1F404"),
-            _w("Sheep", "绵羊", "Baa baa, fluffy white sheep!", "1F411"),
+            _w("Cat", "小猫", "Meow, a cute little cat!", "img:animals/cat.png"),
+            _w("Dog", "小狗", "Woof, a friendly puppy dog!", "img:animals/dog.png"),
+            _w("Rabbit", "兔子", "Hop hop, a soft rabbit!", "img:animals/rabbit.png"),
+            _w("Duck", "鸭子", "Quack quack, little duck!", "img:animals/duck.png"),
+            _w("Bird", "小鸟", "Tweet tweet, a singing bird!", "img:animals/bird.png"),
+            _w("Fish", "小鱼", "Splash, a swimming fish!", "img:animals/fish.png"),
+            _w("Frog", "青蛙", "Ribbit, jumps the frog!", "img:animals/frog.png"),
+            _w("Pig", "小猪", "Oink oink, a pink pig!", "img:animals/pig.png"),
+            _w("Cow", "奶牛", "Moo, says the big cow!", "img:animals/cow.png"),
+            _w("Sheep", "绵羊", "Baa baa, fluffy white sheep!", "img:animals/sheep.png"),
             # Unit 2: Farm & Forest
-            _w("Horse", "小马", "Clip clop, runs the horse!", "1F40E"),
-            _w("Chicken", "小鸡", "Cluck cluck, happy chicken!", "1F414"),
-            _w("Mouse", "老鼠", "Squeak, a tiny mouse!", "1F401"),
-            _w("Turtle", "乌龟", "Slow and steady turtle!", "1F422"),
-            _w("Owl", "猫头鹰", "Hoo hoo, wise little owl!", "1F989"),
-            _w("Fox", "狐狸", "A clever fluffy fox!", "1F98A"),
-            _w("Wolf", "大灰狼", "Awooo, howls the wolf!", "1F43A"),
-            _w("Deer", "小鹿", "A gentle forest deer!", "1F98C"),
-            _w("Bear", "大熊", "A big cuddly bear!", "1F43B"),
-            _w("Panda", "大熊猫", "Panda loves sweet bamboo!", "1F43C"),
+            _w("Horse", "小马", "Clip clop, runs the horse!", "img:animals/horse.png"),
+            _w("Chicken", "小鸡", "Cluck cluck, happy chicken!", "img:animals/chicken.png"),
+            _w("Mouse", "老鼠", "Squeak, a tiny mouse!", "img:animals/mouse.png"),
+            _w("Turtle", "乌龟", "Slow and steady turtle!", "img:animals/turtle.png"),
+            _w("Owl", "猫头鹰", "Hoo hoo, wise little owl!", "img:animals/owl.png"),
+            _w("Fox", "狐狸", "A clever fluffy fox!", "img:animals/fox.png"),
+            _w("Wolf", "大灰狼", "Awooo, howls the wolf!", "img:animals/wolf.png"),
+            _w("Deer", "小鹿", "A gentle forest deer!", "img:animals/deer.png"),
+            _w("Bear", "大熊", "A big cuddly bear!", "img:animals/bear.png"),
+            _w("Panda", "大熊猫", "Panda loves sweet bamboo!", "img:animals/panda.png"),
             # Unit 3: Zoo & Safari
-            _w("Lion", "狮子", "Roar, the brave big lion!", "1F981"),
-            _w("Tiger", "老虎", "A striped strong tiger!", "1F405"),
-            _w("Elephant", "大象", "Big ears and a long trunk!", "1F418"),
-            _w("Monkey", "猴子", "Monkey swings in the tree!", "1F412"),
-            _w("Giraffe", "长颈鹿", "A very tall giraffe!", "1F992"),
-            _w("Zebra", "斑马", "Black and white stripes!", "1F993"),
-            _w("Koala", "考拉", "Sleepy koala hugs a tree!", "1F428"),
-            _w("Kangaroo", "袋鼠", "Bounce bounce, kangaroo!", "1F998"),
-            _w("Camel", "骆驼", "Camel walks in the desert!", "1F42B"),
-            _w("Hippo", "河马", "Big hippo loves the river!", "1F99B"),
+            _w("Lion", "狮子", "Roar, the brave big lion!", "img:animals/lion.png"),
+            _w("Tiger", "老虎", "A striped strong tiger!", "img:animals/tiger.png"),
+            _w("Elephant", "大象", "Big ears and a long trunk!", "img:animals/elephant.png"),
+            _w("Monkey", "猴子", "Monkey swings in the tree!", "img:animals/monkey.png"),
+            _w("Giraffe", "长颈鹿", "A very tall giraffe!", "img:animals/giraffe.png"),
+            _w("Zebra", "斑马", "Black and white stripes!", "img:animals/zebra.png"),
+            _w("Koala", "考拉", "Sleepy koala hugs a tree!", "img:animals/koala.png"),
+            _w("Kangaroo", "袋鼠", "Bounce bounce, kangaroo!", "img:animals/kangaroo.png"),
+            _w("Camel", "骆驼", "Camel walks in the desert!", "img:animals/camel.png"),
+            _w("Hippo", "河马", "Big hippo loves the river!", "img:animals/hippo.png"),
             # Unit 4: Ocean & Bugs
-            _w("Penguin", "企鹅", "Waddle waddle, penguin!", "1F427"),
-            _w("Whale", "鲸鱼", "A giant splashing whale!", "1F40B"),
-            _w("Dolphin", "海豚", "Smart dolphin jumps high!", "1F42C"),
-            _w("Shark", "鲨鱼", "Fast shark in the deep sea!", "1F988"),
-            _w("Octopus", "章鱼", "Eight wiggly octopus arms!", "1F419"),
-            _w("Crab", "螃蟹", "Snip snap, walks the crab!", "1F980"),
-            _w("Bee", "蜜蜂", "Buzz buzz, busy little bee!", "1F41D"),
-            _w("Butterfly", "蝴蝶", "Flutter, pretty butterfly!", "1F98B"),
-            _w("Snail", "蜗牛", "Snail carries a cozy shell!", "1F40C"),
-            _w("Ladybug", "瓢虫", "Tiny spotted ladybug!", "1F41E"),
+            _w("Penguin", "企鹅", "Waddle waddle, penguin!", "img:animals/penguin.png"),
+            _w("Whale", "鲸鱼", "A giant splashing whale!", "img:animals/whale.png"),
+            _w("Dolphin", "海豚", "Smart dolphin jumps high!", "img:animals/dolphin.png"),
+            _w("Shark", "鲨鱼", "Fast shark in the deep sea!", "img:animals/shark.png"),
+            _w("Octopus", "章鱼", "Eight wiggly octopus arms!", "img:animals/octopus.png"),
+            _w("Crab", "螃蟹", "Snip snap, walks the crab!", "img:animals/crab.png"),
+            _w("Bee", "蜜蜂", "Buzz buzz, busy little bee!", "img:animals/bee.png"),
+            _w("Butterfly", "蝴蝶", "Flutter, pretty butterfly!", "img:animals/butterfly.png"),
+            _w("Snail", "蜗牛", "Snail carries a cozy shell!", "img:animals/snail.png"),
+            _w("Ladybug", "瓢虫", "Tiny spotted ladybug!", "img:animals/ladybug.png"),
+            # Unit 5: Small Pets & Woodland
+            _w("Puppy", "小狗狗", "Wag wag, a playful little puppy!", "img:animals/puppy.png"),
+            _w("Kitten", "小猫咪", "Purr purr, a tiny soft kitten!", "img:animals/kitten.png"),
+            _w("Rooster", "大公鸡", "Cock-a-doodle-doo, wakes the farm!", "img:animals/rooster.png"),
+            _w("Chick", "小鸡仔", "Peep peep, fuzzy yellow chick!", "img:animals/chick.png"),
+            _w("Goat", "山羊", "Happy goat climbs rocky hills!", "img:animals/goat.png"),
+            _w("Donkey", "小毛驴", "Hee-haw, says the gentle donkey!", "img:animals/donkey.png"),
+            _w("Goose", "大白鹅", "Honk honk, swims the white goose!", "img:animals/goose.png"),
+            _w("Hamster", "仓鼠", "Chubby hamster stuffs its cheeks!", "img:animals/hamster.png"),
+            _w("Squirrel", "松鼠", "Bushy tail collects sweet nuts!", "img:animals/squirrel.png"),
+            _w("Hedgehog", "刺猬", "Spiky little hedgehog curls up!", "img:animals/hedgehog.png"),
+            # Unit 6: Wild & Adventure
+            _w("Rhino", "犀牛", "Strong rhino with a sturdy horn!", "img:animals/rhino.png"),
+            _w("Cheetah", "猎豹", "Spotted cheetah runs super fast!", "img:animals/cheetah.png"),
+            _w("Crocodile", "鳄鱼", "Snap snap, swims the crocodile!", "img:animals/crocodile.png"),
+            _w("Gorilla", "大猩猩", "Big gentle gorilla in the jungle!", "img:animals/gorilla.png"),
+            _w("Polar Bear", "北极熊", "White polar bear loves the snow!", "img:animals/polar_bear.png"),
+            _w("Raccoon", "浣熊", "Clever raccoon wears a cute mask!", "img:animals/raccoon.png"),
+            _w("Sloth", "树懒", "Cozy sloth hangs from a branch!", "img:animals/sloth.png"),
+            _w("Beaver", "河狸", "Busy beaver builds a river dam!", "img:animals/beaver.png"),
+            _w("Bat", "蝙蝠", "Little bat flutters in the night!", "img:animals/bat.png"),
+            _w("Llama", "羊驼", "Fluffy llama walks in the hills!", "img:animals/llama.png"),
+            # Unit 7: Birds & Dinosaurs
+            _w("Dinosaur", "恐龙", "Roar, a friendly giant dinosaur!", "img:animals/dinosaur.png"),
+            _w("Parrot", "鹦鹉", "Colorful parrot loves to chat!", "img:animals/parrot.png"),
+            _w("Peacock", "孔雀", "Proud peacock fans bright plumes!", "img:animals/peacock.png"),
+            _w("Flamingo", "火烈鸟", "Tall flamingo stands on one leg!", "img:animals/flamingo.png"),
+            _w("Swan", "天鹅", "Graceful swan glides on the lake!", "img:animals/swan.png"),
+            _w("Eagle", "老鹰", "Mighty eagle soars in the sky!", "img:animals/eagle.png"),
+            _w("Pigeon", "鸽子", "Coo coo, friendly park pigeon!", "img:animals/pigeon.png"),
+            _w("Woodpecker", "啄木鸟", "Tap tap, pecks the woodpecker!", "img:animals/woodpecker.png"),
+            _w("Ostrich", "鸵鸟", "Long-legged ostrich sprints fast!", "img:animals/ostrich.png"),
+            _w("Pelican", "鹈鹕", "Pelican scoops fish in its pouch!", "img:animals/pelican.png"),
+            # Unit 8: Deep Sea & Garden Bugs
+            _w("Seal", "海豹", "Playful seal claps its flippers!", "img:animals/seal.png"),
+            _w("Walrus", "海象", "Whiskered walrus with long tusks!", "img:animals/walrus.png"),
+            _w("Starfish", "海星", "Five-armed starfish by the sea!", "img:animals/starfish.png"),
+            _w("Jellyfish", "水母", "Wiggly jellyfish drifts gently!", "img:animals/jellyfish.png"),
+            _w("Seahorse", "海马", "Curly-tailed little seahorse!", "img:animals/seahorse.png"),
+            _w("Lobster", "大龙虾", "Big red lobster snaps its claws!", "img:animals/lobster.png"),
+            _w("Ant", "小蚂蚁", "Tiny ant carries a heavy crumb!", "img:animals/ant.png"),
+            _w("Dragonfly", "蜻蜓", "Zippy dragonfly skims the pond!", "img:animals/dragonfly.png"),
+            _w("Caterpillar", "毛毛虫", "Wiggle wiggle, fuzzy caterpillar!", "img:animals/caterpillar.png"),
+            _w("Firefly", "萤火虫", "Little firefly glows at night!", "img:animals/firefly.png"),
         ),
     ),
 
@@ -157,30 +205,30 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             # Unit 1: Everyday Fruits
             _w("Apple", "苹果", "A sweet crunchy apple!", "1F34E"),
             _w("Banana", "香蕉", "Peel a yummy banana!", "1F34C"),
-            _w("Orange", "橙子", "Juicy sweet orange!", "1F34A"),
+            _w("Orange", "橙子", "Juicy sweet orange!", "img:upgrades/orange.png"),
             _w("Grapes", "葡萄", "A bunch of juicy grapes!", "1F347"),
             _w("Strawberry", "草莓", "Sweet red strawberry!", "1F353"),
             _w("Watermelon", "西瓜", "Cool summer watermelon!", "1F349"),
-            _w("Peach", "桃子", "Soft and sweet peach!", "1F351"),
+            _w("Peach", "桃子", "Soft and sweet peach!", "img:upgrades/peach.png"),
             _w("Pear", "梨子", "Crisp and juicy pear!", "1F350"),
             _w("Cherry", "樱桃", "Two cute little cherries!", "1F352"),
             _w("Lemon", "柠檬", "Tangy yellow lemon!", "1F34B"),
             # Unit 2: Tropical & Berries
             _w("Pineapple", "菠萝", "Sweet spiky pineapple!", "1F34D"),
-            _w("Mango", "芒果", "Golden sweet mango!", "1F96D"),
+            _w("Mango", "芒果", "Golden sweet mango!", "img:upgrades/mango.png"),
             _w("Kiwi", "猕猴桃", "Fuzzy green kiwi fruit!", "1F95D"),
             _w("Coconut", "椰子", "Hard shell, sweet coconut!", "1F965"),
             _w("Melon", "哈密瓜", "Round and sweet melon!", "1F348"),
             _w("Blueberry", "蓝莓", "Tiny sweet blueberries!", "1FAD0"),
             _w("Avocado", "牛油果", "Creamy green avocado!", "1F951"),
-            _w("Olive", "橄榄", "Little green olive!", "1FAD2"),
+            _w("Olive", "橄榄", "Little green olive!", "img:upgrades/olive.png"),
             _w("Chestnut", "栗子", "Warm roasted chestnut!", "1F330"),
             _w("Peanut", "花生", "Crunchy little peanut!", "1F95C"),
             # Unit 3: Vegetables
             _w("Tomato", "西红柿", "Plump juicy tomato!", "1F345"),
             _w("Carrot", "胡萝卜", "Crunchy bunny carrot!", "1F955"),
-            _w("Corn", "玉米", "Sweet golden corn!", "1F33D"),
-            _w("Potato", "土豆", "Yummy round potato!", "1F954"),
+            _w("Corn", "玉米", "Sweet golden corn!", "img:upgrades/corn.png"),
+            _w("Potato", "土豆", "Yummy round potato!", "img:upgrades/potato.png"),
             _w("Broccoli", "西兰花", "Tiny green broccoli tree!", "1F966"),
             _w("Cucumber", "黄瓜", "Cool crisp cucumber!", "1F952"),
             _w("Mushroom", "蘑菇", "Little umbrella mushroom!", "1F344"),
@@ -201,14 +249,14 @@ CATEGORIES: tuple[CategorySpec, ...] = (
         intro_en="Food and drinks! Time for a yummy meal!",
         words=(
             # Unit 1: Breakfast & Drinks
-            _w("Milk", "牛奶", "Drink your healthy milk!", "1F95B"),
+            _w("Milk", "牛奶", "Drink your healthy milk!", "img:upgrades/milk.png"),
             _w("Water", "清水", "Fresh cool drinking water!", "1F4A7"),
             _w("Juice", "果汁", "Sweet fruit juice box!", "1F9C3"),
             _w("Tea", "热茶", "A warm cup of tea!", "1F375"),
             _w("Bread", "面包", "Warm and soft bread!", "1F35E"),
-            _w("Egg", "鸡蛋", "A smooth healthy egg!", "1F95A"),
+            _w("Egg", "鸡蛋", "A smooth healthy egg!", "img:upgrades/egg.png"),
             _w("Cheese", "奶酪", "Yummy cheese with holes!", "1F9C0"),
-            _w("Butter", "黄油", "Creamy yellow butter!", "1F9C8"),
+            _w("Butter", "黄油", "Creamy yellow butter!", "img:upgrades/butter.png"),
             _w("Honey", "蜂蜜", "Sweet golden honey pot!", "1F36F"),
             _w("Pancake", "松饼", "Tall stack of pancakes!", "1F95E"),
             # Unit 2: Main Meals
@@ -239,7 +287,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Taco", "玉米卷", "Crunchy stuffed taco!", "1F32E"),
             _w("Croissant", "牛角包", "Flaky crescent croissant!", "1F950"),
             _w("Pretzel", "椒盐卷饼", "Twisty baked pretzel!", "1F968"),
-            _w("Salt", "食盐", "A tiny pinch of salt!", "1F9C2"),
+            _w("Salt", "食盐", "A tiny pinch of salt!", "img:upgrades/salt.png"),
             _w("Spoon", "勺子", "Scoop soup with a spoon!", "1F944"),
             _w("Fork", "叉子", "Pick up food with a fork!", "1F374"),
             _w("Bowl", "碗", "A deep meal bowl!", "1F963"),
@@ -260,23 +308,23 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             # Unit 1: Road Favorites
             _w("Car", "小汽车", "Beep beep goes the car!", "1F697"),
             _w("Bus", "公交车", "The big bus goes to town!", "1F68C"),
-            _w("Taxi", "出租车", "Yellow city taxi cab!", "1F695"),
+            _w("Taxi", "出租车", "Yellow city taxi cab!", "img:upgrades/taxi.png"),
             _w("Truck", "大卡车", "Strong delivery truck!", "1F69A"),
             _w("Bike", "自行车", "Pedal your happy bike!", "1F6B2"),
             _w("Scooter", "滑板车", "Zip along on a scooter!", "1F6F4"),
             _w("Motorcycle", "摩托车", "Zoom zoom motorcycle!", "1F3CD"),
             _w("Fire Truck", "消防车", "Woo woo, here to help!", "1F692"),
             _w("Ambulance", "救护车", "Fast rescue ambulance!", "1F691"),
-            _w("Police Car", "警车", "Flashing blue police car!", "1F693"),
+            _w("Police Car", "警车", "Flashing blue police car!", "img:upgrades/police_car.png"),
             # Unit 2: Rail, Air & Space
             _w("Train", "火车", "Choo choo goes the train!", "1F686"),
-            _w("Metro", "地铁", "Fast underground metro!", "1F687"),
+            _w("Metro", "地铁", "Fast underground metro!", "img:upgrades/metro.png"),
             _w("Tram", "电车", "Ding ding goes the tram!", "1F68B"),
             _w("Tractor", "拖拉机", "Big wheels on the farm!", "1F69C"),
             _w("Plane", "飞机", "Flying high in the sky!", "2708"),
             _w("Helicopter", "直升机", "Spinning rotor blades!", "1F681"),
             _w("Rocket", "火箭", "Blast off into space!", "1F680"),
-            _w("Hot Balloon", "热气球", "Floating gently in air!", "1F388"),
+            _w("Hot Balloon", "热气球", "Floating gently in air!", "img:upgrades/hot_balloon.png"),
             _w("Parachute", "降落伞", "Floating safely down!", "1FA82"),
             _w("Cable Car", "缆车", "Gliding over mountains!", "1F6A0"),
             # Unit 3: Water & Traffic
@@ -329,13 +377,13 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Baby", "宝宝", "A sweet giggling baby!", "1F476"),
             _w("Boy", "男孩", "A cheerful little boy!", "1F466"),
             _w("Girl", "女孩", "A bright happy girl!", "1F467"),
-            _w("Man", "爸爸", "Kind and tall grown-up!", "1F468"),
-            _w("Woman", "妈妈", "Warm and loving mom!", "1F469"),
+            _w("Man", "爸爸", "Kind and tall grown-up!", "img:upgrades/man.png"),
+            _w("Woman", "妈妈", "Warm and loving mom!", "img:upgrades/woman.png"),
             _w("Grandpa", "爷爷", "Gentle smiling grandpa!", "1F474"),
             _w("Grandma", "奶奶", "Sweet caring grandma!", "1F475"),
             _w("Family", "一家人", "Together with our family!", "1F46A"),
             _w("Friend", "好朋友", "Playing with best friends!", "1F91D"),
-            _w("Child", "小朋友", "A curious happy child!", "1F9D2"),
+            _w("Child", "小朋友", "A curious happy child!", "img:upgrades/child.png"),
         ),
     ),
 
@@ -366,7 +414,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Scarf", "围巾", "Soft scarf keeps you warm!", "1F9E3"),
             _w("Gloves", "手套", "Warm gloves for snow!", "1F9E4"),
             _w("Glasses", "眼镜", "Clear glasses help us see!", "1F453"),
-            _w("Sunglasses", "太阳镜", "Cool shades in bright sun!", "1F576"),
+            _w("Sunglasses", "太阳镜", "Cool shades in bright sun!", "img:upgrades/sunglasses.png"),
             _w("Umbrella", "雨伞", "Open up on rainy days!", "2602"),
             _w("Crown", "皇冠", "A shiny royal crown!", "1F451"),
             _w("Ribbon", "蝴蝶结", "A pretty tied ribbon!", "1F380"),
@@ -377,9 +425,9 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Purse", "零钱包", "A tiny coin purse!", "1F45B"),
             _w("Suitcase", "行李箱", "Ready for a fun trip!", "1F9F3"),
             _w("Ring", "戒指", "A sparkling little ring!", "1F48D"),
-            _w("Necklace", "项链", "Beads on a pretty string!", "1F4FF"),
+            _w("Necklace", "项链", "Beads on a pretty string!", "img:upgrades/necklace.png"),
             _w("Watch", "手表", "Check the time on a watch!", "231A"),
-            _w("Button", "纽扣", "Round button on a coat!", "1F518"),
+            _w("Button", "纽扣", "Round button on a coat!", "img:upgrades/button.png"),
             _w("Safety Pin", "别针", "Clip fabric safely shut!", "1F9F7"),
             _w("Comb", "梳子", "Brush hair smooth and neat!", "1FAAE"),
         ),
@@ -403,7 +451,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Chair", "椅子", "Sit nicely on a chair!", "1FA91"),
             _w("Sofa", "沙发", "Soft sofa for story time!", "1F6CB"),
             _w("Lamp", "台灯", "Turn on the warm lamp!", "1F4A1"),
-            _w("Clock", "时钟", "Tick tock goes the clock!", "1F570"),
+            _w("Clock", "时钟", "Tick tock goes the clock!", "img:upgrades/clock.png"),
             _w("Mirror", "镜子", "Smile at yourself inside!", "1FA9E"),
             _w("Ladder", "梯子", "Climb safely step by step!", "1FA9C"),
             # Unit 2: Bath & Clean
@@ -482,19 +530,19 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Desert", "沙漠", "Dry sunny sandy desert!", "1F3DC"),
             _w("Ocean Wave", "海浪", "Splashy curling sea wave!", "1F30A"),
             _w("Fire", "火焰", "Warm glowing campfire!", "1F525"),
-            _w("Rock", "石头", "A smooth sturdy rock!", "1FAA8"),
+            _w("Rock", "石头", "A smooth sturdy rock!", "img:upgrades/rock.png"),
             _w("Wood", "木头", "Logs cut from fallen trees!", "1FAB5"),
             _w("Shell", "贝壳", "Pretty spiral sea shell!", "1F41A"),
             # Unit 4: Wild & Space
             _w("Feather", "羽毛", "Light soft bird feather!", "1FAB6"),
-            _w("Nest", "鸟窝", "Cozy home for baby birds!", "1FAB9"),
+            _w("Nest", "鸟窝", "Cozy home for baby birds!", "img:upgrades/nest.png"),
             _w("Snowman", "雪人", "A smiling winter snowman!", "2603"),
             _w("Earth", "地球", "Our blue and green planet!", "1F30D"),
             _w("Planet", "行星", "Saturn has bright rings!", "1FA90"),
             _w("Comet", "彗星", "Zooming star with a tail!", "2604"),
             _w("Sunrise", "日出", "Sun wakes up each morning!", "1F305"),
             _w("Night", "夜晚", "Starry dark bedtime sky!", "1F303"),
-            _w("Tent", "帐篷", "Cozy camping tent!", "26FA"),
+            _w("Tent", "帐篷", "Cozy camping tent!", "img:upgrades/tent.png"),
             _w("Compass", "指南针", "Points north to guide us!", "1F9ED"),
         ),
     ),
@@ -582,12 +630,12 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Hourglass", "沙漏", "Sand trickles down slowly!", "23F3"),
             _w("Alarm", "闹钟", "Ring ring, wake up now!", "23F0"),
             _w("Stopwatch", "秒表", "Ready, set, race fast!", "23F1"),
-            _w("Morning", "早晨", "Bright sun starts the day!", "1F304"),
-            _w("Noon", "中午", "Sun high at lunch time!", "1F55B"),
-            _w("Evening", "傍晚", "Orange sky before night!", "1F306"),
+            _w("Morning", "早晨", "Bright sun starts the day!", "img:upgrades/morning.png"),
+            _w("Noon", "中午", "Sun high at lunch time!", "img:upgrades/noon.png"),
+            _w("Evening", "傍晚", "Orange sky before night!", "img:upgrades/evening.png"),
             _w("Birthday", "生日", "Blow out birthday candles!", "1F389"),
             _w("Half", "一半", "Split evenly in two!", "shape:half"),
-            _w("Pair", "一对", "Two things that match!", "1F46F"),
+            _w("Pair", "一对", "Two things that match!", "img:upgrades/pair.png"),
         ),
     ),
 
@@ -604,13 +652,13 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             # Unit 1: Moving
             _v("Walk", "走路", "Walk step by step!", "1F6B6"),
             _v("Run", "跑步", "Run fast on the track!", "1F3C3"),
-            _v("Jump", "跳跃", "Jump up high in the air!", "1F938"),
+            _v("Jump", "跳跃", "Jump up high in the air!", "img:upgrades/jump.png"),
             _v("Dance", "跳舞", "Dance to happy music!", "1F483"),
             _v("Swim", "游泳", "Splash and swim along!", "1F3CA"),
-            _v("Climb", "攀爬", "Climb up carefully!", "1F9D7"),
+            _v("Climb", "攀爬", "Climb up carefully!", "img:upgrades/climb.png"),
             _v("Ride", "骑车", "Ride a bike outside!", "1F6B4"),
             _v("Fly", "飞翔", "Soar high like a bird!", "1F54A"),
-            _v("Sit", "坐下", "Sit quietly on a chair!", "1F9CE"),
+            _v("Sit", "坐下", "Sit quietly on a chair!", "img:upgrades/sit.png"),
             _v("Stand", "站立", "Stand up tall and proud!", "1F9CD"),
             # Unit 2: Daily Routines
             _v("Sleep", "睡觉", "Close eyes and sleep well!", "1F634"),
@@ -631,19 +679,19 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _v("Laugh", "大笑", "Haha, laugh with joy!", "1F606"),
             _v("Cry", "哭泣", "Wipe away little tears!", "1F622"),
             _v("Kiss", "亲亲", "Send a sweet little kiss!", "1F618"),
-            _v("Hug", "拥抱", "Give a warm big hug!", "1F917"),
+            _v("Hug", "拥抱", "Give a warm big hug!", "img:upgrades/hug.png"),
             _v("Clap", "拍手", "Clap your hands together!", "1F44F"),
             _v("Wave", "挥手", "Wave hello and goodbye!", "1F44B"),
             # Unit 4: Playing & Helping
             _v("Point", "指一指", "Point right at the answer!", "1F449"),
-            _v("Throw", "投掷", "Toss the ball gently!", "1F93E"),
-            _v("Kick", "踢球", "Kick the soccer ball!", "26BD"),
+            _v("Throw", "投掷", "Toss the ball gently!", "img:upgrades/throw.png"),
+            _v("Kick", "踢球", "Kick the soccer ball!", "img:upgrades/kick.png"),
             _v("Cut", "剪纸", "Snip paper with scissors!", "2702"),
             _v("Build", "搭建", "Stack blocks up high!", "1F9F1"),
             _v("Think", "思考", "Hmm, think of an answer!", "1F914"),
             _v("Plant", "种植", "Water a growing seed!", "1F331"),
             _v("Clean", "打扫", "Tidy up the playroom!", "1F9F9"),
-            _v("Open", "打开", "Open the box to peek!", "1F4EC"),
+            _v("Open", "打开", "Open the box to peek!", "img:upgrades/open.png"),
             _v("Play", "玩耍", "Have fun playing games!", "1F3AE"),
         ),
     ),
@@ -664,14 +712,14 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _adj("Angry", "生气", "Take a breath to calm down!", "1F620"),
             _adj("Scared", "害怕", "It's okay, I am with you!", "1F628"),
             _adj("Surprised", "惊讶", "Whoa, what a big surprise!", "1F632"),
-            _adj("Sleepy", "困倦", "Yawn, time for a nap!", "1F62A"),
-            _adj("Shy", "害羞", "Rosy cheeks, feeling shy!", "1F633"),
+            _adj("Sleepy", "困倦", "Yawn, time for a nap!", "img:upgrades/sleepy.png"),
+            _adj("Shy", "害羞", "Rosy cheeks, feeling shy!", "img:upgrades/shy.png"),
             _adj("Proud", "骄傲", "Yay, I did it myself!", "1F60E"),
             _adj("Silly", "调皮", "Making a funny silly face!", "1F61C"),
             _adj("Loved", "被爱", "Wrapped in warm hearts!", "1F970"),
             # Unit 2: Hot/Cold, Big/Small, Fast/Slow
             _adj("Hot", "热", "Hot like summer sunshine!", "1F975"),
-            _adj("Cold", "冷", "Brrr, chilly icy cold!", "1F976"),
+            _adj("Cold", "冷", "Brrr, chilly icy cold!", "img:upgrades/cold.png"),
             _adj("Big", "大", "Big like a giant elephant!", "1F418"),
             _adj("Small", "小", "Small like a tiny ant!", "1F41C"),
             _adj("Tall", "高", "Tall like a long giraffe!", "1F992"),
@@ -684,13 +732,13 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _adj("Quiet", "安静", "Shhh, whisper softly!", "1F92B"),
             _adj("Loud", "大声", "Loud megaphone sound!", "1F4E2"),
             _adj("Bright", "明亮", "Shining bright and clear!", "1F506"),
-            _adj("Dark", "黑暗", "Cozy starry dark night!", "1F311"),
+            _adj("Dark", "黑暗", "Cozy starry dark night!", "img:upgrades/dark.png"),
             _adj("Wet", "湿润", "Splashing water drops!", "1F4A6"),
             _adj("Dry", "干燥", "Warm dry sunny desert!", "1F3DC"),
             _adj("Strong", "强壮", "Strong muscles, lift high!", "1F4AA"),
             _adj("Sweet", "香甜", "Sweet like honey and cake!", "1F36F"),
-            _adj("Full", "满的", "Battery full to the top!", "1F50B"),
-            _adj("Empty", "空的", "Time to charge back up!", "1FAAB"),
+            _adj("Full", "满的", "Battery full to the top!", "img:upgrades/full.png"),
+            _adj("Empty", "空的", "Time to charge back up!", "img:upgrades/empty.png"),
         ),
     ),
 
@@ -724,7 +772,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Mailbox", "信箱", "Check if mail arrived!", "1F4EB"),
             _w("Newspaper", "报纸", "Read the morning news!", "1F4F0"),
             _w("Ticket", "门票", "Show your ticket to enter!", "1F3AB"),
-            _w("Bookmark", "书签", "Save your place to read!", "1F516"),
+            _w("Bookmark", "书签", "Save your place to read!", "img:upgrades/bookmark.png"),
             _w("Label", "标签", "Write your name on a tag!", "1F3F7"),
             # Unit 3: Science & Awards
             _w("Globe", "地球仪", "Spin the whole wide world!", "1F310"),
@@ -736,7 +784,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Bell", "铃铛", "Ding dong, class begins!", "1F514"),
             _w("Trophy", "奖杯", "A shining winner's cup!", "1F3C6"),
             _w("Medal", "奖牌", "Proud medal around your neck!", "1F3C5"),
-            _w("Grad Cap", "博士帽", "Smart learner graduation hat!", "1F393"),
+            _w("Grad Cap", "博士帽", "Smart learner graduation hat!", "img:upgrades/grad_cap.png"),
         ),
     ),
 
@@ -754,7 +802,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Soccer", "足球", "Goal! Kick the soccer ball!", "26BD"),
             _w("Basketball", "篮球", "Bounce and shoot the hoop!", "1F3C0"),
             _w("Baseball", "棒球", "Swing the bat and hit!", "26BE"),
-            _w("Tennis", "网球", "Hit over the net, pop!", "1F3BE"),
+            _w("Tennis", "网球", "Hit over the net, pop!", "img:upgrades/tennis.png"),
             _w("Volleyball", "排球", "Bump and set up high!", "1F3D0"),
             _w("Football", "橄榄球", "Throw a long spiral pass!", "1F3C8"),
             _w("Bowling", "保龄球", "Roll and knock down pins!", "1F3B3"),
@@ -823,19 +871,19 @@ CATEGORIES: tuple[CategorySpec, ...] = (
             _w("Hospital", "医院", "Where doctors care for us!", "1F3E5"),
             _w("Castle", "城堡", "Tall storybook stone castle!", "1F3F0"),
             _w("Factory", "工厂", "Makes toys and useful goods!", "1F3ED"),
-            _w("Bank", "银行", "Keeps savings safe inside!", "1F3E6"),
+            _w("Bank", "银行", "Keeps savings safe inside!", "img:upgrades/bank.png"),
             _w("Hotel", "酒店", "Cozy room when traveling!", "1F3E8"),
             _w("Shop", "商店", "Buy fresh snacks and toys!", "1F3EA"),
-            _w("Park", "公园", "Green trees and sunny paths!", "1F3DE"),
-            _w("Circus", "马戏团", "Big striped tent of fun!", "1F3AA"),
-            _w("Bridge", "大桥", "Crosses safely over rivers!", "1F309"),
+            _w("Park", "公园", "Green trees and sunny paths!", "img:upgrades/park.png"),
+            _w("Circus", "马戏团", "Big striped tent of fun!", "img:upgrades/circus.png"),
+            _w("Bridge", "大桥", "Crosses safely over rivers!", "img:upgrades/bridge.png"),
         ),
     ),
 )
 
 
 def validate_catalogue(openmoji_zip: Path | None = None) -> tuple[int, int, list[str]]:
-    """Verify exact 15 categories / 50 units / 500 unique words and OpenMoji SVG presence."""
+    """Verify exact 15 categories / 54 units / 540 unique words, PNG art, and OpenMoji SVG presence."""
     errors: list[str] = []
     if len(CATEGORIES) != 15:
         errors.append(f"Expected 15 categories, got {len(CATEGORIES)}")
@@ -852,6 +900,11 @@ def validate_catalogue(openmoji_zip: Path | None = None) -> tuple[int, int, list
 
     def check_art(spec: str, ctx: str) -> None:
         if spec.startswith(("num:", "shape:")):
+            return
+        if spec.startswith("img:"):
+            rel = spec[4:]
+            if not rel or not (ROOT / "assets" / "english_art" / rel).is_file():
+                errors.append(f"{ctx}: missing illustration assets/english_art/{rel}")
             return
         if spec.startswith("color:"):
             parts = spec.split(":")
@@ -888,15 +941,15 @@ def validate_catalogue(openmoji_zip: Path | None = None) -> tuple[int, int, list
                 errors.append(f"{w.word_en}: forbidden U+00B7")
             check_art(w.art, f"word:{cat.slug}/{w.word_en}")
 
-    if total_words != 500:
-        errors.append(f"Expected 500 total words, got {total_words}")
-    if total_units != 50:
-        errors.append(f"Expected 50 total units, got {total_units}")
+    if total_words != 540:
+        errors.append(f"Expected 540 total words, got {total_words}")
+    if total_units != 54:
+        errors.append(f"Expected 54 total units, got {total_units}")
     return total_words, total_units, errors
 
 
 if __name__ == "__main__":
-    zip_path = Path(__file__).resolve().parent.parent / "build" / "cache" / "openmoji-svg-black.zip"
+    zip_path = ROOT / "build" / "cache" / "openmoji-svg-black.zip"
     tw, tu, errs = validate_catalogue(zip_path if zip_path.is_file() else None)
     print(f"Catalogue check: {len(CATEGORIES)} categories, {tu} units, {tw} words, {len(errs)} errors")
     for e in errs:
