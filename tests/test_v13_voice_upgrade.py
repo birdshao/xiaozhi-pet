@@ -54,6 +54,16 @@ class VoiceUpgradeTests(unittest.TestCase):
             self.assertEqual((r2["kind"], r2["reason"], r2["action"]), ("fixed", "tell_date", None))
             self.assertEqual(r2["tts_text"], "明天是12月10日，星期四。")
 
+            r3 = turns.turn("dev-1", json.dumps({"text": "星期几啊", "turn_id": "turn123458"}).encode())
+            self.assertEqual((r3["kind"], r3["reason"], r3["action"]), ("fixed", "tell_date", None))
+            self.assertEqual(r3["tts_text"], "今天是12月9日，星期三。")
+
+            r4 = turns.turn("dev-1", json.dumps({"text": "我们回首页吧", "turn_id": "turn123459"}).encode())
+            self.assertEqual((r4["kind"], r4["reason"], r4["action"]), ("local_command", "fixed_command", "GO_HOME"))
+
+            r5 = turns.turn("dev-1", json.dumps({"text": "下次再聊拜拜", "turn_id": "turn123460"}).encode())
+            self.assertEqual((r5["kind"], r5["reason"], r5["action"]), ("fixed", "goodbye", None))
+
     def test_open_english_in_fixed_and_llm_actions(self):
         self.assertIn("OPEN_ENGLISH", ACTIONS)
         self.assertIn("OPEN_ENGLISH", policy.LLM_ACTIONS)
