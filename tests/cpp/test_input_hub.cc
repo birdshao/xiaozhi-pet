@@ -224,16 +224,21 @@ int main() {
         ExpectNone(hub);
     }
 
-    // While voice is active only home, talk, sleep and parent pass.
+    // While voice is active dial turns are blocked; DialPress passes for barge-in/stop,
+    // along with home (DialLong), talk, sleep and parent combo.
     {
         InputHub hub;
         hub.SetVoiceActive(true);
         hub.Press(InputKey::DialUp, 0);
         hub.Release(InputKey::DialUp, 50);
+        hub.Press(InputKey::DialDown, 100);
+        hub.Release(InputKey::DialDown, 150);
+        hub.Tick(150 + kSettle);
+        ExpectNone(hub);
         hub.Press(InputKey::DialPress, 500);
         hub.Release(InputKey::DialPress, 600);
         hub.Tick(600 + kSettle);
-        ExpectNone(hub);
+        ExpectOnly(hub, InputKind::DialPress);
         hub.Press(InputKey::DialPress, 1000);
         hub.Tick(2000);
         ExpectOnly(hub, InputKind::DialLong);

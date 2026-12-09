@@ -166,12 +166,16 @@ class V9RhythmAndSoundWiringTests(unittest.TestCase):
         self.assertIn("prompt_post_seq_.fetch_add(1)", post)
         self.assertIn("request.seq = seq;", post)
 
+        wait_helper = self._body(patched, "uint32_t PendingPromptWaitSeq(bool after_clip) const")
+        self.assertIn("prompt_post_seq_.load()", wait_helper)
+        self.assertIn("prompt_playing_.load()", wait_helper)
+
         qguess = self._body(
             patched,
             "void QueueGuessSound(kid_app::SoundGuessCategory cat, uint16_t clip_id, bool after_clip)",
         )
         self.assertIn("EnsureRhythmSoundWorker();", qguess)
-        self.assertIn("job.wait_prompt_seq = after_clip ? prompt_post_seq_.load() : 0;", qguess)
+        self.assertIn("job.wait_prompt_seq = PendingPromptWaitSeq(after_clip);", qguess)
         self.assertIn("rsnd_pending_.store(true);", qguess)
 
         apply_sg = self._body(
@@ -185,7 +189,17 @@ class V9RhythmAndSoundWiringTests(unittest.TestCase):
         loop = self._body(patched, "void RhythmSoundAudioLoop()")
         self.assertIn("WaitForPromptBeforeRsnd(job.wait_prompt_seq, job.gen", loop)
         self.assertIn("PET_SOUND_GUESS_DONE", loop)
+        self.assertIn("PET_RHYTHM_HIT_PLAY", loop)
+        self.assertIn("PET_RHYTHM_DEMO_PLAY", loop)
         self.assertNotIn("if (job.after_clip) vTaskDelay(pdMS_TO_TICKS(80));", loop)
+
+        # Lazy CRC32 verification on SoundGuess and English packs prevents multi-second pet_input freezes.
+        self.assertGreaterEqual(patched.count("guess_pack_.SetLazyVerify(true);"), 3)
+        # StoryAudioBegin waits for pet_prompt handoff and uses its own scaling buffer.
+        story_begin = self._body(patched, "static bool StoryAudioBegin(uint64_t token, void* context)")
+        self.assertIn("PromptSeqReached", story_begin)
+        song_push = self._body(patched, "static bool SongAudioPush(uint64_t token, const int16_t* pcm, size_t count, void* context)")
+        self.assertIn("song_scaled_", song_push)
 
     def test_id_and_art_boundaries_and_doubled_melodies(self) -> None:
         act_h = (ROOT / "firmware/components/kid_app/include/kid_app/activity_list.h").read_text(

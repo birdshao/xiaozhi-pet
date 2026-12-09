@@ -1,5 +1,6 @@
 #include "kid_app/freertos_pet_display_worker.h"
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -17,7 +18,11 @@ bool FreertosPetDisplayWorker::Start(PetRenderCallback renderer, void* context,
     renderer_ = renderer;
     idle_ = idle;
     context_ = context;
-    if (xTaskCreate(&TaskEntry, "kid_epd", kWorkerStackBytes,
+    // Prefer PSRAM stack (kid_epd only uses SDMMC, PSRAM frames, and static DMA bounce buffer).
+    if (xTaskCreateWithCaps(&TaskEntry, "kid_epd", kWorkerStackBytes,
+                            this, 2, &worker_,
+                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
+        xTaskCreate(&TaskEntry, "kid_epd", kWorkerStackBytes,
                     this, 2, &worker_) != pdPASS) {
         worker_ = nullptr;
         renderer_ = nullptr;

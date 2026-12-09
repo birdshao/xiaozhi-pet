@@ -136,8 +136,11 @@ void InputHub::Tick(uint32_t now_ms) {
 }
 
 void InputHub::Emit(InputKind kind, uint32_t at_ms, bool repeat) {
-    if (voice_active_ && kind != InputKind::DialLong && kind != InputKind::Talk &&
-        kind != InputKind::SleepRequest && kind != InputKind::ParentCombo) {
+    // Allow DialPress during voice so the board can handle barge-in (speaking)
+    // and Home Chat stop (listening); still block dial turns (DialUp/DialDown).
+    if (voice_active_ && kind != InputKind::DialPress && kind != InputKind::DialLong &&
+        kind != InputKind::Talk && kind != InputKind::SleepRequest &&
+        kind != InputKind::ParentCombo) {
         return;
     }
     if (count_ == kCapacity) {

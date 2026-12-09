@@ -1790,11 +1790,15 @@ void EnglishCardSession::EnterBrowseUnit(uint8_t unit_idx, uint32_t now_ms, Engl
 void EnglishCardSession::StartQuiz(uint32_t now_ms, EnglishCardOutput* out) {
     FlushProgress();
     follow_state_ = EnglishFollowState::Idle;
-    const uint8_t n = unit_words_ >= 3 ? unit_words_ : 3;
-    quiz_round_count_ = (unit_words_ > 0 && unit_words_ < kQuizRounds) ? unit_words_ : kQuizRounds;
+    if (unit_words_ == 0) {
+        Finish(GameEnd::Home, out);
+        return;
+    }
+    const uint8_t n = unit_words_;
+    quiz_round_count_ = (unit_words_ < kQuizRounds) ? unit_words_ : kQuizRounds;
     std::array<uint8_t, kKepWordsPerUnit> pool{};
     for (uint8_t i = 0; i < n; ++i) pool[i] = i;
-    for (size_t i = n - 1; i > 0; --i) {
+    for (size_t i = n > 0 ? n - 1 : 0; i > 0; --i) {
         const size_t j = NextRng() % (i + 1);
         const uint8_t tmp = pool[i];
         pool[i] = pool[j];
@@ -1802,10 +1806,17 @@ void EnglishCardSession::StartQuiz(uint32_t now_ms, EnglishCardOutput* out) {
     }
     for (uint8_t r = 0; r < quiz_round_count_; ++r) {
         const uint8_t target = pool[r % n];
-        uint8_t d1 = static_cast<uint8_t>((target + 1 + (NextRng() % (n - 1))) % n);
-        uint8_t d2 = static_cast<uint8_t>((target + 1 + (NextRng() % (n - 1))) % n);
-        while (d2 == target || d2 == d1) {
-            d2 = static_cast<uint8_t>((d2 + 1) % n);
+        uint8_t d1 = target;
+        uint8_t d2 = target;
+        if (n >= 3) {
+            d1 = static_cast<uint8_t>((target + 1 + (NextRng() % (n - 1))) % n);
+            d2 = static_cast<uint8_t>((target + 1 + (NextRng() % (n - 1))) % n);
+            while (d2 == target || d2 == d1) {
+                d2 = static_cast<uint8_t>((d2 + 1) % n);
+            }
+        } else if (n == 2) {
+            d1 = static_cast<uint8_t>((target + 1) % n);
+            d2 = d1;
         }
         const uint8_t slot = static_cast<uint8_t>(NextRng() % 3);
         QuizRound qr{};

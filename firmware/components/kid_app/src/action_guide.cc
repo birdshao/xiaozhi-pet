@@ -323,7 +323,9 @@ uint16_t MenuPromptClipForGameChoice(GameChoice choice) {
 uint16_t MenuPromptClipForCareView(const CareView& view) {
     if (view.phase != 0 || view.option_count == 0 || view.highlight >= view.option_count) return 0;
     if (view.kind == CareKind::Bedsong) {
-        return view.highlight == 0 ? kMenuClipBedsongYes : kMenuClipBedsongNo;
+        if (view.highlight == 0) return kMenuClipBedsongYes;
+        if (view.option_count >= 3 && view.highlight == 1) return kMenuClipBookGeneric;
+        return kMenuClipBedsongNo;
     }
     const uint16_t art = view.options[view.highlight];
     if (art >= static_cast<uint16_t>(CareArt::Fish) &&
