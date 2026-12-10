@@ -1733,6 +1733,7 @@ void MicArtIcon(MonoFrame& f, MicArt art, int cx, int cy, int r) {
 }
 
 void FilledStar(MonoFrame& f, int cx, int cy, int outer, bool ink = true);  // V8, below
+#include "game_sprites_v19.inc"  // V19: realistic encyclopedia 1-bit RLE game sprites
 #include "brain_art_v10.inc"  // V10: cognitive, math, logic, emotion & safety PlayArt icons
 #include "play_art_draw.inc"  // V8: PlayArt pictures and the non-card boards
 #include "english_font.inc"   // Bold rounded dual-size ASCII font for English flashcards & ABC cards
@@ -1746,6 +1747,9 @@ void SoundScene(MonoFrame& f, const GameView& g);
 void CourseArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);
 
 void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
+    if ((art < 411u || art > 413u) && DrawGameSpriteV19(f, art, cx, cy, r)) {
+        return;
+    }
     if (CourseClueArtValid(art) || CourseOptionArtValid(art)) {
         CourseArtIcon(f, art, cx, cy, r);
         return;

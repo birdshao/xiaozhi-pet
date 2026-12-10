@@ -42,6 +42,7 @@ from tools.build_v10_media_bundle import (  # noqa: E402
     _write_pcm16_wav,
 )
 from tools.english_500_catalogue import CATEGORIES, CategorySpec, validate_catalogue  # noqa: E402
+from tools.halftone_epd import fit_gray_into_halftone_mask, has_grayscale_shading  # noqa: E402
 from tools.english_pack import (  # noqa: E402
     CARD_H,
     CARD_W,
@@ -313,8 +314,12 @@ def render_art_pair(spec: str, zf: zipfile.ZipFile, cache: dict[str, tuple[bytes
         img_path = ART_ROOT / spec[4:]
         with Image.open(img_path) as im:
             gray = np.asarray(im.convert("L"), dtype=np.uint8)
-        hero = _pack_1bit_msb(_fit_gray_into_mask(gray, HERO_W, HERO_H, pad=8))
-        card = _pack_1bit_msb(_fit_gray_into_mask(gray, CARD_W, CARD_H, pad=5))
+        if has_grayscale_shading(gray):
+            hero = _pack_1bit_msb(fit_gray_into_halftone_mask(gray, HERO_W, HERO_H, pad=6))
+            card = _pack_1bit_msb(fit_gray_into_halftone_mask(gray, CARD_W, CARD_H, pad=4))
+        else:
+            hero = _pack_1bit_msb(_fit_gray_into_mask(gray, HERO_W, HERO_H, pad=8))
+            card = _pack_1bit_msb(_fit_gray_into_mask(gray, CARD_W, CARD_H, pad=5))
     elif spec.startswith("color:"):
         _, tag, hex_code = spec.split(":")
         svg_bytes = zf.read(f"{hex_code}.svg")

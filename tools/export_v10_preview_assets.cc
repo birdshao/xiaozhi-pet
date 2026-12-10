@@ -1161,9 +1161,9 @@ private:
                     const char* sub;
                 };
                 const KepShowcase kShowcase[] = {
-                    {1, 0, 4, "english_card_animals_cat",
-                     "英语闪卡（水果蔬菜 U1 5/10）：Strawberry",
-                     "绘本粗线草莓大图 + 英文例句 + 预渲染中文胶囊，黑白墨水屏高对比锐利易认"},
+                    {0, 0, 0, "english_card_animals_cat",
+                     "英语闪卡（动物世界 U1 1/10）：Cat",
+                     "V19 写实自然百科绘本灰阶网点小猫大图 + 英文例句 + 预渲染中文胶囊，黑白墨水屏细腻易认"},
                     {3, 1, 6, "english_card_vehicles_firetruck",
                      "英语闪卡（交通出行 U2 7/10）：Rocket",
                      "航天火箭矢量插画配合圆润英文字体，覆盖 30 种海陆空交通工具词汇"},
@@ -1181,11 +1181,13 @@ private:
                     EnglishCardSession s2;
                     EnglishCardOutput o2{};
                     if (!s2.StartShelf(english_dir_.string().c_str(), &prog, 55, 2000, &o2)) continue;
-                    for (uint8_t d = 0; d < sc.deck; ++d) (void)s2.Input(GameInput::Down, 2100 + d * 10);
-                    (void)s2.Input(GameInput::Press, 2400);  // UnitSelect
-                    while (s2.UnitIndex() != sc.unit) (void)s2.Input(GameInput::Down, 2500);
-                    (void)s2.Input(GameInput::Press, 2600);  // Browse
-                    for (uint8_t c = 0; c < sc.card; ++c) (void)s2.Input(GameInput::Down, 2700 + c * 10);
+                    for (uint8_t d = 0; d < sc.deck; ++d) (void)s2.Input(GameInput::Down, 2100 + d * 200);
+                    (void)s2.Input(GameInput::Press, 6000);  // UnitSelect
+                    for (int guard = 0; s2.UnitIndex() != sc.unit && guard < 16; ++guard) {
+                        (void)s2.Input(GameInput::Down, 6400 + guard * 200);
+                    }
+                    (void)s2.Input(GameInput::Press, 10000);  // Browse
+                    for (uint8_t c = 0; c < sc.card; ++c) (void)s2.Input(GameInput::Down, 10400 + c * 200);
                     m.game = s2.View();
                     if (!AddScene(sc.id, "games_menu", "tab2_games", sc.title, sc.sub,
                                   "拨轮翻卡自动播报英文，短按听中文，长按返回单元选关",
