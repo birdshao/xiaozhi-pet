@@ -259,12 +259,34 @@ def _render_shape_badge(kind: str, width: int, height: int) -> np.ndarray:
     return np.asarray(img) < 180
 
 
-def _render_color_badge(tag: str, svg_bytes: bytes, width: int, height: int) -> np.ndarray:
+def _resolve_art_image_path(rel: str) -> Path:
+    if rel.startswith("game/"):
+        return ROOT / "assets" / "game_art" / rel[5:]
+    return ART_ROOT / rel
+
+
+def _render_color_badge(
+    tag: str,
+    width: int,
+    height: int,
+    *,
+    svg_bytes: bytes | None = None,
+    img_path: Path | None = None,
+) -> np.ndarray:
     """Iconic object on left + bold labeled paint-drop swatch on right."""
     is_hero = width >= 200
     left_w = int(width * 0.56)
-    gray = _render_svg_to_gray(svg_bytes)
-    left_mask = _fit_gray_into_mask(gray, left_w, height, pad=8 if is_hero else 4)
+    if img_path is not None:
+        with Image.open(img_path) as im:
+            gray = np.asarray(im.convert("L"), dtype=np.uint8)
+        if has_grayscale_shading(gray):
+            left_mask = fit_gray_into_halftone_mask(gray, left_w, height, pad=6 if is_hero else 3)
+        else:
+            left_mask = _fit_gray_into_mask(gray, left_w, height, pad=8 if is_hero else 4)
+    else:
+        assert svg_bytes is not None
+        gray = _render_svg_to_gray(svg_bytes)
+        left_mask = _fit_gray_into_mask(gray, left_w, height, pad=8 if is_hero else 4)
 
     img = Image.new("L", (width, height), 255)
     draw = ImageDraw.Draw(img)
@@ -311,7 +333,7 @@ def render_art_pair(spec: str, zf: zipfile.ZipFile, cache: dict[str, tuple[bytes
         hero = _pack_1bit_msb(_render_shape_badge(kind, HERO_W, HERO_H))
         card = _pack_1bit_msb(_render_shape_badge(kind, CARD_W, CARD_H))
     elif spec.startswith("img:"):
-        img_path = ART_ROOT / spec[4:]
+        img_path = _resolve_art_image_path(spec[4:])
         with Image.open(img_path) as im:
             gray = np.asarray(im.convert("L"), dtype=np.uint8)
         if has_grayscale_shading(gray):
@@ -321,10 +343,17 @@ def render_art_pair(spec: str, zf: zipfile.ZipFile, cache: dict[str, tuple[bytes
             hero = _pack_1bit_msb(_fit_gray_into_mask(gray, HERO_W, HERO_H, pad=8))
             card = _pack_1bit_msb(_fit_gray_into_mask(gray, CARD_W, CARD_H, pad=5))
     elif spec.startswith("color:"):
-        _, tag, hex_code = spec.split(":")
-        svg_bytes = zf.read(f"{hex_code}.svg")
-        hero = _pack_1bit_msb(_render_color_badge(tag, svg_bytes, HERO_W, HERO_H))
-        card = _pack_1bit_msb(_render_color_badge(tag, svg_bytes, CARD_W, CARD_H))
+        parts = spec.split(":", 2)
+        tag = parts[1]
+        ref = parts[2]
+        if ref.startswith("img:"):
+            c_img = _resolve_art_image_path(ref[4:])
+            hero = _pack_1bit_msb(_render_color_badge(tag, HERO_W, HERO_H, img_path=c_img))
+            card = _pack_1bit_msb(_render_color_badge(tag, CARD_W, CARD_H, img_path=c_img))
+        else:
+            svg_bytes = zf.read(f"{ref}.svg")
+            hero = _pack_1bit_msb(_render_color_badge(tag, HERO_W, HERO_H, svg_bytes=svg_bytes))
+            card = _pack_1bit_msb(_render_color_badge(tag, CARD_W, CARD_H, svg_bytes=svg_bytes))
     else:
         svg_bytes = zf.read(f"{spec}.svg")
         gray = _render_svg_to_gray(svg_bytes)

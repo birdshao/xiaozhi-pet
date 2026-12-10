@@ -91,9 +91,11 @@ def _classify_art(pack_slug: str, art_spec: str) -> tuple[str, str, bool]:
     if pack_slug == "poetry_classics":
         return "poetry", "古诗童谣", False
     if art_spec.startswith("img:animals/"):
-        return "v18_animal", "V18 绘本动物", True
-    if art_spec.startswith("img:upgrades/"):
-        return "v18_upgrade", "V18 绘本重绘", True
+        return "v18_animal", "写实百科动物", True
+    if art_spec.startswith(("img:v20/", "img:game/", "img:upgrades/")):
+        return "v18_upgrade", "写实百科插画", True
+    if art_spec.startswith("color:") and ":img:" in art_spec:
+        return "v18_upgrade", "写实百科颜色卡", True
     if art_spec.startswith(("num:", "color:", "shape:", "math:")):
         return "composite", "图形/数字卡", False
     return "openmoji", "OpenMoji 图标", False
