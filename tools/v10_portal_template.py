@@ -2042,6 +2042,185 @@ body[data-frame="clean"] .epd-screen-well {
   border-radius: 5px;
   color: var(--ink-900);
 }
+
+/* ---------------- TAB 7: V18 Storybook Flashcards Gallery ---------------- */
+.fc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.fc-pack-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+}
+
+.fc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 14px;
+}
+
+.fc-grid.compact-grid {
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 10px;
+}
+
+.fc-tile {
+  background: var(--bg-card);
+  border: 1px solid var(--line-soft);
+  border-radius: 15px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.fc-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--line-strong);
+}
+
+.fc-tile.fc-v18 {
+  border-color: rgba(212, 88, 52, 0.45);
+  background: linear-gradient(180deg, #fffdf9 0%, #fff7f1 100%);
+}
+
+.fc-art-stage {
+  position: relative;
+  background: #f7f7f7;
+  border: 2px solid #2b302d;
+  border-radius: 11px;
+  aspect-ratio: 240 / 192;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: zoom-in;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+
+.fc-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.fc-meta-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fc-word-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fc-word-en {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink-900);
+  line-height: 1.2;
+}
+
+.fc-word-zh {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.fc-sub {
+  font-size: 12px;
+  color: var(--ink-500);
+  line-height: 1.35;
+}
+
+.fc-spec {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-500);
+  background: var(--bg-desk-deep);
+  border-radius: 6px;
+  padding: 2px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fc-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.fc-actions .audio-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.badge-v18 {
+  background: linear-gradient(135deg, #d45834 0%, #e07a32 100%);
+  color: #fff;
+}
+
+.badge-openmoji {
+  background: #eceae3;
+  color: #5b5e58;
+}
+
+.lightbox-fc-frame {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+  background: #232825;
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+}
+
+.lightbox-fc-canvas {
+  background: #f7f7f7;
+  border: 3px solid #141715;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.lightbox-fc-canvas img {
+  width: 480px;
+  height: 384px;
+  max-width: 82vw;
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.lightbox-stage.zoom-2x .lightbox-fc-canvas img {
+  width: 720px;
+  max-width: none;
+}
 """
 
 
@@ -2068,7 +2247,8 @@ JS_APP = r"""
     synth: { melodies: [], rhythms: [], instruments: [], guide_tones: [] },
     courses: [],
     books: [],
-    voices: []
+    voices: [],
+    flashcards: { packs: [], cards: [], group_counts: {} }
   };
 
   var STATE = {
@@ -2078,6 +2258,10 @@ JS_APP = r"""
     safeZone: false,
     tab1Cat: "all",
     tab2Cat: "all",
+    fcStyle: "v18_all",
+    fcPack: "all",
+    fcCompact: false,
+    tab7Visible: [],
     courseIdx: 0,
     roundIdx: 0,
     optionFocus: 0,
@@ -3190,6 +3374,9 @@ JS_APP = r"""
     var courseCount = st.total_courses || DATA.courses.length;
     var bookCount = st.total_books || DATA.books.length;
     var audioCount = st.total_wav_files || (DATA.voices.length + synthTotal);
+    var fcCards = (DATA.flashcards && DATA.flashcards.cards) ? DATA.flashcards.cards : [];
+    var fcCount = st.total_flashcards || fcCards.length;
+    var fcV18Count = st.total_v18_flashcards || fcCards.filter(function (c) { return c.is_v18_new; }).length;
 
     var strip = document.getElementById("stats-strip");
     if (!strip) return;
@@ -3198,13 +3385,17 @@ JS_APP = r"""
       statTileHtml("games", "🎮", gameCount, "内置游戏 & " + synthTotal + " 段合成音乐/节奏", "s-games") +
       statTileHtml("courses", "🎓", courseCount, "门 KPG1 启蒙课程 (" + (st.total_course_rounds || 0) + " 题)", "s-courses") +
       statTileHtml("books", "📖", bookCount, "本原创与 KPB2 v4 互动绘本", "s-books") +
-      statTileHtml("voices", "🔊", audioCount, "段语音与音效 WAV 可点播", "s-voices");
+      statTileHtml("voices", "🔊", audioCount, "段语音与音效 WAV 可点播", "s-voices") +
+      (fcCount > 0
+        ? statTileHtml("flashcards", "🃏", fcCount, "张真机 KEP1 卡片 (含 " + fcV18Count + " 张 V18 绘本风)", "s-games")
+        : "");
 
     setBadgeText("badge-count-screens", screenCount);
     setBadgeText("badge-count-games", getGameScreens().length + "+" + synthTotal);
     setBadgeText("badge-count-courses", courseCount);
     setBadgeText("badge-count-books", bookCount);
     setBadgeText("badge-count-voices", DATA.voices.length);
+    setBadgeText("badge-count-flashcards", fcCount);
   }
 
   function statTileHtml(targetTab, icon, value, label, colorCls) {
@@ -3226,14 +3417,16 @@ JS_APP = r"""
 
   function updateGlobalSearchBadges() {
     var q = STATE.query.trim();
+    var fcCards = (DATA.flashcards && DATA.flashcards.cards) ? DATA.flashcards.cards : [];
     var hits = {
       screens: q ? DATA.screens.filter(function (s) { return screenMatches(s, q); }).length : 0,
       games: q ? (getGameScreens().filter(function (s) { return screenMatches(s, q); }).length + countSynthMatches(q)) : 0,
       courses: q ? DATA.courses.filter(function (c) { return courseMatches(c, q); }).length : 0,
       books: q ? DATA.books.filter(function (b) { return bookMatches(b, q); }).length : 0,
-      voices: q ? DATA.voices.filter(function (v) { return voiceMatches(v, q); }).length : 0
+      voices: q ? DATA.voices.filter(function (v) { return voiceMatches(v, q); }).length : 0,
+      flashcards: q ? fcCards.filter(function (c) { return flashcardMatches(c, q); }).length : 0
     };
-    ["screens", "games", "courses", "books", "voices"].forEach(function (tab) {
+    ["screens", "games", "courses", "books", "voices", "flashcards"].forEach(function (tab) {
       var el = document.getElementById("hit-badge-" + tab);
       if (!el) return;
       if (q && hits[tab] > 0) {
@@ -3272,6 +3465,10 @@ JS_APP = r"""
 
   function voiceMatches(v, q) {
     return matchesQuery([v.id, v.slug, v.category_zh, v.temperament_zh, v.when_zh, v.text], q);
+  }
+
+  function flashcardMatches(c, q) {
+    return matchesQuery([c.id, c.word_en, c.word_zh, c.sub_en, c.pack_title_zh, c.pack_title_en, c.pack_id, c.art_spec, c.art_label_zh], q);
   }
 
   /* ---------------- TAB 1: Firmware Panorama & Action Guides ---------------- */
@@ -4342,7 +4539,22 @@ JS_APP = r"""
 
   /* ---------------- Lightbox Inspector ---------------- */
   function openLightbox(listName, idx) {
-    var list = listName === "tab2" ? (STATE.tab2Visible || []) : (STATE.tab1Visible || []);
+    var list;
+    if (listName === "tab7") {
+      list = (STATE.tab7Visible || []).map(function (c) {
+        return {
+          is_flashcard: true,
+          title_zh: c.word_en + (c.word_zh ? " (" + c.word_zh + ")" : ""),
+          guide_tip_zh: c.pack_title_zh + " U" + c.unit + "-" + c.slot + " | " + c.art_label_zh + " | " + (c.sub_en || "") + (c.art_spec ? " [" + c.art_spec + "]" : ""),
+          image: c.image,
+          audio: c.audio_en || "",
+          audio_en: c.audio_en || "",
+          audio_zh: c.audio_zh || ""
+        };
+      });
+    } else {
+      list = listName === "tab2" ? (STATE.tab2Visible || []) : (STATE.tab1Visible || []);
+    }
     if (!list.length || idx < 0 || idx >= list.length) return;
     STATE.lightboxList = list;
     STATE.lightboxIdx = idx;
@@ -4376,16 +4588,37 @@ JS_APP = r"""
     if (s.guide_voice_audio) {
       audioBtns.push('<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(s.guide_voice_audio) + '" data-audio-title="' + esc(s.title_zh) + '">🗣️ 播放中文引导语音</button>');
     }
-    if (s.audio) {
+    if (s.is_flashcard) {
+      if (s.audio_en) {
+        audioBtns.push('<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(s.audio_en) + '" data-audio-title="' + esc(s.title_zh) + ' (英文/朗读)">🔊 试听朗读</button>');
+      }
+      if (s.audio_zh) {
+        audioBtns.push('<button type="button" class="audio-btn" data-audio-src="' + esc(s.audio_zh) + '" data-audio-title="' + esc(s.title_zh) + ' (中文释义)">🗣️ 中文释义</button>');
+      }
+    } else if (s.audio) {
       audioBtns.push('<button type="button" class="audio-btn" data-audio-src="' + esc(s.audio) + '" data-audio-title="' + esc(s.title_zh) + '">🔊 播放关联提示音</button>');
     }
+
+    var stageInner = s.is_flashcard
+      ? ('<div class="lightbox-fc-frame">' +
+           '<div style="color:#d6ddd8;font-size:12px;font-family:var(--font-mono);">KEP1 HERO BITMAP | 240×192 1-BIT E-PAPER</div>' +
+           '<div class="lightbox-fc-canvas"><img src="' + encodePath(s.image) + '" alt="' + esc(s.title_zh) + '"></div>' +
+         '</div>')
+      : renderEpdFrame({
+          image: s.image,
+          alt: s.title_zh,
+          onUp: "lb-prev",
+          onDown: "lb-next",
+          onOk: "lb-audio",
+          onBack: "lb-close"
+        });
 
     body.innerHTML =
       '<div class="lightbox-top">' +
         '<div>' +
           '<strong style="font-size:18px;">' + esc(s.title_zh) + '</strong> ' +
-          '<span class="badge badge-mono">' + (STATE.lightboxIdx + 1) + ' / ' + STATE.lightboxList.length + ' · ' + esc(s.image) + '</span>' +
-          (s.guide_tip_zh ? '<div style="font-size:13px;color:var(--sage);margin-top:3px;">🕹️ 操作方式：' + esc(s.guide_tip_zh) + '</div>' : '') +
+          '<span class="badge badge-mono">' + (STATE.lightboxIdx + 1) + ' / ' + STATE.lightboxList.length + ' | ' + esc(s.image) + '</span>' +
+          (s.guide_tip_zh ? '<div style="font-size:13px;color:var(--sage);margin-top:3px;">🕹️ ' + esc(s.guide_tip_zh) + '</div>' : '') +
         '</div>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
           audioBtns.join("") +
@@ -4398,14 +4631,7 @@ JS_APP = r"""
         '</div>' +
       '</div>' +
       '<div class="lightbox-stage' + (STATE.lightboxZoom2x ? " zoom-2x" : "") + '">' +
-        renderEpdFrame({
-          image: s.image,
-          alt: s.title_zh,
-          onUp: "lb-prev",
-          onDown: "lb-next",
-          onOk: "lb-audio",
-          onBack: "lb-close"
-        }) +
+        stageInner +
       '</div>';
   }
 
@@ -4606,6 +4832,138 @@ JS_APP = r"""
       '</div>';
   }
 
+  /* ---------------- TAB 7: V18 Storybook Flashcards Gallery ---------------- */
+  var FC_STYLE_FILTERS = [
+    { key: "v18_all", label: "✨ 全部 V18 绘本风" },
+    { key: "v18_animal", label: "🐾 V18 绘本动物" },
+    { key: "v18_upgrade", label: "🎨 V18 绘本重绘" },
+    { key: "all", label: "📦 全部卡片" },
+    { key: "openmoji", label: "🧩 OpenMoji 图标 (待评估)" },
+    { key: "composite", label: "🔢 图形/数字卡" },
+    { key: "hanzi", label: "🀄 象形识字" },
+    { key: "poetry", label: "📜 古诗童谣" }
+  ];
+
+  function fcMatchesStyle(c, styleKey) {
+    if (styleKey === "all") return true;
+    if (styleKey === "v18_all") return Boolean(c.is_v18_new);
+    return c.art_group === styleKey;
+  }
+
+  function renderTab7() {
+    var container = document.getElementById("panel-flashcards");
+    if (!container) return;
+    var fcData = DATA.flashcards || { packs: [], cards: [] };
+    var allCards = fcData.cards || [];
+    var allPacks = fcData.packs || [];
+    var q = STATE.query.trim();
+
+    if (!allCards.length) {
+      container.innerHTML =
+        '<div class="empty-state">尚未导入 KEP1 卡片图库数据。请运行 <code>python -m tools.export_flashcard_preview</code> 后重新生成预览页。</div>';
+      STATE.tab7Visible = [];
+      return;
+    }
+
+    var qCards = allCards.filter(function (c) { return flashcardMatches(c, q); });
+    var styleCounts = {};
+    FC_STYLE_FILTERS.forEach(function (f) { styleCounts[f.key] = 0; });
+    qCards.forEach(function (c) {
+      if (STATE.fcPack !== "all" && c.pack_id !== STATE.fcPack) return;
+      FC_STYLE_FILTERS.forEach(function (f) {
+        if (fcMatchesStyle(c, f.key)) styleCounts[f.key] += 1;
+      });
+    });
+
+    var packCounts = { all: 0 };
+    allPacks.forEach(function (p) { packCounts[p.pack_id] = 0; });
+    qCards.forEach(function (c) {
+      if (!fcMatchesStyle(c, STATE.fcStyle)) return;
+      packCounts.all += 1;
+      if (packCounts[c.pack_id] !== undefined) packCounts[c.pack_id] += 1;
+    });
+
+    var filtered = qCards.filter(function (c) {
+      if (!fcMatchesStyle(c, STATE.fcStyle)) return false;
+      if (STATE.fcPack !== "all" && c.pack_id !== STATE.fcPack) return false;
+      return true;
+    });
+    STATE.tab7Visible = filtered;
+
+    var styleChipsHtml = FC_STYLE_FILTERS.map(function (f) {
+      var act = STATE.fcStyle === f.key ? " active" : "";
+      return (
+        '<button type="button" class="filter-chip' + act + '" data-fc-style="' + f.key + '">' +
+          esc(f.label) + ' <span class="chip-num">(' + (styleCounts[f.key] || 0) + ')</span>' +
+        '</button>'
+      );
+    }).join("");
+
+    var packChipsHtml =
+      '<button type="button" class="filter-chip' + (STATE.fcPack === "all" ? " active" : "") + '" data-fc-pack="all">' +
+        '全部分类 <span class="chip-num">(' + (packCounts.all || 0) + ')</span>' +
+      '</button>' +
+      allPacks.map(function (p) {
+        var act = STATE.fcPack === p.pack_id ? " active" : "";
+        var v18Tag = p.v18_count > 0 ? " ✨" : "";
+        return (
+          '<button type="button" class="filter-chip' + act + '" data-fc-pack="' + esc(p.pack_id) + '">' +
+            esc(p.title_zh) + v18Tag + ' <span class="chip-num">(' + (packCounts[p.pack_id] || 0) + ')</span>' +
+          '</button>'
+        );
+      }).join("");
+
+    var cardsHtml = "";
+    if (!filtered.length) {
+      cardsHtml = '<div class="empty-state">当前筛选条件下暂无卡片，请切换上方画风/分类或清空关键词。</div>';
+    } else {
+      cardsHtml = '<div class="fc-grid' + (STATE.fcCompact ? " compact-grid" : "") + '">' + filtered.map(function (c, idx) {
+        var badgeCls = c.is_v18_new ? "badge-v18" : (c.art_group === "hanzi" ? "badge-home" : (c.art_group === "poetry" ? "badge-parent" : (c.art_group === "composite" ? "badge-care" : "badge-openmoji")));
+        var tileCls = c.is_v18_new ? "fc-tile fc-v18" : "fc-tile";
+        return (
+          '<article class="' + tileCls + '">' +
+            '<div class="fc-meta-head">' +
+              '<span class="badge ' + badgeCls + '">' + esc(c.art_label_zh) + '</span>' +
+              '<span class="badge badge-mono">' + esc(c.pack_title_zh) + ' U' + c.unit + '-' + c.slot + '</span>' +
+            '</div>' +
+            '<div class="fc-art-stage" data-open-lightbox="tab7" data-lb-idx="' + idx + '" title="点击 200% 像素级放大对比">' +
+              '<img class="fc-art-img" src="' + encodePath(c.image) + '" alt="' + esc(c.word_en + " " + c.word_zh) + '" loading="lazy">' +
+              '<span class="zoom-pill">🔍 放大检阅</span>' +
+            '</div>' +
+            '<div class="fc-word-row">' +
+              '<span class="fc-word-en">' + esc(c.word_en) + '</span>' +
+              (c.word_zh ? '<span class="fc-word-zh">' + esc(c.word_zh) + '</span>' : '') +
+            '</div>' +
+            (c.sub_en && !STATE.fcCompact ? '<div class="fc-sub">' + esc(c.sub_en) + '</div>' : '') +
+            (c.art_spec ? '<div class="fc-spec" title="' + esc(c.art_spec) + '">' + esc(c.art_spec) + '</div>' : '') +
+            '<div class="fc-actions">' +
+              (c.audio_en ? '<button type="button" class="audio-btn primary-voice" data-audio-src="' + esc(c.audio_en) + '" data-audio-title="' + esc(c.word_en + " " + c.word_zh) + '" data-audio-sub="' + esc(c.sub_en || "") + '">🔊 英文/朗读</button>' : '') +
+              (c.audio_zh ? '<button type="button" class="audio-btn" data-audio-src="' + esc(c.audio_zh) + '" data-audio-title="' + esc(c.word_zh || c.word_en) + ' (中文)" data-audio-sub="' + esc(c.pack_title_zh) + '">🗣️ 中文</button>' : '') +
+            '</div>' +
+          '</article>'
+        );
+      }).join("") + '</div>';
+    }
+
+    container.innerHTML =
+      '<div class="section-banner">' +
+        '<div>' +
+          '<h2>V18 绘本风卡片与全量 KEP1 真机图库检阅</h2>' +
+          '<p>全部 ' + allCards.length + ' 张卡片均从真机 <code>.kep</code> 二进制卡包按像素直出（240×192 1-bit 墨水屏实图），默认先看 128 张 V18 绘本风新作；也可一键切换到「OpenMoji 图标 (待评估)」挑选下一批想重绘的图案。</p>' +
+        '</div>' +
+        '<span class="badge badge-mono">当前显示 ' + filtered.length + ' / ' + allCards.length + ' 张</span>' +
+      '</div>' +
+      '<div class="fc-toolbar">' +
+        '<div class="filter-bar" style="margin-bottom:0;">' + styleChipsHtml + '</div>' +
+        '<div class="segmented-toggle" role="group" aria-label="网格密度切换">' +
+          '<button type="button" class="' + (!STATE.fcCompact ? "active" : "") + '" data-fc-density="normal">🖼️ 标准大图</button>' +
+          '<button type="button" class="' + (STATE.fcCompact ? "active" : "") + '" data-fc-density="compact">🔲 紧凑对比</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="fc-pack-bar">' + packChipsHtml + '</div>' +
+      cardsHtml;
+  }
+
   /* ---------------- Tab Switching & Full Render ---------------- */
   function switchTab(tabName) {
     STATE.activeTab = tabName;
@@ -4638,6 +4996,7 @@ JS_APP = r"""
     else if (STATE.activeTab === "books") renderTab4();
     else if (STATE.activeTab === "voices") renderTab5();
     else if (STATE.activeTab === "saves") renderTab6();
+    else if (STATE.activeTab === "flashcards") renderTab7();
   }
 
   /* ---------------- Event Delegation & Keyboard Support ---------------- */
@@ -4708,6 +5067,30 @@ JS_APP = r"""
     if (t2Btn) {
       STATE.tab2Cat = t2Btn.getAttribute("data-t2-cat");
       renderTab2();
+      updatePlayingHighlights();
+      return;
+    }
+
+    var fcStyleBtn = target.closest("[data-fc-style]");
+    if (fcStyleBtn) {
+      STATE.fcStyle = fcStyleBtn.getAttribute("data-fc-style");
+      renderTab7();
+      updatePlayingHighlights();
+      return;
+    }
+
+    var fcPackBtn = target.closest("[data-fc-pack]");
+    if (fcPackBtn) {
+      STATE.fcPack = fcPackBtn.getAttribute("data-fc-pack");
+      renderTab7();
+      updatePlayingHighlights();
+      return;
+    }
+
+    var fcDenBtn = target.closest("[data-fc-density]");
+    if (fcDenBtn) {
+      STATE.fcCompact = fcDenBtn.getAttribute("data-fc-density") === "compact";
+      renderTab7();
       updatePlayingHighlights();
       return;
     }
@@ -5390,6 +5773,11 @@ def render_portal_html(portal_data: dict) -> str:
         6. 💾 记忆与存档中心
         <span id="badge-count-saves" class="tab-count-badge">0★</span>
       </button>
+      <button type="button" role="tab" class="main-tab-btn" data-tab="flashcards" aria-selected="false">
+        7. 🃏 绘本卡片图库 (V18)
+        <span id="badge-count-flashcards" class="tab-count-badge">0</span>
+        <span id="hit-badge-flashcards" class="tab-hit-badge"></span>
+      </button>
     </div>
   </nav>
 
@@ -5400,6 +5788,7 @@ def render_portal_html(portal_data: dict) -> str:
     <section id="panel-books" class="tab-panel" role="tabpanel"></section>
     <section id="panel-voices" class="tab-panel" role="tabpanel"></section>
     <section id="panel-saves" class="tab-panel" role="tabpanel"></section>
+    <section id="panel-flashcards" class="tab-panel" role="tabpanel"></section>
   </main>
   <input id="input-import-save-file" type="file" accept=".json,application/json" style="display:none;" aria-hidden="true">
 

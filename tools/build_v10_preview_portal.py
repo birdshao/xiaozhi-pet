@@ -1288,12 +1288,96 @@ def _extract_branches_and_questions(
     return branches, branch_prompt, branch_audio, questions
 
 
+def normalize_flashcards(
+    raw: Any,
+    *,
+    preview_root: Path,
+    manifest_dir: Path,
+) -> dict[str, Any]:
+    """Normalize optional `flashcards_manifest.json` (V18 English + Hanzi + Poetry KEP1 cards)."""
+    if not isinstance(raw, dict):
+        return {"packs": [], "cards": [], "group_counts": {}}
+    raw_cards = raw.get("cards")
+    if not isinstance(raw_cards, list) or not raw_cards:
+        return {"packs": [], "cards": [], "group_counts": {}}
+
+    cards: list[dict[str, Any]] = []
+    group_counts: dict[str, int] = {}
+    for idx, item in enumerate(raw_cards):
+        if not isinstance(item, dict):
+            continue
+        img_rel = resolve_asset_relpath(
+            item.get("image"),
+            preview_root=preview_root,
+            manifest_dir=manifest_dir,
+        )
+        en_rel = resolve_asset_relpath(
+            item.get("audio_en"),
+            preview_root=preview_root,
+            manifest_dir=manifest_dir,
+        )
+        zh_rel = resolve_asset_relpath(
+            item.get("audio_zh"),
+            preview_root=preview_root,
+            manifest_dir=manifest_dir,
+        )
+        art_group = str(item.get("art_group") or "openmoji")
+        group_counts[art_group] = group_counts.get(art_group, 0) + 1
+        cards.append(
+            {
+                "id": str(item.get("id") or f"fc_{idx}"),
+                "pack_id": str(item.get("pack_id") or ""),
+                "pack_order": int(item.get("pack_order") or 0),
+                "pack_slug": str(item.get("pack_slug") or ""),
+                "pack_title_en": str(item.get("pack_title_en") or ""),
+                "pack_title_zh": str(item.get("pack_title_zh") or ""),
+                "index": int(item.get("index") or 0),
+                "unit": int(item.get("unit") or 1),
+                "slot": int(item.get("slot") or 1),
+                "word_en": str(item.get("word_en") or ""),
+                "word_zh": str(item.get("word_zh") or ""),
+                "sub_en": str(item.get("sub_en") or ""),
+                "art_spec": str(item.get("art_spec") or ""),
+                "art_group": art_group,
+                "art_label_zh": str(item.get("art_label_zh") or art_group),
+                "is_v18_new": bool(item.get("is_v18_new", False)),
+                "image": img_rel,
+                "audio_en": en_rel,
+                "audio_zh": zh_rel,
+            }
+        )
+
+    packs: list[dict[str, Any]] = []
+    raw_packs = raw.get("packs")
+    if isinstance(raw_packs, list):
+        for p in raw_packs:
+            if not isinstance(p, dict):
+                continue
+            packs.append(
+                {
+                    "order": int(p.get("order") or 0),
+                    "pack_id": str(p.get("pack_id") or ""),
+                    "slug": str(p.get("slug") or ""),
+                    "title_en": str(p.get("title_en") or ""),
+                    "title_zh": str(p.get("title_zh") or ""),
+                    "kind": str(p.get("kind") or "english"),
+                    "word_count": int(p.get("word_count") or 0),
+                    "unit_count": int(p.get("unit_count") or 0),
+                    "v18_count": int(p.get("v18_count") or 0),
+                    "source_kep": str(p.get("source_kep") or ""),
+                }
+            )
+    return {"packs": packs, "cards": cards, "group_counts": group_counts}
+
+
 def collect_referenced_assets(node: Any) -> tuple[set[str], set[str]]:
     """Walk normalized portal_data recursively and return (png_paths, wav_paths)."""
     pngs: set[str] = set()
     wavs: set[str] = set()
     if isinstance(node, dict):
-        for v in node.values():
+        for k, v in node.items():
+            if k in ("art_spec", "source_kep"):
+                continue
             sub_p, sub_w = collect_referenced_assets(v)
             pngs.update(sub_p)
             wavs.update(sub_w)
@@ -1303,6 +1387,8 @@ def collect_referenced_assets(node: Any) -> tuple[set[str], set[str]]:
             pngs.update(sub_p)
             wavs.update(sub_w)
     elif isinstance(node, str):
+        if ":" in node:
+            return pngs, wavs
         low = node.lower()
         if low.endswith(".png") and ("/" in node or node.endswith(".png")):
             pngs.add(node)
@@ -1399,6 +1485,7 @@ def build_portal(
     courses_manifest: Path | None = None,
     books_manifest: Path | None = None,
     voices_manifest: Path | None = None,
+    flashcards_manifest: Path | None = None,
     output_html: Path | None = None,
     output_json: Path | None = None,
     strict: bool = True,
@@ -1414,6 +1501,7 @@ def build_portal(
     courses_path = courses_manifest or (media_base / "courses_manifest.json")
     books_path = books_manifest or (media_base / "books_manifest.json")
     voices_path = voices_manifest or (media_base / "voices_manifest.json")
+    flashcards_path = flashcards_manifest or (media_base / "flashcards_manifest.json")
 
     if strict:
         missing_manifests = [p for p in (fw_path, courses_path, books_path, voices_path) if not p.is_file()]
@@ -1424,6 +1512,7 @@ def build_portal(
     fw_raw = _load_json_if_exists(fw_path)
     courses_raw = _load_json_if_exists(courses_path)
     books_raw = _load_json_if_exists(books_path)
+    flashcards_raw = _load_json_if_exists(flashcards_path)
 
     game_rule_map = voices_raw.get("game_rule_by_key") if isinstance(voices_raw, dict) else None
     voices = normalize_voices(voices_raw, preview_root=preview_root, manifest_dir=voices_path.parent)
@@ -1437,6 +1526,11 @@ def build_portal(
     )
     courses = normalize_courses(courses_raw, preview_root=preview_root, manifest_dir=courses_path.parent)
     books = normalize_books(books_raw, preview_root=preview_root, manifest_dir=books_path.parent)
+    flashcards = normalize_flashcards(
+        flashcards_raw,
+        preview_root=preview_root,
+        manifest_dir=flashcards_path.parent,
+    )
 
     rule_game_count = (
         len(game_rule_map)
@@ -1463,6 +1557,7 @@ def build_portal(
         "courses": courses,
         "books": books,
         "voices": voices,
+        "flashcards": flashcards,
     }
 
     png_refs, wav_refs = collect_referenced_assets(portal_data)
@@ -1480,6 +1575,9 @@ def build_portal(
         "total_interactive_books": sum(1 for b in books if "kpb4" in b.get("filter_keys", [])),
         "total_book_pages": sum(len(b["pages"]) for b in books),
         "total_voices": len(voices),
+        "total_flashcards": len(flashcards["cards"]),
+        "total_v18_flashcards": sum(1 for c in flashcards["cards"] if c.get("is_v18_new")),
+        "total_flashcard_packs": len(flashcards["packs"]),
         "total_png_files": len(png_refs),
         "total_wav_files": len(wav_refs),
     }
@@ -1579,6 +1677,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--courses-manifest", type=Path, default=None)
     parser.add_argument("--books-manifest", type=Path, default=None)
     parser.add_argument("--voices-manifest", type=Path, default=None)
+    parser.add_argument("--flashcards-manifest", type=Path, default=None)
     parser.add_argument("--output-html", type=Path, default=None)
     parser.add_argument("--output-json", type=Path, default=None)
     parser.add_argument(
@@ -1609,6 +1708,7 @@ def main(argv: list[str] | None = None) -> int:
             courses_manifest=args.courses_manifest,
             books_manifest=args.books_manifest,
             voices_manifest=args.voices_manifest,
+            flashcards_manifest=args.flashcards_manifest,
             output_html=args.output_html,
             output_json=args.output_json,
             strict=not args.allow_missing,

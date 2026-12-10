@@ -321,6 +321,9 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             DuckIcon(f, cx, cy, r);
             break;
         case PlayArt::BabyCat: case PlayArt::BabyDog: case PlayArt::BabyBird:
+            DrawGameSpriteV19(f, art, cx, cy + p(14), p(82));
+            Sparkle(f, cx + p(62), cy - p(56), p(16));
+            break;
         case PlayArt::BabyFish: case PlayArt::BabyRabbit: case PlayArt::BabyDuck:
             AnimalIcon(f, art - static_cast<int>(PlayArt::BabyCat), cx, cy + p(20), p(72));
             Sparkle(f, cx + p(62), cy - p(56), p(16));

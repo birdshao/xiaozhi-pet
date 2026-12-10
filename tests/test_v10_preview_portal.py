@@ -706,6 +706,66 @@ console.log("SAVE_VM_OK");
             self.assertEqual(proc.returncode, 0, msg=f"Save VM failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
             self.assertIn("SAVE_VM_OK", proc.stdout)
 
+    def test_flashcards_manifest_normalization_and_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _populate_mock_preview_root(root)
+            fc_dir = root / "media_assets" / "flashcards" / "01_animals"
+            _write_tiny_png(fc_dir / "001_cat.png", 240, 192)
+            _write_tiny_wav(fc_dir / "001_cat_en.wav", rate=24000)
+            _write_tiny_wav(fc_dir / "001_cat_zh.wav", rate=24000)
+            fc_manifest = {
+                "schema": "tuantuan_v18_flashcards_preview_v1",
+                "packs": [
+                    {
+                        "order": 1,
+                        "pack_id": "01_animals",
+                        "slug": "animals",
+                        "title_en": "Animals",
+                        "title_zh": "动物世界",
+                        "kind": "english",
+                        "word_count": 1,
+                        "unit_count": 1,
+                        "v18_count": 1,
+                        "source_kep": "01_animals.kep",
+                    }
+                ],
+                "cards": [
+                    {
+                        "id": "01_animals_001_cat",
+                        "pack_id": "01_animals",
+                        "pack_order": 1,
+                        "pack_slug": "animals",
+                        "pack_title_en": "Animals",
+                        "pack_title_zh": "动物世界",
+                        "index": 0,
+                        "unit": 1,
+                        "slot": 1,
+                        "word_en": "Cat",
+                        "word_zh": "小猫",
+                        "sub_en": "Meow, a cute little cat!",
+                        "art_spec": "img:animals/cat.png",
+                        "art_group": "v18_animal",
+                        "art_label_zh": "V18 绘本动物",
+                        "is_v18_new": True,
+                        "image": "flashcards/01_animals/001_cat.png",
+                        "audio_en": "flashcards/01_animals/001_cat_en.wav",
+                        "audio_zh": "flashcards/01_animals/001_cat_zh.wav",
+                    }
+                ],
+            }
+            (root / "media_assets" / "flashcards_manifest.json").write_text(
+                json.dumps(fc_manifest, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            report = build_portal(root, strict=True)
+            self.assertEqual(report["broken_links"], 0)
+            self.assertEqual(report["stats"]["total_flashcards"], 1)
+            self.assertEqual(report["stats"]["total_v18_flashcards"], 1)
+            self.assertEqual(report["stats"]["total_flashcard_packs"], 1)
+            embedded = extract_embedded_portal_data((root / "index.html").read_text(encoding="utf-8"))
+            self.assertEqual(embedded["flashcards"]["cards"][0]["image"], "media_assets/flashcards/01_animals/001_cat.png")
+
 
 if __name__ == "__main__":
     unittest.main()
