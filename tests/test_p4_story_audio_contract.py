@@ -8,6 +8,7 @@ import unittest
 
 from scripts.p4_audio_queue_patch import (
     patch_audio_h, patch_audio_cc, patch_application_cc, patch_afe_engine_cc,
+    patch_websocket_protocol_cc, patch_kconfig_projbuild,
 )
 from scripts.p1_integrate import BOARD_WORKER
 
@@ -153,6 +154,68 @@ class StoryAudioContract(unittest.TestCase):
         self.assertIn("if (xQueueReceive(queue_, &queued, 0) == pdPASS)",src)
         self.assertNotIn("OutputData",src)
         self.assertNotIn("i2s_channel_write",src)
+
+    def test_websocket_protocol_advertises_device_aec(self):
+        source=(
+            "    cJSON* features = cJSON_CreateObject();\n"
+            "#if CONFIG_USE_SERVER_AEC\n"
+            '    cJSON_AddBoolToObject(features, "aec", true);\n'
+            "#endif\n"
+        )
+        new=patch_websocket_protocol_cc(source)
+        self.assertIn("#if CONFIG_USE_SERVER_AEC || CONFIG_USE_DEVICE_AEC",new)
+        with self.assertRaisesRegex(RuntimeError,"expected 1 anchor"):
+            patch_websocket_protocol_cc(new)
+        kc=patch_kconfig_projbuild("|| BOARD_TYPE_ATK_DNESP32S3_BOX3)\n")
+        self.assertIn("BOARD_TYPE_WAVESHARE_ESP32_S3_ePaper_3_97)",kc)
+
+    def test_full_duplex_and_hands_free_preroll_patches(self):
+        app_src=(
+            '#include "application.h"\n'
+            "bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }\n"
+            "            if (pending_listening_start_ && GetDeviceState() == kDeviceStateListening &&\n"
+            "                audio_service_.IsPlaybackIdle()) {\n"
+            "                pending_listening_start_ = false;\n"
+            "                StartListeningAudio();\n"
+            "            }\n"
+            "            if (listening_mode_ != kListeningModeRealtime) {\n"
+            "                audio_service_.EnableVoiceProcessing(false);\n"
+            "                // Only AFE wake word can be detected in speaking mode\n"
+            "                audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());\n"
+            "            }\n"
+            '    ESP_LOGI(TAG, "Wake word detected: %s", wake_word.c_str());\n'
+            "    // Send the start listening command\n"
+            "    protocol_->SendStartListening(listening_mode_);\n"
+            "    audio_service_.EnableVoiceProcessing(true);\n"
+        )
+        patched_app=patch_application_cc(app_src)
+        self.assertIn("PET_REALTIME_BARGE_IN_CUT",patched_app)
+        self.assertIn("g_pending_aec_off",patched_app)
+        self.assertIn("kHandsFreeWakeToken",patched_app)
+        self.assertIn("PET_HANDS_FREE_PREROLL_SENT",patched_app)
+        self.assertGreater(
+            patched_app.index("PET_HANDS_FREE_PREROLL_SENT"),
+            patched_app.index("protocol_->SendStartListening(listening_mode_);"),
+        )
+
+        afe_src=(
+            '#include "afe_audio_engine.h"\n'
+            "afe_config_init(input_format.c_str(), models_, AFE_TYPE_FD, AFE_MODE_LOW_COST);\n"
+            "    afe_config->aec_mode = AEC_MODE_FD_LOW_COST;\n"
+            "    afe_config->aec_nlp_level = AEC_NLP_LEVEL_VERYAGGR;\n"
+            "        const bool enable_aec = (bits & kWakeWordEnabled) ||\n"
+            "                                (device_aec_enabled_.load() && (bits & kVoiceProcessingEnabled));\n"
+            "    if (wake_detector_ == WakeDetector::kMultiNet) {\n"
+            "        custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));\n"
+            "        return;\n"
+            "    }\n"
+            "    size_t samples = result->data_size / sizeof(int16_t);\n"
+            "    output_buffer_.insert(output_buffer_.end(), result->data, result->data + samples);\n"
+        )
+        patched_afe=patch_afe_engine_cc(afe_src)
+        self.assertIn("PET_HANDS_FREE_TRIGGER",patched_afe)
+        self.assertIn("ProcessSpeakingFrame(",patched_afe)
+        self.assertIn("PET_VOICE_BARGE_IN",patched_afe)
 
 if __name__=="__main__":
     unittest.main()

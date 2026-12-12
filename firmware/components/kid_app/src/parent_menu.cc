@@ -83,6 +83,7 @@ bool ParentMenu::Step(int direction) {
         case ParentItem::Nap:
         case ParentItem::Motion:
         case ParentItem::MicActivity:
+        case ParentItem::HandsFree:
         case ParentItem::Server:
         case ParentItem::SdBackup:
         case ParentItem::SdRestore:
@@ -180,6 +181,11 @@ ParentMenuAction ParentMenu::OnInput(InputKind kind, uint32_t now_ms) {
                 care_draft_ = care_;
                 return ParentMenuAction::SavedCare;
             }
+            if (Selected() == ParentItem::HandsFree) {
+                care_.hands_free = !care_.hands_free;
+                care_draft_ = care_;
+                return ParentMenuAction::SavedCare;
+            }
             if (Selected() == ParentItem::Nap || Selected() == ParentItem::Motion) {
                 if (Selected() == ParentItem::Nap)
                     draft_.schedule.nap_enabled = !draft_.schedule.nap_enabled;
@@ -230,6 +236,7 @@ const char* ParentItemName(ParentItem item) {
         case ParentItem::SaveSlot: return "save_slot";
         case ParentItem::SdBackup: return "sd_backup";
         case ParentItem::SdRestore: return "sd_restore";
+        case ParentItem::HandsFree: return "hands_free";
     }
     return "unknown";
 }

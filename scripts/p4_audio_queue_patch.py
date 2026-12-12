@@ -81,6 +81,15 @@ void AudioService::CancelLocalStoryPcm() {
 
 
 def patch_audio_cc(source: str) -> str:
+    if '#include "audio_service.h"\n' in source:
+        source = once(
+            source,
+            '#include "audio_service.h"\n',
+            '#include "audio_service.h"\n'
+            '#include <esp_timer.h>\n'
+            '#include "kid_app/voice_duplex_gate.h"\n',
+            "AudioService duplex gate include",
+        )
     source = once(source, "void AudioService::AudioOutputTask() {",
                   PCM_IMPL + "\nvoid AudioService::AudioOutputTask() {",
                   "AudioService PCM implementation")
@@ -95,8 +104,14 @@ def patch_audio_cc(source: str) -> str:
         if (may_output && !codec_->output_enabled()) {
 """,
         "AudioService single output path guard")
+    output_stamp = (
+        "        if (may_output) kid_app::SharedVoiceDuplexGate().NotePlaybackActivity("
+        "static_cast<uint32_t>(esp_timer_get_time() / 1000));\n"
+        if '#include "kid_app/voice_duplex_gate.h"\n' in source
+        else ""
+    )
     source = once(source, "        codec_->OutputData(task.pcm);",
-                  "        if (may_output) codec_->OutputData(task.pcm);",
+                  output_stamp + "        if (may_output) codec_->OutputData(task.pcm);",
                   "AudioService sole I2S write")
     # Decoded network speech can arrive before Application's state switch
     # is dispatched. Invalidate book audio while holding the SAME queue
@@ -126,9 +141,67 @@ def patch_audio_cc(source: str) -> str:
 
 
 def patch_application_cc(source: str) -> str:
-    source = once(source,
-        "bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }",
-        """bool Application::SetDeviceState(DeviceState state) {
+    has_full_app = '#include "application.h"\n' in source
+    if has_full_app:
+        source = once(
+            source,
+            '#include "application.h"\n',
+            '#include "application.h"\n'
+            '#include <atomic>\n'
+            '#include <esp_timer.h>\n'
+            '#include "kid_app/voice_duplex_gate.h"\n'
+            'namespace {\n'
+            'std::atomic<bool> g_pending_aec_off{false};\n'
+            'std::atomic<bool> g_pending_hands_free_preroll{false};\n'
+            '}  // namespace\n',
+            "Application duplex gate include",
+        )
+    if has_full_app:
+        set_state_impl = """bool Application::SetDeviceState(DeviceState state) {
+    kid_app::SharedVoiceDuplexGate().SetBargeInCallback(
+        [](void* ctx) {
+            auto* app = static_cast<Application*>(ctx);
+            app->Schedule([app]() {
+                if (app->GetDeviceState() == kDeviceStateSpeaking &&
+                    app->listening_mode_ == kListeningModeRealtime && !app->aborted_) {
+                    ESP_LOGI(TAG, "PET_REALTIME_BARGE_IN_CUT");
+                    app->AbortSpeaking(kAbortReasonNone);
+                }
+            });
+        }, this);
+    const bool changed = state_machine_.TransitionTo(state);
+    // Interrupt offline narration on voice/listening and all non-idle states.
+    // Canceling only invalidates queued story frames; the existing output
+    // task remains the only path that writes to the ES8311 codec.
+    if (changed && state != kDeviceStateIdle)
+        audio_service_.CancelLocalStoryPcm();
+    if (changed) {
+        const uint32_t now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);
+        bool keep_aec_for_tail = false;
+        if (state == kDeviceStateSpeaking || state == kDeviceStateNotifying) {
+            g_pending_aec_off.store(false);
+            kid_app::SharedVoiceDuplexGate().ResetSpeaking();
+        } else if (state == kDeviceStateListening && listening_mode_ == kListeningModeRealtime) {
+            if (kid_app::SharedVoiceDuplexGate().ConsumeRecentBargeIn(now_ms)) {
+                g_pending_aec_off.store(false);
+                audio_service_.ResetDecoder();
+            } else if (!audio_service_.IsPlaybackIdle()) {
+                keep_aec_for_tail = true;
+                g_pending_aec_off.store(true);
+            } else {
+                g_pending_aec_off.store(false);
+            }
+        } else {
+            g_pending_aec_off.store(false);
+        }
+        audio_service_.EnableDeviceAec(state == kDeviceStateSpeaking ||
+                                       state == kDeviceStateNotifying ||
+                                       keep_aec_for_tail);
+    }
+    return changed;
+}"""
+    else:
+        set_state_impl = """bool Application::SetDeviceState(DeviceState state) {
     const bool changed = state_machine_.TransitionTo(state);
     // Interrupt offline narration on voice/listening and all non-idle states.
     // Canceling only invalidates queued story frames; the existing output
@@ -139,8 +212,80 @@ def patch_application_cc(source: str) -> str:
         audio_service_.EnableDeviceAec(state == kDeviceStateSpeaking ||
                                        state == kDeviceStateNotifying);
     return changed;
-}""",
-        "Application voice preemption")
+}"""
+    source = once(
+        source,
+        "bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }",
+        set_state_impl,
+        "Application voice preemption",
+    )
+    if has_full_app and "            if (pending_listening_start_ && GetDeviceState() == kDeviceStateListening &&\n                audio_service_.IsPlaybackIdle()) {" in source:
+        source = once(
+            source,
+            "            if (pending_listening_start_ && GetDeviceState() == kDeviceStateListening &&\n"
+            "                audio_service_.IsPlaybackIdle()) {\n"
+            "                pending_listening_start_ = false;\n"
+            "                StartListeningAudio();\n"
+            "            }",
+            "            if (pending_listening_start_ && GetDeviceState() == kDeviceStateListening &&\n"
+            "                audio_service_.IsPlaybackIdle()) {\n"
+            "                pending_listening_start_ = false;\n"
+            "                StartListeningAudio();\n"
+            "            }\n"
+            "            if (g_pending_aec_off.load() && GetDeviceState() == kDeviceStateListening &&\n"
+            "                audio_service_.IsPlaybackIdle()) {\n"
+            "                g_pending_aec_off.store(false);\n"
+            "                audio_service_.EnableDeviceAec(false);\n"
+            "            }",
+            "Application realtime playback-drain AEC release",
+        )
+    if has_full_app and "            if (listening_mode_ != kListeningModeRealtime) {\n                audio_service_.EnableVoiceProcessing(false);\n                // Only AFE wake word can be detected in speaking mode\n                audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());\n            }" in source:
+        source = once(
+            source,
+            "            if (listening_mode_ != kListeningModeRealtime) {\n"
+            "                audio_service_.EnableVoiceProcessing(false);\n"
+            "                // Only AFE wake word can be detected in speaking mode\n"
+            "                audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());\n"
+            "            }",
+            "            if (listening_mode_ != kListeningModeRealtime) {\n"
+            "                audio_service_.EnableVoiceProcessing(false);\n"
+            "            }\n"
+            "            // Keep AFE wake word active in speaking mode alongside realtime barge-in.\n"
+            "            audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());",
+            "Application speaking wake-word alongside realtime barge-in",
+        )
+    if has_full_app and '    ESP_LOGI(TAG, "Wake word detected: %s", wake_word.c_str());\n' in source:
+        source = once(
+            source,
+            '    ESP_LOGI(TAG, "Wake word detected: %s", wake_word.c_str());\n',
+            '    ESP_LOGI(TAG, "Wake word detected: %s", wake_word.c_str());\n'
+            '    if (wake_word == kid_app::kHandsFreeWakeToken) {\n'
+            '        g_pending_hands_free_preroll.store(true);\n'
+            '        play_popup_on_listening_ = false;\n'
+            '        SetListeningMode(GetDefaultListeningMode());\n'
+            '        return;\n'
+            '    }\n',
+            "Application hands-free invoke without wake detect",
+        )
+    if has_full_app and "    // Send the start listening command\n    protocol_->SendStartListening(listening_mode_);\n    audio_service_.EnableVoiceProcessing(true);" in source:
+        source = once(
+            source,
+            "    // Send the start listening command\n"
+            "    protocol_->SendStartListening(listening_mode_);\n"
+            "    audio_service_.EnableVoiceProcessing(true);",
+            "    // Send the start listening command\n"
+            "    protocol_->SendStartListening(listening_mode_);\n"
+            "    if (g_pending_hands_free_preroll.exchange(false)) {\n"
+            "        int preroll_packets = 0;\n"
+            "        while (auto packet = audio_service_.PopWakeWordPacket()) {\n"
+            "            protocol_->SendAudio(std::move(packet));\n"
+            "            ++preroll_packets;\n"
+            "        }\n"
+            "        ESP_LOGI(TAG, \"PET_HANDS_FREE_PREROLL_SENT packets=%d\", preroll_packets);\n"
+            "    }\n"
+            "    audio_service_.EnableVoiceProcessing(true);",
+            "Application flush hands-free preroll after listen start",
+        )
     if "void Application::HandleToggleChatEvent()" in source:
         source = once(source,
             "    if (state == kDeviceStateIdle) {\n"
@@ -182,8 +327,18 @@ def patch_application_cc(source: str) -> str:
 
 
 def patch_afe_engine_cc(source: str) -> str:
-    """Use speech-recognition AEC (AFE_TYPE_SR / AEC_MODE_SR_LOW_COST) and gate
-    AEC on device_aec_enabled_ so idle/listening mic audio stays 100% raw."""
+    """Use speech-recognition AEC (AFE_TYPE_SR / AEC_MODE_SR_HIGH_PERF), gate
+    AEC on device_aec_enabled_ so idle/listening mic audio stays 100% raw, add
+    speaking-mode residual-echo suppression + realtime barge-in detection, and
+    enable local-VAD hands-free direct-talk wake-up during Idle."""
+    has_full_afe = '#include "afe_audio_engine.h"\n' in source
+    if has_full_afe:
+        source = once(
+            source,
+            '#include "afe_audio_engine.h"\n',
+            '#include "afe_audio_engine.h"\n#include "kid_app/voice_duplex_gate.h"\n',
+            "AfeAudioEngine duplex gate include",
+        )
     source = once(source,
         "afe_config_init(input_format.c_str(), models_, AFE_TYPE_FD, AFE_MODE_LOW_COST);",
         "afe_config_init(input_format.c_str(), models_, AFE_TYPE_SR, AFE_MODE_LOW_COST);",
@@ -202,6 +357,27 @@ def patch_afe_engine_cc(source: str) -> str:
         "                                ((bits & kWakeWordEnabled) || (bits & kVoiceProcessingEnabled));",
         "AfeAudioEngine speaking-only AEC gate")
     if "custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));" in source:
+        hands_free_tail = (
+            "            const uint32_t now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);\n"
+            "            if ((xEventGroupGetBits(event_group_) & kWakeWordEnabled) == 0) {\n"
+            "                kid_app::SharedVoiceDuplexGate().ResetIdleHandsFree(now_ms, true);\n"
+            "            } else if (samples > 0 && kid_app::SharedVoiceDuplexGate().IsHandsFreeArmed()) {\n"
+            "                const uint16_t raw_rms = kid_app::VoiceDuplexGate::ComputeRms(result->data, samples);\n"
+            "                if (kid_app::SharedVoiceDuplexGate().FeedIdleHandsFree(\n"
+            "                        result->vad_state == VAD_SPEECH, raw_rms, true, now_ms)) {\n"
+            "                    ESP_LOGI(TAG, \"PET_HANDS_FREE_TRIGGER rms=%u\", static_cast<unsigned>(raw_rms));\n"
+            "                    last_detected_wake_word_ = kid_app::kHandsFreeWakeToken;\n"
+            "                    custom_wake_word_->Stop();\n"
+            "                    xEventGroupClearBits(event_group_, kWakeWordEnabled);\n"
+            "                    UpdateActiveState();\n"
+            "                    if (wake_word_detected_callback_) {\n"
+            "                        wake_word_detected_callback_(last_detected_wake_word_);\n"
+            "                    }\n"
+            "                }\n"
+            "            }\n"
+            if has_full_afe
+            else ""
+        )
         source = once(
             source,
             "    if (wake_detector_ == WakeDetector::kMultiNet) {\n"
@@ -260,9 +436,63 @@ def patch_afe_engine_cc(source: str) -> str:
             "            aec_boost_pk = 0;\n"
             "            aec_out_sq = 0;\n"
             "            custom_wake_word_->FeedMono(result->data, samples);\n"
+            + hands_free_tail +
             "        }\n"
             "        return;\n"
             "    }",
             "AfeAudioEngine post-AEC MultiNet makeup gain",
         )
+    if has_full_afe and "    size_t samples = result->data_size / sizeof(int16_t);\n    output_buffer_.insert(output_buffer_.end(), result->data, result->data + samples);" in source:
+        source = once(
+            source,
+            "    size_t samples = result->data_size / sizeof(int16_t);\n"
+            "    output_buffer_.insert(output_buffer_.end(), result->data, result->data + samples);",
+            "    size_t samples = result->data_size / sizeof(int16_t);\n"
+            "    if (device_aec_enabled_.load() && samples > 0) {\n"
+            "        const uint32_t now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);\n"
+            "        int16_t proc[512];\n"
+            "        size_t offset = 0;\n"
+            "        while (offset < samples) {\n"
+            "            const size_t chunk = (samples - offset > 512) ? 512 : (samples - offset);\n"
+            "            const auto res = kid_app::SharedVoiceDuplexGate().ProcessSpeakingFrame(\n"
+            "                result->data + offset, proc, chunk, result->vad_state == VAD_SPEECH, now_ms);\n"
+            "            if (res.barge_in_triggered) {\n"
+            "                ESP_LOGI(TAG, \"PET_VOICE_BARGE_IN raw_rms=%u out_rms=%u\",\n"
+            "                         static_cast<unsigned>(res.raw_rms), static_cast<unsigned>(res.out_rms));\n"
+            "                kid_app::SharedVoiceDuplexGate().NotifyBargeInIfSet();\n"
+            "            }\n"
+            "            output_buffer_.insert(output_buffer_.end(), proc, proc + chunk);\n"
+            "            offset += chunk;\n"
+            "        }\n"
+            "    } else {\n"
+            "        output_buffer_.insert(output_buffer_.end(), result->data, result->data + samples);\n"
+            "    }",
+            "AfeAudioEngine speaking AEC gate and realtime barge-in",
+        )
     return source
+
+
+def patch_websocket_protocol_cc(source: str) -> str:
+    """Advertise features.aec=true when Device AEC is enabled so xiaozhi-esp32-server
+    enables immediate realtime SileroVAD barge-in while TTS is playing."""
+    return once(
+        source,
+        "#if CONFIG_USE_SERVER_AEC\n"
+        '    cJSON_AddBoolToObject(features, "aec", true);\n'
+        "#endif",
+        "#if CONFIG_USE_SERVER_AEC || CONFIG_USE_DEVICE_AEC\n"
+        '    cJSON_AddBoolToObject(features, "aec", true);\n'
+        "#endif",
+        "WebsocketProtocol advertise Device AEC feature",
+    )
+
+
+def patch_kconfig_projbuild(source: str) -> str:
+    """Allow Waveshare ESP32-S3 ePaper 3.97 to enable USE_DEVICE_AEC via its
+    single-ES8311 hardware DACL+ADC loopback (SoftRefEs8311AudioCodec)."""
+    return once(
+        source,
+        "|| BOARD_TYPE_ATK_DNESP32S3_BOX3)",
+        "|| BOARD_TYPE_ATK_DNESP32S3_BOX3 || BOARD_TYPE_WAVESHARE_ESP32_S3_ePaper_3_97)",
+        "Kconfig USE_DEVICE_AEC Waveshare 3.97 board support",
+    )

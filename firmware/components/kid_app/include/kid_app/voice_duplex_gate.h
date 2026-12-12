@@ -1,0 +1,130 @@
+#pragma once
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+
+namespace kid_app {
+
+// Sentinel wake-word token passed through the existing wake-word invoke pipeline
+// when local AFE VAD detects sustained near-field speech in hands-free mode.
+// Unlike a real wake word ("你好团团"), Application opens the realtime audio
+// channel, streams the pre-roll Opus ring buffer directly to ASR, and omits
+// SendWakeWordDetected so the opening sentence is answered in a single turn.
+inline constexpr const char* kHandsFreeWakeToken = "__hands_free__";
+
+struct SpeakingFrameResult {
+    uint16_t raw_rms = 0;
+    uint16_t out_rms = 0;
+    bool gate_open = false;
+    bool barge_in_triggered = false;  // one-shot edge per speaking burst
+};
+
+// Pure hardware-independent DSP gate & state machine for:
+//   1. Full-duplex Realtime AEC barge-in during Speaking/Notifying:
+//      ES8311 analog+digital mic gain ducks -24 dB during playback so the
+//      loudspeaker never clips ADC. This gate suppresses faint post-AEC
+//      residual echo below kEchoFloorRms (preventing self-barge-in on server
+//      SileroVAD) while applying controlled +18 dB makeup gain to real speech
+//      and firing a fast local barge-in edge after ~128 ms of sustained speech.
+//   2. Wake-word-free hands-free direct-talk detection during Idle:
+//      Uses local ESP-SR AFE VAD + near-field RMS energy (~512 ms sustained)
+//      with post-playback holdoff (900 ms) and cooldown (3 s) so coughs,
+//      claps, distant TV, and local prompts never self-trigger.
+//
+// Zero dynamic allocation; thread-safe cross-task status via atomics.
+class VoiceDuplexGate {
+public:
+    // Speaking-mode AEC post-processing thresholds (on -24 dB ducked AEC PCM).
+    static constexpr uint16_t kEchoFloorRms = 48;         // ~ -56.7 dBFS raw
+    static constexpr uint8_t kMakeupGainShift = 3;        // *8 (+18 dB)
+    static constexpr uint8_t kEchoAttenShift = 2;         // /4 (-12 dB)
+    static constexpr uint8_t kGateHoldFrames = 6;         // ~192 ms hangover
+    static constexpr uint16_t kBargeInMinRms = 85;        // with AFE VAD_SPEECH
+    static constexpr uint16_t kBargeInStrongRms = 140;    // strong near-field even pre-VAD
+    static constexpr uint8_t kBargeInFrames = 4;          // ~128 ms sustained
+    static constexpr uint32_t kBargeInCooldownMs = 1500;
+    static constexpr uint32_t kRecentBargeInWindowMs = 1500;
+
+    // Idle hands-free thresholds (on raw 30 dB mic PCM).
+    static constexpr uint16_t kHandsFreeMinRms = 520;     // near-field child speech
+    static constexpr uint8_t kHandsFreeSpeechFrames = 16; // ~512 ms @ 32 ms/frame
+    static constexpr uint8_t kHandsFreeMaxGapFrames = 2;  // brief consonant dips
+    static constexpr uint32_t kHandsFreeCooldownMs = 3000;
+    static constexpr uint32_t kPostPlaybackHoldoffMs = 900;
+
+    // Computes integer RMS of an int16 PCM buffer.
+    static uint16_t ComputeRms(const int16_t* samples, size_t count);
+
+    // Call whenever entering or leaving Speaking/Notifying to clear gate streak.
+    void ResetSpeaking();
+
+    // Processes one post-AEC frame during Speaking/Notifying (in and out may alias).
+    SpeakingFrameResult ProcessSpeakingFrame(const int16_t* in, int16_t* out, size_t count,
+                                             bool vad_speech, uint32_t now_ms);
+
+    // True once if a local barge-in occurred within kRecentBargeInWindowMs.
+    bool ConsumeRecentBargeIn(uint32_t now_ms);
+
+    // Non-consuming peek (for telemetry/tests).
+    bool HasRecentBargeIn(uint32_t now_ms) const;
+
+    // Call whenever any local speaker audio (TTS, prompts, story PCM) is active
+    // or just finished, enforcing kPostPlaybackHoldoffMs before hands-free arms.
+    void NotePlaybackActivity(uint32_t now_ms);
+
+    // Clears idle hands-free streak and starts cooldown (e.g. MultiNet wake word won).
+    void ResetIdleHandsFree(uint32_t now_ms, bool apply_cooldown = false);
+
+    // Evaluates one idle AFE frame (at full 30 dB mic gain). Returns true on the
+    // single frame where sustained near-field speech confirms a hands-free trigger.
+    bool FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool armed, uint32_t now_ms);
+
+    // Cross-task arming switch (written by board task, read by AFE task).
+    void SetHandsFreeArmed(bool armed) { hands_free_armed_.store(armed); }
+    bool IsHandsFreeArmed() const { return hands_free_armed_.load(); }
+
+    // Optional callback invoked when local post-AEC barge-in confirms during Speaking.
+    using BargeInCallback = void (*)(void* context);
+    void SetBargeInCallback(BargeInCallback cb, void* context) {
+        barge_in_ctx_.store(context);
+        barge_in_cb_.store(cb);
+    }
+    void NotifyBargeInIfSet() const {
+        if (auto* cb = barge_in_cb_.load()) cb(barge_in_ctx_.load());
+    }
+
+private:
+    static bool ElapsedAtLeast(uint32_t now_ms, uint32_t since_ms, uint32_t window_ms) {
+        return static_cast<uint32_t>(now_ms - since_ms) >= window_ms;
+    }
+
+    // Speaking state (AFE task only, except recent_barge_in_* atomics).
+    uint8_t gate_hold_ = 0;
+    uint8_t barge_in_streak_ = 0;
+    bool barge_in_has_fired_ = false;
+    uint32_t last_barge_in_fire_ms_ = 0;
+    std::atomic<bool> recent_barge_in_{false};
+    std::atomic<uint32_t> recent_barge_in_ms_{0};
+
+    // Idle hands-free state (AFE task; holdoff/armed updated atomically).
+    std::atomic<bool> hands_free_armed_{false};
+    std::atomic<bool> playback_seen_{false};
+    std::atomic<uint32_t> last_playback_ms_{0};
+    uint8_t hf_speech_frames_ = 0;
+    uint8_t hf_gap_frames_ = 0;
+    bool hf_cooldown_active_ = false;
+    uint32_t hf_last_trigger_ms_ = 0;
+    std::atomic<BargeInCallback> barge_in_cb_{nullptr};
+    std::atomic<void*> barge_in_ctx_{nullptr};
+};
+
+// Process-wide duplex gate shared between AfeAudioEngine, Application, AudioService,
+// and the board task without expanding upstream header patch surface.
+VoiceDuplexGate& SharedVoiceDuplexGate();
+
+// Persists the parent-controlled hands-free direct-talk switch in NVS (default true).
+bool LoadHandsFreePref();
+bool SaveHandsFreePref(bool enabled);
+
+}  // namespace kid_app

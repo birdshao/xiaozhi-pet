@@ -746,6 +746,13 @@ PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/
   -o "$BUILD/test_toddler_guard"
 "$BUILD/test_toddler_guard"
 
+# Full-duplex Realtime AEC barge-in gate + idle hands-free VAD direct-talk detector.
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$ROOT/firmware/components/kid_app/src/voice_duplex_gate.cc" \
+  "$ROOT/tests/cpp/test_voice_duplex_gate.cc" \
+  -o "$BUILD/test_voice_duplex_gate"
+"$BUILD/test_voice_duplex_gate"
+
 # V9 slice 3BC: Rhythm Band (S2, deterministic percussion PCM synth, +-200 ms
 # follow-along, gentle shake, phase-only refresh), Sound Guess 4 themes (G3,
 # offline instrument synth + strict real-recording refusal + KPS1 draft E2E),

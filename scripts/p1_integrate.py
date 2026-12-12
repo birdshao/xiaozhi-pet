@@ -660,6 +660,7 @@ _BOARD_WORKER_CORE = r'''
                      static_cast<unsigned>(pet_service_.TemperamentNow()));
             if (pet_ledger_ready_) {
                 StartSaveArchive();
+                LoadHandsFreeSetting();
                 // V3-06 settings now live in the ledger (schema v3).
                 ApplyParentSettings(pet_service_.ParentNow(), "ledger");
                 parent_care_ = ParentCareNow();
@@ -3450,6 +3451,21 @@ _BOARD_WORKER_CORE = r'''
     // kid_app/wake_guard.h and are unit-tested on the host.
     // pet_input task only.
     static constexpr uint32_t kWakeGuardLogMs = 30000;
+    std::atomic<bool> hands_free_enabled_{true};
+
+    void LoadHandsFreeSetting() {
+        const bool enabled = kid_app::LoadHandsFreePref();
+        hands_free_enabled_.store(enabled);
+        ESP_LOGI(TAG, "PET_HANDS_FREE_CFG enabled=%d", enabled ? 1 : 0);
+    }
+
+    void SaveHandsFreeSetting(bool enabled) {
+        hands_free_enabled_.store(enabled);
+        if (!enabled) kid_app::SharedVoiceDuplexGate().SetHandsFreeArmed(false);
+        const bool ok = kid_app::SaveHandsFreePref(enabled);
+        ESP_LOGI(TAG, "PET_HANDS_FREE_CFG saved=%d ok=%d", enabled ? 1 : 0, ok ? 1 : 0);
+    }
+
     DeviceState wake_guard_prev_ = kDeviceStateIdle;
     uint32_t wake_guard_log_ms_ = 0;
     kid_app::WakeRepairGate wake_gate_;
@@ -3615,17 +3631,26 @@ _BOARD_WORKER_CORE = r'''
         const DeviceState prev = wake_guard_prev_;
         wake_guard_prev_ = state;
         if (!pet_mode_.load()) {
+            kid_app::SharedVoiceDuplexGate().SetHandsFreeArmed(false);
             chat_cue_.OnState(false, false, 0);  // cancel
             wake_gate_.Observe(false, false, true, 0);
             return;
         }
+        auto& app = Application::GetInstance();
+        auto& audio = app.GetAudioService();
         if (prev == kDeviceStateIdle && state == kDeviceStateConnecting &&
+            audio.GetLastWakeWord() != kid_app::kHandsFreeWakeToken &&
             !quiet_hours_.load() && !sleep_active_.load() && PromptVolumePct() > 0) {
             StartWakeChime();
         }
         const uint32_t now = NowMs();
-        auto& app = Application::GetInstance();
-        auto& audio = app.GetAudioService();
+        const bool hf_armed = hands_free_enabled_.load() && !selftest_seen_.load() &&
+                              state == kDeviceStateIdle && !sleep_active_.load() &&
+                              !sleep_flow_.Active() && !napping_.load() && !quiet_hours_.load() &&
+                              !ParentMenuOpen() && !GameActive() &&
+                              kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
+                              audio.IsPlaybackIdle();
+        kid_app::SharedVoiceDuplexGate().SetHandsFreeArmed(hf_armed);
         const bool was_chatting = prev == kDeviceStateListening || prev == kDeviceStateSpeaking;
         chat_cue_.OnState(was_chatting, state == kDeviceStateIdle, now);
         if (was_chatting && state == kDeviceStateIdle) LogWakeGuard("chat_end", state);
@@ -6674,6 +6699,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/play_game.h"\n'
         '#include "kid_app/thinking_course.h"\n'
         '#include "kid_app/toddler_guard.h"\n'
+        '#include "kid_app/voice_duplex_gate.h"\n'
         '#include "kid_app/play_content.h"\n'
         '#include "kid_app/activity_list.h"\n'
         '#include "kid_app/activity_recommend.h"\n'
@@ -6925,6 +6951,9 @@ PET_OTA_URL = 'CONFIG_OTA_URL="http://192.168.1.110:8780/xiaozhi/ota/"'
 # Build-time default PetLearning server origin (https only; the firmware refuses
 # plain http). NVS kid_srv/origin still overrides it when set.
 PET_SERVER_ORIGIN = 'CONFIG_KID_PET_SERVER_ORIGIN="https://pet.birdshao.cn:8443"'
+# Enable full-duplex Device AEC (kAecOnDeviceSide -> kListeningModeRealtime)
+# backed by single-ES8311 hardware DACL+ADC loopback + VoiceDuplexGate.
+DEVICE_AEC_REALTIME = "CONFIG_USE_DEVICE_AEC=y"
 
 
 # Build-time wake word. "tuantuan" = MultiNet custom wake word "你好团团" (default);
@@ -6981,7 +7010,7 @@ def patch_board_config(text: str, wake_word: "str | None" = None,
     append = builds[0].setdefault("sdkconfig_append", [])
     extra = ("CONFIG_KID_PET_EPD_WINDOW=y",) if resolve_epd_window(epd_window) else ()
     for line in (*SD_LONG_FILENAMES, USB_UPDATE_CONSOLE, *MBEDTLS_CERT_BUNDLE_CMN,
-                 PET_OTA_URL, PET_SERVER_ORIGIN,
+                 PET_OTA_URL, PET_SERVER_ORIGIN, DEVICE_AEC_REALTIME,
                  *WAKE_WORD_PROFILES[resolve_wake_word(wake_word)], *extra):
         key = line.split("=", 1)[0]
         if any(item.split("=", 1)[0] == key for item in append):
@@ -7017,6 +7046,7 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
     sys.path.insert(0, str(ROOT))
     from scripts.p4_audio_queue_patch import (
         patch_audio_h, patch_audio_cc, patch_application_cc, patch_afe_engine_cc,
+        patch_websocket_protocol_cc, patch_kconfig_projbuild,
     )
     from scripts import v4_mic_tap_patch  # V4-08: loudness-only microphone tap
     from scripts import v8_mic_frame_tap_patch  # V8 parrot: raw frames, RAM-only buffer
@@ -7030,6 +7060,8 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
     audio_cc = source / "main/audio/audio_service.cc"
     afe_engine_cc = source / "main/audio/engines/afe_audio_engine.cc"
     application_cc = source / "main/application.cc"
+    ws_proto_cc = source / "main/protocols/websocket_protocol.cc"
+    kconfig_proj = source / "main/Kconfig.projbuild"
     # Calculate all changes before writing anything so an anchor mismatch
     # cannot leave half a patched source tree.
     patches = {
@@ -7045,6 +7077,8 @@ def run(source: Path, wake_word: "str | None" = None) -> None:
             patch_audio_cc(audio_cc.read_text(encoding="utf-8")))),
         afe_engine_cc: patch_afe_engine_cc(afe_engine_cc.read_text(encoding="utf-8")),
         application_cc: patch_application_cc(application_cc.read_text(encoding="utf-8")),
+        ws_proto_cc: patch_websocket_protocol_cc(ws_proto_cc.read_text(encoding="utf-8")),
+        kconfig_proj: patch_kconfig_projbuild(kconfig_proj.read_text(encoding="utf-8")),
     }
     src = ROOT / "firmware/components/kid_app"
     if not (src / "CMakeLists.txt").exists():

@@ -489,6 +489,7 @@ int main() {
                 case ParentItem::SaveSlot: changed.care.save_slot = 2; break;
                 case ParentItem::SdBackup: changed.care.save_status = 1; break;
                 case ParentItem::SdRestore: changed.care.save_status = 3; break;
+                case ParentItem::HandsFree: changed.care.hands_free = false; break;
             }
             render(changed, f);
             const int slot = row % kid_app::kParentRowsPerPage;
