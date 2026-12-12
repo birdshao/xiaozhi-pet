@@ -1398,8 +1398,9 @@ def build_post_story_questions(
         q2 = f"小考题 2：如果是宝宝和{clean_pro}在一起，你最想先做什么呢？"
     out: list[str] = []
     for q in (q1, q2):
-        if chat_rules.check_output(q) is None:
-            out.append(q)
+        cleaned, reason = chat_rules.check_output(q)
+        if cleaned and reason is None:
+            out.append(cleaned)
     return out
 
 
