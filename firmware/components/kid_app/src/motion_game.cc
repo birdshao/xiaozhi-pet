@@ -404,7 +404,10 @@ GameMenuOutput GameMenu::StartOn(uint32_t now_ms, GameChoice game) {
         index_ = TopIndexOf(row->category);
     } else {
         uint8_t at = 0;
-        while (PageActivityAt(row->category, at) != row) ++at;
+        while (const Activity* cand = PageActivityAt(row->category, at)) {
+            if (cand->id == game) break;
+            ++at;
+        }
         OpenPage(row->category, at);
     }
     last_input_ms_ = now_ms;

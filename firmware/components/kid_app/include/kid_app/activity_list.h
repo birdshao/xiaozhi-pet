@@ -135,7 +135,7 @@ struct Activity {
     ActivityCategory category = ActivityCategory::None;  // Play rows: the menu page
 };
 
-constexpr Activity kActivities[] = {
+inline constexpr Activity kActivities[] = {
     // V4 first 5 rows kept in original order for legacy self-test & V4 table invariant.
     {GameChoice::Quiz, ActivityGroup::Play, static_cast<uint16_t>(GameArt::Star),
      ActivityNeeds::None, "quiz", ActivityCategory::Brain},

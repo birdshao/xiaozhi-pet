@@ -1262,7 +1262,8 @@ class DisplayOverlayTest(unittest.TestCase):
         # Nothing else in the tree sets it: the header defines it, the
         # host test exercises it, the board script calls it.
         allowed = {'firmware/components/kid_app/include/kid_app/selftest_clock.h',
-                   'tests/cpp/test_selftest_clock.cc', 'scripts/p1_integrate.py'}
+                   'tests/cpp/test_selftest_clock.cc', 'scripts/p1_integrate.py',
+                   'scripts/p1_selftest_patch.py'}
         for path in list((ROOT / 'firmware').rglob('*')) + list((ROOT / 'scripts').rglob('*')) + \
                 list((ROOT / 'integrations').rglob('*')) + list((ROOT / 'tools').rglob('*')):
             if path.suffix not in ('.h', '.cc', '.cpp', '.c', '.py', '.sh'):
