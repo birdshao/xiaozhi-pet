@@ -195,29 +195,34 @@ int main() {
         assert(planner.Plan(home_feed) == RefreshMode::Full);
     }
 
-    // English flashcard sub-mode transitions force clean full refresh, and
-    // full-card flips carry weighted cost (kHeavyPartialCost = 2) vs +1 for
-    // toggling the Chinese meaning pill.
+    // Interactive 1-bit UI transitions (Home <-> Game <-> Care and Game/English
+    // sub-modes) use fast partial refreshes with weighted cost (kHeavyPartialCost = 2)
+    // instead of strobing a 4.3 s full flash on every menu click, upgrading to Full
+    // automatically once the optical ghosting ceiling is reached.
     {
         RefreshPlanner planner;
         SceneModel menu{SceneKind::Game};
         menu.game.option_count = 3;
-        planner.Completed(menu, RefreshMode::Full, true);
+        planner.Completed(home_story, RefreshMode::Full, true);
+        assert(planner.Plan(menu) == RefreshMode::Partial);
+        planner.Completed(menu, RefreshMode::Partial, true);
+        assert(planner.RailPartials() == 2 && planner.PetPartials() == 2);
 
         SceneModel card0{SceneKind::Game};
         card0.game.sound = kSoundEnglish;
         card0.game.sa = 1;
         card0.game.sb = 0;
         card0.game.sc = 0;
-        assert(planner.Plan(card0) == RefreshMode::Full);
-        planner.Completed(card0, RefreshMode::Full, true);
+        assert(planner.Plan(card0) == RefreshMode::Partial);
+        planner.Completed(card0, RefreshMode::Partial, true);
+        assert(planner.RailPartials() == 4 && planner.PetPartials() == 4);
 
         // Toggle Chinese pill on same card: cost = 1.
         SceneModel card0_zh = card0;
         card0_zh.game.sc = 1;
         assert(planner.Plan(card0_zh) == RefreshMode::Partial);
         planner.Completed(card0_zh, RefreshMode::Partial, true);
-        assert(planner.PetPartials() == 1 && planner.RailPartials() == 1);
+        assert(planner.PetPartials() == 5 && planner.RailPartials() == 5);
 
         // Flip to next flashcard: cost = 2.
         SceneModel card1 = card0;
@@ -225,29 +230,39 @@ int main() {
         card1.game.sc = 0;
         assert(planner.Plan(card1) == RefreshMode::Partial);
         planner.Completed(card1, RefreshMode::Partial, true);
-        assert(planner.PetPartials() == 3 && planner.RailPartials() == 3);
+        assert(planner.PetPartials() == 7 && planner.RailPartials() == 7);
 
-        // Entering Quiz sub-mode (EnglishViewMode::Quiz = 3) from Browse forces clean full refresh.
+        // Entering Quiz sub-mode, CategorySelect, UnitSelect all stay smooth Partial until hard budget.
         SceneModel quiz{SceneKind::Game};
         quiz.game.sound = kSoundEnglish;
         quiz.game.sd = static_cast<uint8_t>(EnglishViewMode::Quiz);
         quiz.game.rounds = 3;
         quiz.game.round = 1;
         quiz.game.option_count = 3;
-        assert(planner.Plan(quiz) == RefreshMode::Full);
-        planner.Completed(quiz, RefreshMode::Full, true);
+        assert(planner.Plan(quiz) == RefreshMode::Partial);
+        planner.Completed(quiz, RefreshMode::Partial, true);
+        assert(planner.PetPartials() == 9 && planner.RailPartials() == 9);
 
-        // Switching between CategorySelect (sd=1) and UnitSelect (sd=2) also forces full refresh.
         SceneModel cat_sel{SceneKind::Game};
         cat_sel.game.sound = kSoundEnglish;
         cat_sel.game.sd = static_cast<uint8_t>(EnglishViewMode::CategorySelect);
-        assert(planner.Plan(cat_sel) == RefreshMode::Full);
-        planner.Completed(cat_sel, RefreshMode::Full, true);
+        assert(planner.Plan(cat_sel) == RefreshMode::Partial);
+        planner.Completed(cat_sel, RefreshMode::Partial, true);
 
         SceneModel unit_sel{SceneKind::Game};
         unit_sel.game.sound = kSoundEnglish;
         unit_sel.game.sd = static_cast<uint8_t>(EnglishViewMode::UnitSelect);
-        assert(planner.Plan(unit_sel) == RefreshMode::Full);
+        assert(planner.Plan(unit_sel) == RefreshMode::Partial);
+        planner.Completed(unit_sel, RefreshMode::Partial, true);
+        assert(planner.PetPartials() == 13 && planner.NeedsCleanup());
+
+        // Reaching hard ceiling (24) automatically upgrades the next transition to Full.
+        for (int i = 0; i < 6; ++i) {
+            const SceneModel& target = (i % 2 == 0) ? cat_sel : unit_sel;
+            if (planner.Plan(target) == RefreshMode::Full) break;
+            planner.Completed(target, RefreshMode::Partial, true);
+        }
+        assert(planner.Plan(home_story) == RefreshMode::Full);
     }
 
     std::cout << "PASS: refresh planner keeps per-region budgets and defers cleanup\n";

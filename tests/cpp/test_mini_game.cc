@@ -446,27 +446,32 @@ int main() {
         }
     }
 
-    // Refresh: entering the game is a full refresh; highlight moves count
-    // against the rail budget, reactions against the pet budget; the gate
-    // sees every game change.
+    // Refresh: entering and leaving the 1-bit game scene stays fast partial at
+    // heavy cost (2) until the ghosting ceiling; highlight moves count against
+    // the rail budget, reactions against the pet budget; the gate sees every
+    // game change.
     {
         GameSession s = Started(pool, 41);
         RefreshPlanner planner;
         SceneModel home{};
         planner.Completed(home, planner.Plan(home), true);
         const SceneModel game = GameScene(s.View());
-        assert(planner.Plan(game) == RefreshMode::Full);
-        planner.Completed(game, RefreshMode::Full, true);
+        assert(planner.Plan(game) == RefreshMode::Partial);
+        planner.Completed(game, RefreshMode::Partial, true);
+        assert(planner.RailPartials() == RefreshPlanner::kHeavyPartialCost &&
+               planner.PetPartials() == RefreshPlanner::kHeavyPartialCost);
         SceneModel moved = game;
         moved.game.highlight = 1;
         assert(planner.Plan(moved) == RefreshMode::Partial);
         planner.Completed(moved, RefreshMode::Partial, true);
-        assert(planner.RailPartials() == 1 && planner.PetPartials() == 0);
+        assert(planner.RailPartials() == RefreshPlanner::kHeavyPartialCost + 1 &&
+               planner.PetPartials() == RefreshPlanner::kHeavyPartialCost);
         SceneModel happy = moved;
         happy.game.feedback = GameFeedback::Right;
         planner.Completed(happy, planner.Plan(happy), true);
-        assert(planner.RailPartials() == 1 && planner.PetPartials() == 1);
-        assert(planner.Plan(home) == RefreshMode::Full);  // back home: clean picture
+        assert(planner.RailPartials() == RefreshPlanner::kHeavyPartialCost + 1 &&
+               planner.PetPartials() == RefreshPlanner::kHeavyPartialCost + 1);
+        assert(planner.Plan(home) == RefreshMode::Partial);  // back home: fast partial until ceiling
 
         PetRefreshGate gate(0);
         assert(gate.Request(game));
