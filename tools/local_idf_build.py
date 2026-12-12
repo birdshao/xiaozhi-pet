@@ -164,6 +164,8 @@ def sync_upstream_patches(
         "main/audio/audio_service.cc": lambda s: v8.patch_audio_cc(v4.patch_audio_cc(p4.patch_audio_cc(s))),
         "main/audio/engines/afe_audio_engine.cc": lambda s: p4.patch_afe_engine_cc(s),
         "main/application.cc": lambda s: p4.patch_application_cc(s),
+        "main/protocols/websocket_protocol.cc": lambda s: p4.patch_websocket_protocol_cc(s),
+        "main/Kconfig.projbuild": lambda s: p4.patch_kconfig_projbuild(s),
     }
 
     patched_outputs: dict[str, bytes] = {}

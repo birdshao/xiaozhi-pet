@@ -249,14 +249,14 @@ void TestMenuNavigation() {
         assert(menu.OnInput(InputKind::DialDown, 1100) == Action::Redraw);
         assert(menu.View().cursor == i && !menu.View().editing);
     }
-    assert(menu.Selected() == ParentItem::SdRestore);  // V10 page 2 last row
+    assert(menu.Selected() == ParentItem::HandsFree);  // page 2 last row
     // One more step down reaches V9 page 3 (read-only weekly overview).
     assert(menu.OnInput(InputKind::DialDown, 1150) == Action::Redraw);
     assert(menu.OnOverview() && menu.Page() == 2 && menu.View().cursor == kParentOverviewCursor);
     assert(std::strcmp(ParentItemName(menu.Selected()), "overview") == 0);
     assert(menu.OnInput(InputKind::DialPress, 1160) == Action::None && !menu.Editing());
     assert(menu.OnInput(InputKind::DialDown, 1170) == Action::None);
-    for (int i = 0; i < 9; ++i) assert(menu.OnInput(InputKind::DialUp, 1210) == Action::Redraw);
+    for (int i = 0; i < 10; ++i) assert(menu.OnInput(InputKind::DialUp, 1210) == Action::Redraw);
     assert(!menu.OnOverview() && menu.Page() == 0 && menu.Selected() == ParentItem::Server);
     // The Server row opens the pairing page: no editing, settings unchanged.
     assert(menu.OnInput(InputKind::DialPress, 1250) == Action::OpenLink);
@@ -606,6 +606,16 @@ void TestV9AgeMicAndOverview() {
     assert(menu.Selected() == ParentItem::SdRestore && menu.Page() == 1);
     assert(std::strcmp(ParentItemName(menu.Selected()), "sd_restore") == 0);
     assert(menu.OnInput(InputKind::DialPress, 209) == Action::RestoreSave && !menu.Editing());
+
+    // HandsFree (row 17): direct wake-word-free talk switch flips immediately.
+    assert(menu.OnInput(InputKind::DialDown, 209) == Action::Redraw);
+    assert(menu.Selected() == ParentItem::HandsFree && menu.Page() == 1);
+    assert(std::strcmp(ParentItemName(menu.Selected()), "hands_free") == 0);
+    assert(menu.Care().hands_free);
+    assert(menu.OnInput(InputKind::DialPress, 209) == Action::SavedCare && !menu.Editing());
+    assert(!menu.Care().hands_free);
+    assert(menu.OnInput(InputKind::DialPress, 209) == Action::SavedCare && !menu.Editing());
+    assert(menu.Care().hands_free);
 
     // Page 3 overview: read-only, idle timeout exits.
     assert(menu.OnInput(InputKind::DialDown, 210) == Action::Redraw);

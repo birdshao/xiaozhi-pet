@@ -24,9 +24,9 @@ namespace kid_app {
 enum class ParentItem : uint8_t {
     Wake, Evening, QuietStart, QuietEnd, Nap, Volume, QuietVolume, Motion, Server,
     Habit, BirthMonth, BirthDay, AgeBand, MicActivity,
-    SaveSlot, SdBackup, SdRestore
+    SaveSlot, SdBackup, SdRestore, HandsFree
 };
-constexpr uint8_t kParentItemCount = 17;
+constexpr uint8_t kParentItemCount = 18;
 constexpr uint8_t kParentRowsPerPage = 9;  // rows that fit the panel
 constexpr uint8_t kParentPageCount = 3;    // page 1..2 settings + page 3 overview
 constexpr uint8_t kParentOverviewCursor = kParentItemCount;
@@ -57,10 +57,12 @@ struct ParentCare {
     bool mic_enabled = true;
     uint8_t save_slot = 1;
     uint8_t save_status = 0;
+    bool hands_free = true;
     bool operator==(const ParentCare& o) const {
         return habit == o.habit && birth_month == o.birth_month && birth_day == o.birth_day &&
                age_band == o.age_band && mic_enabled == o.mic_enabled &&
-               save_slot == o.save_slot && save_status == o.save_status;
+               save_slot == o.save_slot && save_status == o.save_status &&
+               hands_free == o.hands_free;
     }
     bool operator!=(const ParentCare& o) const { return !(*this == o); }
 };

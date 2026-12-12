@@ -55,6 +55,7 @@ BOARD_CARE_SOUND_WORKER = r'''    // ---- V8 care and growth (docs/V8_CARE_AND_G
         out.mic_enabled = care.MicEnabled();
         out.save_slot = SaveArchiveSlotNumberNow();
         out.save_status = 0;
+        out.hands_free = hands_free_enabled_.load();
         return out;
     }
 
@@ -101,6 +102,9 @@ BOARD_CARE_SOUND_WORKER = r'''    // ---- V8 care and growth (docs/V8_CARE_AND_G
         if (next.save_slot != parent_care_.save_slot) {
             posted = SaveArchiveSelectSlot(next.save_slot) && posted;
         }
+        if (next.hands_free != parent_care_.hands_free) {
+            SaveHandsFreeSetting(next.hands_free);
+        }
         if (!posted) {
             parent_menu_.RevertCare(parent_care_);
             ESP_LOGW(TAG, "PET_PARENT_SAVE_FAILED item=care");
@@ -108,11 +112,12 @@ BOARD_CARE_SOUND_WORKER = r'''    // ---- V8 care and growth (docs/V8_CARE_AND_G
         }
         parent_care_ = next;
         parent_menu_.SetOverview(ParentOverviewNow());
-        ESP_LOGI(TAG, "PET_PARENT_SAVED item=care habit=%u birthday=%u-%u age=%s mic=%d slot=%u",
+        ESP_LOGI(TAG, "PET_PARENT_SAVED item=care habit=%u birthday=%u-%u age=%s mic=%d slot=%u hf=%d",
                  static_cast<unsigned>(next.habit), static_cast<unsigned>(next.birth_month),
                  static_cast<unsigned>(next.birth_day),
                  kid_app::ChildAgeBandName(static_cast<kid_app::ChildAgeBand>(next.age_band)),
-                 next.mic_enabled ? 1 : 0, static_cast<unsigned>(next.save_slot));
+                 next.mic_enabled ? 1 : 0, static_cast<unsigned>(next.save_slot),
+                 next.hands_free ? 1 : 0);
     }
 
     // pet_boot_diag (UpdateRhythm): needs from the RTC minute, today's

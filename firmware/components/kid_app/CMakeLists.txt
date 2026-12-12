@@ -40,6 +40,7 @@ idf_component_register(
          "src/action_guide.cc"
          "src/ota_guard.cc"
          "src/save_archive.cc" "src/nvs_save_archive_store.cc"
+         "src/voice_duplex_gate.cc"
     INCLUDE_DIRS "include"
     # Home-rail option prompts (24 kHz mono PCM16, HomeItem order; see
     # tools/make_prompt_audio.py). Symbols: _binary_prompt_<item>_wav_*.

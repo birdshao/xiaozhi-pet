@@ -139,6 +139,12 @@ void ParentIconV9(MonoFrame& f, ParentItem item, int cx, int cy, bool ink) {
         DrawParentSdCardIcon(f, cx, cy, /*restore=*/true, ink);
     }
 #endif
+    else if (item == ParentItem::HandsFree) {  // speech wave / direct talk icon
+        RoundRectRing(f, cx - 16, cy - 13, 24, 19, 6, 3, ink);
+        FillTriangle(f, cx - 10, cy + 5, cx - 2, cy + 5, cx - 12, cy + 13, ink);
+        Arc(f, cx + 10, cy - 3, 7, 7, -45, 45, 3, ink);
+        Arc(f, cx + 11, cy - 3, 12, 12, -45, 45, 3, ink);
+    }
 }
 
 void ParentValueV9(MonoFrame& f, const ParentView& view, ParentItem item, int cy, bool ink) {
@@ -169,6 +175,9 @@ void ParentValueV9(MonoFrame& f, const ParentView& view, ParentItem item, int cy
         DrawParentSdActionValue(f, /*restore=*/true, view.care.save_status, cy, ink);
     }
 #endif
+    else if (item == ParentItem::HandsFree) {
+        Switch(f, kParentValueX, cy, view.care.hands_free, ink);
+    }
 }
 
 void OverviewCount(MonoFrame& f, int cx, int y, uint16_t raw) {
@@ -209,6 +218,7 @@ const char* ParentRowTitleZh(ParentItem item) {
         case ParentItem::SdBackup: return "备份到卡";
         case ParentItem::SdRestore: return "从卡恢复";
 #endif
+        case ParentItem::HandsFree: return "直接对话";
         default: return ParentArchiveRowTitleZh(static_cast<uint8_t>(item));
     }
 }

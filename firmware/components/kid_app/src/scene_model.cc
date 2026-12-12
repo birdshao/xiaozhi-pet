@@ -1473,6 +1473,7 @@ void ParentRow(MonoFrame& f, const ParentView& view, uint8_t row) {
         case ParentItem::SdBackup:
         case ParentItem::SdRestore:
 #endif
+        case ParentItem::HandsFree:
         default:
             ParentValueV9(f, view, item, cy, ink);
             break;
