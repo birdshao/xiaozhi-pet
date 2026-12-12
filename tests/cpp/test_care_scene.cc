@@ -212,7 +212,7 @@ void TestCareScenes() {
     planner.Completed(c, RefreshMode::Partial, true);
     assert(planner.PetPartials() == 1);
     SceneModel home{};
-    assert(planner.Plan(home) == RefreshMode::Full);  // leaving a care scene
+    assert(planner.Plan(home) == RefreshMode::Partial);  // fast 1-bit transition back home
 }
 
 }  // namespace

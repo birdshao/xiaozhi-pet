@@ -5,6 +5,14 @@
 #include <algorithm>
 
 namespace kid_app {
+namespace {
+// 1-bit monochrome interactive UI scenes that transition cleanly via fast
+// full-buffer partial refresh (~550 ms, zero black/white strobe) without
+// forcing a 4.3 s full waveform on every menu/sub-mode hop.
+bool IsInteractiveMonoScene(SceneKind kind) {
+    return kind == SceneKind::Home || kind == SceneKind::Game || kind == SceneKind::Care;
+}
+}  // namespace
 
 uint8_t RefreshPlanner::GameSubmode(const GameView& g) {
     if (g.sound == kSoundEnglish) return static_cast<uint8_t>(3 + (g.sd & 3u));
@@ -14,6 +22,14 @@ uint8_t RefreshPlanner::GameSubmode(const GameView& g) {
 }
 
 uint8_t RefreshPlanner::PartialCost(const SceneModel& a, const SceneModel& b) {
+    // Full-screen 1-bit UI scene swap (Home <-> Game <-> Care) or major Game sub-mode
+    // swap (Menu <-> Lesson <-> Result, English Shelf <-> Unit <-> Browse <-> Quiz)
+    // redraws the whole 1-bit canvas cleanly via partial refresh at weighted cost.
+    if (a.kind != b.kind) return kHeavyPartialCost;
+    if (a.kind == SceneKind::Game && b.kind == SceneKind::Game &&
+        GameSubmode(a.game) != GameSubmode(b.game)) {
+        return kHeavyPartialCost;
+    }
     // Full-card flashcard flip or shelf/unit hero change redraws a large high-contrast illustration.
     if (a.kind == SceneKind::Game && b.kind == SceneKind::Game &&
         a.game.sound == kSoundEnglish && b.game.sound == kSoundEnglish &&
@@ -27,14 +43,20 @@ uint8_t RefreshPlanner::PartialCost(const SceneModel& a, const SceneModel& b) {
 }
 
 bool RefreshPlanner::TouchesRail(const SceneModel& a, const SceneModel& b) {
-    return a.home_selection != b.home_selection ||
+    return a.kind != b.kind ||
+           (a.kind == SceneKind::Game && b.kind == SceneKind::Game &&
+            GameSubmode(a.game) != GameSubmode(b.game)) ||
+           a.home_selection != b.home_selection ||
            a.home_wish_ready != b.home_wish_ready ||
            a.game.RailDiffers(b.game) ||  // game answer cards share the rail budget
            a.care.RailDiffers(b.care);    // so do the V8 care cards
 }
 
 bool RefreshPlanner::TouchesPet(const SceneModel& a, const SceneModel& b) {
-    return a.emotion != b.emotion || a.pose != b.pose || a.book_page != b.book_page ||
+    return a.kind != b.kind ||
+           (a.kind == SceneKind::Game && b.kind == SceneKind::Game &&
+            GameSubmode(a.game) != GameSubmode(b.game)) ||
+           a.emotion != b.emotion || a.pose != b.pose || a.book_page != b.book_page ||
            a.parent != b.parent ||  // parent menu rows share the pet budget
            a.game.QuestionDiffers(b.game) ||  // so does the game question area
            a.care.TopDiffers(b.care) ||       // and the V8 care picture
@@ -52,16 +74,19 @@ bool RefreshPlanner::TouchesStatus(const SceneModel& a, const SceneModel& b) {
 }
 
 RefreshMode RefreshPlanner::Plan(const SceneModel& next) const {
-    if (!has_shown_ || next.kind != shown_.kind) return RefreshMode::Full;
-    // Book pages are content: always the clean full waveform.
+    if (!has_shown_) return RefreshMode::Full;
+    // Book pages are 4-gray content: always use the clean full waveform.
     if (next.kind == SceneKind::Reader) return RefreshMode::Full;
-    // V9 bookshelf: moving the ring is partial, the next row of covers is clean.
+    // V9 bookshelf: moving the ring is partial, the next row of 4-gray covers is clean.
     if (next.kind == SceneKind::Shelf && next.shelf.first != shown_.shelf.first)
         return RefreshMode::Full;
-    // Major Game sub-mode transitions (Menu <-> English deck <-> active Quiz/Sound)
-    // start from a ghost-free clean panel.
-    if (next.kind == SceneKind::Game && GameSubmode(shown_.game) != GameSubmode(next.game))
+    // Entering/leaving 4-gray Reader/Shelf or deliberate Sleep/Parent scenes uses a
+    // clean full refresh; 1-bit interactive UI transitions (Home <-> Game <-> Care and
+    // Game sub-modes) stay fast partial until the optical ghosting ceiling is reached.
+    if (next.kind != shown_.kind &&
+        !(IsInteractiveMonoScene(shown_.kind) && IsInteractiveMonoScene(next.kind))) {
         return RefreshMode::Full;
+    }
     if (TouchesRail(shown_, next) && rail_ >= hard_) return RefreshMode::Full;
     if (TouchesPet(shown_, next) && pet_ >= hard_) return RefreshMode::Full;
     if (TouchesStatus(shown_, next) && status_ >= status_hard_) return RefreshMode::Full;
