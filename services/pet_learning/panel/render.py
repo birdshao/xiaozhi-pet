@@ -254,6 +254,25 @@ _THINKING_DOMAINS = (
 )
 
 
+def daily_growth_plan_card(plan: dict | None) -> Safe:
+    """V22 Phase C: 3-year-old friendly 3-step Daily Growth Plan card (CSP-safe)."""
+    if not plan or not plan.get("tasks"):
+        return Safe("")
+    age_label = plan.get("age_label") or "今日成长计划"
+    total_min = int(plan.get("total_minutes", 4) or 4)
+    items = "".join(
+        f'<li>{badge(t["slot"], "ok")} <strong>{e(t["title"])}</strong>'
+        f'（约 {e(t["minutes"])} 分钟）<br>'
+        f'<span class="muted">{e(t["detail"])} | 语音直达：「{e(t["voice_cmd"])}」</span></li>'
+        for t in plan["tasks"]
+    )
+    return Safe(
+        '<div class="card"><h2>今日成长计划</h2>'
+        f'<p>{badge(age_label, "ok")} 总时长约 <strong>{e(total_min)} 分钟</strong>，轻松不累眼。</p>'
+        f'<ul>{items}</ul></div>'
+    )
+
+
 def thinking_progress_card(thinking: dict | None) -> Safe:
     """V22 Phase B: Pure inline-SVG Thinking Courses mastery card (CSP-safe)."""
     if not thinking:
@@ -868,9 +887,14 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str, *, unread_mail: in
                 f'<th>问候</th><th>读书</th><th>游戏</th></tr></thead><tbody>{rows}</tbody></table></div></div>')
     english_card = english_progress_card(view.get("english"))
     thinking_card = thinking_progress_card(view.get("thinking"))
+    plan_card = ""
+    if view.get("thinking") or view.get("english") or view.get("memory"):
+        from ..growth_plan import build_daily_growth_plan
+        plan = build_daily_growth_plan(view.get("thinking"), view.get("english"), view.get("memory"))
+        plan_card = str(daily_growth_plan_card(plan))
     return Safe(f"""{device_tabs(device_id, 'memory', unread_mail=unread_mail)}{warnings}
 <div class="card"><h2>清空记忆</h2><p class="hint">清空需要在设备上由家长确认后才会真正生效。</p>
-<p>{state_line}</p>{actions}</div>{body}{thinking_card}{english_card}{days}""")
+<p>{state_line}</p>{actions}</div>{plan_card}{body}{thinking_card}{english_card}{days}""")
 
 
 # -- notes -------------------------------------------------------------------

@@ -93,6 +93,9 @@ def _memory_lines(summary: dict[str, Any]) -> list[str]:
             lines.append(f"小朋友在思维课里已经闯过{lc}关，拿到{ts}颗思维小星星，可以自然地表扬他。")
         if thinking.get("age_band") == 0:
             lines.append("小朋友现在3岁左右，说话要格外简短温柔、多鼓励，每次只提一个小问题。")
+    plan_hint = _safe(summary.get("daily_plan_hint"))
+    if plan_hint:
+        lines.append("今日成长建议：" + plan_hint)
     return lines
 
 
