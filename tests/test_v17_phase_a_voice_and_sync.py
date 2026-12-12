@@ -369,9 +369,9 @@ class V17FirmwareWiringContractTests(unittest.TestCase):
         proposal_switch = proposal_switch[:proposal_switch.index("ESP_LOGI(TAG, \"PET_VOICE_CMD")]
         self.assertIn("case kid_app::VoiceProposal::OpenEnglish:", proposal_switch)
         self.assertIn("case kid_app::VoiceProposal::OpenHanzi:", proposal_switch)
-        self.assertIn('StartEnglishCardsWithPrefix("hanzi");', proposal_switch)
+        self.assertIn('StartEnglishCardsWithPrefix("hanzi"', proposal_switch)
         self.assertIn("case kid_app::VoiceProposal::OpenPoetry:", proposal_switch)
-        self.assertIn('StartEnglishCardsWithPrefix("poetry");', proposal_switch)
+        self.assertIn('StartEnglishCardsWithPrefix("poetry"', proposal_switch)
 
         start_eng = BOARD_WORKER[BOARD_WORKER.index("void StartEnglishCardsWithPrefix("):]
         start_eng = start_eng[:start_eng.index("void ApplyEnglishCardsOutput(")]

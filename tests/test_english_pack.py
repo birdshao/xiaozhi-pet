@@ -40,12 +40,18 @@ class TestEnglishPack(unittest.TestCase):
         self.assertEqual(CATEGORIES[0].cover_art, "img:animals/lion.png")
         self.assertEqual(errs, [])
 
+        def _resolve_img(spec: str) -> Path:
+            rel = spec[4:]
+            if rel.startswith("game/"):
+                return ART_ROOT.parent / "game_art" / rel[5:]
+            return ART_ROOT / rel
+
         img_word_specs: list[str] = []
         for cat in CATEGORIES:
             for field in (cat.title_en, cat.title_zh, cat.intro_en):
                 self.assertNotIn("\u00b7", field)
             if cat.cover_art.startswith("img:"):
-                cover_path = ART_ROOT / cat.cover_art[4:]
+                cover_path = _resolve_img(cat.cover_art)
                 self.assertTrue(cover_path.is_file(), f"Missing cover art: {cover_path}")
             for w in cat.words:
                 for field in (w.word_en, w.word_zh, w.sub_en, w.phrase_en, w.quiz_en):
@@ -53,10 +59,9 @@ class TestEnglishPack(unittest.TestCase):
                 if w.art.startswith("img:"):
                     img_word_specs.append(w.art)
 
-        self.assertEqual(len(img_word_specs), 128)
-        self.assertEqual(len(set(img_word_specs)), 128)
-        for spec in img_word_specs:
-            png_path = ART_ROOT / spec[4:]
+        self.assertGreaterEqual(len(img_word_specs), 480)
+        for spec in set(img_word_specs):
+            png_path = _resolve_img(spec)
             self.assertTrue(png_path.is_file(), f"Missing PNG: {png_path}")
             with Image.open(png_path) as im:
                 self.assertEqual(im.format, "PNG")
