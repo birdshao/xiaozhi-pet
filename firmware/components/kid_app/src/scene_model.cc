@@ -1906,7 +1906,16 @@ void PeekabooCard(MonoFrame& f, const GameView& g) {
 const char* GameParentHintZh(const GameView& g) {
     const uint16_t q = g.question_art;
     if (g.rounds == 0) {
-        if (q == static_cast<uint16_t>(MenuArt::Courses)) return "再玩一次 · 或回主页";
+        if (g.option_count > 0 && ThinkingLevelArtValid(g.options[0])) {
+            return "思维课  短按选关开始";
+        }
+        if (q == static_cast<uint16_t>(MenuArt::Courses)) {
+            if (g.option_count > 0 && g.options[0] == static_cast<uint16_t>(MenuArt::NextLevel))
+                return "闯关成功  短按进下一关";
+            if (g.option_count >= 2 && g.options[1] == static_cast<uint16_t>(MenuArt::CoursesBack))
+                return "本课通关  再练或换课";
+            return "再玩一次 · 或回主页";
+        }
         if (q == static_cast<uint16_t>(GameArt::Heart)) return "互动游乐园  短按选卡开始";
         return nullptr;
     }
@@ -1940,7 +1949,9 @@ const char* GameParentHintZh(const GameView& g) {
         return "仔细听是哪种声音";
     }
     if (PlayAddSubArtValid(q)) {
-        return (q & 0x20u) != 0 ? "算一算还剩几个" : "算一算合起来是几";
+        bool sub = false;
+        PlayAddSubDecode(q, nullptr, &sub, nullptr, nullptr);
+        return sub ? "算一算还剩几个" : "算一算合起来是几";
     }
     if (q == static_cast<uint16_t>(PlayArt::CompareMore)) return "数一数哪边更多";
     if (q == static_cast<uint16_t>(PlayArt::CompareLess)) return "数一数哪边更少";
@@ -1987,7 +1998,11 @@ const char* GameParentHintZh(const GameView& g) {
     if (q == static_cast<uint16_t>(PlayArt::EatNo)) return "找一找哪个不能吃";
     if ((q >= static_cast<uint16_t>(GameArt::Dots1) && q <= static_cast<uint16_t>(GameArt::Dots5)) ||
         (q >= static_cast<uint16_t>(GameArt::Blocks1) && q <= static_cast<uint16_t>(GameArt::Blocks5)) ||
-        q == static_cast<uint16_t>(PlayArt::Dots6)) {
+        q == static_cast<uint16_t>(PlayArt::Dots6) || q == static_cast<uint16_t>(PlayArt::Dots7) ||
+        q == static_cast<uint16_t>(PlayArt::Dots8) || q == static_cast<uint16_t>(PlayArt::Dots9) ||
+        q == static_cast<uint16_t>(PlayArt::Dots10) || q == static_cast<uint16_t>(PlayArt::Blocks6) ||
+        q == static_cast<uint16_t>(PlayArt::Blocks7) || q == static_cast<uint16_t>(PlayArt::Blocks8) ||
+        q == static_cast<uint16_t>(PlayArt::Blocks9) || q == static_cast<uint16_t>(PlayArt::Blocks10)) {
         return "数一数一共有几个";
     }
     return "观察大图选配对卡";
@@ -2050,15 +2065,45 @@ void GameScene(MonoFrame& f, const GameView& g) {
     }
     // Progress grouped beside the question card at x = 676, leaving clean paper
     // before the (754, 86) operation hint badge.
-    for (int i = 0; i < g.rounds && i < 5; ++i) {
-        const int x = 676, y = 64 + i * 44;
-        if (i + 1 < g.round) {
-            Disk(f, x, y, 12);
-        } else if (i + 1 == g.round) {
-            Ring(f, x, y, 14, 14, 4);
-            Disk(f, x, y, 5);
-        } else {
-            Ring(f, x, y, 9, 9, 3);
+    if (g.rounds > 0 && g.rounds <= 5) {
+        for (int i = 0; i < g.rounds; ++i) {
+            const int x = 676, y = 64 + i * 44;
+            if (i + 1 < g.round) {
+                Disk(f, x, y, 12);
+            } else if (i + 1 == g.round) {
+                Ring(f, x, y, 14, 14, 4);
+                Disk(f, x, y, 5);
+            } else {
+                Ring(f, x, y, 9, 9, 3);
+            }
+        }
+    } else if (g.rounds > 5) {
+        // V21 6..12 round compact progress column: crisp "r/N" counter on top + compact dots below.
+        char prog[8]{};
+        int pi = 0;
+        const int r_cur = std::min<int>(g.round, g.rounds);
+        if (r_cur >= 10) prog[pi++] = static_cast<char>('0' + (r_cur / 10));
+        prog[pi++] = static_cast<char>('0' + (r_cur % 10));
+        prog[pi++] = '/';
+        if (g.rounds >= 10) prog[pi++] = static_cast<char>('0' + (g.rounds / 10));
+        prog[pi++] = static_cast<char>('0' + (g.rounds % 10));
+        prog[pi] = '\0';
+        DrawEngSmallCentered(f, 676, 36, prog, true, 0);
+        const int count = std::min<int>(g.rounds, 12);
+        const int y_top = 74;
+        const int y_bot = 266;
+        const int step = count > 1 ? (y_bot - y_top) / (count - 1) : 24;
+        for (int i = 0; i < count; ++i) {
+            const int x = 676;
+            const int y = y_top + i * step;
+            if (i + 1 < g.round) {
+                Disk(f, x, y, 7);
+            } else if (i + 1 == g.round) {
+                Ring(f, x, y, 9, 9, 3);
+                Disk(f, x, y, 3);
+            } else {
+                Ring(f, x, y, 6, 6, 2);
+            }
         }
     }
     // V8 games: their own boards, or the answer cards once the shake game asks.

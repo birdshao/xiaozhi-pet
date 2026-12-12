@@ -46,16 +46,59 @@ void DrawAddSubPlate(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int rx = CardWideRx(r);
     auto px_p = [rx](int pct) { return rx * pct / 100; };
     auto py_p = [r](int pct) { return r * pct / 100; };
-    const int item = (art >> 6) & 3;
-    const bool sub = (art & 0x20) != 0;
-    const int delta = (art >> 3) & 3;
-    const int base = art & 7;
+    uint8_t base_u = 1, delta_u = 1, item_u = 0;
+    bool sub = false;
+    PlayAddSubDecode(art, &base_u, &sub, &delta_u, &item_u);
+    const int item = item_u;
+    const int delta = delta_u;
+    const int base = base_u;
 
     if (!sub) {
+        const int cy_b = (r <= 68) ? cy + 4 : cy;
+        if (base > 5 || delta > 2) {
+            // V21 10-within addition: crisp 2-row left bowl + clear white-gap '+' + right tray.
+            const int bx = cx - px_p(48), by = cy_b + py_p(58);
+            Arc(f, bx, by, px_p(44), py_p(15), 10, 170, w);
+            Stroke(f, bx - px_p(42), by, bx + px_p(42), by, w);
+            const int row0 = (base + 1) / 2;
+            const int row1 = base - row0;
+            const int l_step = row0 <= 3 ? px_p(24) : row0 == 4 ? px_p(20) : px_p(17);
+            const int ir = row0 <= 3 ? std::min(px_p(11), py_p(15)) : std::min(px_p(9), py_p(13));
+            for (int i = 0; i < row0; ++i) {
+                const int x = bx + (2 * i - (row0 - 1)) * l_step / 2;
+                BrainTinyItem(f, item, x, cy_b - py_p(28), ir);
+            }
+            for (int i = 0; i < row1; ++i) {
+                const int x = bx + (2 * i - (row1 - 1)) * l_step / 2;
+                BrainTinyItem(f, item, x, cy_b + py_p(22), ir);
+            }
+            // Bold '+' strictly inside the white air-gap between left bowl and right tray.
+            const int sx = cx + px_p(12), sy = cy_b + py_p(2);
+            const int arm = std::max(8, std::min(px_p(11), py_p(15)));
+            Stroke(f, sx - arm - 2, sy, sx + arm + 2, sy, w + 5, false);
+            Stroke(f, sx, sy - arm - 2, sx, sy + arm + 2, w + 5, false);
+            Stroke(f, sx - arm, sy, sx + arm, sy, w + 1);
+            Stroke(f, sx, sy - arm, sx, sy + arm, w + 1);
+            // Right incoming group (1..7 items in 1 or 2 neat rows, clear of '+' on left).
+            const int ix = cx + px_p(60);
+            const int d0 = (delta + 1) / 2;
+            const int d1 = delta - d0;
+            const int r_step = d0 <= 2 ? px_p(24) : d0 == 3 ? px_p(20) : px_p(16);
+            const int r_in = d0 <= 3 ? std::min(px_p(10), py_p(14)) : std::min(px_p(9), py_p(12));
+            for (int k = 0; k < d0; ++k) {
+                const int x = ix + (2 * k - (d0 - 1)) * r_step / 2;
+                BrainTinyItem(f, item, x, d1 ? (cy_b - py_p(28)) : (cy_b + py_p(2)), r_in);
+            }
+            for (int k = 0; k < d1; ++k) {
+                const int x = ix + (2 * k - (d1 - 1)) * r_step / 2;
+                BrainTinyItem(f, item, x, cy_b + py_p(22), r_in);
+            }
+            Stroke(f, ix - px_p(30), by, ix + px_p(30), by, w);
+            return;
+        }
         // Landscape-aware wide bowl + bold white-haloed '+' + oversized incoming items.
         // On titled menu cards (r <= 68), nudge slightly lower so right-side items stay
         // 100% below the top-right 1..3 star badges.
-        const int cy_b = (r <= 68) ? cy + 4 : cy;
         const int bx = cx - px_p(44), by = cy_b + py_p(52);
         Arc(f, bx, by, px_p(49), py_p(18), 10, 170, w + 1);
         Stroke(f, bx - px_p(47), by, bx + px_p(47), by, w + 1);
@@ -99,15 +142,34 @@ void DrawAddSubPlate(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         return;
     }
 
-    // Subtraction: wide full-span plate holding oversized items; rightmost `delta` crossed out.
-    Stroke(f, cx - px_p(26), cy - py_p(64), cx + px_p(26), cy - py_p(64), w + 2);
-    Arc(f, cx, cy + py_p(54), px_p(88), py_p(20), 10, 170, w + 1);
-    Stroke(f, cx - px_p(84), cy + py_p(54), cx + px_p(84), cy + py_p(54), w + 1);
+    // Subtraction: wide full-span plate holding items; rightmost `delta` crossed out.
+    Stroke(f, cx - px_p(26), cy - py_p(70), cx + px_p(26), cy - py_p(70), w + 2);
+    Arc(f, cx, cy + py_p(60), px_p(88), py_p(18), 10, 170, w + 1);
+    Stroke(f, cx - px_p(84), cy + py_p(60), cx + px_p(84), cy + py_p(60), w + 1);
+    const int remain = base - delta;
+    if (base > 5) {
+        // V21 6..10 subtraction: clean ten-frame two rows (5 on top, remainder on bottom).
+        const int ir = std::min(px_p(13), py_p(17));
+        const int step = px_p(34);
+        for (int i = 0; i < base; ++i) {
+            const int row = i / 5;
+            const int col = i % 5;
+            const int cols_in_row = row == 0 ? 5 : (base - 5);
+            const int x = cx + (2 * col - (cols_in_row - 1)) * step / 2;
+            const int y = row == 0 ? (cy - py_p(28)) : (cy + py_p(24));
+            if (i < remain) {
+                BrainTinyItem(f, item, x, y, ir);
+            } else {
+                Ring(f, x, y, ir, ir, std::max(3, w - 1));
+                Cross(f, x, y, ir + py_p(3), std::max(3, w - 1), true);
+            }
+        }
+        return;
+    }
     const int ir = base <= 3 ? std::min(px_p(21), py_p(27))
                    : base == 4 ? std::min(px_p(18), py_p(24))
                                : std::min(px_p(15), py_p(20));
     const int step = base <= 3 ? px_p(54) : base == 4 ? px_p(44) : px_p(36);
-    const int remain = base - delta;
     for (int i = 0; i < base; ++i) {
         const int x = cx + (2 * i - (base - 1)) * step / 2;
         const int y = cy + py_p(10);
@@ -125,20 +187,23 @@ void DrawCountBasket(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
     const int rx = CardWideRx(r);
     auto px_p = [rx](int pct) { return rx * pct / 100; };
     auto py_p = [r](int pct) { return r * pct / 100; };
-    const int item = (art >> 3) & 3;
-    const int count = art & 7;
+    uint8_t count_u = 1, item_u = 0;
+    PlayBasketDecode(art, &count_u, &item_u);
+    const int item = item_u;
+    const int count = count_u;
 
     // Wide rounded basket + arched handle filling the landscape card boldly.
     Arc(f, cx, cy - py_p(42), px_p(46), py_p(30), 195, 345, w + 1);
     RoundRectRing(f, cx - px_p(84), cy - py_p(42), 2 * px_p(84), py_p(122), py_p(20), w + 1);
 
-    const int ir = count <= 3 ? std::min(px_p(22), py_p(25)) : std::min(px_p(19), py_p(21));
     if (count <= 3) {
+        const int ir = std::min(px_p(22), py_p(25));
         for (int i = 0; i < count; ++i) {
             const int x = cx + (2 * i - (count - 1)) * px_p(27);
             BrainTinyItem(f, item, x, cy + py_p(18), ir);
         }
-    } else {
+    } else if (count <= 6) {
+        const int ir = std::min(px_p(19), py_p(21));
         const int row0 = (count + 1) / 2;
         const int row1 = count - row0;
         for (int i = 0; i < row0; ++i) {
@@ -148,6 +213,19 @@ void DrawCountBasket(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         for (int i = 0; i < row1; ++i) {
             const int x = cx + (2 * i - (row1 - 1)) * px_p(26);
             BrainTinyItem(f, item, x, cy + py_p(40), ir);
+        }
+    } else {
+        // V21 7..10 basket: clean ten-frame two rows (5 on top + remainder on bottom).
+        const int ir = std::min(px_p(13), py_p(16));
+        const int row0 = 5;
+        const int row1 = count - 5;
+        for (int i = 0; i < row0; ++i) {
+            const int x = cx + (2 * i - (row0 - 1)) * px_p(16);
+            BrainTinyItem(f, item, x, cy - py_p(6), ir);
+        }
+        for (int i = 0; i < row1; ++i) {
+            const int x = cx + (2 * i - (row1 - 1)) * px_p(16);
+            BrainTinyItem(f, item, x, cy + py_p(42), ir);
         }
     }
 }
@@ -324,13 +402,116 @@ void DrawHalfMatchIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             FillTriangle(f, cut + s * px_p(16), cy + p(74), cut + s * px_p(40), cy + p(62),
                          cut + s * px_p(40), cy + p(86));
             break;
-        default:  // 9: Cat badge half
+        case 9:  // Cat badge half
             FillTriangle(f, cut + s * px_p(12), cy - p(46), cut + s * px_p(54), cy - p(84),
                          cut + s * px_p(62), cy - p(26));
             Arc(f, cut, cy + p(6), px_p(64), p(62), s > 0 ? -90 : 90, s > 0 ? 90 : 270, w + 2);
             Disk(f, cut + s * px_p(30), cy - p(4), p(11));
             Stroke(f, cut + s * px_p(44), cy + p(14), cut + s * px_p(78), cy + p(6), w);
             Stroke(f, cut + s * px_p(44), cy + p(30), cut + s * px_p(78), cy + p(38), w);
+            break;
+        case 10:  // Crown half
+            if (s > 0) FillRect(f, cut, cy + p(20), px_p(72), p(44));
+            else FillRect(f, cut - px_p(72), cy + p(20), px_p(72), p(44));
+            FillTriangle(f, cut, cy + p(22), cut, cy - p(66), cut + s * px_p(34), cy + p(22));
+            FillTriangle(f, cut + s * px_p(22), cy + p(22), cut + s * px_p(68), cy - p(46),
+                         cut + s * px_p(72), cy + p(22));
+            Disk(f, cut + s * px_p(68), cy - p(54), p(11));
+            Disk(f, cut + s * px_p(30), cy + p(42), p(9), false);
+            break;
+        case 11:  // Rocket half
+            FillTriangle(f, cut, cy - p(86), cut + s * px_p(38), cy - p(34), cut, cy - p(34));
+            if (s > 0) FillRect(f, cut, cy - p(34), px_p(38), p(90));
+            else FillRect(f, cut - px_p(38), cy - p(34), px_p(38), p(90));
+            FillTriangle(f, cut + s * px_p(38), cy + p(12), cut + s * px_p(76), cy + p(62),
+                         cut + s * px_p(38), cy + p(56));
+            Disk(f, cut + s * px_p(14), cy - p(6), p(12), false);
+            FillTriangle(f, cut, cy + p(56), cut + s * px_p(22), cy + p(86), cut, cy + p(86));
+            break;
+        case 12:  // Mushroom half
+            for (int dy = -p(68); dy <= 0; ++dy) {
+                const int hw = HalfWidth(dy, px_p(78), p(68));
+                if (hw < 0) continue;
+                if (s > 0) Span(f, cut, cut + hw, cy - p(6) + dy, true);
+                else Span(f, cut - hw, cut, cy - p(6) + dy, true);
+            }
+            Disk(f, cut + s * px_p(34), cy - p(34), p(13), false);
+            Disk(f, cut + s * px_p(58), cy - p(16), p(9), false);
+            if (s > 0) FillRect(f, cut, cy - p(6), px_p(32), p(78));
+            else FillRect(f, cut - px_p(32), cy - p(6), px_p(32), p(78));
+            break;
+        case 13:  // Glasses half
+            Ring(f, cut + s * px_p(44), cy + p(6), px_p(34), p(36), w + 2);
+            Stroke(f, cut, cy - p(4), cut + s * px_p(14), cy - p(4), w + 2);
+            Stroke(f, cut + s * px_p(76), cy - p(10), cut + s * px_p(76), cy - p(54), w + 1);
+            break;
+        case 14:  // Trophy half
+            if (s > 0) FillRect(f, cut, cy - p(68), px_p(44), p(68));
+            else FillRect(f, cut - px_p(44), cy - p(68), px_p(44), p(68));
+            Arc(f, cut + s * px_p(46), cy - p(36), px_p(26), p(28), s > 0 ? -90 : 90,
+                s > 0 ? 90 : 270, w + 1);
+            if (s > 0) FillRect(f, cut, cy, px_p(16), p(48));
+            else FillRect(f, cut - px_p(16), cy, px_p(16), p(48));
+            if (s > 0) FillRect(f, cut, cy + p(46), px_p(52), p(24));
+            else FillRect(f, cut - px_p(52), cy + p(46), px_p(52), p(24));
+            break;
+        case 15:  // Ladybug half
+            for (int dy = -p(46); dy <= p(66); ++dy) {
+                const int hw = HalfWidth(dy - p(10), px_p(66), p(60));
+                if (hw < 0) continue;
+                if (s > 0) Span(f, cut, cut + hw, cy + dy, true);
+                else Span(f, cut - hw, cut, cy + dy, true);
+            }
+            Disk(f, cut + s * px_p(26), cy - p(8), p(12), false);
+            Disk(f, cut + s * px_p(44), cy + p(28), p(12), false);
+            Disk(f, cut + s * px_p(20), cy + p(50), p(9), false);
+            Stroke(f, cut + s * px_p(14), cy - p(50), cut + s * px_p(34), cy - p(78), w);
+            break;
+        case 16:  // Sailboat half
+            FillTriangle(f, cut, cy - p(80), cut + s * px_p(68), cy + p(16), cut, cy + p(16));
+            if (s > 0) {
+                FillRect(f, cut, cy + p(26), px_p(76), p(24));
+                FillTriangle(f, cut, cy + p(50), cut + s * px_p(76), cy + p(50),
+                             cut + s * px_p(54), cy + p(74));
+                FillRect(f, cut, cy + p(50), px_p(54), p(24));
+            } else {
+                FillRect(f, cut - px_p(76), cy + p(26), px_p(76), p(24));
+                FillTriangle(f, cut, cy + p(50), cut - px_p(76), cy + p(50),
+                             cut - px_p(54), cy + p(74));
+                FillRect(f, cut - px_p(54), cy + p(50), px_p(54), p(24));
+            }
+            break;
+        case 17:  // Umbrella half
+            for (int dy = -p(62); dy <= 0; ++dy) {
+                const int hw = HalfWidth(dy, px_p(80), p(62));
+                if (hw < 0) continue;
+                if (s > 0) Span(f, cut, cut + hw, cy - p(4) + dy, true);
+                else Span(f, cut - hw, cut, cy - p(4) + dy, true);
+            }
+            Stroke(f, cut, cy - p(76), cut, cy + p(68), w + 1);
+            Arc(f, cut + s * px_p(18), cy + p(66), px_p(18), p(16), 0, 180, w + 1);
+            break;
+        case 18:  // Snowman half
+            for (int dy = -p(30); dy <= p(30); ++dy) {
+                const int hw = HalfWidth(dy, px_p(36), p(30));
+                if (hw < 0) continue;
+                if (s > 0) Span(f, cut, cut + hw, cy - p(44) + dy, true);
+                else Span(f, cut - hw, cut, cy - p(44) + dy, true);
+            }
+            for (int dy = -p(46); dy <= p(46); ++dy) {
+                const int hw = HalfWidth(dy, px_p(56), p(46));
+                if (hw < 0) continue;
+                if (s > 0) Span(f, cut, cut + hw, cy + p(30) + dy, true);
+                else Span(f, cut - hw, cut, cy + p(30) + dy, true);
+            }
+            Disk(f, cut + s * px_p(16), cy - p(48), p(7), false);
+            Stroke(f, cut + s * px_p(46), cy + p(8), cut + s * px_p(78), cy - p(16), w);
+            break;
+        default:  // 19: Leaf half
+            FillTriangle(f, cut, cy - p(82), cut + s * px_p(74), cy - p(6), cut, cy + p(54));
+            Stroke(f, cut, cy + p(46), cut, cy + p(84), w + 2);
+            Stroke(f, cut, cy - p(24), cut + s * px_p(36), cy - p(40), std::max(3, w - 1), false);
+            Stroke(f, cut, cy + p(10), cut + s * px_p(42), cy - p(6), std::max(3, w - 1), false);
             break;
     }
 
@@ -393,7 +574,7 @@ void DrawSeqStripIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         return;
     }
 
-    const uint8_t story = static_cast<uint8_t>((art >> 2) & 0x0F);
+    const uint8_t story = static_cast<uint8_t>((art >> 2) & 0x1F);
     const uint8_t hidden = static_cast<uint8_t>(art & 3);
     const int box_t = std::max(4, py_p(5));
     const int step_r = std::min(px_p(33), py_p(39));

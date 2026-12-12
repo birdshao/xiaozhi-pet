@@ -4,6 +4,50 @@
 // fill ~84-92% of the (cx, cy, r) square with bold strokes (w >= 4..6 px).
 
 void GameArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // scene_model.cc
+void DrawThinkingLevelIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r);  // menu_draw.inc
+
+// Ten-frame crisp dots for 7..10 (top row 5 + bottom row 2..5) so 3-6yo subitize 5+N instantly.
+void TenFrameDots(MonoFrame& f, int n, int cx, int cy, int r) {
+    const int rx = CardWideRx(r);
+    const int dot = std::max(5, std::min(rx * 13 / 100, r * 17 / 100));
+    const int step_x = rx * 36 / 100;
+    const int row0 = 5;
+    const int row1 = std::max(1, n - 5);
+    for (int i = 0; i < row0; ++i) {
+        const int x = cx + (2 * i - (row0 - 1)) * step_x / 2;
+        const int y = cy - r * 30 / 100;
+        Disk(f, x, y, dot);
+        if (dot >= 9) Disk(f, x - dot / 3, y - dot / 3, std::max(2, dot / 5), false);
+    }
+    for (int i = 0; i < row1; ++i) {
+        const int x = cx + (2 * i - (row1 - 1)) * step_x / 2;
+        const int y = cy + r * 32 / 100;
+        Disk(f, x, y, dot);
+        if (dot >= 9) Disk(f, x - dot / 3, y - dot / 3, std::max(2, dot / 5), false);
+    }
+}
+
+// Ten-frame crisp outlined toy blocks for 6..10 (top row 5 + bottom row 1..5).
+void TenFrameBlocks(MonoFrame& f, int n, int cx, int cy, int r) {
+    const int rx = CardWideRx(r);
+    const int bw = std::max(12, std::min(rx * 26 / 100, r * 36 / 100));
+    const int step_x = rx * 36 / 100;
+    const int b = std::max(3, bw / 6);
+    const int row0 = 5;
+    const int row1 = std::max(1, n - 5);
+    auto draw_one = [&](int x, int y) {
+        FillRoundRect(f, x - bw / 2, y - bw / 2, bw, bw, std::max(3, bw / 5), true);
+        if (bw - 2 * b >= 6) {
+            FillRoundRect(f, x - bw / 2 + b, y - bw / 2 + b, bw - 2 * b, bw - 2 * b,
+                          std::max(2, bw / 7), false);
+            Disk(f, x, y, std::max(2, bw / 8), true);
+        }
+    };
+    for (int i = 0; i < row0; ++i)
+        draw_one(cx + (2 * i - (row0 - 1)) * step_x / 2, cy - r * 30 / 100);
+    for (int i = 0; i < row1; ++i)
+        draw_one(cx + (2 * i - (row1 - 1)) * step_x / 2, cy + r * 32 / 100);
+}
 
 // Grey "shadow" of whatever the callback just drew in the square: every
 // second black pixel is cleared (checkerboard).
@@ -169,6 +213,10 @@ void SideObjectIcon(MonoFrame& f, int shape, int cx, int cy, int r) {
 }
 
 void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
+    if (ThinkingLevelArtValid(art)) {
+        DrawThinkingLevelIcon(f, art, cx, cy, r);
+        return;
+    }
     if (BrainArtV10Icon(f, art, cx, cy, r)) return;
     const int w = std::max(4, r / 9);
     auto p = [r](int percent) { return r * percent / 100; };
@@ -179,7 +227,8 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         int seq[6], n = 0;
         if (type == 0) { seq[n++] = a; seq[n++] = b; seq[n++] = a; seq[n++] = b; }
         else if (type == 1) { seq[n++] = a; seq[n++] = a; seq[n++] = b; seq[n++] = a; seq[n++] = a; }
-        else { seq[n++] = a; seq[n++] = b; seq[n++] = c; seq[n++] = a; seq[n++] = b; }
+        else if (type == 2) { seq[n++] = a; seq[n++] = b; seq[n++] = c; seq[n++] = a; seq[n++] = b; }
+        else { seq[n++] = a; seq[n++] = b; seq[n++] = b; seq[n++] = a; seq[n++] = b; }  // ABBAB? -> B
         const int total = n + 1;
         const int step = total <= 5 ? px_p(38) : px_p(31);
         const int sr = total <= 5 ? std::min(px_p(18), p(29)) : std::min(px_p(15), p(25));
@@ -413,6 +462,33 @@ void PlayArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
         case PlayArt::Dots6:
             DiceDots(f, 6, cx, cy, r);
             break;
+        case PlayArt::Dots7:
+            TenFrameDots(f, 7, cx, cy, r);
+            break;
+        case PlayArt::Dots8:
+            TenFrameDots(f, 8, cx, cy, r);
+            break;
+        case PlayArt::Dots9:
+            TenFrameDots(f, 9, cx, cy, r);
+            break;
+        case PlayArt::Dots10:
+            TenFrameDots(f, 10, cx, cy, r);
+            break;
+        case PlayArt::Blocks6:
+            TenFrameBlocks(f, 6, cx, cy, r);
+            break;
+        case PlayArt::Blocks7:
+            TenFrameBlocks(f, 7, cx, cy, r);
+            break;
+        case PlayArt::Blocks8:
+            TenFrameBlocks(f, 8, cx, cy, r);
+            break;
+        case PlayArt::Blocks9:
+            TenFrameBlocks(f, 9, cx, cy, r);
+            break;
+        case PlayArt::Blocks10:
+            TenFrameBlocks(f, 10, cx, cy, r);
+            break;
         case PlayArt::ShakeMe:
             RoundRectRing(f, cx - p(40), cy - p(74), 2 * p(40), 2 * p(74), p(16), w + 1);
             Disk(f, cx, cy + p(54), p(8));
@@ -460,7 +536,8 @@ constexpr int kPlayRailTop = 300;  // a few px under SceneComposer::kGameRailTop
 // Memory flip: cards face down (solid with a dot), face up (the picture),
 // matched (the picture with a ring); the dial cursor is a thick frame.
 void MemoryBoard(MonoFrame& f, const GameView& g) {
-    const int cw = g.cols == 2 ? 204 : 172, ch = 76, gx = 24, gy = 12;
+    const int cw = g.cols == 2 ? 204 : g.cols == 3 ? 172 : 148, ch = 76;
+    const int gx = g.cols >= 4 ? 18 : 24, gy = 12;
     const int total_w = g.cols * cw + (g.cols - 1) * gx;
     const int x0 = 400 - total_w / 2, y0 = kPlayRailTop + 6;
     for (int i = 0; i < g.cols * g.rows; ++i) {

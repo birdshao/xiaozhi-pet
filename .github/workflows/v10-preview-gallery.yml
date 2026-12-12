@@ -58,6 +58,7 @@ jobs:
             "$SRC/activity_recommend.cc" \
             "$SRC/play_content.cc" \
             "$SRC/play_game.cc" \
+            "$SRC/thinking_course.cc" \
             "$SRC/motion_game.cc" \
             "$SRC/mic_envelope.cc" \
             "$SRC/mic_game.cc" \

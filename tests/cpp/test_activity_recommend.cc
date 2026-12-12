@@ -260,7 +260,8 @@ void TestV9AgeHelpers() {
                                  brain3.size());
     assert(bn == ActivityCountIn(ActivityCategory::Brain));
     assert(!ActivitySuitsAge(brain3[bn - 1], ChildAgeBand::Age3));
-    assert(brain3[bn - 1] == GameChoice::AddSub);
+    assert(!ActivitySuitsAge(GameChoice::AddSub, ChildAgeBand::Age3) &&
+           !ActivitySuitsAge(GameChoice::Clock, ChildAgeBand::Age3));
 }
 
 }  // namespace

@@ -86,8 +86,8 @@ bool SameAbove(const MonoFrame& a, const MonoFrame& b, int y_end) {
 }
 
 bool AllowedBrainArtId(uint16_t id) {
-    // Must NEVER touch 514..549 (reserved for rhythm-sound).
-    if (id >= 514 && id <= 549) return false;
+    // V21: OddOneOut & Classify reuse V19 SoundGuess instrument/home icons (528..541);
+    // never define new Brain-only simple enum ids inside 514..549.
     return id == 0 || GameArtIsQuestion(id) || PlayArtValid(id);
 }
 
@@ -227,30 +227,36 @@ void TestNewGameBankSemantics() {
         assert(distinct.size() == n);  // 100% unique rounds, zero duplicates
     }
 
-    // 3.1 AddSub: exact arithmetic check on every round.
+    // 3.1 AddSub: exact arithmetic check on every round (1..10 in V21).
     {
         size_t n = 0;
         const GameRound* bank = PlayBank(PlayGame::AddSub, &n);
+        assert(n == 48);
         for (size_t i = 0; i < n; ++i) {
             const uint16_t q = bank[i].question_art;
             assert(PlayAddSubArtValid(q));
-            const bool sub = (q & 0x20) != 0;
-            const int delta = (q >> 3) & 3;
-            const int base = q & 7;
-            const int ans = sub ? (base - delta) : (base + delta);
-            assert(ans >= 1 && ans <= 6);
-            const uint16_t expect_art =
-                ans == 6 ? static_cast<uint16_t>(PlayArt::Dots6)
-                         : static_cast<uint16_t>(static_cast<int>(GameArt::Dots1) + ans - 1);
+            uint8_t base = 0, delta = 0, item = 0;
+            bool sub = false;
+            PlayAddSubDecode(q, &base, &sub, &delta, &item);
+            const int ans = sub ? (static_cast<int>(base) - delta) : (static_cast<int>(base) + delta);
+            assert(ans >= 1 && ans <= 10);
+            uint16_t expect_art = 0;
+            if (ans <= 5) expect_art = static_cast<uint16_t>(static_cast<int>(GameArt::Dots1) + ans - 1);
+            else if (ans == 6) expect_art = static_cast<uint16_t>(PlayArt::Dots6);
+            else if (ans == 7) expect_art = static_cast<uint16_t>(PlayArt::Dots7);
+            else if (ans == 8) expect_art = static_cast<uint16_t>(PlayArt::Dots8);
+            else if (ans == 9) expect_art = static_cast<uint16_t>(PlayArt::Dots9);
+            else expect_art = static_cast<uint16_t>(PlayArt::Dots10);
             assert(bank[i].option_art[bank[i].correct] == expect_art);
         }
     }
 
-    // 3.2 CountCompare: strictly largest (CompareMore) or strictly smallest (CompareLess).
+    // 3.2 CountCompare: strictly largest (CompareMore) or strictly smallest (CompareLess), 1..10.
     {
         size_t n = 0;
         const GameRound* bank = PlayBank(PlayGame::CountCompare, &n);
-        bool saw_more = false, saw_less = false;
+        assert(n == 48);
+        bool saw_more = false, saw_less = false, saw_over_6 = false;
         for (size_t i = 0; i < n; ++i) {
             const GameRound& r = bank[i];
             const bool more = r.question_art == static_cast<uint16_t>(PlayArt::CompareMore);
@@ -258,16 +264,20 @@ void TestNewGameBankSemantics() {
             assert(more || less);
             saw_more |= more;
             saw_less |= less;
-            const int right_cnt = r.option_art[r.correct] & 7;
+            uint8_t right_cnt = 0;
+            PlayBasketDecode(r.option_art[r.correct], &right_cnt, nullptr);
+            if (right_cnt > 6) saw_over_6 = true;
             for (uint8_t k = 0; k < r.option_count; ++k) {
                 assert(PlayBasketArtValid(r.option_art[k]));
                 if (k == r.correct) continue;
-                const int cnt = r.option_art[k] & 7;
+                uint8_t cnt = 0;
+                PlayBasketDecode(r.option_art[k], &cnt, nullptr);
+                if (cnt > 6) saw_over_6 = true;
                 if (more) assert(right_cnt > cnt);
                 else assert(right_cnt < cnt);
             }
         }
-        assert(saw_more && saw_less);
+        assert(saw_more && saw_less && saw_over_6);
     }
 
     // 3.3 OddOneOut: two items share a category, the correct one belongs to another category.
@@ -316,7 +326,7 @@ void TestNewGameBankSemantics() {
         for (size_t i = 0; i < n; ++i) {
             const GameRound& r = bank[i];
             assert(PlaySeqStripArtValid(r.question_art));
-            const uint8_t story = static_cast<uint8_t>((r.question_art >> 2) & 0x0F);
+            const uint8_t story = static_cast<uint8_t>((r.question_art >> 2) & 0x1F);
             const uint8_t hidden = static_cast<uint8_t>(r.question_art & 3);
             hidden_seen.insert(hidden);
             assert(r.option_art[r.correct] == PlaySeqStepArt(story, hidden));

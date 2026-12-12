@@ -52,6 +52,9 @@ public:
     static_assert(kMaxCells >= 30, "6x5 promoted maze needs at least 30 cells");
 
     bool Start(PlayGame game, uint32_t seed, uint32_t now_ms, GameOutput* out, uint8_t stars = 0);
+    // V21 Thinking Course multi-board memory lesson (level 0..3 -> progressively larger/multi-board).
+    bool StartMemoryLevel(PlayGame game, uint8_t level, uint32_t seed, uint32_t now_ms,
+                          GameOutput* out);
     GameOutput Input(GameInput input, uint32_t now_ms);
     // GentleShake / HardShake (dice, tree), FaceDown / FaceUp (day and night),
     // TiltLeft / TiltRight / TiltUp / TiltDown / Level (maze).
@@ -111,6 +114,8 @@ private:
     // Memory flip
     uint8_t stars_ = 0;
     uint8_t cols_ = 0, rows_ = 0;
+    uint8_t memory_pairs_ = 0;
+    uint8_t memory_boards_left_ = 0;
     std::array<uint8_t, kMaxCells> cells_{};  // memory: face | 0x80 up | 0x40 matched; maze: walls
     uint8_t cursor_ = 0;
     int8_t first_ = -1, second_ = -1;

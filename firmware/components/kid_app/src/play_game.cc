@@ -49,9 +49,43 @@ bool PlaySession::Start(PlayGame game, uint32_t seed, uint32_t now_ms, GameOutpu
                      : game == PlayGame::Memory6 ? 3
                      : game == PlayGame::Maze    ? kMazeRounds
                                                  : kDefaultRounds;
+    memory_pairs_ = result_.rounds;
+    memory_boards_left_ = 0;
     BeginRound(now_ms, out);
     // V9 1E: the game opens with its spoken rule (also instead of the first
     // cue of day / night); the later rounds keep their tones.
+    if (const uint16_t rule = GameRuleClip(info->id)) out->clip = rule;
+    return true;
+}
+
+bool PlaySession::StartMemoryLevel(PlayGame game, uint8_t level, uint32_t seed, uint32_t now_ms,
+                                   GameOutput* out) {
+    if (!out || (game != PlayGame::Memory4 && game != PlayGame::Memory6)) return false;
+    const PlayGameInfo* info = FindPlayGame(game);
+    if (!info) return false;
+    *out = {};
+    game_ = game;
+    stars_ = level > 3 ? 3 : level;
+    rng_ = seed ? seed : 0x9E3779B9u;
+    result_ = {};
+    result_.game_id = info->id;
+    uint8_t pairs = 2;
+    uint8_t boards = 2;
+    if (game == PlayGame::Memory4) {
+        // L0: 2x2 x 2 boards (4 pairs); L1: 2x2 x 3 boards (6 pairs);
+        // L2: 3x2 x 2 boards (6 pairs); L3: 3x2 x 3 boards (9 pairs).
+        pairs = level >= 2 ? 3 : 2;
+        boards = (level % 2 == 0) ? 2 : 3;
+    } else {
+        // Memory6: L0: 3x2 x 2 boards (6 pairs); L1: 3x2 x 3 boards (9 pairs);
+        // L2: 4x2 x 2 boards (8 pairs); L3: 4x2 x 3 boards (12 pairs).
+        pairs = level >= 2 ? 4 : 3;
+        boards = (level % 2 == 0) ? 2 : 3;
+    }
+    memory_pairs_ = pairs;
+    memory_boards_left_ = static_cast<uint8_t>(boards - 1);
+    result_.rounds = static_cast<uint8_t>(pairs * boards);
+    BeginRound(now_ms, out);
     if (const uint16_t rule = GameRuleClip(info->id)) out->clip = rule;
     return true;
 }
@@ -65,8 +99,8 @@ void PlaySession::BeginRound(uint32_t now_ms, GameOutput* out) {
     switch (game_) {
         case PlayGame::Memory4:
         case PlayGame::Memory6: {
-            const uint8_t pairs = result_.rounds;
-            cols_ = pairs == 2 ? 2 : 3;
+            const uint8_t pairs = memory_pairs_ ? memory_pairs_ : result_.rounds;
+            cols_ = pairs <= 2 ? 2 : pairs == 3 ? 3 : 4;
             rows_ = 2;
             // `pairs` distinct faces out of nine (partial Fisher-Yates), twice, shuffled.
             uint8_t faces[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -473,6 +507,10 @@ GameOutput PlaySession::Tick(uint32_t now_ms) {
             if (game_ == PlayGame::Memory4 || game_ == PlayGame::Memory6) {
                 if (result_.played >= result_.rounds) {
                     Finish(GameEnd::Completed, &out);
+                } else if (memory_boards_left_ > 0 && memory_pairs_ > 0 &&
+                           (result_.played % memory_pairs_) == 0) {
+                    --memory_boards_left_;
+                    BeginRound(now_ms, &out);
                 } else {
                     first_ = second_ = -1;
                     feedback_ = GameFeedback::None;

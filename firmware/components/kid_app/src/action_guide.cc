@@ -69,14 +69,14 @@ static_assert(kGuidePhraseCount >= 16 && kGuidePhraseCount <= 20, "16..20 guide 
 // (KPS1 clip ids 800..949). Parsed by tools/menu_prompts.py.
 constexpr MenuPromptPhrase kMenuPromptTable[] = {
     {kMenuClipCatToday, "cat_today", "今日推荐"},
-    {kMenuClipCatBrain, "cat_brain", "动动脑"},
+    {kMenuClipCatBrain, "cat_brain", "思维课"},
     {kMenuClipCatMove, "cat_move", "动一动"},
     {kMenuClipCatSound, "cat_sound", "听声音"},
     {kMenuClipCatCourses, "cat_courses", "小课堂"},
     {kMenuClipResultReplay, "result_replay", "再玩一次"},
     {kMenuClipResultHome, "result_home", "回团团家"},
     {kMenuClipCatEnglish, "cat_english", "学英语"},
-    {811, "game_quiz", "问答小星星"},
+    {811, "game_quiz", "综合思维挑战"},
     {812, "game_ball", "滚小球"},
     {813, "game_peekaboo", "躲猫猫"},
     {814, "game_candle", "吹蜡烛"},

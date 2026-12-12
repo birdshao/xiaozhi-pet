@@ -81,8 +81,10 @@ enum class PlayArt : uint16_t {
     Eat = 461, Sleep = 462, Play = 463, Bath = 464,
     Tshirt = 471, Scarf = 472, Umbrella = 473, Gloves = 474, Sunglasses = 475,
     Sun = 481, Snow = 482, Rain = 483, ThermoHot = 484, ThermoCold = 485,
-    Dots6 = 491, ShakeMe = 495, Tree = 497,
+    Dots6 = 491, Dots7 = 492, Dots8 = 493, Dots9 = 494, ShakeMe = 495, Dots10 = 496, Tree = 497,
+    Blocks6 = 498, Blocks7 = 499, Blocks8 = 500,
     Pos1 = 501, Pos2 = 502, Pos3 = 503,
+    Blocks9 = 504, Blocks10 = 505,
     Statue = 511, Dance = 512, Moon = 513,
     // V9-3C SoundGuess pictures (514..544; 514..549 reserved for rhythm-sound).
     Cow = 514, Pig = 515, Rooster = 516, Sheep = 517, Frog = 518, Horse = 519,
@@ -114,15 +116,14 @@ enum class PlayArt : uint16_t {
 };
 constexpr bool PlayArtSimple(uint16_t id) {
     return (id >= 401 && id <= 409) || (id >= 411 && id <= 416) || id == 421 || id == 422 ||
-           (id >= 461 && id <= 464) || (id >= 471 && id <= 475) || (id >= 481 && id <= 485) || id == 491 || id == 495 ||
-           id == 497 || (id >= 501 && id <= 503) || (id >= 511 && id <= 544) ||
-           (id >= 550 && id <= 599);
+           (id >= 461 && id <= 464) || (id >= 471 && id <= 475) || (id >= 481 && id <= 485) ||
+           (id >= 491 && id <= 505) || (id >= 511 && id <= 544) || (id >= 550 && id <= 599);
 }
 // Shapes used inside composites: 0 circle 1 square 2 triangle 3 star 4 heart.
 constexpr uint16_t kPlayShapeArt[5] = {1, 2, 3, 4, 5};
-// Pattern strip: type 0 = ABAB?, 1 = AABAAB?, 2 = ABCABC?, a/b/c shape 0..4.
+// Pattern strip: type 0 = ABAB?, 1 = AABAAB?, 2 = ABCABC?, 3 = ABBABB?, a/b/c shape 0..4.
 constexpr uint16_t PlayPatternArt(uint8_t type, uint8_t a, uint8_t b, uint8_t c) {
-    return static_cast<uint16_t>(0x2000 | (type << 9) | (a << 6) | (b << 3) | c);
+    return static_cast<uint16_t>(0x2000 | ((type & 3) << 9) | (a << 6) | (b << 3) | c);
 }
 constexpr bool PlayPatternArtValid(uint16_t id) { return id >= 0x2000 && id < 0x2800; }
 // Spot-the-difference: three shapes (0..3) on top; the copy below differs in
@@ -186,14 +187,49 @@ constexpr bool PlaySideArtValid(uint16_t id) {
 constexpr uint16_t PlayDiceArt(uint8_t n) { return static_cast<uint16_t>(0x3800 | n); }
 constexpr bool PlayDiceArtValid(uint16_t id) { return id >= 0x3801 && id <= 0x3806; }
 
-// V10 composite pictures (0x3900..0x3DFF):
+// V10 composite pictures (0x3900..0x3DFF) + V21 1-10 math & extended courses (0x3400..0x34FF, 0x3E80..0x3EBF):
 // 1. AddSub (0x3900..0x39FF): `base` (1..5) items on a plate, `sub` (false = +delta,
 //    true = -delta crossed out), `delta` (1..2), `item` (0 apple, 1 star, 2 block).
+//    Extended AddSub10 (0x3400..0x34FF): `base` (1..10), `sub`, `delta` (1..9), 1 <= result <= 10.
 constexpr uint16_t PlayAddSubArt(uint8_t base, bool sub, uint8_t delta, uint8_t item) {
     return static_cast<uint16_t>(0x3900 | ((item & 3) << 6) | (sub ? 0x20 : 0) |
                                  ((delta & 3) << 3) | (base & 7));
 }
+constexpr uint16_t PlayAddSub10Art(uint8_t base, bool sub, uint8_t delta) {
+    return static_cast<uint16_t>(0x3400 | (sub ? 0x80 : 0) |
+                                 static_cast<uint16_t>((base - 1) * 10 + (delta - 1)));
+}
+constexpr bool PlayAddSub10ArtValid(uint16_t id) {
+    if (id < 0x3400 || id >= 0x3500) return false;
+    const bool sub = (id & 0x80) != 0;
+    const uint8_t code = static_cast<uint8_t>(id & 0x7F);
+    if (code >= 100) return false;
+    const uint8_t base = static_cast<uint8_t>(code / 10 + 1);
+    const uint8_t delta = static_cast<uint8_t>(code % 10 + 1);
+    if (base < 1 || base > 10 || delta < 1 || delta > 9) return false;
+    const int res = sub ? static_cast<int>(base) - static_cast<int>(delta)
+                        : static_cast<int>(base) + static_cast<int>(delta);
+    return res >= 1 && res <= 10;
+}
+constexpr void PlayAddSubDecode(uint16_t id, uint8_t* base, bool* sub, uint8_t* delta,
+                                uint8_t* item) {
+    if (id >= 0x3400 && id < 0x3500) {
+        const uint8_t code = static_cast<uint8_t>(id & 0x7F);
+        const uint8_t b = static_cast<uint8_t>(code / 10 + 1);
+        const uint8_t d = static_cast<uint8_t>(code % 10 + 1);
+        if (base) *base = b;
+        if (sub) *sub = (id & 0x80) != 0;
+        if (delta) *delta = d;
+        if (item) *item = static_cast<uint8_t>((b + d) % 3);
+        return;
+    }
+    if (base) *base = static_cast<uint8_t>(id & 7);
+    if (sub) *sub = (id & 0x20) != 0;
+    if (delta) *delta = static_cast<uint8_t>((id >> 3) & 3);
+    if (item) *item = static_cast<uint8_t>((id >> 6) & 3);
+}
 constexpr bool PlayAddSubArtValid(uint16_t id) {
+    if (PlayAddSub10ArtValid(id)) return true;
     if (id < 0x3900 || id >= 0x3A00) return false;
     const uint8_t item = static_cast<uint8_t>((id >> 6) & 3);
     const bool sub = (id & 0x20) != 0;
@@ -205,44 +241,70 @@ constexpr bool PlayAddSubArtValid(uint16_t id) {
     return res >= 1 && res <= 6;
 }
 
-// 2. CountCompare basket (0x3A00..0x3AFF): a basket holding `count` (1..6) of
-//    `item` (0 apple, 1 star, 2 block, 3 heart).
+// 2. CountCompare basket (0x3A00..0x3A2F): a basket holding `count` (1..10) of
+//    `item` (0 apple, 1 star, 2 block, 3 heart). 1..6 keep V10 encoding; 7..10 use 0x3A20..0x3A2F.
 constexpr uint16_t PlayBasketArt(uint8_t count, uint8_t item) {
+    if (count >= 7 && count <= 10) {
+        return static_cast<uint16_t>(0x3A20 | ((item & 3) << 2) | ((count - 7) & 3));
+    }
     return static_cast<uint16_t>(0x3A00 | ((item & 3) << 3) | (count & 7));
 }
+constexpr void PlayBasketDecode(uint16_t id, uint8_t* count, uint8_t* item) {
+    if (id >= 0x3A20 && id < 0x3A30) {
+        if (count) *count = static_cast<uint8_t>(7 + (id & 3));
+        if (item) *item = static_cast<uint8_t>((id >> 2) & 3);
+        return;
+    }
+    if (count) *count = static_cast<uint8_t>(id & 7);
+    if (item) *item = static_cast<uint8_t>((id >> 3) & 3);
+}
 constexpr bool PlayBasketArtValid(uint16_t id) {
+    if (id >= 0x3A20 && id < 0x3A30) return true;
     if (id < 0x3A00 || id >= 0x3B00 || (id & 0xE0) != 0) return false;
     const uint8_t count = static_cast<uint8_t>(id & 7);
     return count >= 1 && count <= 6;
 }
 
-// 3. OddOneOut trio (0x3B00..0x3BD7): 4 categories x 6 pairs x 3 odd choices x 3 positions = 216.
-constexpr uint16_t kOddCatArts[4][4] = {
+// 3. OddOneOut trio:
+//    - V10 base (0x3B00..0x3BD7): categories 0..3 x 6 pairs x 3 odd choices x 3 positions = 216.
+//    - V21 ext  (0x3D80..0x3DEB): categories 4..5 (instruments, home) x 6 pairs x 3 odd choices x 3 pos = 108.
+constexpr uint16_t kOddCatArts[6][4] = {
     {401, 402, 552, 553},  // 0: fruits / veggies (apple, carrot, banana, grapes)
     {41, 42, 408, 409},    // 1: animals (cat, dog, rabbit, duck)
     {554, 555, 556, 557},  // 2: vehicles (car, bus, boat, plane)
     {405, 406, 471, 473},  // 3: wearables / gear (shoe, hat, tshirt, umbrella)
+    {528, 529, 530, 531},  // 4: instruments (drum, piano, violin, guitar)
+    {407, 538, 539, 541},  // 5: home items (cup, doorbell, phone, alarm clock)
 };
 constexpr int PlayOddItemCategory(uint16_t art) {
-    for (int c = 0; c < 4; ++c)
+    for (int c = 0; c < 6; ++c)
         for (int i = 0; i < 4; ++i)
             if (kOddCatArts[c][i] == art) return c;
     return -1;
 }
 constexpr uint16_t PlayOddRowArt(uint8_t cat, uint8_t pair_idx, uint8_t odd_choice,
                                  uint8_t odd_pos) {
+    if (cat >= 4 && cat < 6) {
+        return static_cast<uint16_t>(
+            0x3D80 +
+            (((static_cast<uint16_t>(cat - 4u) * 6u + pair_idx) * 3u + odd_choice) * 3u + odd_pos));
+    }
     return static_cast<uint16_t>(
         0x3B00 + (((static_cast<uint16_t>(cat) * 6u + pair_idx) * 3u + odd_choice) * 3u + odd_pos));
 }
-constexpr bool PlayOddRowArtValid(uint16_t id) { return id >= 0x3B00 && id < 0x3B00 + 216; }
+constexpr bool PlayOddRowArtValid(uint16_t id) {
+    return (id >= 0x3B00 && id < 0x3B00 + 216) || (id >= 0x3D80 && id < 0x3D80 + 108);
+}
 constexpr void PlayOddRowDecode(uint16_t id, uint16_t out_items[3], uint8_t* out_odd_pos) {
     constexpr uint8_t kPairs[6][2] = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
-    const uint16_t v = static_cast<uint16_t>(id - 0x3B00);
+    const bool ext = id >= 0x3D80;
+    const uint16_t v = static_cast<uint16_t>(ext ? (id - 0x3D80) : (id - 0x3B00));
     const uint8_t odd_pos = static_cast<uint8_t>(v % 3u);
     const uint8_t odd_choice = static_cast<uint8_t>((v / 3u) % 3u);
     const uint8_t pair_idx = static_cast<uint8_t>((v / 9u) % 6u);
-    const uint8_t cat = static_cast<uint8_t>((v / 54u) % 4u);
-    const uint8_t odd_cat = static_cast<uint8_t>((cat + 1u + odd_choice) % 4u);
+    const uint8_t cat = static_cast<uint8_t>(ext ? (4u + (v / 54u) % 2u) : ((v / 54u) % 4u));
+    const uint8_t odd_cat = ext ? static_cast<uint8_t>((cat + 1u + odd_choice) % 6u)
+                                : static_cast<uint8_t>((cat + 1u + odd_choice) % 4u);
     const uint16_t odd_art = kOddCatArts[odd_cat][(pair_idx + odd_choice) % 4u];
     const uint16_t same[2] = {kOddCatArts[cat][kPairs[pair_idx][0]],
                               kOddCatArts[cat][kPairs[pair_idx][1]]};
@@ -251,18 +313,20 @@ constexpr void PlayOddRowDecode(uint16_t id, uint16_t out_items[3], uint8_t* out
     if (out_odd_pos) *out_odd_pos = odd_pos;
 }
 
-// 4a. HalfMatch (0x3C00..0x3C3F): `motif` (0..9), `right_half` (false = left half + symmetry line,
+// 4a. HalfMatch (0x3C00..0x3C3F): `motif` (0..19), `right_half` (false = left half + symmetry line,
 //     true = matching right half).
+constexpr uint8_t kHalfMatchMotifCount = 20;
 constexpr uint16_t PlayHalfArt(uint8_t motif, bool right_half) {
     return static_cast<uint16_t>(0x3C00 | (right_half ? 0x20 : 0) | (motif & 0x1F));
 }
 constexpr bool PlayHalfArtValid(uint16_t id) {
-    return id >= 0x3C00 && id < 0x3C40 && (id & 0x1F) < 10;
+    return id >= 0x3C00 && id < 0x3C40 && (id & 0x1F) < kHalfMatchMotifCount;
 }
 
-// 4b. SequenceNext strip (0x3C80..0x3CBF): 3-step story `story` (0..9) with step `hidden` (0..2)
+// 4b. SequenceNext strip (0x3C80..0x3CFF): 3-step story `story` (0..17) with step `hidden` (0..2)
 //     masked by "?".
-constexpr uint16_t kSeqStoryArts[10][3] = {
+constexpr uint8_t kSeqStoryCount = 18;
+constexpr uint16_t kSeqStoryArts[kSeqStoryCount][3] = {
     {558, 559, 560},  // 0: seed -> sprout -> flower
     {561, 562, 43},   // 1: whole egg -> cracked egg -> bird
     {21, 22, 23},     // 2: 1 block -> 2 blocks -> 3 blocks
@@ -273,16 +337,36 @@ constexpr uint16_t kSeqStoryArts[10][3] = {
     {574, 575, 576},  // 7: empty cup -> half cup -> full cup
     {577, 578, 579},  // 8: small balloon -> medium balloon -> big balloon
     {580, 483, 581},  // 9: dark cloud -> rain -> rainbow
+    // V21 extended causal & daily sequence stories (10..17):
+    {481, 463, 513},  // 10: sun -> play -> moon
+    {559, 560, 401},  // 11: sprout -> flower -> apple fruit
+    {23, 24, 25},     // 12: 3 blocks -> 4 blocks -> 5 blocks
+    {561, 562, 409},  // 13: egg -> cracked egg -> duckling
+    {580, 483, 473},  // 14: dark cloud -> rain -> open umbrella
+    {588, 599, 582},  // 15: fallen blocks -> tidy toy box -> happy face
+    {565, 566, 401},  // 16: dirty hands -> wash with soap -> eat apple
+    {464, 592, 462},  // 17: bath -> bedtime moon -> sleep
 };
 constexpr uint16_t PlaySeqStepArt(uint8_t story, uint8_t step) {
-    return (story < 10 && step < 3) ? kSeqStoryArts[story][step] : 0;
+    return (story < kSeqStoryCount && step < 3) ? kSeqStoryArts[story][step] : 0;
 }
 constexpr uint16_t PlaySeqStripArt(uint8_t story, uint8_t hidden) {
-    return static_cast<uint16_t>(0x3C80 | ((story & 0x0F) << 2) | (hidden & 3));
+    return static_cast<uint16_t>(0x3C80 | ((story & 0x1F) << 2) | (hidden & 3));
 }
 constexpr bool PlaySeqStripArtValid(uint16_t id) {
-    return id >= 0x3C80 && id < 0x3CC0 && ((id >> 2) & 0x0F) < 10 && (id & 3) < 3;
+    return id >= 0x3C80 && id < 0x3D00 && ((id >> 2) & 0x1F) < kSeqStoryCount && (id & 3) < 3;
 }
+
+// 6. V21 Thinking Course level card badge (0x3E80..0x3EBF): level 1..12 + cleared flag.
+constexpr uint16_t ThinkingLevelArt(uint8_t level_1based, bool cleared) {
+    return static_cast<uint16_t>(0x3E80 | (cleared ? 0x20 : 0) | (level_1based & 0x1F));
+}
+constexpr bool ThinkingLevelArtValid(uint16_t id) {
+    const uint8_t lvl = static_cast<uint8_t>(id & 0x1F);
+    return id >= 0x3E80 && id < 0x3EC0 && lvl >= 1 && lvl <= 12;
+}
+constexpr uint8_t ThinkingLevelArtNumber(uint16_t id) { return static_cast<uint8_t>(id & 0x1F); }
+constexpr bool ThinkingLevelArtCleared(uint16_t id) { return (id & 0x20) != 0; }
 
 // 5. WhereIsIt spatial position (0x3D00..0x3DFF):
 //    pos: 0 = on top (above), 1 = under (below), 2 = inside, 3 = left, 4 = right.
@@ -308,19 +392,25 @@ constexpr bool PlayArtValid(uint16_t id) {
     return PlayArtSimple(id) || PlayPatternArtValid(id) || PlaySpotArtValid(id) ||
            PlaySizedArtValid(id) || PlayRankArtValid(id) || PlayClockArtValid(id) ||
            PlayShadowArtValid(id) || PlayTreeArtValid(id) || PlayArrowArtValid(id) ||
-           PlaySideArtValid(id) || PlayDiceArtValid(id) || PlayArtV10CompositeValid(id);
+           PlaySideArtValid(id) || PlayDiceArtValid(id) || PlayArtV10CompositeValid(id) ||
+           ThinkingLevelArtValid(id);
 }
 
 static_assert(PlayArtValid(PlayAddSubArt(1, false, 1, 0)) &&
                   PlayArtValid(PlayAddSubArt(5, true, 2, 2)) &&
+                  PlayArtValid(PlayAddSub10Art(6, false, 4)) &&
+                  PlayArtValid(PlayAddSub10Art(10, true, 3)) &&
                   PlayArtValid(PlayBasketArt(6, 3)) &&
+                  PlayArtValid(PlayBasketArt(10, 2)) &&
                   PlayArtValid(PlayOddRowArt(3, 5, 2, 2)) &&
-                  PlayArtValid(PlayHalfArt(9, false)) &&
-                  PlayArtValid(PlayHalfArt(9, true)) &&
-                  PlayArtValid(PlaySeqStripArt(9, 2)) &&
+                  PlayArtValid(PlayOddRowArt(5, 5, 2, 2)) &&
+                  PlayArtValid(PlayHalfArt(19, false)) &&
+                  PlayArtValid(PlayHalfArt(19, true)) &&
+                  PlayArtValid(PlaySeqStripArt(17, 2)) &&
                   PlayArtValid(PlayWhereCueArt(4)) &&
-                  PlayArtValid(PlayWhereSceneArt(4, 4)),
-              "V10 composite PlayArt encodings valid across full domain");
+                  PlayArtValid(PlayWhereSceneArt(4, 4)) &&
+                  PlayArtValid(ThinkingLevelArt(6, true)),
+              "V10/V21 composite PlayArt encodings valid across full domain");
 
 constexpr size_t kMaxPlayCells = 30;  // up to 6x5 maze (V9 G2)
 

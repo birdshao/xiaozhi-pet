@@ -248,10 +248,10 @@ GameView MotionGameSession::View() const {
 
 namespace {
 // Level one, in card order (today's pick first, when there is one).
+// V21: KPG1 Courses are unified inside ActivityCategory::Brain ("思维课").
 constexpr ActivityCategory kTopPages[] = {ActivityCategory::Today, ActivityCategory::Brain,
-                                          ActivityCategory::English, ActivityCategory::Courses,
-                                          ActivityCategory::Move, ActivityCategory::Sound,
-                                          ActivityCategory::Album};
+                                          ActivityCategory::English, ActivityCategory::Move,
+                                          ActivityCategory::Sound, ActivityCategory::Album};
 constexpr uint8_t kTopPageCount = sizeof(kTopPages) / sizeof(kTopPages[0]);
 
 uint16_t PageArt(ActivityCategory page) {
@@ -279,14 +279,15 @@ bool GameMenu::HasPick() const {
 }
 
 bool GameMenu::ActivityAvailable(const Activity& activity) const {
-    if (activity.category != ActivityCategory::Courses) return true;
-    return (courses_available_ & PilotCourseBit(PilotCourseOf(activity.id))) != 0;
+    const PilotCourse course = PilotCourseOf(activity.id);
+    if (course == PilotCourse::Boot) return true;
+    return (courses_available_ & PilotCourseBit(course)) != 0;
 }
 
 const Activity* GameMenu::PageActivityAt(ActivityCategory page, uint8_t index) const {
-    if (page != ActivityCategory::Courses) return ActivityInCategory(page, index);
     for (const Activity& row : kActivities) {
-        if (row.category != page || !ActivityAvailable(row)) continue;
+        if (row.group != ActivityGroup::Play || row.category != page || !ActivityAvailable(row))
+            continue;
         if (index == 0) return &row;
         --index;
     }
@@ -323,12 +324,9 @@ uint8_t GameMenu::Count() const {
             if (c != GameChoice::None && FindActivity(c)) ++n;
         return n;
     }
-    if (page_ == ActivityCategory::Courses) {
-        uint8_t n = 0;
-        while (PageActivityAt(page_, n)) ++n;
-        return n;
-    }
-    return static_cast<uint8_t>(ActivityCountIn(page_));
+    uint8_t n = 0;
+    while (PageActivityAt(page_, n)) ++n;
+    return n;
 }
 
 GameChoice GameMenu::ChoiceAt(uint8_t i) const {
