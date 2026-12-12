@@ -173,7 +173,8 @@ int main() {
         assert(!s.Start(broken.data(), broken.size(), kBuiltinGameId, 1, 3, 0, &out));
         assert(!s.Active() && s.View().option_count == 0);
         assert(Started(pool, 5, 0).Result().rounds == 1);
-        assert(Started(pool, 5, 9).Result().rounds == GameSession::kMaxRounds);
+        assert(Started(pool, 5, 20).Result().rounds ==
+               std::min<size_t>(GameSession::kMaxRounds, pool.size()));
         assert(Started(std::vector<GameRound>(pool.begin(), pool.begin() + 2), 5, 3)
                    .Result()
                    .rounds == 2);

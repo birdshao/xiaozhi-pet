@@ -367,7 +367,7 @@ void TestMenuStarsAndDrawing() {
     for (const Activity& a : kActivities) {
         const uint16_t gid = GameMemoryIdOfChoice(a.id);
         if (a.group == ActivityGroup::Care || a.category == ActivityCategory::Album ||
-            a.category == ActivityCategory::Courses || a.id == GameChoice::Parrot ||
+            PilotCourseOf(a.id) != PilotCourse::Boot || a.id == GameChoice::Parrot ||
             a.id == GameChoice::Songs) {
             assert(gid == 0);
         } else {
@@ -406,18 +406,20 @@ void TestMenuStarsAndDrawing() {
     assert(menu.Level() == MenuLevel::Games && menu.Category() == ActivityCategory::Today);
     assert((menu.View().option_stars == std::array<uint8_t, 3>{3, 0, 1}));
 
-    // Brain page: Quiz (1), Shapes (2), Counting (3).
+    // Brain page ("思维课"): first three are Quiz (1), Counting (3), CountCompare (0);
+    // Shapes (2) carries its stars too, and merged KPG1 courses show 0 legacy stars.
     menu.Start(200, 1);
     menu.Input(GameInput::Press, 210);
     assert(menu.Category() == ActivityCategory::Brain);
     const GameView brain_view = menu.View();
-    assert((brain_view.option_stars == std::array<uint8_t, 3>{1, 2, 3}));
+    assert((brain_view.option_stars == std::array<uint8_t, 3>{1, 3, 0}));
+    assert(menu.StarsOf(GameChoice::Counting) == 3 && menu.StarsOf(GameChoice::Shapes) == 2 &&
+           menu.StarsOf(GameChoice::Quiz) == 1 && menu.StarsOf(GameChoice::PostOffice) == 0);
 
-    // Courses page: external course packs always show 0 stars.
-    menu.Start(300, 3);
-    menu.Input(GameInput::Press, 310);
-    assert(menu.Category() == ActivityCategory::Courses);
-    assert((menu.View().option_stars == std::array<uint8_t, 3>{0, 0, 0}));
+    // Merged KPG1 course opened inside Brain shows 0 legacy stars.
+    menu.StartOn(300, GameChoice::PostOffice);
+    assert(menu.Category() == ActivityCategory::Brain);
+    assert(menu.StarsOf(GameChoice::PostOffice) == 0);
 
     // Sound page: Candle (1), Clap (0), Parrot (0), Songs (0).
     menu.StartOn(400, GameChoice::Parrot);

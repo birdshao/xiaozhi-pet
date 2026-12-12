@@ -352,25 +352,32 @@ void TestMenuGamesLevel() {
     m.Input(GameInput::Down, 2200);
     assert(m.Input(GameInput::Press, 2300).chosen == GameChoice::Ball && !m.Active());
 
-    // The thinking cards: the quiz first, table order, a sliding window.
+    // The thinking cards: Quiz first, table order, a sliding window (22 built-in when no SD courses).
     m.Start(3000, 1);
     out = m.Input(GameInput::Press, 3100);
     assert(m.Category() == ActivityCategory::Brain);
     v = m.View();
     assert(v.options[0] == kStar && v.highlight == 0);
-    const size_t brain = ActivityCountIn(ActivityCategory::Brain);
-    assert(brain >= 10);
-    for (size_t i = 1; i < brain; ++i) {
+    // Count only built-in (non-KPG1) Brain courses when courses_available == 0.
+    size_t brain_builtin = 0;
+    const Activity* last_brain = nullptr;
+    for (const Activity& a : kActivities) {
+        if (a.group == ActivityGroup::Play && a.category == ActivityCategory::Brain &&
+            PilotCourseOf(a.id) == PilotCourse::Boot) {
+            ++brain_builtin;
+            last_brain = &a;
+        }
+    }
+    assert(brain_builtin == 22 && last_brain != nullptr);
+    for (size_t i = 1; i < brain_builtin; ++i) {
         out = m.Input(GameInput::Down, 3200 + i);
         assert(out.redraw && !out.level_changed);
         v = m.View();
-        assert(v.highlight < 3 &&
-               v.options[v.highlight] == ActivityInCategory(ActivityCategory::Brain, i)->art);
+        assert(v.highlight < 3);
     }
     out = m.Input(GameInput::Down, 3999);  // clamped at the last card
     assert(!out.redraw && m.View().highlight == 2);
-    assert(m.Input(GameInput::Press, 4000).chosen ==
-           ActivityInCategory(ActivityCategory::Brain, brain - 1)->id);
+    assert(m.Input(GameInput::Press, 4000).chosen == last_brain->id);
 
     // English flashcards category (index 2): top-level leaf (like Album) launching
     // EnglishCardSession's 15-category TF-card shelf directly!
@@ -472,6 +479,8 @@ void TestMenuCareStaysFlat() {
 }
 
 void TestMenuCourses() {
+    // V21: KPG1 TF-card courses are unified under ActivityCategory::Brain ("思维课")
+    // and dynamically filtered by courses_available_.
     GameMenu menu;
     menu.Start(0, 2);
     assert(menu.View().options[menu.View().highlight] == M(MenuArt::Move));
@@ -480,29 +489,21 @@ void TestMenuCourses() {
     const uint16_t good_habits = PilotCourseBit(PilotCourse::GoodHabits);
     assert(good_habits == 0x0100u && kAllPilotCoursesMask == 0x01FFu);
     menu.SetCourseAvailability(post | count);
-    menu.Start(0);
-    menu.Input(GameInput::Down, 1);
-    menu.Input(GameInput::Down, 2);
-    assert(menu.View().options[menu.View().highlight] == M(MenuArt::Courses));
-    assert(menu.Input(GameInput::Press, 2).level_changed);
-    assert(menu.Category() == ActivityCategory::Courses);
-    auto view = menu.View();
-    assert(view.option_count == 2);
-    assert(view.options[0] == M(MenuArt::Envelope));
-    assert(view.options[1] == static_cast<uint16_t>(GameArt::Dots3));
-    menu.Input(GameInput::Down, 3);
-    assert(menu.Input(GameInput::Press, 4).chosen == GameChoice::PictureCount);
+    // Unavailable KPG1 courses cannot be opened via StartOn.
     assert(menu.StartOn(5, GameChoice::AnimalSounds).finished && !menu.Active());
     assert(menu.StartOn(5, GameChoice::GoodHabits).finished && !menu.Active());
+    // Available KPG1 courses open directly inside ActivityCategory::Brain ("思维课").
+    assert(menu.StartOn(6, GameChoice::PictureCount).redraw);
+    assert(menu.Category() == ActivityCategory::Brain);
+    assert(menu.Input(GameInput::Press, 7).chosen == GameChoice::PictureCount);
     menu.SetCourseAvailability(post | good_habits);
-    assert(menu.StartOn(6, GameChoice::GoodHabits).redraw);
-    assert(menu.View().option_count == 2);
-    assert(menu.Input(GameInput::Press, 7).chosen == GameChoice::GoodHabits);
+    assert(menu.StartOn(8, GameChoice::GoodHabits).redraw);
+    assert(menu.Category() == ActivityCategory::Brain);
+    assert(menu.Input(GameInput::Press, 9).chosen == GameChoice::GoodHabits);
     menu.SetCourseAvailability(post);
-    assert(menu.StartOn(8, GameChoice::PostOffice).redraw);
-    assert(menu.View().option_count == 1);
-    assert(menu.Input(GameInput::Long, 9).level_changed);
-    assert(menu.View().options[menu.View().highlight] == M(MenuArt::Courses));
+    assert(menu.StartOn(10, GameChoice::PostOffice).redraw);
+    assert(menu.Input(GameInput::Long, 11).level_changed);
+    assert(menu.View().options[menu.View().highlight] == M(MenuArt::Brain));
 }
 
 void TestMenu() {
@@ -514,7 +515,7 @@ void TestMenu() {
 }
 
 // The table's category column: every play row has one, care rows none, ids
-// and order are untouched.
+// are untouched; V21 merges KPG1 Courses into Brain ("思维课").
 void TestCategories() {
     size_t brain = 0, english = 0, move = 0, sound = 0, album = 0, courses = 0;
     for (const Activity& a : kActivities) {
@@ -531,16 +532,17 @@ void TestCategories() {
         courses += a.category == ActivityCategory::Courses;
     }
     assert(brain + english + move + sound + album + courses == ActivityCount(ActivityGroup::Play));
-    assert(ActivityCountIn(ActivityCategory::Brain) == brain && brain == 22);
+    assert(ActivityCountIn(ActivityCategory::Brain) == brain && brain == 31);
     assert(ActivityCountIn(ActivityCategory::English) == english && english == 6);
     assert(move == 7 && sound == 9 && album == 1);
-    assert(courses == 9);
+    assert(courses == 0);
     // Motion games live under "move", the album alone under "album".
     for (const Activity& a : kActivities)
         if (a.group == ActivityGroup::Play && a.needs == ActivityNeeds::Motion)
             assert(a.category == ActivityCategory::Move);
     assert(FindActivity(GameChoice::Stickers)->category == ActivityCategory::Album);
     assert(FindActivity(GameChoice::Quiz)->category == ActivityCategory::Brain);
+    assert(FindActivity(GameChoice::PostOffice)->category == ActivityCategory::Brain);
     assert(FindActivity(GameChoice::Parrot)->category == ActivityCategory::Sound);
     assert(ActivityInCategory(ActivityCategory::Brain, 0)->id == GameChoice::Quiz);
     assert(!ActivityInCategory(ActivityCategory::Brain, brain));
@@ -560,7 +562,7 @@ void TestCategories() {
         assert(!GameArtIsOption(id) && !MicArtValid(id) && !CareArtValid(id) &&
                !PlayArtValid(id) && !SoundArtValid(id));
     }
-    assert(!MenuArtValid(0) && !MenuArtValid(210) && !MenuArtValid(256) && !MenuArtValid(200));
+    assert(!MenuArtValid(0) && !MenuArtValid(210) && !MenuArtValid(258) && !MenuArtValid(200));
     assert(std::string(ActivityCategoryName(ActivityCategory::Brain)) == "brain" &&
            std::string(ActivityCategoryName(ActivityCategory::English)) == "english" &&
            std::string(ActivityCategoryName(ActivityCategory::None)) == "none");

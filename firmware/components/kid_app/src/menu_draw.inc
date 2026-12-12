@@ -159,7 +159,62 @@ void MenuArtIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
             DrawEngSmallCentered(f, bx + bw / 2, by + (bh - kEngSmallLineH) / 2 - 1, "ABC", false, 0);
             break;
         }
+        case MenuArt::NextLevel: {
+            // Bold forward play emblem + twinkling star for "下一关"
+            Ring(f, cx - px_p(4), cy + p(2), p(66), p(66), std::max(6, w + 1));
+            FillTriangle(f, cx - px_p(24), cy - p(34), cx + px_p(36), cy + p(2),
+                         cx - px_p(24), cy + p(38));
+            Sparkle(f, cx + px_p(58), cy - p(54), p(22));
+            Sparkle(f, cx - px_p(66), cy + p(54), p(14));
+            break;
+        }
+        case MenuArt::CoursesBack: {
+            // Crisp 2x2 grid of course cards for "换一门课"
+            const int bw = px_p(54), bh = p(54), gapx = px_p(18), gapy = p(16);
+            for (int r0 = 0; r0 < 2; ++r0) {
+                for (int c0 = 0; c0 < 2; ++c0) {
+                    const int x = cx + (c0 == 0 ? -(bw + gapx / 2) : (gapx / 2));
+                    const int y = cy + (r0 == 0 ? -(bh + gapy / 2) : (gapy / 2));
+                    if (r0 == 0 && c0 == 0) FillRoundRect(f, x, y, bw, bh, p(12), true);
+                    else RoundRectRing(f, x, y, bw, bh, p(12), std::max(4, w));
+                }
+            }
+            break;
+        }
     }
+}
+
+void DrawThinkingLevelIcon(MonoFrame& f, uint16_t art, int cx, int cy, int r) {
+    const int rx = CardWideRx(r);
+    auto px_p = [rx](int percent) { return rx * percent / 100; };
+    auto p = [r](int percent) { return r * percent / 100; };
+    const int w = std::max(4, r / 9);
+    const uint8_t lvl = ThinkingLevelArtNumber(art);
+    const bool cleared = ThinkingLevelArtCleared(art);
+
+    // Bold circular level medallion + big crisp level number (1..12)
+    const int rad = p(64);
+    if (cleared) {
+        FillRoundRect(f, cx - px_p(62), cy - p(60), px_p(124), p(124), p(26), true);
+        FillRoundRect(f, cx - px_p(54), cy - p(52), px_p(108), p(108), p(20), false);
+        // Checkmark ribbon at bottom-right
+        Disk(f, cx + px_p(54), cy + p(42), p(24), false);
+        Disk(f, cx + px_p(54), cy + p(42), p(20), true);
+        CheckMark(f, cx + px_p(54), cy + p(42), p(14), std::max(3, w - 1), false);
+    } else {
+        Ring(f, cx, cy + p(2), rad, rad, std::max(5, w + 1));
+        Sparkle(f, cx - px_p(62), cy - p(46), p(16));
+    }
+    char num_buf[4]{};
+    if (lvl >= 10) {
+        num_buf[0] = static_cast<char>('0' + (lvl / 10));
+        num_buf[1] = static_cast<char>('0' + (lvl % 10));
+        num_buf[2] = '\0';
+    } else {
+        num_buf[0] = static_cast<char>('0' + lvl);
+        num_buf[1] = '\0';
+    }
+    DrawEngLargeCentered(f, cx, cy - kEngLargeLineH / 2 + 2, num_buf, true, 1);
 }
 
 // Storybook playroom vignette rendered inside the Menu stage box (324, 34, 316, 246)
@@ -246,14 +301,24 @@ void DrawMenuShowcaseStage(MonoFrame& f, int cx, int cy) {
 // level-2 game entry cards, course result cards, and care menu cards.
 const char* MenuEntryCardTitle(uint16_t art) {
     if (art == 0) return nullptr;
+    if (ThinkingLevelArtValid(art)) {
+        static const char* const kLevelTitles[12] = {
+            "第一关", "第二关", "第三关", "第四关", "第五关",  "第六关",
+            "第七关", "第八关", "第九关", "第十关", "第十一关", "第十二关",
+        };
+        const uint8_t lvl = ThinkingLevelArtNumber(art);
+        return (lvl >= 1 && lvl <= 12) ? kLevelTitles[lvl - 1] : nullptr;
+    }
     switch (art) {
         // Level-1 play menu categories & course result cards
         case static_cast<uint16_t>(MenuArt::Today): return "今日推荐";
-        case static_cast<uint16_t>(MenuArt::Brain): return "动脑筋";
+        case static_cast<uint16_t>(MenuArt::Brain): return "思维课";
         case static_cast<uint16_t>(MenuArt::Move): return "动一动";
         case static_cast<uint16_t>(MenuArt::Sound): return "听声音";
         case static_cast<uint16_t>(MenuArt::Courses): return "小课堂";
         case static_cast<uint16_t>(MenuArt::English): return "学英语";
+        case static_cast<uint16_t>(MenuArt::NextLevel): return "下一关";
+        case static_cast<uint16_t>(MenuArt::CoursesBack): return "换一门课";
         case static_cast<uint16_t>(MenuArt::EngAnimals): return "动物朋友";
         case static_cast<uint16_t>(MenuArt::EngFood): return "美味食物";
         case static_cast<uint16_t>(MenuArt::EngVehicles): return "交通工具";
@@ -264,7 +329,7 @@ const char* MenuEntryCardTitle(uint16_t art) {
         case static_cast<uint16_t>(MenuArt::Replay): return "再玩一次";
         case static_cast<uint16_t>(MenuArt::Home): return "回主页";
         // Level-2 play menu games & pilot courses
-        case static_cast<uint16_t>(GameArt::Star): return "小问答";
+        case static_cast<uint16_t>(GameArt::Star): return "综合挑战";
         case static_cast<uint16_t>(GameArt::BallBig): return "滚小球";
         case static_cast<uint16_t>(GameArt::Cat): return "躲猫猫";
         case static_cast<uint16_t>(MicArt::CandleLit): return "吹蜡烛";

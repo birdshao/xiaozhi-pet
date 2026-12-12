@@ -47,11 +47,32 @@ constexpr GameArt kShapes[5] = {GameArt::Circle, GameArt::Square, GameArt::Trian
                                 GameArt::Star, GameArt::Heart};
 
 struct Banks {
-    static constexpr size_t kCap = 36;
+    static constexpr size_t kCap = 48;
     GameRound shape[kCap];
     size_t shape_count = 0;
     GameRound count[kCap];
     size_t count_count = 0;
+
+    static uint16_t DotArtFor(int n) {
+        if (n <= 5) return static_cast<uint16_t>(static_cast<int>(GameArt::Dots1) + n - 1);
+        switch (n) {
+            case 6: return static_cast<uint16_t>(PlayArt::Dots6);
+            case 7: return static_cast<uint16_t>(PlayArt::Dots7);
+            case 8: return static_cast<uint16_t>(PlayArt::Dots8);
+            case 9: return static_cast<uint16_t>(PlayArt::Dots9);
+            default: return static_cast<uint16_t>(PlayArt::Dots10);
+        }
+    }
+    static uint16_t BlockArtFor(int n) {
+        if (n <= 5) return static_cast<uint16_t>(static_cast<int>(GameArt::Blocks1) + n - 1);
+        switch (n) {
+            case 6: return static_cast<uint16_t>(PlayArt::Blocks6);
+            case 7: return static_cast<uint16_t>(PlayArt::Blocks7);
+            case 8: return static_cast<uint16_t>(PlayArt::Blocks8);
+            case 9: return static_cast<uint16_t>(PlayArt::Blocks9);
+            default: return static_cast<uint16_t>(PlayArt::Blocks10);
+        }
+    }
 
     static GameRound RawRound(GameKind kind, uint16_t q, uint16_t a0, uint16_t a1, uint16_t a2,
                               uint8_t correct) {
@@ -111,8 +132,8 @@ struct Banks {
                 if (!HasDup(shape, shape_count, r)) shape[shape_count++] = r;
             }
         }
-        for (uint8_t sh = 0; sh < 5 && shape_count < kCap; ++sh) {
-            for (uint8_t sz = 0; sz < 3 && shape_count < kCap; ++sz) {
+        for (uint8_t sh = 0; sh < 5 && shape_count < 40; ++sh) {
+            for (uint8_t sz = 0; sz < 3 && shape_count < 40; ++sz) {
                 const uint16_t want = PlaySizedArt(sh, sz);
                 const uint16_t same_shape_diff_size = PlaySizedArt(sh, static_cast<uint8_t>((sz + 1) % 3));
                 const uint16_t diff_shape_same_size = PlaySizedArt(static_cast<uint8_t>((sh + 1) % 5), sz);
@@ -127,14 +148,14 @@ struct Banks {
         }
 
         for (size_t i = 4; i < 8; ++i) count[count_count++] = kBuiltin[i];
-        // Front 24: N blocks asked against two other dot counts (1..5).
+        // Front 16 (L1-L2): N blocks asked against two other dot counts (1..5).
         const GameArt dots[6] = {GameArt::None, GameArt::Dots1, GameArt::Dots2,
                                  GameArt::Dots3, GameArt::Dots4, GameArt::Dots5};
         const GameArt blocks[6] = {GameArt::None,    GameArt::Blocks1, GameArt::Blocks2,
                                    GameArt::Blocks3, GameArt::Blocks4, GameArt::Blocks5};
-        for (int n = 1; n <= 5 && count_count < 24; ++n) {
-            for (int a = 1; a <= 5 && count_count < 24; ++a) {
-                for (int b = a + 1; b <= 5 && count_count < 24; ++b) {
+        for (int n = 1; n <= 5 && count_count < 16; ++n) {
+            for (int a = 1; a <= 5 && count_count < 16; ++a) {
+                for (int b = a + 1; b <= 5 && count_count < 16; ++b) {
                     if (a == n || b == n) continue;
                     const int slot = static_cast<int>(count_count % 3);
                     const GameArt order[3][3] = {{dots[n], dots[a], dots[b]},
@@ -147,10 +168,10 @@ struct Banks {
                 }
             }
         }
-        // V10 expansion (+12 harder rounds -> 36): reverse representation (Dots -> Blocks).
-        for (int n = 1; n <= 5 && count_count < kCap; ++n) {
-            for (int a = 1; a <= 5 && count_count < kCap; ++a) {
-                for (int b = a + 1; b <= 5 && count_count < kCap; ++b) {
+        // L3 (16..23): reverse representation 1..5 (Dots -> Blocks).
+        for (int n = 1; n <= 5 && count_count < 24; ++n) {
+            for (int a = 1; a <= 5 && count_count < 24; ++a) {
+                for (int b = a + 1; b <= 5 && count_count < 24; ++b) {
                     if (a == n || b == n) continue;
                     const int slot = static_cast<int>(count_count % 3);
                     const GameArt order[3][3] = {{blocks[n], blocks[a], blocks[b]},
@@ -161,6 +182,50 @@ struct Banks {
                     if (!HasDup(count, count_count, r)) count[count_count++] = r;
                 }
             }
+        }
+        // V21 L4 (24..31): 6..10 blocks -> dots (expanded 10-frame number sense!).
+        static const uint8_t kExt610[8][3] = {
+            {6, 4, 8}, {7, 5, 9}, {8, 6, 10}, {9, 7, 6},
+            {10, 8, 7}, {6, 7, 9}, {8, 7, 9}, {10, 9, 6},
+        };
+        for (size_t i = 0; i < 8 && count_count < 32; ++i) {
+            const uint16_t right = DotArtFor(kExt610[i][0]);
+            const uint16_t d1 = DotArtFor(kExt610[i][1]);
+            const uint16_t d2 = DotArtFor(kExt610[i][2]);
+            const uint8_t slot = static_cast<uint8_t>(i % 3);
+            const uint16_t o[3][3] = {{right, d1, d2}, {d1, right, d2}, {d1, d2, right}};
+            count[count_count++] = RawRound(GameKind::Count, BlockArtFor(kExt610[i][0]),
+                                            o[slot][0], o[slot][1], o[slot][2], slot);
+        }
+        // V21 L5 (32..39): 6..10 reverse (dots -> blocks).
+        static const uint8_t kExtRev[8][3] = {
+            {6, 5, 8}, {7, 6, 9}, {8, 7, 10}, {9, 8, 6},
+            {10, 8, 9}, {7, 5, 8}, {9, 7, 10}, {6, 7, 8},
+        };
+        for (size_t i = 0; i < 8 && count_count < 40; ++i) {
+            const uint16_t right = BlockArtFor(kExtRev[i][0]);
+            const uint16_t d1 = BlockArtFor(kExtRev[i][1]);
+            const uint16_t d2 = BlockArtFor(kExtRev[i][2]);
+            const uint8_t slot = static_cast<uint8_t>((i + 1) % 3);
+            const uint16_t o[3][3] = {{right, d1, d2}, {d1, right, d2}, {d1, d2, right}};
+            count[count_count++] = RawRound(GameKind::Count, DotArtFor(kExtRev[i][0]),
+                                            o[slot][0], o[slot][1], o[slot][2], slot);
+        }
+        // V21 L6 (40..47): 1..10 close-neighbor precision counting challenge (mixed direction).
+        static const uint8_t kClose[8][4] = {
+            {5, 4, 6, 0}, {6, 5, 7, 1}, {7, 6, 8, 0}, {8, 7, 9, 1},
+            {9, 8, 10, 0}, {10, 8, 9, 1}, {7, 8, 9, 0}, {9, 7, 8, 1},
+        };
+        for (size_t i = 0; i < 8 && count_count < kCap; ++i) {
+            const bool rev = kClose[i][3] != 0;
+            const uint16_t q = rev ? DotArtFor(kClose[i][0]) : BlockArtFor(kClose[i][0]);
+            const uint16_t right = rev ? BlockArtFor(kClose[i][0]) : DotArtFor(kClose[i][0]);
+            const uint16_t d1 = rev ? BlockArtFor(kClose[i][1]) : DotArtFor(kClose[i][1]);
+            const uint16_t d2 = rev ? BlockArtFor(kClose[i][2]) : DotArtFor(kClose[i][2]);
+            const uint8_t slot = static_cast<uint8_t>((i + 2) % 3);
+            const uint16_t o[3][3] = {{right, d1, d2}, {d1, right, d2}, {d1, d2, right}};
+            count[count_count++] = RawRound(GameKind::Count, q, o[slot][0], o[slot][1], o[slot][2],
+                                            slot);
         }
     }
 };
@@ -251,7 +316,11 @@ bool MotifFor(uint16_t clip, Motif* out, Note* scratch) {
         case GameArt::Listen: *out = M(kListen); return true;
         default: break;
     }
-    if (art == static_cast<uint16_t>(PlayArt::Dots6)) {
+    if (art == static_cast<uint16_t>(PlayArt::Dots6) ||
+        art == static_cast<uint16_t>(PlayArt::Dots7) ||
+        art == static_cast<uint16_t>(PlayArt::Dots8) ||
+        art == static_cast<uint16_t>(PlayArt::Dots9) ||
+        art == static_cast<uint16_t>(PlayArt::Dots10)) {
         *out = {kBeeps, 6};
         return true;
     }
@@ -315,20 +384,35 @@ const char* GameEndName(GameEnd end) {
     return "unknown";
 }
 
+bool CountExtArtValid(uint16_t id) {
+    return id == static_cast<uint16_t>(PlayArt::Dots6) ||
+           id == static_cast<uint16_t>(PlayArt::Dots7) ||
+           id == static_cast<uint16_t>(PlayArt::Dots8) ||
+           id == static_cast<uint16_t>(PlayArt::Dots9) ||
+           id == static_cast<uint16_t>(PlayArt::Dots10) ||
+           id == static_cast<uint16_t>(PlayArt::Blocks6) ||
+           id == static_cast<uint16_t>(PlayArt::Blocks7) ||
+           id == static_cast<uint16_t>(PlayArt::Blocks8) ||
+           id == static_cast<uint16_t>(PlayArt::Blocks9) ||
+           id == static_cast<uint16_t>(PlayArt::Blocks10);
+}
+
 bool GameRoundValid(const GameRound& r) {
     const uint8_t kind = static_cast<uint8_t>(r.kind);
     const bool v8 = kind > 5;  // built-in learning rounds may use PlayArt too
+    const bool count_ext = r.kind == GameKind::Count;
     if (!GameKindBuiltinValid(kind) || r.option_count < 2 || r.option_count > 3 ||
         r.correct >= r.option_count || r.prompt_clip == 0 ||
         (r.question_art != 0 && !GameArtIsQuestion(r.question_art) &&
-         !(v8 && PlayArtValid(r.question_art))))
+         !(v8 && PlayArtValid(r.question_art)) && !(count_ext && CountExtArtValid(r.question_art))))
         return false;
     for (uint8_t i = 0; i < 3; ++i) {
         if (i >= r.option_count) {
             if (r.option_art[i] != 0 || r.option_clip[i] != 0) return false;
             continue;
         }
-        if ((!GameArtIsOption(r.option_art[i]) && !(v8 && PlayArtValid(r.option_art[i]))) ||
+        if ((!GameArtIsOption(r.option_art[i]) && !(v8 && PlayArtValid(r.option_art[i])) &&
+             !(count_ext && CountExtArtValid(r.option_art[i]))) ||
             r.option_clip[i] == 0)
             return false;
         for (uint8_t j = 0; j < i; ++j)
@@ -404,6 +488,12 @@ uint32_t GameSession::Next() {
 
 bool GameSession::Start(const GameRound* pool, size_t pool_size, uint16_t game_id,
                         uint32_t seed, uint8_t rounds, uint32_t now_ms, GameOutput* out) {
+    return StartLesson(pool, pool_size, game_id, seed, rounds, false, now_ms, out);
+}
+
+bool GameSession::StartLesson(const GameRound* pool, size_t pool_size, uint16_t game_id,
+                              uint32_t seed, uint8_t rounds, bool gentle_retry, uint32_t now_ms,
+                              GameOutput* out) {
     if (!pool || pool_size == 0 || pool_size > kMaxPool || game_id == 0 || !out) return false;
     for (size_t i = 0; i < pool_size; ++i)
         if (!GameRoundValid(pool[i])) return false;
@@ -423,6 +513,10 @@ bool GameSession::Start(const GameRound* pool, size_t pool_size, uint16_t game_i
     result_ = {};
     result_.game_id = game_id;
     result_.rounds = count;
+    gentle_retry_ = gentle_retry;
+    main_rounds_ = count;
+    first_try_correct_ = 0;
+    retry_added_ = 0;
     rule_clip_ = GameRuleClip(game_id);
     BeginRound(now_ms, out);
     // V9 1E: the game opens with its spoken rule instead of the two-note
@@ -486,18 +580,39 @@ GameOutput GameSession::Input(GameInput input, uint32_t now_ms) {
     out.redraw = true;
     if (choice_.Index() == current_.correct) {
         ++result_.correct;
+        if (result_.played < main_rounds_ && tries_ == 0) ++first_try_correct_;
         phase_ = Phase::Right;
         feedback_ = GameFeedback::Right;
         phase_until_ms_ = now_ms + kRightMs;
         out.right = true;
         out.clip = kGameClipRight;
     } else if (++tries_ >= kMaxTries) {
+        if (gentle_retry_ && result_.played < main_rounds_ &&
+            retry_added_ < kMaxGentleRetries && result_.rounds < kMaxRounds) {
+            order_[result_.rounds++] = order_[result_.played];
+            ++retry_added_;
+        }
         phase_ = Phase::Reveal;
         feedback_ = GameFeedback::Reveal;
         choice_.Reset(current_.option_count, current_.correct);
         phase_until_ms_ = now_ms + kRevealMs;
         out.clip = kGameClipReveal;
     } else {
+        if (gentle_retry_ && result_.played < main_rounds_ && tries_ == 1 &&
+            retry_added_ < kMaxGentleRetries && result_.rounds < kMaxRounds) {
+            // Queue once for gentle end-of-lesson reinforcement if it took a retry.
+            bool already_queued = false;
+            for (uint8_t k = main_rounds_; k < result_.rounds; ++k) {
+                if (order_[k] == order_[result_.played]) {
+                    already_queued = true;
+                    break;
+                }
+            }
+            if (!already_queued) {
+                order_[result_.rounds++] = order_[result_.played];
+                ++retry_added_;
+            }
+        }
         feedback_ = GameFeedback::TryAgain;
         out.clip = kGameClipTryAgain;
     }

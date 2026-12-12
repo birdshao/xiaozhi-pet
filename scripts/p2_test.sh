@@ -726,6 +726,20 @@ PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/
   -o "$BUILD/test_v10_brain_games"
 "$BUILD/test_v10_brain_games"
 
+# V21: Unified Thinking Courses ("思维课") — 4..6 levels x 8 questions, 1-10 math,
+# 20 symmetry motifs, 18 causal stories, gentle retry, multi-board memory, and NVS progress.
+"$CXX" $CXXFLAGS -I"$ROOT/firmware/components/kid_app/include" \
+  "$ROOT/firmware/components/kid_app/src/thinking_course.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_content.cc" \
+  "$ROOT/firmware/components/kid_app/src/play_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/motion_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/mini_game.cc" \
+  "$ROOT/firmware/components/kid_app/src/icon_choice.cc" \
+  "$ROOT/firmware/components/kid_app/src/scene_model.cc" \
+  "$ROOT/tests/cpp/test_thinking_course.cc" \
+  -o "$BUILD/test_thinking_course"
+"$BUILD/test_thinking_course"
+
 # V9 slice 3BC: Rhythm Band (S2, deterministic percussion PCM synth, +-200 ms
 # follow-along, gentle shake, phase-only refresh), Sound Guess 4 themes (G3,
 # offline instrument synth + strict real-recording refusal + KPS1 draft E2E),

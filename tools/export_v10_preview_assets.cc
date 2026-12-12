@@ -21,6 +21,7 @@
 #include "kid_app/parrot_session.h"
 #include "kid_app/play_content.h"
 #include "kid_app/play_game.h"
+#include "kid_app/quiz_result_menu.h"
 #include "kid_app/rhythm_game.h"
 #include "kid_app/routine_timer.h"
 #include "kid_app/scene_model.h"
@@ -31,6 +32,7 @@
 #include "kid_app/sound_view.h"
 #include "kid_app/story_pack_file_port.h"
 #include "kid_app/story_pack_reader.h"
+#include "kid_app/thinking_course.h"
 #include "kid_app/wav_clip.h"
 
 #include <algorithm>
@@ -1027,23 +1029,23 @@ private:
             m.kind = SceneKind::Game;
             m.game = menu.View();
             if (!AddScene("menu_top_categories", "games_menu", "tab2_games",
-                          "游戏大本营一级菜单：今日推荐 / 动脑卡片 / 动一动",
-                          "V9 双层分类导航 · 根据时间段、年龄段与近期未玩记录智能生成首张『今日推荐』卡片",
-                          "上下拨轮切换分类大卡片 → 短按进入该分类二级卡片列表 → 长按返回团团首页",
+                          "游戏大本营一级菜单：今日推荐 / 思维课 / 学英语",
+                          "V21 统一导航：原动脑筋与小课堂合并为『思维课』，根据时间段与年龄段智能推荐首卡",
+                          "上下拨轮切换分类大卡片 -> 短按进入思维课目录 -> 长按返回团团首页",
                           m, "audio/guide/guide_751.wav")) return false;
         }
         {
             GameMenu menu;
             menu.SetRecommendation({GameChoice::EmotionMatch, GameChoice::RhythmBand, GameChoice::AddSub});
             menu.SetCourseAvailability(3);
-            (void)menu.Start(1000, 4, ActivityGroup::Play);
+            (void)menu.Start(1000, 3, ActivityGroup::Play);
             SceneModel m{};
             m.kind = SceneKind::Game;
             m.game = menu.View();
             if (!AddScene("menu_top_album_courses", "games_menu", "tab2_games",
-                          "游戏大本营一级菜单：声音乐园 / 贴纸相册 / 启蒙课程",
-                          "当 TF 卡存在 KPG1 课程包时自动展现『启蒙课程』入口；点击贴纸卡直达 25 枚贴纸相册",
-                          "上下拨轮浏览分类 → 短按打开对应乐园 → 长按 1 秒返回首页",
+                          "游戏大本营一级菜单：动一动 / 听声音 / 贴纸册",
+                          "TF 卡 KPG1 课程包自动合入『思维课』统一管理；贴纸册直达 25 枚贴纸相册",
+                          "上下拨轮浏览分类 -> 短按打开对应乐园 -> 长按 1 秒返回首页",
                           m, "audio/guide/guide_751.wav")) return false;
         }
         {
@@ -1077,6 +1079,77 @@ private:
                           m, "audio/tones/game_right.wav", 60, PlayGamePromptText(PlayGame::AddSub), 3)) {
                 return false;
             }
+        }
+        // 1a. V21 Thinking Course Level Picker, 1-10 Math Lesson, New Symmetry & Next-Level Result!
+        {
+            ThinkingProgressStore prog;
+            prog.RecordLevelComplete(60, 0, 6, 3);
+            prog.RecordLevelComplete(60, 1, 6, 2);
+            uint8_t stars[kThinkingMaxLevels]{};
+            prog.CopyLevelStars(60, stars);
+            ThinkingLevelMenu lm;
+            (void)lm.Open(GameChoice::AddSub, PlayAddSubArt(2, false, 1, 0), 6,
+                          prog.NextRecommendedLevel(60, 6), prog.ClearedMask(60), stars, 1000);
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = lm.View();
+            if (!AddScene("v21_thinking_level_select", "games_v10_brain", "tab2_games",
+                          "V21 思维课选关页：加减法 第1关-第6关（每关8题共48题）",
+                          "自动定位下一未通关关卡，已完成关卡显示对勾勋章与1-3星成绩，长按返回选课目录",
+                          "上下拨轮选关卡 -> 短按直接开课 -> 掉电自动保存关卡进度",
+                          m, "audio/guide/guide_751.wav")) return false;
+        }
+        {
+            GameView v{};
+            v.rounds = 8;
+            v.round = 4;
+            v.option_count = 3;
+            v.highlight = 1;
+            v.question_art = PlayAddSub10Art(6, false, 4);
+            v.options = {static_cast<uint16_t>(PlayArt::Dots8),
+                         static_cast<uint16_t>(PlayArt::Dots10),
+                         static_cast<uint16_t>(PlayArt::Dots9)};
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = v;
+            if (!AddScene("v21_addsub_10_lesson", "games_v10_brain", "tab2_games",
+                          "V21 思维课 10以内加减法：6+4=10 凑十法 + 8题进度列",
+                          "数域从6以内扩充至1-10，右侧紧凑进度列清晰显示 4/8 进度与十格阵点卡",
+                          "关内答错的题目将在末尾自动温和复现重练，巩固学会再通关",
+                          m, "audio/tones/game_right.wav", 60, PlayGamePromptText(PlayGame::AddSub), 3)) {
+                return false;
+            }
+        }
+        {
+            GameView v{};
+            v.rounds = 8;
+            v.round = 6;
+            v.option_count = 3;
+            v.highlight = 0;
+            v.question_art = PlayHalfArt(11, false);  // V21 Rocket symmetry motif!
+            v.options = {PlayHalfArt(11, true), PlayHalfArt(10, true), PlayHalfArt(15, true)};
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = v;
+            if (!AddScene("v21_halfmatch_rocket", "games_v10_brain", "tab2_games",
+                          "V21 思维课拼一半进阶：新增火箭/皇冠/瓢虫等20种对称图形",
+                          "对称图库从10种翻倍至20种（6关共48题），激发孩子空间镜像观察力",
+                          "拨轮切换右半边轮廓 -> 短按确认拼合",
+                          m, "audio/tones/game_right.wav", 63, PlayGamePromptText(PlayGame::HalfMatch), 2)) {
+                return false;
+            }
+        }
+        {
+            QuizResultMenu rm;
+            rm.OpenThinking(2000, /*has_next_level=*/true, 3);
+            SceneModel m{};
+            m.kind = SceneKind::Game;
+            m.game = rm.View();
+            if (!AddScene("v21_thinking_result_next", "games_v10_brain", "tab2_games",
+                          "V21 思维课通关结算页：下一关 / 再玩一次 / 换一门课",
+                          "每关8题完成后不再踢回主页，默认高亮『下一关』方便连续闯关学习",
+                          "短按直接进入下一关 -> 拨轮可选再练一次或换一门课",
+                          m, "audio/tones/game_right.wav")) return false;
         }
         // 1b. Categorized English Learning Flashcards (500-word KEP1 shelf + unit picker + OpenMoji cards)
         {

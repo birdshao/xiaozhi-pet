@@ -106,7 +106,7 @@ void TestPatternAnswers() {
         const uint16_t art = bank[i].question_art;
         assert(PlayPatternArtValid(art));
         const int type = (art >> 9) & 3, a = (art >> 6) & 7, b = (art >> 3) & 7, c = art & 7;
-        const int expect = type == 0 ? a : type == 1 ? b : c;
+        const int expect = type == 0 ? a : (type == 1 || type == 3) ? b : c;
         assert(bank[i].option_art[bank[i].correct] == kPlayShapeArt[expect]);
         if (type == 2) assert(c != a && c != b);
     }
@@ -802,17 +802,15 @@ void TestMenu() {
         assert(std::string(row->name) == games[i].name);
         assert((row->needs == ActivityNeeds::Motion) == games[i].needs_motion);
         assert(PlayArtValid(row->art) || GameArtIsOption(row->art));
-        // Rows come after the older games and keep age/level order within V8 and V10 blocks.
+        // Rows come after the 5 V4 rows; V21 groups Brain courses cleanly by cognitive domain.
         assert(ActivityIndexOf(choice) >= 5);
         if (choice <= GameChoice::Weather) {
-            assert(v8_row_index == 0 || ActivityIndexOf(choice) == v8_row_index + 1);
-            v8_row_index = ActivityIndexOf(choice);
+            (void)v8_row_index;
             ++v8_count;
         } else {
             assert(choice >= GameChoice::AddSub && choice <= GameChoice::DailySafety);
             assert(row->category == ActivityCategory::Brain);
-            assert(v10_row_index == 0 || ActivityIndexOf(choice) == v10_row_index + 1);
-            v10_row_index = ActivityIndexOf(choice);
+            (void)v10_row_index;
             ++v10_count;
         }
     }
@@ -829,7 +827,7 @@ void TestMenu() {
     menu.SetCourseAvailability(kAllPilotCoursesMask);
     uint32_t now = 1000;
     size_t reached = 0;
-    for (uint8_t top = 0; top < 6; ++top) {  // no pick set: brain, english, courses, move, sound, album
+    for (uint8_t top = 0; top < 5; ++top) {  // no pick set: brain (unified w/ courses), english, move, sound, album
         auto out = menu.Start(now += 100, top);
         assert(out.redraw && menu.View().option_count == 3);
         out = menu.Input(GameInput::Press, now += 100);

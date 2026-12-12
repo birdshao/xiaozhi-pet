@@ -4773,9 +4773,17 @@ BOARD_WORKER = r'''
     // peekaboo); the quiz is game_, the other two are motion_. game_mode_
     // says which one owns the dial and the screen.
     enum class GameMode : uint8_t {
-        None, Menu, Quiz, QuizResult, Motion, Play, Care, Sound, Rhythm, SoundGuess, English
+        None, Menu, ThinkingLevels, Quiz, QuizResult, Motion, Play, Care, Sound, Rhythm, SoundGuess, English
     };
     kid_app::GameMenu game_menu_;              // pet_input only
+    kid_app::ThinkingLevelMenu thinking_levels_;   // V21: per-course level picker
+    kid_app::ThinkingProgressStore thinking_progress_;
+    bool thinking_progress_loaded_ = false;
+    bool thinking_session_active_ = false;
+    kid_app::GameChoice thinking_course_ = kid_app::GameChoice::None;
+    uint8_t thinking_level_ = 0;
+    uint8_t thinking_level_count_ = 0;
+    std::array<kid_app::GameRound, kid_app::kThinkingRoundsPerLevel> thinking_pool_{};
     kid_app::QuizResultMenu quiz_result_;      // pet_input only
     uint32_t quiz_result_frame_ = 0;           // pet_input only
     bool quiz_result_voice_pending_ = false;  // pet_input only
@@ -4913,16 +4921,17 @@ BOARD_WORKER = r'''
             return;
         }
         scene.kind = kid_app::SceneKind::Game;
-        scene.game = game_mode_ == GameMode::Menu     ? game_menu_.View()
-                     : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
-                     : game_mode_ == GameMode::Motion ? motion_.View()
-                     : game_mode_ == GameMode::Play   ? play_.View()  // V8
-                     : game_mode_ == GameMode::Sound  ? PublishableSoundView()  // V8 sound
-                     : game_mode_ == GameMode::Rhythm ? kid_app::RhythmGameView(rhythm_band_.View())  // V9-3B
-                     : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()  // V9-3C
-                     : game_mode_ == GameMode::English    ? english_cards_.View()
-                     : mic_session_                   ? mic_game_.View()  // V4-08
-                                                      : game_.View();
+        scene.game = game_mode_ == GameMode::Menu           ? game_menu_.View()
+                     : game_mode_ == GameMode::ThinkingLevels ? thinking_levels_.View()
+                     : game_mode_ == GameMode::QuizResult   ? quiz_result_.View()
+                     : game_mode_ == GameMode::Motion       ? motion_.View()
+                     : game_mode_ == GameMode::Play         ? play_.View()  // V8
+                     : game_mode_ == GameMode::Sound        ? PublishableSoundView()  // V8 sound
+                     : game_mode_ == GameMode::Rhythm       ? kid_app::RhythmGameView(rhythm_band_.View())  // V9-3B
+                     : game_mode_ == GameMode::SoundGuess   ? sound_guess_.View()  // V9-3C
+                     : game_mode_ == GameMode::English      ? english_cards_.View()
+                     : mic_session_                         ? mic_game_.View()  // V4-08
+                                                            : game_.View();
         if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
         if (GuideActiveAllowed()) {
             scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
@@ -5013,13 +5022,203 @@ BOARD_WORKER = r'''
         return ext > base ? ext : base;
     }
 
+    void EnsureThinkingProgressLoaded() {
+        if (thinking_progress_loaded_) return;
+        thinking_progress_loaded_ = true;
+        (void)thinking_progress_.LoadFromNvs();
+    }
+
+    void SaveThinkingProgress() { (void)thinking_progress_.SaveToNvs(); }
+
+    uint8_t ThinkingLevelCountFor(kid_app::GameChoice choice) {
+        const kid_app::PilotCourse pc = kid_app::PilotCourseOf(choice);
+        size_t kpg_rounds = 0;
+        if (pc != kid_app::PilotCourse::Boot) {
+            if (kid_app::GamePackReader* pack = GamePackNow(pc)) kpg_rounds = pack->RoundCount();
+        }
+        return kid_app::ThinkingCourseLevelCount(choice, kpg_rounds);
+    }
+
+    uint16_t ThinkingGameIdFor(kid_app::GameChoice choice) {
+        const kid_app::PilotCourse pc = kid_app::PilotCourseOf(choice);
+        uint16_t kpg_id = 0;
+        if (pc != kid_app::PilotCourse::Boot) {
+            if (kid_app::GamePackReader* pack = GamePackNow(pc)) kpg_id = pack->ContentId();
+        }
+        return kid_app::ThinkingCourseGameId(choice, kpg_id);
+    }
+
     void RefreshGameStars() {
+        EnsureThinkingProgressLoaded();
         const auto care = pet_service_.CareNow();
         game_menu_.SetGameStars([this, &care](uint16_t id) {
-            const uint8_t base = care.GameStars(id);
+            uint8_t stars = care.GameStars(id);
             const uint8_t ext = SaveArchiveGameStarsNow(id);
-            return ext > base ? ext : base;
+            if (ext > stars) stars = ext;
+            size_t spec_n = 0;
+            const auto* specs = kid_app::ThinkingCourses(&spec_n);
+            for (size_t i = 0; i < spec_n; ++i) {
+                if (specs[i].game_id == id) {
+                    const uint8_t lc = ThinkingLevelCountFor(specs[i].choice);
+                    const uint8_t ts = thinking_progress_.CourseSummaryStars(id, lc);
+                    if (ts > stars) stars = ts;
+                    break;
+                }
+            }
+            return stars;
         });
+    }
+
+    void OpenThinkingLevelMenu(kid_app::GameChoice course) {
+        EnsureThinkingProgressLoaded();
+        const kid_app::Activity* row = kid_app::FindActivity(course);
+        const uint8_t level_count = ThinkingLevelCountFor(course);
+        if (!row || level_count == 0) {
+            OpenGameMenuOn(course);
+            return;
+        }
+        const uint16_t game_id = ThinkingGameIdFor(course);
+        const uint8_t start_level = thinking_progress_.NextRecommendedLevel(game_id, level_count);
+        uint8_t stars[kid_app::kThinkingMaxLevels]{};
+        thinking_progress_.CopyLevelStars(game_id, stars);
+        const auto out = thinking_levels_.Open(course, row->art, level_count, start_level,
+                                               thinking_progress_.ClearedMask(game_id), stars,
+                                               NowMs());
+        if (out.finished) {
+            OpenGameMenuOn(course);
+            return;
+        }
+        thinking_course_ = course;
+        thinking_level_count_ = level_count;
+        thinking_level_ = start_level;
+        thinking_session_active_ = false;
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            game_active_.store(true);
+            game_mode_ = GameMode::ThinkingLevels;
+            pet_mailbox_.game_only.store(true);
+            PublishGameSceneLocked();
+        }
+        ESP_LOGI(TAG, "PET_THINK_LEVELS course=%s levels=%u start=%u cleared=0x%02x",
+                 kid_app::GameChoiceName(course), static_cast<unsigned>(level_count),
+                 static_cast<unsigned>(start_level + 1),
+                 static_cast<unsigned>(thinking_progress_.ClearedMask(game_id)));
+        PostGameClip(out.clip);
+    }
+
+    void HandleThinkingLevelOutput(const kid_app::ThinkingLevelOutput& out) {
+        PostGameClip(out.clip);
+        if (out.back) {
+            OpenGameMenuOn(thinking_course_);
+            return;
+        }
+        if (out.finished) {
+            EndGame("idle");
+            return;
+        }
+        if (out.chosen) {
+            StartThinkingLevel(thinking_course_, out.selected_level);
+            return;
+        }
+        if (!out.redraw) return;
+        SceneStateLock lock(scene_state_mutex_);
+        if (game_active_.load()) PublishGameSceneLocked();
+    }
+
+    void StartThinkingLevel(kid_app::GameChoice course, uint8_t level_index) {
+        EnsureThinkingProgressLoaded();
+        const uint8_t level_count = ThinkingLevelCountFor(course);
+        if (level_count == 0 || level_index >= level_count) {
+            OpenGameMenuOn(course);
+            return;
+        }
+        uint32_t seed = game_seed_.exchange(0);
+        if (!seed) seed = esp_random();
+        thinking_course_ = course;
+        thinking_level_ = level_index;
+        thinking_level_count_ = level_count;
+
+        if (kid_app::IsMemoryThinkingChoice(course)) {
+            kid_app::GameOutput out{};
+            const kid_app::PlayGame pg = kid_app::PlayGameOf(course);
+            if (!play_.StartMemoryLevel(pg, level_index, seed, NowMs(), &out)) {
+                EndGame("start_failed");
+                return;
+            }
+            thinking_session_active_ = true;
+            {
+                SceneStateLock lock(scene_state_mutex_);
+                game_active_.store(true);
+                game_mode_ = GameMode::Play;
+                motion_gesture_.store(0);
+                play_round_logged_ = 0;
+                play_tilt_.store(false);
+                play_shake_.store(false);
+                play_window_.store(false);
+                motion_active_.store(false);
+                PublishGameSceneLocked();
+            }
+            ESP_LOGI(TAG, "PET_THINK_START course=%s level=%u/%u rounds=%u mode=memory",
+                     kid_app::GameChoiceName(course), static_cast<unsigned>(level_index + 1),
+                     static_cast<unsigned>(level_count), static_cast<unsigned>(play_.Result().rounds));
+            PostGameClip(out.clip);
+            return;
+        }
+
+        const kid_app::PilotCourse pc = kid_app::PilotCourseOf(course);
+        kid_app::GamePackReader* pack =
+            pc != kid_app::PilotCourse::Boot ? GamePackNow(pc) : nullptr;
+        if (pc != kid_app::PilotCourse::Boot && !pack) {
+            EndGame("course_unavailable");
+            return;
+        }
+        kid_app::ThinkingLiveEnv env{};
+        const int hour = live_hour_.load();
+        env.clock_ok = hour >= 0;
+        env.hour24 = static_cast<uint8_t>(hour < 0 ? 8 : hour);
+        env.minute = static_cast<uint8_t>(live_minute_.load());
+        const int heat = on_battery_.load() ? kid_app::EnvTipPolicy::kBatteryHeatC10
+                                            : kid_app::EnvTipPolicy::kUsbHeatC10;
+        env.temp_ok = live_temp_ok_.load();
+        env.temp_c10 = live_temp_c10_.load() - heat;
+
+        size_t pool_n = 0;
+        if (!kid_app::BuildThinkingLevelPool(course, level_index, env,
+                                             pack ? pack->Rounds() : nullptr,
+                                             pack ? pack->RoundCount() : 0,
+                                             thinking_pool_.data(), thinking_pool_.size(),
+                                             &pool_n) ||
+            pool_n == 0) {
+            EndGame("start_failed");
+            return;
+        }
+        const uint16_t game_id = ThinkingGameIdFor(course);
+        kid_app::GameOutput out{};
+        if (!game_.StartLesson(thinking_pool_.data(), pool_n, game_id, seed,
+                               static_cast<uint8_t>(pool_n), /*gentle_retry=*/true, NowMs(),
+                               &out)) {
+            EndGame("start_failed");
+            return;
+        }
+        thinking_session_active_ = true;
+        {
+            SceneStateLock lock(scene_state_mutex_);
+            game_active_.store(true);
+            quiz_course_ = pc != kid_app::PilotCourse::Boot ? pc : kid_app::PilotCourse::Builtin;
+            active_quiz_id_ = game_id;
+            quiz_retry_mask_ = 0;
+            quiz_retried_count_ = 0;
+            quiz_round_retried_ = false;
+            game_mode_ = GameMode::Quiz;
+            pet_mailbox_.game_only.store(true);
+            PublishGameSceneLocked();
+        }
+        ESP_LOGI(TAG, "PET_THINK_START course=%s id=%u level=%u/%u rounds=%u",
+                 kid_app::GameChoiceName(course), static_cast<unsigned>(game_id),
+                 static_cast<unsigned>(level_index + 1), static_cast<unsigned>(level_count),
+                 static_cast<unsigned>(game_.Result().rounds));
+        LogGameRound();
+        PostGameClip(out.clip, quiz_course_);
     }
 
     uint16_t CurrentGameMenuPromptClip() const {
@@ -5091,6 +5290,10 @@ BOARD_WORKER = r'''
                 return;
             }
             const kid_app::PilotCourse course = kid_app::PilotCourseOf(out.chosen);
+            if (kid_app::IsThinkingCourseChoice(out.chosen) && game_seed_.load() == 0) {
+                OpenThinkingLevelMenu(out.chosen);
+                return;
+            }
             if (out.chosen == kid_app::GameChoice::Quiz || course != kid_app::PilotCourse::Boot) {
                 StartQuiz(course);
             } else if (out.chosen == kid_app::GameChoice::Candle ||
@@ -5262,6 +5465,23 @@ BOARD_WORKER = r'''
                      kid_app::FindPlayGame(play_.Game())->name,
                      static_cast<unsigned>(play_.Result().correct));
         if (out.finished) {
+            if (play_.Result().end == kid_app::GameEnd::Completed && thinking_session_active_) {
+                const uint8_t earned = 3;
+                thinking_progress_.RecordLevelComplete(play_.Result().game_id, thinking_level_,
+                                                       thinking_level_count_, earned);
+                SaveThinkingProgress();
+                const bool has_next = (thinking_level_ + 1u) < thinking_level_count_;
+                quiz_result_.OpenThinking(NowMs(), has_next, earned);
+                if (++quiz_result_frame_ == 0) ++quiz_result_frame_;
+                quiz_result_voice_pending_ = true;
+                {
+                    SceneStateLock lock(scene_state_mutex_);
+                    game_mode_ = GameMode::QuizResult;
+                    PublishGameSceneLocked();
+                }
+                RecordGameEnd(play_.Result(), "play", "completed");
+                return;
+            }
             EndGame(kid_app::GameEndName(play_.Result().end));
             return;
         }
@@ -5403,8 +5623,18 @@ BOARD_WORKER = r'''
 
     void ApplyGameOutput(const kid_app::GameOutput& out) {
         if (out.finished && game_.Result().end == kid_app::GameEnd::Completed &&
-            kid_app::PilotCourseBit(quiz_course_)) {
-            quiz_result_.Open(NowMs());
+            (kid_app::PilotCourseBit(quiz_course_) || thinking_session_active_)) {
+            if (thinking_session_active_) {
+                const uint8_t earned = kid_app::ThinkingLessonStars(
+                    game_.MainRounds(), game_.FirstTryCorrect(), game_.Result().correct);
+                thinking_progress_.RecordLevelComplete(game_.Result().game_id, thinking_level_,
+                                                       thinking_level_count_, earned);
+                SaveThinkingProgress();
+                const bool has_next = (thinking_level_ + 1u) < thinking_level_count_;
+                quiz_result_.OpenThinking(NowMs(), has_next, earned);
+            } else {
+                quiz_result_.Open(NowMs());
+            }
             if (++quiz_result_frame_ == 0) ++quiz_result_frame_;
             quiz_result_voice_pending_ = true;
             {
@@ -5438,14 +5668,31 @@ BOARD_WORKER = r'''
                 ScheduleMenuPrompt(kid_app::MenuPromptClipForResult(quiz_result_.View().highlight));
                 break;
             }
+            case kid_app::QuizResultAction::NextLevel:
+                menu_prompt_scheduler_.Cancel();
+                if (GameStartAllowed() && thinking_session_active_ &&
+                    (thinking_level_ + 1u) < thinking_level_count_) {
+                    ESP_LOGI(TAG, "PET_QUIZ_RESULT choice=next_level level=%u",
+                             static_cast<unsigned>(thinking_level_ + 2u));
+                    StartThinkingLevel(thinking_course_, static_cast<uint8_t>(thinking_level_ + 1u));
+                } else {
+                    OpenGameMenuOn(thinking_course_);
+                }
+                break;
             case kid_app::QuizResultAction::Replay:
                 menu_prompt_scheduler_.Cancel();
                 if (GameStartAllowed()) {
                     ESP_LOGI(TAG, "PET_QUIZ_RESULT choice=replay");
-                    StartQuiz(quiz_course_);
+                    if (thinking_session_active_) StartThinkingLevel(thinking_course_, thinking_level_);
+                    else StartQuiz(quiz_course_);
                 } else {
                     EndGame("replay_refused");
                 }
+                break;
+            case kid_app::QuizResultAction::BackToCourses:
+                menu_prompt_scheduler_.Cancel();
+                thinking_session_active_ = false;
+                OpenGameMenuOn(thinking_course_);
                 break;
             case kid_app::QuizResultAction::Home:
                 EndGame("result_home");
@@ -5484,6 +5731,8 @@ BOARD_WORKER = r'''
             default: return;
         }
         if (game_mode_ == GameMode::Menu) HandleMenuOutput(game_menu_.Input(input, NowMs()));
+        else if (game_mode_ == GameMode::ThinkingLevels)
+            HandleThinkingLevelOutput(thinking_levels_.Input(input, NowMs()));
         else if (game_mode_ == GameMode::QuizResult) {
             if (input == kid_app::GameInput::Long || quiz_result_shown_.load() == quiz_result_frame_)
                 ApplyQuizResult(quiz_result_.Input(input, NowMs()));
@@ -5574,6 +5823,9 @@ BOARD_WORKER = r'''
         switch (game_mode_) {
             case GameMode::Menu:
                 HandleMenuOutput(game_menu_.Tick(NowMs()));
+                break;
+            case GameMode::ThinkingLevels:
+                HandleThinkingLevelOutput(thinking_levels_.Tick(NowMs()));
                 break;
             case GameMode::Quiz:
                 if (mic_session_) UpdateMicGame(state);  // V4-08
@@ -5733,6 +5985,10 @@ BOARD_WORKER = r'''
                 result = english_cards_.Result();
                 mode = english_cards_.ActiveSlug();
                 break;
+            case GameMode::ThinkingLevels:
+                thinking_levels_.Close();
+                mode = "thinking_levels";
+                break;
             case GameMode::QuizResult:
                 quiz_result_.Close();
                 quiz_result_voice_pending_ = false;
@@ -5751,6 +6007,7 @@ BOARD_WORKER = r'''
                 break;
         }
         mic_session_ = false;
+        thinking_session_active_ = false;
         pending_guide_clip_ = 0;
         menu_prompt_scheduler_.Cancel();
         {
@@ -8814,6 +9071,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/motion_game.h"\n'
         '#include "kid_app/quiz_result_menu.h"\n'
         '#include "kid_app/play_game.h"\n'
+        '#include "kid_app/thinking_course.h"\n'
         '#include "kid_app/play_content.h"\n'
         '#include "kid_app/activity_list.h"\n'
         '#include "kid_app/activity_recommend.h"\n'

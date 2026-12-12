@@ -122,9 +122,10 @@ struct GameResult {
 class GameSession {
 public:
     static constexpr uint8_t kDefaultRounds = 3;
-    static constexpr uint8_t kMaxRounds = 5;
-    static constexpr size_t kMaxPool = 64;
+    static constexpr uint8_t kMaxRounds = 12;
+    static constexpr size_t kMaxPool = 80;
     static constexpr uint8_t kMaxTries = 2;
+    static constexpr uint8_t kMaxGentleRetries = 3;
     static constexpr uint32_t kRightMs = 2500;      // happy TuanTuan, then next round
     static constexpr uint32_t kRevealMs = 3500;     // the answer stays this long
     static constexpr uint32_t kRepeatPromptMs = 12000;  // once per round, no input
@@ -134,6 +135,10 @@ public:
     // empty pool or a round that is not GameRoundValid.
     bool Start(const GameRound* pool, size_t pool_size, uint16_t game_id, uint32_t seed,
                uint8_t rounds, uint32_t now_ms, GameOutput* out);
+    // V21 Thinking Course lesson mode: optional gentle retry appends missed rounds
+    // (up to kMaxGentleRetries, keeping total <= kMaxRounds) after the main rounds.
+    bool StartLesson(const GameRound* pool, size_t pool_size, uint16_t game_id, uint32_t seed,
+                     uint8_t rounds, bool gentle_retry, uint32_t now_ms, GameOutput* out);
     GameOutput Input(GameInput input, uint32_t now_ms);
     GameOutput Tick(uint32_t now_ms);
     // The board ends the game (sleep, voice, parent menu, Pet mode off).
@@ -144,6 +149,9 @@ public:
     // The round on screen, options in the order shown.
     const GameRound& Current() const { return current_; }
     const GameResult& Result() const { return result_; }
+    uint8_t MainRounds() const { return main_rounds_; }
+    uint8_t FirstTryCorrect() const { return first_try_correct_; }
+    bool InRetryPhase() const { return gentle_retry_ && result_.played >= main_rounds_; }
 
 private:
     enum class Phase : uint8_t { Idle, Asking, Right, Reveal, Done };
@@ -163,6 +171,10 @@ private:
     IconChoice choice_;  // the dial highlight, shared with the V4-05 book questions
     uint8_t tries_ = 0;
     bool repeated_ = false;
+    bool gentle_retry_ = false;
+    uint8_t main_rounds_ = 0;
+    uint8_t first_try_correct_ = 0;
+    uint8_t retry_added_ = 0;
     uint32_t rng_ = 1;
     uint32_t phase_until_ms_ = 0;
     uint32_t last_input_ms_ = 0;
