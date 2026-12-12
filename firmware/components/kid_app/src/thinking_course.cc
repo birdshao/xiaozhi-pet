@@ -108,6 +108,38 @@ bool BuildQuizChallengeLevel(uint8_t level_index, GameRound* out, size_t max_out
     return n > 0;
 }
 
+// V22 Phase B: For 3-year-old toddlers on Level 0, simplify 3-option rounds into
+// 2-option rounds (correct option + 1 distractor, slot 2 zeroed) so 3yo starts strong.
+void SimplifyRoundForToddler(GameRound* r) {
+    if (!r || r->option_count <= 2 || r->correct >= r->option_count) return;
+    const uint8_t right = r->correct;
+    const uint8_t keep_dist = (right == 0) ? 1 : 0;
+    const uint8_t first = right < keep_dist ? right : keep_dist;
+    const uint8_t second = right > keep_dist ? right : keep_dist;
+    const uint16_t art0 = r->option_art[first];
+    const uint16_t clip0 = r->option_clip[first];
+    const uint16_t art1 = r->option_art[second];
+    const uint16_t clip1 = r->option_clip[second];
+    r->option_art[0] = art0;
+    r->option_clip[0] = clip0;
+    r->option_art[1] = art1;
+    r->option_clip[1] = clip1;
+    r->option_art[2] = 0;
+    r->option_clip[2] = 0;
+    r->option_count = 2;
+    r->correct = (right == first) ? 0 : 1;
+}
+
+void ApplyToddlerAdapt(GameRound* out, size_t* out_count, uint8_t level_index, bool toddler_mode) {
+    if (!toddler_mode || !out || !out_count || *out_count == 0) return;
+    if (level_index <= 1 && *out_count > kThinkingToddlerRoundsPerLevel) {
+        *out_count = kThinkingToddlerRoundsPerLevel;
+    }
+    if (level_index == 0) {
+        for (size_t i = 0; i < *out_count; ++i) SimplifyRoundForToddler(&out[i]);
+    }
+}
+
 }  // namespace
 
 const ThinkingCourseSpec* ThinkingCourses(size_t* count) {
@@ -144,7 +176,7 @@ uint16_t ThinkingCourseGameId(GameChoice choice, uint16_t kpg_content_id) {
 
 bool BuildThinkingLevelPool(GameChoice choice, uint8_t level_index, const ThinkingLiveEnv& env,
                             const GameRound* kpg_rounds, size_t kpg_count, GameRound* out,
-                            size_t max_out, size_t* out_count) {
+                            size_t max_out, size_t* out_count, bool toddler_mode) {
     if (!out || max_out == 0 || !out_count) return false;
     *out_count = 0;
     const ThinkingCourseSpec* spec = FindThinkingCourse(choice);
@@ -161,14 +193,17 @@ bool BuildThinkingLevelPool(GameChoice choice, uint8_t level_index, const Thinki
         const size_t take = std::min<size_t>(avail, max_out);
         for (size_t i = 0; i < take; ++i) out[i] = kpg_rounds[start + i];
         *out_count = take;
-        return take > 0;
+        ApplyToddlerAdapt(out, out_count, level_index, toddler_mode);
+        return *out_count > 0;
     }
 
     if (level_index >= spec->level_count) return false;
 
     // 2. Comprehensive Quiz challenge: 5 graduated cross-domain levels x 8 questions.
     if (choice == GameChoice::Quiz) {
-        return BuildQuizChallengeLevel(level_index, out, max_out, out_count);
+        if (!BuildQuizChallengeLevel(level_index, out, max_out, out_count)) return false;
+        ApplyToddlerAdapt(out, out_count, level_index, toddler_mode);
+        return *out_count > 0;
     }
 
     // 3. Built-in PlayGame card courses: slice exact 8-question band from graduated bank.
@@ -209,7 +244,8 @@ bool BuildThinkingLevelPool(GameChoice choice, uint8_t level_index, const Thinki
         if (!dup && GameRoundValid(candidate)) out[n++] = candidate;
     }
     *out_count = n;
-    return n > 0;
+    ApplyToddlerAdapt(out, out_count, level_index, toddler_mode);
+    return *out_count > 0;
 }
 
 uint8_t ThinkingLessonStars(uint8_t main_rounds, uint8_t first_try_correct, uint8_t total_correct) {
@@ -389,6 +425,44 @@ bool ThinkingProgressStore::SaveToNvs() const {
 #else
     return false;
 #endif
+}
+
+void ThinkingProgressStore::Summarize(uint16_t* levels_cleared, uint16_t* total_stars,
+                                      uint16_t* courses_started, uint8_t domain_cleared[6]) const {
+    uint16_t lc = 0;
+    uint16_t ts = 0;
+    uint16_t cs = 0;
+    uint8_t dom[6]{};
+    for (size_t i = 0; i < count_; ++i) {
+        const CourseProgress& e = entries_[i];
+        if (e.cleared_mask == 0) continue;
+        ++cs;
+        uint8_t bits = 0;
+        for (uint8_t lv = 0; lv < kThinkingMaxLevels; ++lv) {
+            if ((e.cleared_mask & (1u << lv)) != 0) {
+                ++bits;
+                ts = static_cast<uint16_t>(ts + (e.level_stars[lv] > 3 ? 3 : e.level_stars[lv]));
+            }
+        }
+        lc = static_cast<uint16_t>(lc + bits);
+        size_t dom_idx = static_cast<size_t>(ThinkingDomain::Pack);
+        for (const ThinkingCourseSpec& spec : kThinkingSpecs) {
+            if (spec.game_id != 0 && spec.game_id == e.game_id) {
+                dom_idx = static_cast<size_t>(spec.domain);
+                break;
+            }
+        }
+        if (dom_idx < 6) {
+            const uint16_t next = static_cast<uint16_t>(dom[dom_idx] + bits);
+            dom[dom_idx] = next > 255u ? 255u : static_cast<uint8_t>(next);
+        }
+    }
+    if (levels_cleared) *levels_cleared = lc;
+    if (total_stars) *total_stars = ts;
+    if (courses_started) *courses_started = cs;
+    if (domain_cleared) {
+        for (size_t k = 0; k < 6; ++k) domain_cleared[k] = dom[k];
+    }
 }
 
 // ---- ThinkingLevelMenu ----

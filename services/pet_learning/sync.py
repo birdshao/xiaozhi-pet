@@ -149,6 +149,53 @@ def parse_english_json(raw: str | None) -> dict[str, Any] | None:
     return data
 
 
+_THINKING_COURSE_RE = re.compile(r"^[A-Za-z0-9_-]{1,23}$")
+
+
+class ThinkingProgress(DeviceModel):
+    levels_cleared: int = Field(default=0, ge=0, le=500)
+    total_stars: int = Field(default=0, ge=0, le=2000)
+    courses_started: int = Field(default=0, ge=0, le=64)
+    age_band: int = Field(default=0, ge=0, le=2)
+    domains: list[int] = Field(default_factory=lambda: [0, 0, 0, 0, 0, 0], min_length=6, max_length=6)
+    last_course: str | None = Field(default=None, max_length=23)
+
+    @field_validator("domains")
+    @classmethod
+    def _validate_domains(cls, vals: list[int]) -> list[int]:
+        if any(type(v) is not int or v < 0 or v > 255 for v in vals):
+            raise ValueError("invalid domain count")
+        return vals
+
+    @field_validator("last_course")
+    @classmethod
+    def _validate_last_course(cls, val: str | None) -> str | None:
+        if val is None or val == "":
+            return None
+        if not _THINKING_COURSE_RE.fullmatch(val):
+            raise ValueError("invalid last_course")
+        return val
+
+
+def _dump_thinking_progress(th: ThinkingProgress) -> dict[str, Any]:
+    data = th.model_dump()
+    if not data.get("last_course"):
+        data.pop("last_course", None)
+    return data
+
+
+def parse_thinking_json(raw: str | None) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
 class StateSnapshot(DeviceModel):
     schema_version: Literal["2.0"]
     generation: int = Field(ge=1, le=(1 << 63) - 1)
@@ -168,6 +215,8 @@ class StateSnapshot(DeviceModel):
     stickers: list[StickerId] | None = Field(default=None, max_length=MAX_STICKER_ID + 1)
     # V12: optional 500-word English learning progress summary.
     english: EnglishProgress | None = None
+    # V22: optional Thinking Courses ("思维课") progress summary.
+    thinking: ThinkingProgress | None = None
 
 
 class SyncError(Exception):
@@ -406,11 +455,13 @@ class StateSync:
         tombstoned = self._tombstoned(db, device_id, snap.generation)
         english_json = (None if (tombstoned or snap.english is None)
                         else json.dumps(_dump_english_progress(snap.english), sort_keys=True))
+        thinking_json = (None if (tombstoned or snap.thinking is None)
+                         else json.dumps(_dump_thinking_progress(snap.thinking), sort_keys=True))
         db.execute(
             "INSERT INTO device_state(device_id,generation,state_sha,received_at,ledger_schema,fw_version,"
             "rtc_day,pet_json,battery_pct,charging,inventory_json,sd_free_kib,parent_settings_json,"
-            "parent_settings_rev,awaiting_json,temperament,upload_sha,stale_streak,english_json) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?) ON CONFLICT(device_id) DO UPDATE SET "
+            "parent_settings_rev,awaiting_json,temperament,upload_sha,stale_streak,english_json,thinking_json) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?) ON CONFLICT(device_id) DO UPDATE SET "
             "generation=excluded.generation,state_sha=excluded.state_sha,received_at=excluded.received_at,"
             "upload_sha=excluded.upload_sha,"
             "ledger_schema=excluded.ledger_schema,fw_version=excluded.fw_version,rtc_day=excluded.rtc_day,"
@@ -421,13 +472,16 @@ class StateSync:
             "temperament=excluded.temperament,stale_streak=0,"
             "english_json=CASE WHEN ? THEN NULL "
             "WHEN excluded.english_json IS NOT NULL THEN excluded.english_json "
-            "ELSE device_state.english_json END",
+            "ELSE device_state.english_json END,"
+            "thinking_json=CASE WHEN ? THEN NULL "
+            "WHEN excluded.thinking_json IS NOT NULL THEN excluded.thinking_json "
+            "ELSE device_state.thinking_json END",
             (device_id, snap.generation, state_sha, now, snap.ledger_schema, snap.fw_version,
              snap.rtc_day, json.dumps(snap.pet.model_dump(), sort_keys=True), snap.battery.pct,
              int(snap.battery.charging), json.dumps([i.model_dump() for i in snap.inventory]),
              snap.sd_free_kib, json.dumps(settings.as_dict(), sort_keys=True),
              snap.parent_settings_rev, json.dumps(snap.awaiting_confirm), memory.trait, upload_sha,
-             english_json, int(tombstoned)))
+             english_json, thinking_json, int(tombstoned), int(tombstoned)))
         for hook in self.hooks:
             hook(db, device_id, settings, snap.parent_settings_rev, now)
         if project and not tombstoned:
@@ -482,7 +536,7 @@ class StateSync:
                 # wrote back in the meantime (late confirmation after expiry).
                 db.execute("DELETE FROM memory_current WHERE device_id=?", (command["device_id"],))
                 db.execute("DELETE FROM daily_summaries WHERE device_id=?", (command["device_id"],))
-                db.execute("UPDATE device_state SET english_json=NULL WHERE device_id=?",
+                db.execute("UPDATE device_state SET english_json=NULL, thinking_json=NULL WHERE device_id=?",
                            (command["device_id"],))
             # After "resume sync" (clear_state 'none') only an applied clear
             # changes anything: a late refusal must not freeze sync again.
@@ -561,6 +615,8 @@ class StateSync:
                 warnings.append("GENERATION_CONFLICT")
             english = (parse_english_json(state["english_json"])
                        if (state is not None and "english_json" in state.keys()) else None)
+            thinking = (parse_thinking_json(state["thinking_json"])
+                        if (state is not None and "thinking_json" in state.keys()) else None)
             result = {
                 "device_id": device_id,
                 "trait": state["temperament"] if state else None,
@@ -569,6 +625,7 @@ class StateSync:
                 "memory_clear": self._clear_view(db, device_id, awaiting),
                 "memory": memory,
                 "english": english,
+                "thinking": thinking,
                 "days": history,
             }
             db.commit()
@@ -584,7 +641,8 @@ class StateSync:
             self._expire(db, now, device_id)
             db.execute("DELETE FROM memory_current WHERE device_id=?", (device_id,))
             db.execute("DELETE FROM daily_summaries WHERE device_id=?", (device_id,))
-            db.execute("UPDATE device_state SET english_json=NULL WHERE device_id=?", (device_id,))
+            db.execute("UPDATE device_state SET english_json=NULL, thinking_json=NULL WHERE device_id=?",
+                       (device_id,))
             row = db.execute("SELECT * FROM memory_clears WHERE device_id=?", (device_id,)).fetchone()
             if row is not None and row["clear_state"] == "pending":
                 commands.audit(db, now, "parent", "memory.clear", device_id, "already_pending", ip)
@@ -630,8 +688,9 @@ class StateSync:
                                  (device_id,)).fetchone()
                 if row and row[0]:
                     result["name"] = row[0]
-            state = db.execute("SELECT temperament, english_json FROM device_state WHERE device_id=?",
-                               (device_id,)).fetchone()
+            state = db.execute(
+                "SELECT temperament, english_json, thinking_json FROM device_state WHERE device_id=?",
+                (device_id,)).fetchone()
             result["trait"] = state["temperament"] if state else "gentle"
             tombstoned = self._tombstoned(db, device_id)
             if not tombstoned and state is not None:
@@ -646,6 +705,16 @@ class StateSync:
                             if type(val) is int and 0 < val <= upper:
                                 eng_ctx[key] = val
                         result["english"] = eng_ctx
+                thinking = parse_thinking_json(state["thinking_json"])
+                if thinking is not None:
+                    lc = thinking.get("levels_cleared")
+                    ts = thinking.get("total_stars")
+                    if type(lc) is int and type(ts) is int and lc >= 0 and ts >= 0:
+                        th_ctx: dict[str, Any] = {"levels_cleared": lc, "total_stars": ts}
+                        ab = thinking.get("age_band")
+                        if type(ab) is int and 0 <= ab <= 2:
+                            th_ctx["age_band"] = ab
+                        result["thinking"] = th_ctx
             current = db.execute("SELECT memory_json FROM memory_current WHERE device_id=?",
                                  (device_id,)).fetchone()
             if current is None or tombstoned:

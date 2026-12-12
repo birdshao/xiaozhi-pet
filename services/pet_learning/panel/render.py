@@ -244,6 +244,54 @@ def english_progress_card(english: dict | None) -> Safe:
     )
 
 
+_THINKING_DOMAINS = (
+    ("数感计算", 23),
+    ("逻辑推理", 27),
+    ("空间几何", 26),
+    ("观察记忆", 16),
+    ("生活常识", 16),
+    ("扩展课程", 18),
+)
+
+
+def thinking_progress_card(thinking: dict | None) -> Safe:
+    """V22 Phase B: Pure inline-SVG Thinking Courses mastery card (CSP-safe)."""
+    if not thinking:
+        return Safe('<div class="card"><h2>思维课闯关概览</h2>'
+                    '<p class="muted">设备尚未同步思维课进度。</p></div>')
+    cleared = int(thinking.get("levels_cleared", 0) or 0)
+    stars = int(thinking.get("total_stars", 0) or 0)
+    started = int(thinking.get("courses_started", 0) or 0)
+    age_band = int(thinking.get("age_band", 0) or 0)
+    age_label = "3岁启蒙模式（5题/关，首关2选1）" if age_band == 0 else "4-5岁进阶模式（8题/关）"
+    domains = thinking.get("domains") or [0] * 6
+    if not isinstance(domains, list) or len(domains) < 6:
+        domains = [0] * 6
+    rows_svg: list[str] = []
+    for idx, (label, cap) in enumerate(_THINKING_DOMAINS):
+        val = int(domains[idx] or 0)
+        y = 14 + idx * 24
+        pct = min(100, round(val * 100 / cap)) if cap > 0 else 0
+        bar_w = max(0, min(180, round(180 * pct / 100)))
+        rows_svg.append(
+            f'<text x="0" y="{y + 11}" font-size="12" fill="#334155">{e(label)}</text>'
+            f'<rect x="74" y="{y}" width="180" height="14" rx="4" fill="#e2e8f0"/>'
+            f'<rect x="74" y="{y}" width="{bar_w}" height="14" rx="4" fill="#0f766e"/>'
+            f'<text x="262" y="{y + 11}" font-size="12" fill="#475569">{e(val)}关</text>'
+        )
+    svg = (
+        '<svg viewBox="0 0 320 162" width="100%" height="162" role="img" aria-label="思维课六大领域进度">'
+        + "".join(rows_svg)
+        + "</svg>"
+    )
+    return Safe(
+        '<div class="card"><h2>思维课闯关概览</h2>'
+        f'<p>{badge(age_label, "ok")} <strong>已通关 {e(cleared)} 关</strong> | '
+        f'累计 {e(stars)} 颗星星 | 已探索 {e(started)} 门课</p>'
+        f'{svg}</div>'
+    )
+
+
 def is_online(device: dict, now: int) -> bool:
     return device["status"] == "active" and bool(device["last_seen_at"]) and now - device["last_seen_at"] <= ONLINE_SECONDS
 
@@ -819,9 +867,10 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str, *, unread_mail: in
         days = ('<div class="card"><h2>每日摘要</h2><div class="scroll"><table><thead><tr><th>日期</th><th>喂食</th>'
                 f'<th>问候</th><th>读书</th><th>游戏</th></tr></thead><tbody>{rows}</tbody></table></div></div>')
     english_card = english_progress_card(view.get("english"))
+    thinking_card = thinking_progress_card(view.get("thinking"))
     return Safe(f"""{device_tabs(device_id, 'memory', unread_mail=unread_mail)}{warnings}
 <div class="card"><h2>清空记忆</h2><p class="hint">清空需要在设备上由家长确认后才会真正生效。</p>
-<p>{state_line}</p>{actions}</div>{body}{english_card}{days}""")
+<p>{state_line}</p>{actions}</div>{body}{thinking_card}{english_card}{days}""")
 
 
 # -- notes -------------------------------------------------------------------

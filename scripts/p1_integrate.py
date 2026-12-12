@@ -671,6 +671,30 @@ BOARD_WORKER = r'''
     kid_app::EnglishSyncSummary english_sync_cache_{};
     std::atomic<bool> english_review_due_{false};
     bool english_progress_loaded_ = false;  // under rsnd_pack_mutex_
+    std::mutex thinking_sync_mutex_;
+    kid_app::ThinkingSyncSummary thinking_sync_cache_{};
+
+    bool IsToddlerModeNow() const {
+        const auto ab = kid_app::AgeBandOf(pet_service_.CareNow().GetAgeBand());
+        return ab == kid_app::AgeBand::All || ab == kid_app::AgeBand::Three;
+    }
+
+    void RefreshThinkingSyncSummary() {
+        kid_app::ThinkingSyncSummary s{};
+        thinking_progress_.Summarize(&s.levels_cleared, &s.total_stars, &s.courses_started,
+                                     s.domain_cleared);
+        const auto ab = kid_app::AgeBandOf(pet_service_.CareNow().GetAgeBand());
+        s.age_band = (ab == kid_app::AgeBand::All || ab == kid_app::AgeBand::Three)
+                         ? 0
+                         : (ab == kid_app::AgeBand::Four ? 1 : 2);
+        s.present = true;
+        if (thinking_course_ != kid_app::GameChoice::None) {
+            const char* cname = kid_app::GameChoiceName(thinking_course_);
+            if (cname) std::snprintf(s.last_course, sizeof(s.last_course), "%s", cname);
+        }
+        std::lock_guard<std::mutex> lock(thinking_sync_mutex_);
+        thinking_sync_cache_ = s;
+    }
 
     void RefreshEnglishSyncSummary(bool reload_from_sd = false) {
         const bool sd_ready = (sound_sd_.load() == kSoundSdMounted);
@@ -700,6 +724,15 @@ BOARD_WORKER = r'''
                 if (!self || !out) return false;
                 std::lock_guard<std::mutex> lock(self->english_sync_mutex_);
                 *out = self->english_sync_cache_;
+                return out->present;
+            },
+            this);
+        kid_app::SetThinkingSyncProvider(
+            [](void* context, kid_app::ThinkingSyncSummary* out) -> bool {
+                auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+                if (!self || !out) return false;
+                std::lock_guard<std::mutex> lock(self->thinking_sync_mutex_);
+                *out = self->thinking_sync_cache_;
                 return out->present;
             },
             this);
@@ -1756,6 +1789,11 @@ BOARD_WORKER = r'''
                 break;
             case kid_app::VoiceProposal::OpenPoetry:
                 StartEnglishCardsWithPrefix("poetry", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::OpenThinking:
+                OpenGameMenuOn(thinking_course_ != kid_app::GameChoice::None
+                                   ? thinking_course_
+                                   : kid_app::GameChoice::Counting);
                 break;
             case kid_app::VoiceProposal::PlaySong:
                 StartSound(SoundKind::Songs);  // quiet hours: lullabies only, quietly
@@ -5033,9 +5071,13 @@ BOARD_WORKER = r'''
         if (thinking_progress_loaded_) return;
         thinking_progress_loaded_ = true;
         (void)thinking_progress_.LoadFromNvs();
+        RefreshThinkingSyncSummary();
     }
 
-    void SaveThinkingProgress() { (void)thinking_progress_.SaveToNvs(); }
+    void SaveThinkingProgress() {
+        (void)thinking_progress_.SaveToNvs();
+        RefreshThinkingSyncSummary();
+    }
 
     uint8_t ThinkingLevelCountFor(kid_app::GameChoice choice) {
         const kid_app::PilotCourse pc = kid_app::PilotCourseOf(choice);
@@ -5190,12 +5232,13 @@ BOARD_WORKER = r'''
         env.temp_ok = live_temp_ok_.load();
         env.temp_c10 = live_temp_c10_.load() - heat;
 
+        const bool toddler_mode = IsToddlerModeNow();
         size_t pool_n = 0;
         if (!kid_app::BuildThinkingLevelPool(course, level_index, env,
                                              pack ? pack->Rounds() : nullptr,
                                              pack ? pack->RoundCount() : 0,
                                              thinking_pool_.data(), thinking_pool_.size(),
-                                             &pool_n) ||
+                                             &pool_n, toddler_mode) ||
             pool_n == 0) {
             EndGame("start_failed");
             return;
@@ -5221,10 +5264,10 @@ BOARD_WORKER = r'''
             pet_mailbox_.game_only.store(true);
             PublishGameSceneLocked();
         }
-        ESP_LOGI(TAG, "PET_THINK_START course=%s id=%u level=%u/%u rounds=%u",
+        ESP_LOGI(TAG, "PET_THINK_START course=%s id=%u level=%u/%u rounds=%u toddler=%d",
                  kid_app::GameChoiceName(course), static_cast<unsigned>(game_id),
                  static_cast<unsigned>(level_index + 1), static_cast<unsigned>(level_count),
-                 static_cast<unsigned>(game_.Result().rounds));
+                 static_cast<unsigned>(game_.Result().rounds), toddler_mode ? 1 : 0);
         LogGameRound();
         PostGameClip(out.clip, quiz_course_);
     }
@@ -5942,6 +5985,25 @@ BOARD_WORKER = r'''
             }
             case GameMode::None:
                 break;
+        }
+        // V22 Phase B: 6-second gentle idle nudge for 3-year-olds (10 s for older)
+        // inside Menu / ThinkingLevels / Quiz so non-reading toddlers get a warm audio cue.
+        if (game_active_.load() && !selftest_seen_.load() && !mic_session_ &&
+            (game_mode_ == GameMode::Menu || game_mode_ == GameMode::ThinkingLevels ||
+             game_mode_ == GameMode::Quiz)) {
+            const bool toddler_mode = IsToddlerModeNow();
+            if (toddler_guard_.IdleNudgeDue(NowMs(), toddler_mode)) {
+                toddler_guard_.MarkNudgeSent();
+                ESP_LOGI(TAG, "PET_TODDLER_IDLE_NUDGE mode=%u toddler=%d",
+                         static_cast<unsigned>(game_mode_), toddler_mode ? 1 : 0);
+                if (game_mode_ == GameMode::Menu) {
+                    const uint16_t clip = CurrentGameMenuPromptClip();
+                    if (clip) ScheduleMenuPrompt(clip);
+                    else PostGameClip(kid_app::kGameTonePrompt);
+                } else {
+                    PostGameClip(kid_app::kGameTonePrompt, quiz_course_);
+                }
+            }
         }
     }
 

@@ -85,6 +85,14 @@ def _memory_lines(summary: dict[str, Any]) -> list[str]:
             extras.append(f"集齐了{stars}颗小星星")
         if extras:
             lines.append("小朋友还" + "，".join(extras) + "。")
+    thinking = summary.get("thinking")
+    if isinstance(thinking, dict):
+        lc = thinking.get("levels_cleared")
+        ts = thinking.get("total_stars")
+        if type(lc) is int and type(ts) is int and lc > 0:
+            lines.append(f"小朋友在思维课里已经闯过{lc}关，拿到{ts}颗思维小星星，可以自然地表扬他。")
+        if thinking.get("age_band") == 0:
+            lines.append("小朋友现在3岁左右，说话要格外简短温柔、多鼓励，每次只提一个小问题。")
     return lines
 
 

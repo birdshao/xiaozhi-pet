@@ -305,6 +305,43 @@ void TestRenderAllNewVisuals() {
     assert(InkInRect(f, 20, 310, 780, 468) > 3000);
 }
 
+void TestToddlerModeAndSyncSummary() {
+    ThinkingLiveEnv env{};
+    GameRound pool[kThinkingRoundsPerLevel]{};
+    size_t n = 0;
+    // Level 0 in 3yo toddler mode: 5 rounds, all simplified to 2 choices and valid.
+    assert(BuildThinkingLevelPool(GameChoice::AddSub, 0, env, nullptr, 0, pool,
+                                  kThinkingRoundsPerLevel, &n, /*toddler_mode=*/true));
+    assert(n == kThinkingToddlerRoundsPerLevel);
+    for (size_t i = 0; i < n; ++i) {
+        assert(pool[i].option_count == 2);
+        assert(pool[i].option_art[2] == 0);
+        assert(pool[i].correct < 2);
+        assert(GameRoundValid(pool[i]));
+    }
+    // Level 1 in toddler mode: 5 rounds.
+    assert(BuildThinkingLevelPool(GameChoice::Pattern, 1, env, nullptr, 0, pool,
+                                  kThinkingRoundsPerLevel, &n, /*toddler_mode=*/true));
+    assert(n == kThinkingToddlerRoundsPerLevel);
+    // Level 2 in toddler mode graduates to full 8 rounds.
+    assert(BuildThinkingLevelPool(GameChoice::Pattern, 2, env, nullptr, 0, pool,
+                                  kThinkingRoundsPerLevel, &n, /*toddler_mode=*/true));
+    assert(n == kThinkingRoundsPerLevel);
+
+    ThinkingProgressStore store;
+    store.RecordLevelComplete(60, 0, 6, 3);  // AddSub -> Math
+    store.RecordLevelComplete(60, 1, 6, 2);  // AddSub -> Math
+    store.RecordLevelComplete(34, 0, 6, 3);  // Pattern -> Logic
+    uint16_t lc = 0, ts = 0, cs = 0;
+    uint8_t dom[6]{};
+    store.Summarize(&lc, &ts, &cs, dom);
+    assert(lc == 3);
+    assert(ts == 8);
+    assert(cs == 2);
+    assert(dom[static_cast<size_t>(ThinkingDomain::Math)] == 2);
+    assert(dom[static_cast<size_t>(ThinkingDomain::Logic)] == 1);
+}
+
 }  // namespace
 
 int main() {
@@ -313,6 +350,7 @@ int main() {
     TestMemoryMultiBoardLevels();
     TestProgressStoreAndMenus();
     TestRenderAllNewVisuals();
+    TestToddlerModeAndSyncSummary();
     std::printf("test_thinking_course: ALL PASSED\n");
     return 0;
 }

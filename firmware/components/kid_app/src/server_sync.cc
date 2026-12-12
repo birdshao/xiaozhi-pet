@@ -155,6 +155,8 @@ bool ReadDigits(const char* s, int count, int* out) {
 
 std::atomic<EnglishSyncProvider> g_english_sync_provider{nullptr};
 std::atomic<void*> g_english_sync_context{nullptr};
+std::atomic<ThinkingSyncProvider> g_thinking_sync_provider{nullptr};
+std::atomic<void*> g_thinking_sync_context{nullptr};
 std::atomic<WeatherSyncCallback> g_weather_sync_callback{nullptr};
 std::atomic<void*> g_weather_sync_context{nullptr};
 std::atomic<MailboxSyncCallback> g_mailbox_sync_callback{nullptr};
@@ -186,6 +188,12 @@ void SetEnglishSyncProvider(EnglishSyncProvider provider, void* context) {
     g_english_sync_provider.store(nullptr, std::memory_order_release);
     g_english_sync_context.store(context, std::memory_order_relaxed);
     g_english_sync_provider.store(provider, std::memory_order_release);
+}
+
+void SetThinkingSyncProvider(ThinkingSyncProvider provider, void* context) {
+    g_thinking_sync_provider.store(nullptr, std::memory_order_release);
+    g_thinking_sync_context.store(context, std::memory_order_relaxed);
+    g_thinking_sync_provider.store(provider, std::memory_order_release);
 }
 
 void SetWeatherSyncCallback(WeatherSyncCallback callback, void* context) {
@@ -422,6 +430,35 @@ size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capac
         }
         if (eng->stars > 0) {
             w.Format(",\"stars\":%u", static_cast<unsigned>(ClampStarCount(eng->stars)));
+        }
+        w.Put("}");
+    }
+    ThinkingSyncSummary think_provided{};
+    const ThinkingSyncSummary* think = in.thinking;
+    if (!think) {
+        ThinkingSyncProvider tp = g_thinking_sync_provider.load(std::memory_order_acquire);
+        void* tc = g_thinking_sync_context.load(std::memory_order_relaxed);
+        if (tp && tp(tc, &think_provided) && think_provided.present) think = &think_provided;
+    }
+    if (think && think->present) {
+        const uint16_t lc = think->levels_cleared > 500u ? 500u : think->levels_cleared;
+        const uint16_t ts = think->total_stars > 2000u ? 2000u : think->total_stars;
+        const uint16_t cs = think->courses_started > 64u ? 64u : think->courses_started;
+        const uint8_t ab = think->age_band > 2u ? 2u : think->age_band;
+        w.Format(",\"thinking\":{\"levels_cleared\":%u,\"total_stars\":%u,"
+                 "\"courses_started\":%u,\"age_band\":%u,\"domains\":[%u,%u,%u,%u,%u,%u]",
+                 static_cast<unsigned>(lc), static_cast<unsigned>(ts),
+                 static_cast<unsigned>(cs), static_cast<unsigned>(ab),
+                 static_cast<unsigned>(think->domain_cleared[0]),
+                 static_cast<unsigned>(think->domain_cleared[1]),
+                 static_cast<unsigned>(think->domain_cleared[2]),
+                 static_cast<unsigned>(think->domain_cleared[3]),
+                 static_cast<unsigned>(think->domain_cleared[4]),
+                 static_cast<unsigned>(think->domain_cleared[5]));
+        if (think->last_course[0] && UrlSafe(think->last_course, 1, 23)) {
+            w.Put(",\"last_course\":\"");
+            w.Put(think->last_course);
+            w.Put("\"");
         }
         w.Put("}");
     }

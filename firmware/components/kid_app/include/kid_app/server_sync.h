@@ -94,6 +94,21 @@ struct EnglishSyncSummary {
 using EnglishSyncProvider = bool (*)(void* context, EnglishSyncSummary* out);
 void SetEnglishSyncProvider(EnglishSyncProvider provider, void* context);
 
+// V22 Phase B: Optional Thinking Courses ("思维课") progress summary attached to
+// StateSnapshot when present (omitted when !present so existing snapshot golden
+// fixtures stay byte-identical). Small POD (~48 B) safe on FreeRTOS task stacks.
+struct ThinkingSyncSummary {
+    bool present = false;
+    uint16_t levels_cleared = 0;
+    uint16_t total_stars = 0;
+    uint16_t courses_started = 0;
+    uint8_t age_band = 0;  // 0 = 3yo beginner (5 Q/level), 1..2 = 4-5yo advanced (8 Q/level)
+    uint8_t domain_cleared[6]{};  // Math, Logic, Space, Observe, Life, Pack
+    char last_course[24]{};
+};
+using ThinkingSyncProvider = bool (*)(void* context, ThinkingSyncSummary* out);
+void SetThinkingSyncProvider(ThinkingSyncProvider provider, void* context);
+
 // Everything a snapshot carries. generation, pet, memory and parent must be
 // ONE consistent copy of the ledger (FreertosAtomicPetService::SyncViewNow):
 // the server hashes them per generation and calls a mismatch a conflict.
@@ -115,6 +130,7 @@ struct StateSnapshotInput {
     CommandReceipt receipts[kMaxReceipts]{};
     uint8_t receipt_count = 0;
     const EnglishSyncSummary* english = nullptr;
+    const ThinkingSyncSummary* thinking = nullptr;
 };
 
 // Compact JSON exactly as the server's StateSnapshot model wants it (no

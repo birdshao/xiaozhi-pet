@@ -19,14 +19,14 @@ constexpr Entry kCommands[] = {
     {"PAGE_PREV", VoiceCommand::PagePrev},         {"PET_FEED", VoiceCommand::PetFeed},
     {"PET_GROOM", VoiceCommand::PetGroom},         {"GO_HOME", VoiceCommand::GoHome},
     {"OPEN_ENGLISH", VoiceCommand::OpenEnglish},   {"OPEN_HANZI", VoiceCommand::OpenHanzi},
-    {"OPEN_POETRY", VoiceCommand::OpenPoetry}};
+    {"OPEN_POETRY", VoiceCommand::OpenPoetry},     {"OPEN_THINKING", VoiceCommand::OpenThinking}};
 
 // self.pet.request whitelist = intent.py ACTIONS (contract-tested).
 constexpr const char* kRequestActions[] = {
     "SLEEP_REQUEST", "PAGE_NEXT", "PAGE_PREV", "OPEN_READER", "OPEN_GAME",
     "PET_FEED", "PET_GROOM", "GO_HOME", "ASK_NEEDS", "PLAY_SONG",
     "TELL_JOKE", "START_BRUSH", "START_WASH", "OPEN_ENGLISH",
-    "OPEN_HANZI", "OPEN_POETRY"};
+    "OPEN_HANZI", "OPEN_POETRY", "OPEN_THINKING"};
 static_assert(sizeof(kRequestActions) / sizeof(kRequestActions[0]) == kVoiceRequestActionCount,
               "self.pet.request whitelist size");
 
@@ -142,6 +142,7 @@ const char* VoiceProposalName(VoiceProposal proposal) {
         case VoiceProposal::OpenEnglish: return "open_english";
         case VoiceProposal::OpenHanzi: return "open_hanzi";
         case VoiceProposal::OpenPoetry: return "open_poetry";
+        case VoiceProposal::OpenThinking: return "open_thinking";
     }
     return "none";
 }
@@ -229,15 +230,18 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Screen(VoiceProposal::OpenGame, c);
         case VoiceCommand::OpenEnglish:
         case VoiceCommand::OpenHanzi:
-        case VoiceCommand::OpenPoetry: {
+        case VoiceCommand::OpenPoetry:
+        case VoiceCommand::OpenThinking: {
             if (c.scene == VoiceScene::Game || c.scene == VoiceScene::Reader)
                 return Refused(VoiceHint::Busy, "busy");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
-            // Quiet hours: flashcards open calmly at the parent's quiet ceiling (mic follow-read off).
-            VoiceDecision d = Screen(command == VoiceCommand::OpenHanzi    ? VoiceProposal::OpenHanzi
-                                     : command == VoiceCommand::OpenPoetry ? VoiceProposal::OpenPoetry
-                                                                           : VoiceProposal::OpenEnglish,
-                                     c);
+            // Quiet hours: flashcards & calm Thinking Courses open at the parent's quiet ceiling.
+            VoiceDecision d = Screen(
+                command == VoiceCommand::OpenHanzi      ? VoiceProposal::OpenHanzi
+                : command == VoiceCommand::OpenPoetry   ? VoiceProposal::OpenPoetry
+                : command == VoiceCommand::OpenThinking ? VoiceProposal::OpenThinking
+                                                        : VoiceProposal::OpenEnglish,
+                c);
             d.silent = c.quiet_hours;
             return d;
         }
