@@ -1379,6 +1379,30 @@ def render_page_frames(
 
 # ----------------------------------------------------------- StoryStudio service
 
+def build_post_story_questions(
+    title: str,
+    topic: str,
+    protagonist: str = DEFAULT_PROTAGONIST,
+    moral: str = "",
+) -> list[str]:
+    """V22 Phase C: Build 2 short, child-safe oral Q&A prompts for 3yo post-story chat."""
+    clean_pro = (protagonist or DEFAULT_PROTAGONIST).strip() or DEFAULT_PROTAGONIST
+    clean_topic = (topic or title or "今天的故事").strip()
+    if len(clean_topic) > 18:
+        clean_topic = clean_topic[:18]
+    q1 = f"小考题 1：刚才的故事里，是谁开心地体验了「{clean_topic}」呀？"
+    if moral and moral.strip():
+        clean_moral = moral.strip()[:24]
+        q2 = f"小考题 2：学完这个故事，宝宝以后遇到时候记得「{clean_moral}」吗？"
+    else:
+        q2 = f"小考题 2：如果是宝宝和{clean_pro}在一起，你最想先做什么呢？"
+    out: list[str] = []
+    for q in (q1, q2):
+        if chat_rules.check_output(q) is None:
+            out.append(q)
+    return out
+
+
 class StoryStudio:
     """Create, verify, approve, and push custom 6-page KPB2 books to a device."""
 
@@ -1541,6 +1565,9 @@ class StoryStudio:
             except ContentError as err:
                 raise StudioError(err.status, err.code) from None
 
+        post_questions = build_post_story_questions(
+            pkg["title"], clean_topic, clean_protagonist, clean_moral
+        )
         return {
             "package_id": pkg["package_id"],
             "content_id": content_id,
@@ -1551,6 +1578,7 @@ class StoryStudio:
             "pages": pages_text,
             "used_llm": used_llm,
             "tts_pages": tts_pages,
+            "post_story_questions": post_questions,
         }
 
     def list_device_books(self, device_id: str) -> list[dict[str, Any]]:
