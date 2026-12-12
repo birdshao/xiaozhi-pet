@@ -745,6 +745,10 @@ BOARD_WORKER = r'''
             *pct = self->sync_battery_pct_.load();
             *charging = self->sync_charging_.load();
         };
+        hooks.epd_busy = [](void* context) {
+            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+            return self && self->pet_display_worker_.IsBusy();
+        };
         hooks.context = this;
         const esp_app_desc_t* app = esp_app_get_description();
         const bool started = server_sync_.Start(hooks, app ? app->version : "unknown");
@@ -4777,6 +4781,7 @@ BOARD_WORKER = r'''
     };
     kid_app::GameMenu game_menu_;              // pet_input only
     kid_app::ThinkingLevelMenu thinking_levels_;   // V21: per-course level picker
+    kid_app::ToddlerInputGuard toddler_guard_;     // V22 Phase A: 3yo anti-double-tap guard
     kid_app::ThinkingProgressStore thinking_progress_;
     bool thinking_progress_loaded_ = false;
     bool thinking_session_active_ = false;
@@ -4946,6 +4951,7 @@ BOARD_WORKER = r'''
         const auto& round = game_.Current();
         const auto view = game_.View();
         game_round_logged_ = view.round;
+        toddler_guard_.NoteTransition(NowMs());
         ESP_LOGI(TAG, "PET_GAME_ROUND n=%u/%u kind=%s options=%u answer=%u",
                  static_cast<unsigned>(view.round), static_cast<unsigned>(view.rounds),
                  kid_app::GameKindName(round.kind), static_cast<unsigned>(round.option_count),
@@ -5013,6 +5019,7 @@ BOARD_WORKER = r'''
             anim_director_.Reset(NowMs());
         }
         PublishGameSceneLocked();
+        toddler_guard_.NoteTransition(NowMs());
         return true;
     }
 
@@ -5103,6 +5110,7 @@ BOARD_WORKER = r'''
                  kid_app::GameChoiceName(course), static_cast<unsigned>(level_count),
                  static_cast<unsigned>(start_level + 1),
                  static_cast<unsigned>(thinking_progress_.ClearedMask(game_id)));
+        toddler_guard_.NoteTransition(NowMs());
         PostGameClip(out.clip);
     }
 
@@ -5718,6 +5726,17 @@ BOARD_WORKER = r'''
     // pet_input: the dial while a game runs. BOOT and PWR keep their own
     // handlers (talking or sleeping ends the game).
     void HandleGameInput(kid_app::InputKind kind) {
+        const uint32_t now_ms = NowMs();
+        const bool guard_mode = game_mode_ == GameMode::Menu ||
+                                game_mode_ == GameMode::ThinkingLevels ||
+                                game_mode_ == GameMode::Quiz ||
+                                game_mode_ == GameMode::QuizResult;
+        if (kind == kid_app::InputKind::DialPress && guard_mode && !mic_session_ &&
+            toddler_guard_.ShouldIgnoreShortPress(now_ms)) {
+            ESP_LOGI(TAG, "PET_TODDLER_GUARD_DROP mode=%u", static_cast<unsigned>(game_mode_));
+            return;
+        }
+        toddler_guard_.NoteInput(now_ms);
         if (game_mode_ == GameMode::Quiz) {
             HandleQuizInput(kind);
             return;
@@ -9074,6 +9093,7 @@ def patch_board(text: str) -> str:
         '#include "kid_app/quiz_result_menu.h"\n'
         '#include "kid_app/play_game.h"\n'
         '#include "kid_app/thinking_course.h"\n'
+        '#include "kid_app/toddler_guard.h"\n'
         '#include "kid_app/play_content.h"\n'
         '#include "kid_app/activity_list.h"\n'
         '#include "kid_app/activity_recommend.h"\n'
@@ -9311,6 +9331,12 @@ def patch_power_save_timer(text: str) -> str:
 # placeholder hid it. Same setting as Waveshare's own SD example.
 SD_LONG_FILENAMES = ("CONFIG_FATFS_LFN_HEAP=y", "CONFIG_FATFS_MAX_LFN=255")
 USB_UPDATE_CONSOLE = "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y"
+# V22 Phase A: use common public root CA bundle (~25 KiB vs 67 KiB full bundle)
+# to reclaim ~40 KiB of ota_1 Flash while keeping Let's Encrypt, DigiCert, Google, etc.
+MBEDTLS_CERT_BUNDLE_CMN = (
+    "CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=n",
+    "CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y",
+)
 
 # Build-time default OTA URL: our self-hosted pet server (CT 108). A runtime
 # value saved in NVS (Wi-Fi config portal, advanced options) still overrides it.
@@ -9374,7 +9400,8 @@ def patch_board_config(text: str, wake_word: "str | None" = None,
         raise RuntimeError(f"Expected one board build in config.json, found {len(builds)}")
     append = builds[0].setdefault("sdkconfig_append", [])
     extra = ("CONFIG_KID_PET_EPD_WINDOW=y",) if resolve_epd_window(epd_window) else ()
-    for line in (*SD_LONG_FILENAMES, USB_UPDATE_CONSOLE, PET_OTA_URL, PET_SERVER_ORIGIN,
+    for line in (*SD_LONG_FILENAMES, USB_UPDATE_CONSOLE, *MBEDTLS_CERT_BUNDLE_CMN,
+                 PET_OTA_URL, PET_SERVER_ORIGIN,
                  *WAKE_WORD_PROFILES[resolve_wake_word(wake_word)], *extra):
         key = line.split("=", 1)[0]
         if any(item.split("=", 1)[0] == key for item in append):

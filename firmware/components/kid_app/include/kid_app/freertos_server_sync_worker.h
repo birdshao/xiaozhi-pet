@@ -22,6 +22,9 @@ struct ServerSyncHooks {
     bool (*online)(void* context) = nullptr;
     uint32_t (*local_day)(void* context) = nullptr;
     void (*battery)(void* context, uint8_t* pct, bool* charging) = nullptr;
+    // Optional V22 Phase A hook: true while physical ePaper refresh is in flight
+    // so periodic HTTPS sync ticks yield and avoid overlapping DMA/TLS spikes.
+    bool (*epd_busy)(void* context) = nullptr;
     void* context = nullptr;
 };
 
