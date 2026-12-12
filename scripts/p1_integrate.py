@@ -4921,17 +4921,17 @@ BOARD_WORKER = r'''
             return;
         }
         scene.kind = kid_app::SceneKind::Game;
-        scene.game = game_mode_ == GameMode::Menu           ? game_menu_.View()
+        scene.game = game_mode_ == GameMode::Menu     ? game_menu_.View()
                      : game_mode_ == GameMode::ThinkingLevels ? thinking_levels_.View()
-                     : game_mode_ == GameMode::QuizResult   ? quiz_result_.View()
-                     : game_mode_ == GameMode::Motion       ? motion_.View()
-                     : game_mode_ == GameMode::Play         ? play_.View()  // V8
-                     : game_mode_ == GameMode::Sound        ? PublishableSoundView()  // V8 sound
-                     : game_mode_ == GameMode::Rhythm       ? kid_app::RhythmGameView(rhythm_band_.View())  // V9-3B
-                     : game_mode_ == GameMode::SoundGuess   ? sound_guess_.View()  // V9-3C
-                     : game_mode_ == GameMode::English      ? english_cards_.View()
-                     : mic_session_                         ? mic_game_.View()  // V4-08
-                                                            : game_.View();
+                     : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
+                     : game_mode_ == GameMode::Motion ? motion_.View()
+                     : game_mode_ == GameMode::Play   ? play_.View()  // V8
+                     : game_mode_ == GameMode::Sound  ? PublishableSoundView()  // V8 sound
+                     : game_mode_ == GameMode::Rhythm ? kid_app::RhythmGameView(rhythm_band_.View())  // V9-3B
+                     : game_mode_ == GameMode::SoundGuess ? sound_guess_.View()  // V9-3C
+                     : game_mode_ == GameMode::English ? english_cards_.View()
+                     : mic_session_                   ? mic_game_.View()  // V4-08
+                                                      : game_.View();
         if (game_mode_ == GameMode::QuizResult) scene.game.result_frame = quiz_result_frame_;
         if (GuideActiveAllowed()) {
             scene.hint = kid_app::InferSceneActionHint(scene, GuideEnvNow());
@@ -6180,6 +6180,7 @@ BOARD_WORKER = r'''
             }
             scene.kind = kid_app::SceneKind::Game;
             scene.game = game_mode_ == GameMode::Menu       ? game_menu_.View()
+                         : game_mode_ == GameMode::ThinkingLevels ? thinking_levels_.View()
                          : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
                          : game_mode_ == GameMode::Motion   ? motion_.View()
                          : game_mode_ == GameMode::Play     ? play_.View()
@@ -6261,6 +6262,7 @@ BOARD_WORKER = r'''
             } else {
                 scene.kind = kid_app::SceneKind::Game;
                 scene.game = game_mode_ == GameMode::Menu       ? game_menu_.View()
+                             : game_mode_ == GameMode::ThinkingLevels ? thinking_levels_.View()
                              : game_mode_ == GameMode::QuizResult ? quiz_result_.View()
                              : game_mode_ == GameMode::Motion   ? motion_.View()
                              : game_mode_ == GameMode::Play     ? play_.View()

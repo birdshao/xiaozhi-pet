@@ -728,7 +728,7 @@ PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/
 
 # V21: Unified Thinking Courses ("思维课") — 4..6 levels x 8 questions, 1-10 math,
 # 20 symmetry motifs, 18 causal stories, gentle retry, multi-board memory, and NVS progress.
-"$CXX" $CXXFLAGS -I"$ROOT/firmware/components/kid_app/include" \
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
   "$ROOT/firmware/components/kid_app/src/thinking_course.cc" \
   "$ROOT/firmware/components/kid_app/src/play_content.cc" \
   "$ROOT/firmware/components/kid_app/src/play_game.cc" \
