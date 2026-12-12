@@ -45,15 +45,17 @@ namespace kid_app {
 //   OPEN_ENGLISH   open the English flashcard shelf
 //   OPEN_HANZI     open the Hanzi flashcard deck directly
 //   OPEN_POETRY    open the Poetry flashcard deck directly
+//   OPEN_THINKING  open the unified Thinking Courses ("思维课") page directly
 //
 // A screen activity (game menu, songs, routines, food picker, brushing,
-// English/Hanzi/Poetry flashcards) asked for while XiaoZhi still talks is
+// English/Hanzi/Poetry flashcards, Thinking Courses) asked for while XiaoZhi still talks is
 // "deferred": the board ends any game the moment XiaoZhi listens, so it
 // decides again once XiaoZhi is idle.
 enum class VoiceCommand : uint8_t {
     Unknown, SleepRequest, TellTime, TellBattery, PageNext, OpenReader,
     AskNeeds, OpenGame, PlaySong, TellJoke, StartBrush, StartWash,
-    PagePrev, PetFeed, PetGroom, GoHome, OpenEnglish, OpenHanzi, OpenPoetry
+    PagePrev, PetFeed, PetGroom, GoHome, OpenEnglish, OpenHanzi, OpenPoetry,
+    OpenThinking
 };
 
 // Exact, case-sensitive wire name; nullptr or any other text is Unknown.
@@ -64,7 +66,7 @@ const char* VoiceCommandName(VoiceCommand command);
 // fixed-command names (services/pet_learning/intent.py ACTIONS; a contract
 // test keeps the two lists equal). TELL_TIME / TELL_BATTERY stay device-only
 // (self-test), anything else is refused before it reaches the pet.
-constexpr size_t kVoiceRequestActionCount = 16;
+constexpr size_t kVoiceRequestActionCount = 17;
 bool IsVoiceRequestAction(const char* name);
 
 // Where the pet is, as the board sees it right now.
@@ -102,9 +104,10 @@ enum class VoiceProposal : uint8_t {
     None, AskNeeds, OpenGame, PlaySong, TellJoke, StartBrush, StartWash,
     CareFeed,     // PET_FEED: the food picker (CareKind::Feed)
     Groom,        // PET_GROOM: brushing (CareKind::Brush)
-    OpenEnglish,  // OPEN_ENGLISH: English flashcards shelf
-    OpenHanzi,    // OPEN_HANZI: Hanzi flashcard deck
-    OpenPoetry    // OPEN_POETRY: Poetry flashcard deck
+    OpenEnglish,   // OPEN_ENGLISH: English flashcards shelf
+    OpenHanzi,     // OPEN_HANZI: Hanzi flashcard deck
+    OpenPoetry,    // OPEN_POETRY: Poetry flashcard deck
+    OpenThinking   // OPEN_THINKING: unified Thinking Courses ("思维课")
 };
 // The gentle reply for a command the pet cannot do now: it says hi instead
 // (like the rail's refused Game item); never an error.

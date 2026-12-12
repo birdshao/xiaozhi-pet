@@ -22,6 +22,7 @@ namespace kid_app {
 //   - independent NVS-serializable ThinkingProgressStore ("KTCP" v1 + CRC32).
 
 constexpr uint8_t kThinkingRoundsPerLevel = 8;
+constexpr uint8_t kThinkingToddlerRoundsPerLevel = 5;  // V22: ~1 min/level for 3-year-olds
 constexpr uint8_t kThinkingMaxLevels = 8;
 
 enum class ThinkingDomain : uint8_t {
@@ -62,11 +63,12 @@ uint8_t ThinkingCourseLevelCount(GameChoice choice, size_t kpg_round_count = 0);
 // or KPG1 content_id when provided for TF-card courses).
 uint16_t ThinkingCourseGameId(GameChoice choice, uint16_t kpg_content_id = 0);
 
-// Build the deterministic lesson pool (up to 8 rounds) for `level_index` (0-based).
+// Build the deterministic lesson pool (up to 8 rounds; or 5 rounds with 2-choice
+// simplification on Level 0 when `toddler_mode` is true for 3-year-olds).
 // Returns false if choice is not a card thinking course or level_index is out of range.
 bool BuildThinkingLevelPool(GameChoice choice, uint8_t level_index, const ThinkingLiveEnv& env,
                             const GameRound* kpg_rounds, size_t kpg_count, GameRound* out,
-                            size_t max_out, size_t* out_count);
+                            size_t max_out, size_t* out_count, bool toddler_mode = false);
 
 // Gentle child-friendly star rating (always 1..3 on completion).
 uint8_t ThinkingLessonStars(uint8_t main_rounds, uint8_t first_try_correct, uint8_t total_correct);
@@ -106,6 +108,9 @@ public:
     bool LoadFromNvs();
     bool SaveToNvs() const;
     size_t Count() const { return count_; }
+    // Aggregate summary for cloud sync (domain_cleared[6], totals, age_band).
+    void Summarize(uint16_t* levels_cleared, uint16_t* total_stars, uint16_t* courses_started,
+                   uint8_t domain_cleared[6]) const;
 
 private:
     CourseProgress* FindOrInsert(uint16_t game_id);

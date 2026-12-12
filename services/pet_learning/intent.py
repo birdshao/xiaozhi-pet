@@ -81,6 +81,8 @@ ACTIONS = frozenset({
     "OPEN_ENGLISH",
     # V17: Direct Hanzi & Classical Poetry card-deck launches.
     "OPEN_HANZI", "OPEN_POETRY",
+    # V22: Direct Thinking Courses ("思维课") launch for 3-year-old zero-menu UX.
+    "OPEN_THINKING",
 })
 # Spoken as a question on purpose ("团团饿了吗？"): the question mark is allowed.
 QUESTION_OK = frozenset({"ASK_NEEDS"})
@@ -187,6 +189,12 @@ def _commands() -> dict[str, FixedMatch]:
             "古诗卡片", "打开古诗", "团团背古诗", "团团读古诗", "我想背古诗", "我要听古诗",
             "我想背一首古诗", "我要背一首古诗", "背一首古诗", "读一首古诗", "听一首古诗",
             "来一首古诗", "来首古诗", "我想读古诗", "我要背古诗", "背首古诗",
+        ),
+        ("OPEN_THINKING", "好呀，我们一起上思维课动动小脑筋。"): (
+            "思维课", "上思维课", "打开思维课", "玩思维课", "我想上思维课", "我要上思维课",
+            "团团上思维课", "动脑筋", "玩动脑筋", "我想动脑筋", "我要动脑筋",
+            "做加减法", "学加减法", "加减法", "玩加减法", "数一数", "比多少",
+            "找规律", "拼一半", "找不同", "排顺序", "玩小测验", "四维课", "思维科",
         ),
     }
     table = {}
