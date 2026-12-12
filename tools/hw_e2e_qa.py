@@ -79,53 +79,55 @@ end
     ),
     "B_games_courses": (
         """PETSELFTEST1
+volume 20
 waitidle 12000
 pet
-wait 8000
+wait 6000
 mark home
 tap down 1200
 tap press 2500
 mark gmenu
 tap down 1000
-tap press 2000
+tap press 2500
 mark brain_page
+tap down 900
+tap down 900
+tap down 900
 tap press 2500
-mark brain_play
+mark addsub_lvl
 tap down 1200
-tap press 2000
-hold press 1200 2000
-hold press 1200 2000
-mark back_top
-tap down 1000
-tap down 1000
-tap press 2500
-mark courses_page
-tap down 1000
-tap down 1000
-tap down 1000
+tap up 1200
 tap press 3000
-mark v10_course
+mark addsub_run
+tap press 2500
+hold press 1200 2000
+mark back_home
 tap down 1200
-tap press 2000
-hold press 1200 2000
-hold press 1200 2000
-tap down 1000
-tap down 1000
+tap press 2500
+tap down 900
+tap down 900
+tap down 900
+tap down 900
 tap press 2500
 mark sound_page
-tap press 2500
 hold press 1200 2000
-hold press 1200 2000
-tap down 1000
+tap down 900
 tap press 2500
 mark album_open
-hold press 1200 2000
 hold press 1200 2000
 mark suite_b_ok
 end
 """,
         115,
-        ["PET_PILOT_COURSES mask=511", "PET_SELFTEST_MARK name=v10_course", "PET_SELFTEST_MARK name=album_open", "PET_SELFTEST_MARK name=suite_b_ok", "PET_SELFTEST_DONE"],
+        [
+            "PET_PILOT_COURSES mask=511",
+            "PET_GAME_MENU_LEVEL level=games page=brain",
+            "PET_GAME_CHOICE game=add_sub",
+            "PET_GAME_ROUND n=1/5 kind=add_sub options=2",
+            "PET_SELFTEST_MARK name=album_open",
+            "PET_SELFTEST_MARK name=suite_b_ok",
+            "PET_SELFTEST_DONE",
+        ],
     ),
     "C_story_care_ps": (
         """PETSELFTEST1
@@ -201,6 +203,11 @@ wait 3000
 mark vcmd_game
 vcmd GO_HOME
 wait 3000
+vcmd OPEN_THINKING
+wait 3000
+mark vcmd_thinking
+vcmd GO_HOME
+wait 3000
 vcmd OPEN_READER
 wait 4000
 mark vcmd_reader
@@ -218,6 +225,7 @@ end
             "PET_ENGLISH_START",
             "kps=1",
             "PET_VOICE_CMD name=OPEN_GAME result=done",
+            "PET_VOICE_CMD name=OPEN_THINKING result=done",
             "PET_VOICE_CMD name=OPEN_READER result=done",
             "PET_SELFTEST_MARK name=vcmd_done",
             "PET_SELFTEST_DONE",
@@ -242,7 +250,6 @@ tap down 500
 tap down 500
 tap down 500
 tap down 500
-tap down 500
 tap press 2000
 tap down 500
 tap down 500
@@ -253,7 +260,6 @@ vcmd GO_HOME
 wait 2000
 vcmd OPEN_GAME
 wait 1500
-tap down 500
 tap down 500
 tap down 500
 tap down 500
