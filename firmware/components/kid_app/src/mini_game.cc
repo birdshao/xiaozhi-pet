@@ -6,6 +6,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <new>
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 
 namespace kid_app {
 namespace {
@@ -231,8 +236,18 @@ struct Banks {
 };
 
 const Banks& TheBanks() {
+#ifdef ESP_PLATFORM
+    // Keep the ~1.9 KiB built-in shape/count banks in 8 MB PSRAM instead of internal DIRAM .bss.
+    static const Banks* const banks = []() -> const Banks* {
+        void* mem = heap_caps_malloc(sizeof(Banks), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!mem) mem = std::malloc(sizeof(Banks));
+        return mem ? new (mem) Banks() : nullptr;
+    }();
+    return *banks;
+#else
     static const Banks banks;
     return banks;
+#endif
 }
 
 // ---- Built-in tones ----

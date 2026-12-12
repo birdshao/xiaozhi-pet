@@ -740,6 +740,12 @@ PYTHONPATH="$ROOT" python3 -m tools.make_interactive_test_book --output "$BUILD/
   -o "$BUILD/test_thinking_course"
 "$BUILD/test_thinking_course"
 
+# V22 Phase A: 3-year-old toddler input guard (650 ms transition debounce + idle nudge).
+"$CXX" -std=c++17 -O2 -Wall -Wextra -Werror -I"$INC" \
+  "$ROOT/tests/cpp/test_toddler_guard.cc" \
+  -o "$BUILD/test_toddler_guard"
+"$BUILD/test_toddler_guard"
+
 # V9 slice 3BC: Rhythm Band (S2, deterministic percussion PCM synth, +-200 ms
 # follow-along, gentle shake, phase-only refresh), Sound Guess 4 themes (G3,
 # offline instrument synth + strict real-recording refusal + KPS1 draft E2E),

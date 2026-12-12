@@ -61,7 +61,9 @@ void FreertosPetDisplayWorker::TaskLoop() {
         // The renderer must take the board's LVGL/EPD lock and must not call
         // back into PetController / audio / NVS. It must return completion.
         ESP_LOGI(kTag, "PET_DIAG_EPD_QUEUE wait_us=%lld", acquired_us - published_us);
+        busy_.store(true);
         const bool success = renderer_(requested, context_);
+        busy_.store(false);
         const auto completed_ms = static_cast<uint64_t>(esp_timer_get_time() / 1000);
         gate_.Complete(success, completed_ms);
         if (!success) {

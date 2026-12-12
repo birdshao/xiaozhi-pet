@@ -33,6 +33,8 @@ public:
         if (enabled) reset_before_next_frame_.store(true);
         enabled_.store(enabled);
     }
+    // True while the physical ePaper SPI/BUSY refresh is in flight.
+    bool IsBusy() const { return busy_.load(); }
 
 private:
     static void TaskEntry(void* context);
@@ -45,6 +47,7 @@ private:
     TaskHandle_t worker_ = nullptr;
     std::atomic<bool> enabled_{false};
     std::atomic<bool> reset_before_next_frame_{false};
+    std::atomic<bool> busy_{false};
 };
 
 }  // namespace kid_app

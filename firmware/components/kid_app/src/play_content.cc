@@ -1,5 +1,11 @@
 #include "kid_app/play_content.h"
 
+#include <cstdlib>
+#include <new>
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
+
 #include <algorithm>
 
 namespace kid_app {
@@ -856,8 +862,19 @@ struct Banks {
 };
 
 const Banks& TheBanks() {
+#ifdef ESP_PLATFORM
+    // Keep the ~21.8 KiB question bank table in 8 MB PSRAM instead of internal
+    // DIRAM .bss so boot-time MultiNet7/AFE and TLS retain >=20 KiB headroom.
+    static const Banks* const banks = []() -> const Banks* {
+        void* mem = heap_caps_malloc(sizeof(Banks), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!mem) mem = std::malloc(sizeof(Banks));
+        return mem ? new (mem) Banks() : nullptr;
+    }();
+    return *banks;
+#else
     static const Banks banks;
     return banks;
+#endif
 }
 }  // namespace
 

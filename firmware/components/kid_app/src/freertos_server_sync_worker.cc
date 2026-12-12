@@ -638,6 +638,12 @@ void FreertosServerSyncWorker::Run() {
             }
         }
         if (due || triggered) {
+            // V22 Phase A: yield periodic sync ticks while the ePaper is mid-refresh
+            // (never delay power-off flush or active pairing).
+            if (!flush_pending_ && hooks_.epd_busy && hooks_.epd_busy(hooks_.context)) {
+                if (triggered) sync_now_.store(true);
+                continue;
+            }
             Upload(now);
             next_poll_ms_ = NowMs() + kPollMs;
         }
@@ -650,6 +656,7 @@ void FreertosServerSyncWorker::Run() {
             flush_done_.store(true);
         }
         if (!due && !triggered && Reached(now, next_poll_ms_)) {
+            if (hooks_.epd_busy && hooks_.epd_busy(hooks_.context)) continue;
             PollCommands(now);
             next_poll_ms_ = NowMs() + kPollMs;
         }
