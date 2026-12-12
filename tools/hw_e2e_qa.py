@@ -185,6 +185,7 @@ end
     ),
     "D_voice_cmds": (
         """PETSELFTEST1
+phase day
 waitidle 10000
 pet
 wait 3000
