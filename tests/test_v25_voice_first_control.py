@@ -132,6 +132,10 @@ class V25VoiceFirstTests(unittest.TestCase):
             "if (pet_mode_.load() && !sleep_active_.load() && !GameActive() && !ParentMenuOpen() &&",
             p1,
         )
+        self.assertIn("std::atomic<bool> display_ready_{false};", p1)
+        self.assertIn("display_ready_.store(true);", p1)
+        self.assertIn("if (!display_ready_.load() || !display_) return;", p1)
+        self.assertIn("WaitForDisplayReady();", p1)
 
         selftest = (ROOT / "scripts/p1_selftest_patch.py").read_text(encoding="utf-8")
         self.assertIn("PET_IMU_HANDS_FREE_WAKE", selftest)
