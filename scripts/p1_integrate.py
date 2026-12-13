@@ -4071,7 +4071,7 @@ _BOARD_WORKER_CORE = r'''
     // kid_app/wake_guard.h and are unit-tested on the host.
     // pet_input task only.
     static constexpr uint32_t kWakeGuardLogMs = 30000;
-    std::atomic<bool> hands_free_enabled_{true};
+    std::atomic<bool> hands_free_enabled_{false};
 
     void LoadHandsFreeSetting() {
         const bool enabled = kid_app::LoadHandsFreePref();
@@ -4298,7 +4298,9 @@ _BOARD_WORKER_CORE = r'''
         const bool local_playing = (state == kDeviceStateIdle) && !audio.IsPlaybackIdle();
         kid_app::SharedVoiceDuplexGate().SetLocalPlaybackActive(local_playing, hw_now_ms);
         kid_app::SharedVoiceDuplexGate().SetHandsFreeArmed(hf_armed);
-        const bool want_local_aec = hf_armed && local_playing;
+        const bool want_local_aec = local_playing && !selftest_seen_.load() &&
+                                    !sleep_active_.load() && !sleep_flow_.Active() &&
+                                    !ParentMenuOpen() && !mic_exclusive;
         if (want_local_aec != local_playback_aec_) {
             local_playback_aec_ = want_local_aec;
             app.Schedule([want_local_aec]() {

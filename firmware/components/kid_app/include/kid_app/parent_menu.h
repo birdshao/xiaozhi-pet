@@ -57,7 +57,7 @@ struct ParentCare {
     bool mic_enabled = true;
     uint8_t save_slot = 1;
     uint8_t save_status = 0;
-    bool hands_free = true;
+    bool hands_free = false;
     bool operator==(const ParentCare& o) const {
         return habit == o.habit && birth_month == o.birth_month && birth_day == o.birth_day &&
                age_band == o.age_band && mic_enabled == o.mic_enabled &&

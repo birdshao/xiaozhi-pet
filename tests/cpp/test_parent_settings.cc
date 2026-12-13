@@ -611,11 +611,11 @@ void TestV9AgeMicAndOverview() {
     assert(menu.OnInput(InputKind::DialDown, 209) == Action::Redraw);
     assert(menu.Selected() == ParentItem::HandsFree && menu.Page() == 1);
     assert(std::strcmp(ParentItemName(menu.Selected()), "hands_free") == 0);
-    assert(menu.Care().hands_free);
-    assert(menu.OnInput(InputKind::DialPress, 209) == Action::SavedCare && !menu.Editing());
     assert(!menu.Care().hands_free);
     assert(menu.OnInput(InputKind::DialPress, 209) == Action::SavedCare && !menu.Editing());
     assert(menu.Care().hands_free);
+    assert(menu.OnInput(InputKind::DialPress, 209) == Action::SavedCare && !menu.Editing());
+    assert(!menu.Care().hands_free);
 
     // Page 3 overview: read-only, idle timeout exits.
     assert(menu.OnInput(InputKind::DialDown, 210) == Action::Redraw);
