@@ -123,6 +123,86 @@ class WifiOtaTests(unittest.TestCase):
             conf = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("location ^~ /xiaozhi/ota/download/", conf)
             self.assertIn("proxy_buffering off;", conf)
+            self.assertIn("proxy_set_header Host $http_host;", conf)
+
+    def test_voice_hot_ota_trigger_and_url_derivation(self):
+        import asyncio
+        import os
+        import sys
+        import types
+        from unittest import mock
+        import integrations.xiaozhi_server.child_voice_guard as guard
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "esp32-s3-epaper-3.97_2.6.0.bin").write_bytes(b"a")
+            (Path(tmp) / "esp32-s3-epaper-3.97_2.6.1.bin").write_bytes(b"b")
+            self.assertEqual(
+                guard._latest_ota_firmware(tmp),
+                ("2.6.1", "esp32-s3-epaper-3.97_2.6.1.bin"),
+            )
+
+            sent_payloads = []
+            spoken = []
+
+            class FakeClient:
+                async def get_next_id(self):
+                    return 42
+
+            class FakeConn:
+                device_id = "dev-up-1"
+                config = {"server": {"websocket": "ws://192.168.1.110:8780/xiaozhi/v1/"}}
+                mcp_client = FakeClient()
+                child_guard_turn = 1
+                client_abort = False
+
+            async def fake_speak(conn, text, turn, close=False):
+                spoken.append(text)
+
+            async def fake_send_mcp(conn, payload):
+                sent_payloads.append(payload)
+
+            fake_mod = types.ModuleType("core.providers.tools.device_mcp.mcp_handler")
+            fake_mod.send_mcp_message = fake_send_mcp
+
+            async def run():
+                conn = FakeConn()
+                with mock.patch.dict(
+                    os.environ,
+                    {"KID_PET_UPSTREAM_DEVICE_ID": "dev-up-1", "PET_OTA_BIN_DIR": tmp},
+                ), mock.patch.dict(
+                    sys.modules,
+                    {
+                        "core": types.ModuleType("core"),
+                        "core.providers": types.ModuleType("core.providers"),
+                        "core.providers.tools": types.ModuleType("core.providers.tools"),
+                        "core.providers.tools.device_mcp": types.ModuleType("core.providers.tools.device_mcp"),
+                        "core.providers.tools.device_mcp.mcp_handler": fake_mod,
+                    },
+                ), mock.patch.object(guard, "_speak", side_effect=fake_speak), mock.patch.object(
+                    guard.asyncio, "sleep", new=mock.AsyncMock()
+                ):
+                    handled = await guard._try_handle_hot_ota(conn, "升级固件。", 1)
+                    self.assertTrue(handled)
+                    await conn.child_guard_task
+
+            asyncio.run(run())
+            self.assertEqual(len(spoken), 1)
+            self.assertIn("2.6.1", spoken[0])
+            self.assertEqual(len(sent_payloads), 1)
+            self.assertEqual(sent_payloads[0]["params"]["name"], "self.upgrade_firmware")
+            self.assertEqual(
+                sent_payloads[0]["params"]["arguments"]["url"],
+                "http://192.168.1.110:8780/xiaozhi/ota/download/esp32-s3-epaper-3.97_2.6.1.bin",
+            )
+
+    def test_firmware_hot_ota_idle_poll_hook_wired(self):
+        hdr = (ROOT / "firmware/components/kid_app/include/kid_app/freertos_server_sync_worker.h").read_text(encoding="utf-8")
+        src = (ROOT / "firmware/components/kid_app/src/freertos_server_sync_worker.cc").read_text(encoding="utf-8")
+        p1 = (ROOT / "scripts/p1_integrate.py").read_text(encoding="utf-8")
+        self.assertIn("void (*ota_poll)(void* context) = nullptr;", hdr)
+        self.assertIn("kOtaPollMs = 60 * 1000u", src)
+        self.assertIn("hooks.ota_poll =", p1)
+        self.assertIn("PET_HOT_OTA_TRIGGER", p1)
 
 
 if __name__ == "__main__":

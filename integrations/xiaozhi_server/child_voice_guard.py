@@ -14,6 +14,7 @@ import ipaddress
 import json
 import logging
 import os
+from pathlib import Path
 import re
 import uuid
 from urllib.parse import urlsplit
@@ -24,6 +25,13 @@ NO_SERVICE = "现在还不能语音聊天，我们可以先用按键和小宠物
 NOT_BOUND = "请让家长帮忙连接儿童模式。"
 LOCAL_ACTION_HINT = "我听到了，我们用设备上的按键完成这个动作吧。"
 GOODBYE = "我们下次再聊吧，拜拜。"
+OTA_NO_FIRMWARE = "当前没有待安装的新固件哦。"
+OTA_HOT_PHRASES = frozenset({
+    "升级固件", "固件升级", "更新固件", "固件更新",
+    "空中升级", "检查更新", "检查固件更新", "开始升级",
+})
+OTA_BOARD_MODEL = "esp32-s3-epaper-3.97"
+_OTA_TRIM_RE = re.compile(r"[\s，。！？、,.!?~～]+")
 # Ends a run of unclear turns: also tells the child how to get the pet back.
 UNCLEAR_GOODBYE = "想找我就再叫我一声哦，拜拜。"
 # PetLearning may wait up to 6 s for the open-chat model (S6); fixed answers come back at once.
@@ -513,6 +521,90 @@ async def _handle_stream_turn(conn, text: str, turn: int, client: httpx.AsyncCli
     return True
 
 
+def _latest_ota_firmware(bin_dir: str | Path | None = None,
+                         board_model: str = OTA_BOARD_MODEL) -> tuple[str, str] | None:
+    """Return (version, filename) of the newest hosted OTA binary for board_model, or None."""
+    directory = Path(bin_dir or os.getenv("PET_OTA_BIN_DIR") or (Path.cwd() / "data" / "bin"))
+    if not directory.is_dir():
+        return None
+    prefix = f"{board_model}_"
+    best: tuple[tuple[int, ...], str, str] | None = None
+    for path in directory.glob(f"{prefix}*.bin"):
+        if path.name.endswith(".tmp") or not path.is_file():
+            continue
+        ver = path.name[len(prefix):-4]
+        parts = re.findall(r"\d+", ver)
+        if not parts:
+            continue
+        key = tuple(int(p) for p in parts)
+        if best is None or key > best[0]:
+            best = (key, ver, path.name)
+    return (best[1], best[2]) if best is not None else None
+
+
+def _ota_download_base(conn) -> str | None:
+    """Derive http(s)://host:port for /xiaozhi/ota/download/ from config websocket URL or env."""
+    env_base = os.getenv("PET_OTA_DOWNLOAD_BASE", "").strip().rstrip("/")
+    if env_base.startswith(("http://", "https://")):
+        return env_base
+    cfg = getattr(conn, "config", None) or {}
+    ws_url = str((cfg.get("server") or {}).get("websocket") or "").strip()
+    if ws_url:
+        parsed = urlsplit(ws_url)
+        if parsed.scheme in ("ws", "wss") and parsed.netloc:
+            scheme = "https" if parsed.scheme == "wss" else "http"
+            return f"{scheme}://{parsed.netloc}"
+    origin = os.getenv("KID_PET_PUBLIC_ORIGIN", "").strip().rstrip("/")
+    if origin.startswith(("http://", "https://")):
+        return origin
+    return None
+
+
+async def _try_handle_hot_ota(conn, text: str, turn: int) -> bool:
+    """Trigger in-place Wi-Fi OTA via device MCP self.upgrade_firmware on explicit phrase."""
+    if not isinstance(text, str):
+        return False
+    normalized = _OTA_TRIM_RE.sub("", text.strip())
+    if normalized not in OTA_HOT_PHRASES:
+        return False
+    upstream_id = os.getenv("KID_PET_UPSTREAM_DEVICE_ID", "")
+    if not upstream_id or getattr(conn, "device_id", None) != upstream_id:
+        await _dispatch_single_reply(conn, _Unclear(NOT_BOUND), turn)
+        return True
+    latest = _latest_ota_firmware()
+    base = _ota_download_base(conn)
+    client = getattr(conn, "mcp_client", None)
+    if latest is None or not base or client is None:
+        await _speak(conn, OTA_NO_FIRMWARE, turn)
+        return True
+    version, fname = latest
+    url = f"{base}/xiaozhi/ota/download/{fname}"
+    await _speak(conn, f"收到，马上无线升级到{version}，稍等十几秒就会自动重启哦。", turn)
+
+    async def _push_upgrade() -> None:
+        try:
+            await asyncio.sleep(1.2)
+            if not _live(conn, turn):
+                return
+            from core.providers.tools.device_mcp.mcp_handler import send_mcp_message
+            req_id = await client.get_next_id()
+            payload = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "method": "tools/call",
+                "params": {
+                    "name": "self.upgrade_firmware",
+                    "arguments": {"url": url},
+                },
+            }
+            await send_mcp_message(conn, payload)
+        except Exception:  # noqa: BLE001 - best-effort OTA trigger; never crash chat loop
+            logging.getLogger(__name__).warning("hot OTA MCP dispatch failed", exc_info=True)
+
+    conn.child_guard_task = asyncio.get_running_loop().create_task(_push_upgrade())
+    return True
+
+
 async def handle_child_guard(conn, text: str) -> bool:
     """Called before normal XiaoZhi LLM intent/chat path.
 
@@ -538,6 +630,8 @@ async def handle_child_guard(conn, text: str) -> bool:
     if _is_end_prompt(conn, text):
         # Not the child speaking: never forward upstream's model prompt to PetLearning.
         await _speak(conn, GOODBYE, turn)
+        return True
+    if await _try_handle_hot_ota(conn, text, turn):
         return True
     shared = _shared_http_client()
     if shared is not None and await _handle_stream_turn(conn, text, turn, shared):

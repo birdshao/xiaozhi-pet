@@ -25,6 +25,9 @@ struct ServerSyncHooks {
     // Optional V22 Phase A hook: true while physical ePaper refresh is in flight
     // so periodic HTTPS sync ticks yield and avoid overlapping DMA/TLS spikes.
     bool (*epd_busy)(void* context) = nullptr;
+    // Optional V27 hot-OTA hook: called every 60 s while online and idle so new
+    // firmware published to CT 108 triggers in-place Wi-Fi OTA without rebooting.
+    void (*ota_poll)(void* context) = nullptr;
     void* context = nullptr;
 };
 
@@ -176,6 +179,7 @@ private:
     uint32_t next_rotate_check_ms_ = 0;
     uint32_t next_confirm_ms_ = 0;
     uint32_t next_poll_ms_ = 0;
+    uint32_t next_ota_poll_ms_ = 0;
     uint32_t last_post_ms_ = 0;
     uint32_t last_trigger_upload_ms_ = 0;
     bool have_trigger_upload_ = false;

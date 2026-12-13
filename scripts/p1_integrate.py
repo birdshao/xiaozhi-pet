@@ -95,6 +95,7 @@ _BOARD_WORKER_CORE = r'''
     std::atomic<bool> pet_boot_opening_{false};
     std::atomic<bool> display_ready_{false};
     std::atomic<bool> pet_toggle_busy_{false};
+    std::atomic<bool> hot_ota_scheduled_{false};
     std::atomic<bool> pet_runtime_ready_{false};
     std::atomic<kid_app::PetMode> pet_event_mode_{kid_app::PetMode::Idle};
     std::atomic<uint32_t> last_pet_scene_{0};
@@ -790,6 +791,28 @@ _BOARD_WORKER_CORE = r'''
         hooks.epd_busy = [](void* context) {
             auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
             return self && self->pet_display_worker_.IsBusy();
+        };
+        hooks.ota_poll = [](void* context) {
+            auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
+            if (!self || self->hot_ota_scheduled_.load()) return;
+            auto& app = Application::GetInstance();
+            if (app.GetDeviceState() != kDeviceStateIdle || self->sleep_active_.load() ||
+                self->sleep_flow_.Active() || self->GameActive() || self->ParentMenuOpen() ||
+                self->story_pcm_.Ready() || !app.GetAudioService().IsPlaybackIdle()) {
+                return;
+            }
+            Ota ota;
+            auto check = ota.CheckVersion();
+            if (!check || !ota.HasNewVersion()) return;
+            const std::string url = ota.GetFirmwareUrl();
+            const std::string ver = ota.GetFirmwareVersion();
+            if (url.empty() || self->hot_ota_scheduled_.exchange(true)) return;
+            ESP_LOGI(TAG, "PET_HOT_OTA_TRIGGER ver=%s url=%s", ver.c_str(), url.c_str());
+            app.Schedule([self, url, ver]() {
+                if (!Application::GetInstance().UpgradeFirmware(url, ver)) {
+                    self->hot_ota_scheduled_.store(false);
+                }
+            });
         };
         hooks.context = this;
         const esp_app_desc_t* app = esp_app_get_description();
@@ -7340,6 +7363,7 @@ def patch_board(text: str) -> str:
         'RTC_NOINIT_ATTR static uint32_t g_pet_alarm_wake_magic;\n'
         'RTC_NOINIT_ATTR static uint32_t g_pet_alarm_wake_epoch;\n'
         '#include "esp_ota_ops.h"\n'
+        '#include "ota.h"\n'
         '#include "esp_partition.h"\n'
         '#include <esp_heap_caps.h>\n'
         '#include <new>\n'
