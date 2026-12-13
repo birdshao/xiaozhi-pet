@@ -117,6 +117,8 @@ class V25VoiceFirstTests(unittest.TestCase):
             "我要开会吧": "OPEN_READER",
             "团团开会吧": "OPEN_READER",
             "看会本": "OPEN_READER",
+            "思维克": "OPEN_THINKING",
+            "拼一把": "COURSE_HALF",
         }
         for phrase, expected in cases.items():
             m = intent.match_fixed(phrase)

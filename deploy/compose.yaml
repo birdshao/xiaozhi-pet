@@ -72,8 +72,9 @@ services:
       - /opt/xiaozhi-esp32-server/config/assets/wakeup_words:uid=10001,gid=10001  # upstream mkdirs it at import
     volumes:
       - xiaozhi-data:/opt/xiaozhi-esp32-server/data
-      # Local ASR model (child audio never leaves the box); fetch with deploy/fetch_models.sh
+      # Local ASR models (child audio never leaves the box); fetch with deploy/fetch_models.sh
       - ./models/sherpa-onnx-paraformer-zh-small-2024-03-09:/opt/xiaozhi-esp32-server/models/sherpa-onnx-paraformer-zh-small-2024-03-09:ro
+      - ./models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17:/opt/xiaozhi-esp32-server/models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17:ro
     environment:
       KID_PET_PUBLIC_ORIGIN: ${KID_PET_PUBLIC_ORIGIN}
       XZ_WEBSOCKET_URL: ${XZ_WEBSOCKET_URL:-}

@@ -33,21 +33,28 @@ wakeup_words:
   - "你好小智"
 selected_module:
   VAD: SileroVAD
-  ASR: SherpaParaformerASR   # local, small enough for 3 GB; child audio stays on the box
+  ASR: SherpaASR             # local SenseVoiceSmall (229 MB, 400k-hr zh/en); child audio stays on the box
   LLM: ChatGLMLLM
   VLLM: ChatGLMVLLM
   TTS: EdgeTTS
   Memory: nomem              # no XiaoZhi memory
   Intent: nointent           # the child guard owns intent
-# Children (3-8 y) pause slightly longer mid-sentence than adults; upstream's 200 ms
-# chops slow phrasing in half while 450 ms stays snappy without cutting thoughts short.
+ASR:
+  SherpaASR:
+    type: sherpa_onnx_local
+    model_dir: models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17
+    output_dir: tmp/
+    model_type: sense_voice
+    language: zh
+# Children (3-8 y) pause slightly longer mid-sentence than adults; 550 ms prevents
+# clipping soft final syllables (e.g. "-n" in "看绘本") while keeping turns snappy.
 VAD:
   SileroVAD:
     type: silero
     threshold: 0.5
     threshold_low: 0.3
     model_dir: models/snakers4_silero-vad
-    min_silence_duration_ms: 450
+    min_silence_duration_ms: 550
 # Bright, child-friendly Mandarin voice (Xiaoyi) instead of upstream's adult default.
 TTS:
   EdgeTTS:
