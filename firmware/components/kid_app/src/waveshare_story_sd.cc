@@ -385,6 +385,7 @@ bool WaveshareStorySd::ContentBookPresent(uint16_t content_id) const {
 bool WaveshareStorySd::SelectBook(const char* book_id) {
     if (!mounted_ || !book_id) return false;
     ready_ = false;
+    active_book_id_[0] = '\0';
     missing_ = BookMissing::NoBook;
     if (!file_.OpenBook(kBooks, book_id)) {
         reader_.Content().Close();
@@ -398,6 +399,7 @@ bool WaveshareStorySd::SelectBook(const char* book_id) {
         return false;
     }
     ready_ = true;
+    std::snprintf(active_book_id_, sizeof(active_book_id_), "%s", book_id);
     missing_ = BookMissing::None;
     ESP_LOGI(kTag, "SHELF_BOOK_READY id=%s pages=%u", book_id,
              static_cast<unsigned>(reader_.PageCount()));
@@ -406,6 +408,7 @@ bool WaveshareStorySd::SelectBook(const char* book_id) {
 
 void WaveshareStorySd::CloseBook() {
     ready_ = false;
+    active_book_id_[0] = '\0';
     missing_ = mounted_ ? BookMissing::NoBook : BookMissing::NoCard;
     reader_.Content().Close();
     file_.Close();
@@ -569,15 +572,64 @@ bool WaveshareStorySd::Initialize(const char* book_id) {
     }
 
     if (!file_.OpenBook(kBooks, book_id)) {
-        char path[96];
-        std::snprintf(path, sizeof(path), "%s/%s.kpb", kBooks, book_id);
-        struct stat info {};
-        const int found = stat(path, &info);
-        ESP_LOGW(kTag, "SD_BOOK_ABSENT path=%s stat=%d errno=%d size=%ld", path, found,
-                 found == 0 ? 0 : errno, found == 0 ? static_cast<long>(info.st_size) : -1L);
-        ESP_LOGW(kTag, "Approved story .kpb absent; using reader placeholder");
-        missing_ = BookMissing::NoBook;
-        return false;
+        // V24: When the default boot book id ("forest_friends") is absent on the SD card,
+        // auto-discover the first valid reviewed .kpb story in /sdcard/books so offline
+        // reading and voice "OPEN_READER" work immediately without a placeholder fallback.
+        bool auto_opened = false;
+        char picked[32]{};
+        if (std::strcmp(book_id, "forest_friends") == 0) {
+            if (DIR* dir = opendir(kBooks)) {
+                char best_real[32]{};
+                char best_any[32]{};
+                while (dirent* ent = readdir(dir)) {
+                    const char* name = ent->d_name;
+                    const size_t len = std::strlen(name);
+                    if (len < 5 || len - 4 >= sizeof(picked)) continue;
+                    if (std::strcmp(name + len - 4, ".kpb") != 0) continue;
+                    char stem[32]{};
+                    std::memcpy(stem, name, len - 4);
+                    stem[len - 4] = '\0';
+                    const bool is_test = std::strcmp(stem, "interactive_test") == 0;
+                    if (!best_any[0] || std::strcmp(stem, best_any) < 0) {
+                        std::strncpy(best_any, stem, sizeof(best_any) - 1);
+                    }
+                    if (!is_test && (!best_real[0] || std::strcmp(stem, best_real) < 0)) {
+                        std::strncpy(best_real, stem, sizeof(best_real) - 1);
+                    }
+                }
+                closedir(dir);
+                const char* choice = best_real[0] ? best_real : best_any;
+                if (choice[0] && file_.OpenBook(kBooks, choice)) {
+                    std::strncpy(picked, choice, sizeof(picked) - 1);
+                    auto_opened = true;
+                }
+            }
+        }
+        if (!auto_opened) {
+            char path[96];
+            std::snprintf(path, sizeof(path), "%s/%s.kpb", kBooks, book_id);
+            struct stat info {};
+            const int found = stat(path, &info);
+            ESP_LOGW(kTag, "SD_BOOK_ABSENT path=%s stat=%d errno=%d size=%ld", path, found,
+                     found == 0 ? 0 : errno, found == 0 ? static_cast<long>(info.st_size) : -1L);
+            ESP_LOGW(kTag, "Approved story .kpb absent; using reader placeholder");
+            missing_ = BookMissing::NoBook;
+            return false;
+        }
+        if (!reader_.Open(file_)) {
+            file_.Close();
+            ESP_LOGW(kTag, "Story package validation failed; no SD content displayed");
+            missing_ = BookMissing::BadBook;
+            return false;
+        }
+        ready_ = true;
+        std::snprintf(active_book_id_, sizeof(active_book_id_), "%s", picked);
+        missing_ = BookMissing::None;
+        ESP_LOGI(kTag, "PET_SD_BOOK_AUTOPICK id=%s pages=%u", picked,
+                 static_cast<unsigned>(reader_.PageCount()));
+        ESP_LOGI(kTag, "Offline story ready; pages=%u",
+                 static_cast<unsigned>(reader_.PageCount()));
+        return true;
     }
     if (!reader_.Open(file_)) {
         file_.Close();
@@ -586,6 +638,7 @@ bool WaveshareStorySd::Initialize(const char* book_id) {
         return false;
     }
     ready_ = true;
+    std::snprintf(active_book_id_, sizeof(active_book_id_), "%s", book_id);
     missing_ = BookMissing::None;
     ESP_LOGI(kTag, "Offline story ready; pages=%u",
              static_cast<unsigned>(reader_.PageCount()));

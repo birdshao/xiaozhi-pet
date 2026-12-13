@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 from . import persona
 from .db import connect
+from .growth_plan import build_daily_growth_plan
 from .intent import QUIET_OK, is_page_question, is_wake_only, match_fixed, match_goodbye, match_social
 from .jokes import JOKES
 from .store import BOOK_RE, DEVICE_RE
@@ -232,6 +233,9 @@ class VoiceTurns:
             if match.kind == "mailbox":
                 yield self._mailbox(device_id)
                 return
+            if match.kind == "daily_plan":
+                yield self._daily_plan(device_id)
+                return
             yield self._battery(device_id)
             return
         if is_page_question(text):
@@ -297,6 +301,8 @@ class VoiceTurns:
                 return self._weather(device_id, match.tts_text == "tomorrow")
             if match.kind == "mailbox":
                 return self._mailbox(device_id)
+            if match.kind == "daily_plan":
+                return self._daily_plan(device_id)
             return self._battery(device_id)
         if is_page_question(text):
             return self._page_answer(device_id)
@@ -413,6 +419,31 @@ class VoiceTurns:
         if msg is not None:
             return reply("fixed", f"{msg['sender']}给你留言啦：{msg['text']}", "read_mailbox")
         return reply("fixed", "现在还没有爸爸妈妈的新留言哦。", "mailbox_empty")
+
+    def _daily_plan(self, device_id: str) -> dict[str, Any]:
+        """V24: Zero-latency spoken daily growth suggestion from synced device progress."""
+        thinking: dict[str, Any] | None = None
+        english: dict[str, Any] | None = None
+        try:
+            with connect(self.filename) as db:
+                row = db.execute(
+                    "SELECT english_json, thinking_json FROM device_states WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()
+            if row:
+                if row["english_json"]:
+                    english = json.loads(row["english_json"])
+                if row["thinking_json"]:
+                    thinking = json.loads(row["thinking_json"])
+        except (sqlite3.Error, ValueError, KeyError, IndexError):
+            pass
+        local = datetime.fromtimestamp(self.clock(), ZoneInfo(self.settings.timezone))
+        plan = build_daily_growth_plan(
+            thinking=thinking,
+            english=english,
+            day_index=local.timetuple().tm_yday,
+        )
+        return reply("fixed", plan["voice_summary"], "daily_plan")
 
     def _page_answer(self, device_id: str) -> dict[str, Any]:
         context = self.contexts.get(device_id)

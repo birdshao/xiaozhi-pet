@@ -520,6 +520,22 @@ def voice_duplex_card() -> Safe:
     )
 
 
+def weekly_growth_digest_card(days: list[dict] | None, state: dict | None) -> Safe:
+    """V24: Parent-friendly 7-day growth summary card (CSP-safe)."""
+    from ..growth_plan import build_weekly_growth_digest
+    st = state if isinstance(state, dict) else {}
+    digest = build_weekly_growth_digest(days=days, thinking=st.get("thinking"), english=st.get("english"))
+    return Safe(
+        '<div class="card"><h2>本周成长小结</h2>'
+        f'<p><strong>{e(digest["headline"])}</strong></p>'
+        '<dl>'
+        f'<dt>近 7 天活跃</dt><dd>{e(digest["active_days"])} 天（共读 {e(digest["total_books"])} 本 / 游戏 {e(digest["total_games"])} 次 / 互动照顾 {e(digest["total_cares"])} 次）</dd>'
+        f'<dt>累计闯关与词卡</dt><dd>思维课通关 {e(digest["levels_cleared"])} 关（{e(digest["thinking_stars"])} 颗星）/ 英语已学 {e(digest["eng_learned"])} 词（掌握 {e(digest["eng_mastered"])} 词）</dd>'
+        f'<dt>亲子陪伴建议</dt><dd>{e(digest["parent_tip"])}</dd>'
+        '</dl></div>'
+    )
+
+
 def device_overview(d: dict, now: int, tz: str, csrf: str, *,
                     unread_mail: int = 0, prefs: dict | None = None,
                     latest_ota: dict | None = None) -> Safe:
@@ -537,6 +553,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
         pet = pet_summary(state)
     return Safe(f"""{device_tabs(device['device_id'], 'overview', unread_mail=unread_mail)}
 {growth_dashboard_card(device['device_id'], d, unread_mail=unread_mail, prefs=prefs)}
+{weekly_growth_digest_card(d.get('days'), state)}
 {growth_trend_card(d.get('days'))}
 <div class="card"><h2>状态</h2><dl>
 <dt>设备 ID</dt><dd>{e(device['device_id'])}</dd>

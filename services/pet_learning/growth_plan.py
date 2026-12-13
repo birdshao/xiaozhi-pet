@@ -113,3 +113,63 @@ def build_daily_growth_plan(
         "tasks": tasks,
         "voice_summary": voice_summary,
     }
+
+
+def build_weekly_growth_digest(
+    days: list[dict[str, Any]] | None = None,
+    thinking: dict[str, Any] | None = None,
+    english: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """V24: Synthesize a parent-friendly 7-day growth digest from daily summaries & progress."""
+    recent = list(days[-7:]) if isinstance(days, list) else []
+    active_days = 0
+    total_books = 0
+    total_games = 0
+    total_cares = 0
+    for row in recent:
+        if not isinstance(row, dict):
+            continue
+        books = max(0, int(row.get("books", 0) or 0))
+        games = max(0, int(row.get("games", 0) or 0))
+        cares = max(0, int(row.get("feeds", 0) or 0)) + max(0, int(row.get("greetings", 0) or 0))
+        total_books += books
+        total_games += games
+        total_cares += cares
+        if books or games or cares:
+            active_days += 1
+
+    th = thinking if isinstance(thinking, dict) else {}
+    eng = english if isinstance(english, dict) else {}
+    levels_cleared = max(0, int(th.get("levels_cleared", 0) or 0))
+    thinking_stars = max(0, int(th.get("total_stars", 0) or 0))
+    eng_learned = max(0, int(eng.get("learned", 0) or 0))
+    eng_mastered = max(0, int(eng.get("mastered", 0) or 0))
+
+    if active_days >= 5:
+        headline = f"近 7 天坚持陪伴 {active_days} 天，节奏很棒！"
+    elif active_days >= 2:
+        headline = f"近 7 天互动 {active_days} 天，每天 3 到 5 分钟最适合宝宝专注力。"
+    else:
+        headline = "本周刚开始陪伴，睡前一起听 1 篇绘本或玩 1 关思维课就很开心。"
+
+    if total_books == 0:
+        parent_tip = "建议今晚睡前直接对团团说「给我讲个故事」，开启亲子绘本共读。"
+    elif levels_cleared == 0:
+        parent_tip = "宝宝已习惯听故事，明天可以试试直接说「我想上思维课」，玩 5 题轻松启蒙关。"
+    elif eng_learned < 10:
+        parent_tip = "思维课与绘本进展很稳，日常可以每天翻 3 张英语或象形识字卡片。"
+    else:
+        parent_tip = "多领域互动非常均衡，多鼓励宝宝复述故事细节或自己选下一关。"
+
+    return {
+        "active_days": active_days,
+        "total_books": total_books,
+        "total_games": total_games,
+        "total_cares": total_cares,
+        "levels_cleared": levels_cleared,
+        "thinking_stars": thinking_stars,
+        "eng_learned": eng_learned,
+        "eng_mastered": eng_mastered,
+        "headline": headline,
+        "parent_tip": parent_tip,
+    }

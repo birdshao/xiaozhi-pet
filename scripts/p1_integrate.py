@@ -902,6 +902,12 @@ _BOARD_WORKER_CORE = r'''
                               {&StoryAudioBegin, &StoryAudioPush,
                                &StoryAudioCancel}, this))
             ESP_LOGW(TAG, "PET_STORY_AUDIO_UNAVAILABLE");
+        // V24: boot auto-discovered book (ActiveBookId() may differ from default story_book_).
+        if (story_sd_.Ready() && story_sd_.ActiveBookId() && !story_pcm_.Ready() &&
+            !story_pcm_.Start("/sdcard/books", story_sd_.ActiveBookId(),
+                              {&StoryAudioBegin, &StoryAudioPush,
+                               &StoryAudioCancel}, this))
+            ESP_LOGW(TAG, "PET_STORY_AUDIO_UNAVAILABLE");
         if (story_sd_.Ready() && !story_pcm_.Ready() &&
             !story_pcm_.Start("/sdcard/books", story_book_,
                               {&StoryAudioBegin, &StoryAudioPush,
@@ -2070,8 +2076,11 @@ _BOARD_WORKER_CORE = r'''
     char shelf_pick_[64] = {};                 // the book the pick task opens
     char shelf_book_[64] = {};                 // the book picked from the shelf
     std::atomic<bool> shelf_pick_busy_{false};  // one pet_shelf task at a time
-    // Log name of the open book: the shelf's pick, else the default / self-test one.
-    const char* BookLogId() const { return shelf_book_[0] ? shelf_book_ : story_book_; }
+    // Log name of the open book: the shelf's pick, else the active SD / default / self-test one.
+    const char* BookLogId() const {
+        if (shelf_book_[0]) return shelf_book_;
+        return story_sd_.ActiveBookId() ? story_sd_.ActiveBookId() : story_book_;
+    }
 
     void ScanShelf() {
         shelf_thumbs_ = static_cast<uint8_t*>(heap_caps_malloc(

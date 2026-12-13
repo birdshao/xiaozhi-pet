@@ -22,6 +22,8 @@ public:
     // Read-only app intent. Does not format a card or write any story files.
     bool Initialize(const char* book_id);
     bool Ready() const { return ready_; }
+    // Active .kpb stem currently opened by Initialize() (including V24 autopick) or SelectBook().
+    const char* ActiveBookId() const { return active_book_id_[0] ? active_book_id_ : nullptr; }
     // The card itself is mounted at /sdcard (also when no book is on it).
     bool Mounted() const { return mounted_; }
     StoryPackReader* Reader() { return ready_ ? &reader_ : nullptr; }
@@ -54,6 +56,7 @@ private:
     bool mounted_ = false;
     bool ready_ = false;
     BookMissing missing_ = BookMissing::NoCard;
+    char active_book_id_[32] = {};
     StoryPackFilePort file_{};
     StoryPackReader reader_{};
 };

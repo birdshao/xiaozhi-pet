@@ -159,12 +159,52 @@ void TestWrapSafeTiming() {
     assert(hit);
 }
 
+void TestAdaptiveNoiseFloor() {
+    // 1. Quiet bedroom adapts floor downward so a soft 3yo voice (~420 RMS) triggers cleanly.
+    VoiceDuplexGate quiet_gate;
+    uint32_t t = 1000;
+    for (int i = 0; i < 160; ++i) {
+        assert(!quiet_gate.FeedIdleHandsFree(false, 50, true, t));
+        t += 32;
+    }
+    assert(quiet_gate.NoiseFloorRms() <= 60);
+    assert(quiet_gate.DynamicHandsFreeThreshold() == VoiceDuplexGate::kHandsFreeMinRmsFloor);
+    bool soft_hit = false;
+    for (uint8_t i = 0; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
+        soft_hit = quiet_gate.FeedIdleHandsFree(true, 420, true, t);
+        t += 32;
+    }
+    assert(soft_hit);
+
+    // 2. Noisy living room (TV/AC ~400 RMS) adapts floor upward, blocking 800 RMS TV noise
+    //    while still allowing a close 1300 RMS child utterance.
+    VoiceDuplexGate noisy_gate;
+    uint32_t tn = 5000;
+    for (int i = 0; i < 160; ++i) {
+        assert(!noisy_gate.FeedIdleHandsFree(false, 400, true, tn));
+        tn += 32;
+    }
+    assert(noisy_gate.NoiseFloorRms() >= 380);
+    assert(noisy_gate.DynamicHandsFreeThreshold() >= 1050);
+    for (int i = 0; i < 30; ++i) {
+        assert(!noisy_gate.FeedIdleHandsFree(true, 800, true, tn));
+        tn += 32;
+    }
+    bool close_hit = false;
+    for (uint8_t i = 0; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
+        close_hit = noisy_gate.FeedIdleHandsFree(true, 1300, true, tn);
+        tn += 32;
+    }
+    assert(close_hit);
+}
+
 }  // namespace
 
 int main() {
     TestSpeakingEchoSuppressionAndBargeIn();
     TestIdleHandsFreeDetector();
     TestWrapSafeTiming();
+    TestAdaptiveNoiseFloor();
     std::cout << "voice duplex gate tests passed\n";
     return 0;
 }
