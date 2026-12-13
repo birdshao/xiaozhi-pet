@@ -410,6 +410,18 @@ BOARD_SELFTEST_WORKER = r'''    // ---- Host-scripted self-test (unattended hard
                     gestures_on = want;
                 }
                 HandleGesture(gesture_detector_.OnWindow(s, now), "imu");
+                // V25: Light IMU motion (pickup/tap/tilt) wakes the battery hands-free window.
+                if (pet_mode_.load() && !sleep_active_.load() &&
+                    !kid_app::GestureDetector::IsRangeStill(s)) {
+                    const bool was_inactive =
+                        !kid_app::SharedVoiceDuplexGate().IsImuWindowActive(now);
+                    kid_app::SharedVoiceDuplexGate().NoteImuMotion(now);
+                    if (was_inactive) {
+                        power_poke_.store(true);
+                        ESP_LOGI(TAG, "PET_IMU_HANDS_FREE_WAKE dev_mg=%u",
+                                 static_cast<unsigned>(s.max_dev_mg));
+                    }
+                }
                 // V8 lullaby: resting windows (same noise floor as the detector).
                 if (care_motion_.load())
                     care_window_.store(kid_app::GestureDetector::IsRangeStill(s) ? 1 : 2);

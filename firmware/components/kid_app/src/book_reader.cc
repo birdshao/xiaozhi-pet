@@ -470,6 +470,42 @@ BookStep BookReader::OnInputCore(InputKind kind, uint32_t now_ms, bool left_bedt
     return step;
 }
 
+BookStep BookReader::ReplayCurrentPage(uint32_t now_ms) {
+    BookStep step{};
+    if (!Active()) return step;
+    if (phase_ == Phase::Question && PageInfo()) {
+        const uint8_t q = static_cast<uint8_t>(view_.question - 1);
+        step.clip = {BookClipKind::Prompt, view_.page, q, 0};
+        return step;
+    }
+    if (phase_ == Phase::Page && PageInfo()) {
+        step.clip = {BookClipKind::Page, view_.page, 0, 0};
+        if (bedtime_) {
+            auto_due_ = true;
+            auto_at_ms_ = now_ms + PageInfo()->narration_ms + kBedtimePauseMs;
+        } else {
+            ArmQuestion(now_ms);
+        }
+        return step;
+    }
+    if (phase_ == Phase::End && outline_ && outline_->pages > 0) {
+        history_n_ = 0;
+        return GoTo(1);
+    }
+    return step;
+}
+
+BookStep BookReader::PickQuestionOption(uint8_t slot, uint32_t now_ms) {
+    BookStep step{};
+    if (!Active() || phase_ != Phase::Question || !PageInfo()) return step;
+    const uint8_t q = static_cast<uint8_t>(view_.question - 1);
+    const BookQuestionInfo& info = PageInfo()->questions[q];
+    if (slot >= info.option_count) return step;
+    choice_.Reset(info.option_count, slot);
+    view_.highlight = slot;
+    return OnInputCore(InputKind::DialPress, now_ms, false);
+}
+
 BookStep BookReader::OnShown(const BookView& view, uint32_t now_ms) {
     BookStep step{};
     if (!Active() || view != view_) return step;  // a newer view is on its way

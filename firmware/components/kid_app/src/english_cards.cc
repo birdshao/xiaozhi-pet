@@ -2345,6 +2345,93 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
     return out;
 }
 
+EnglishCardOutput EnglishCardSession::PickVisibleOption(uint8_t slot, uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (!Active() || slot >= 3) return out;
+    last_input_ms_ = now_ms;
+    if (mode_ == Mode::CategorySelect) {
+        const uint8_t total = static_cast<uint8_t>(decks_.size());
+        if (total == 0) return out;
+        uint8_t first = 0;
+        if (total > 3 && deck_idx_ > 0) {
+            first = (deck_idx_ + 1 >= total) ? static_cast<uint8_t>(total - 3)
+                                             : static_cast<uint8_t>(deck_idx_ - 1);
+        }
+        const uint8_t target = static_cast<uint8_t>(first + slot);
+        if (target >= total) return out;
+        deck_idx_ = target;
+        OpenDeckPack(deck_idx_);
+        EnterUnitSelect(now_ms, &out);
+        return out;
+    }
+    if (mode_ == Mode::UnitSelect) {
+        const uint8_t total = unit_count_ > 0 ? unit_count_ : 1;
+        uint8_t first = 0;
+        if (total > 3 && unit_idx_ > 0) {
+            first = (unit_idx_ + 1 >= total) ? static_cast<uint8_t>(total - 3)
+                                             : static_cast<uint8_t>(unit_idx_ - 1);
+        }
+        const uint8_t target = static_cast<uint8_t>(first + slot);
+        if (target >= total) return out;
+        unit_idx_ = target;
+        if (progress_) progress_->SetLastUnit(ActiveSlug(), unit_idx_);
+        EnterBrowseUnit(unit_idx_, now_ms, &out);
+        return out;
+    }
+    if (mode_ == Mode::Quiz && quiz_phase_ == QuizPhase::Asking) {
+        quiz_choice_.Reset(3, slot);
+        return Input(GameInput::Press, now_ms);
+    }
+    return Input(GameInput::Press, now_ms);
+}
+
+EnglishCardOutput EnglishCardSession::ReplayCurrent(uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (!Active()) return out;
+    last_input_ms_ = now_ms;
+    if (mode_ == Mode::Browse) {
+        out.stop_audio = true;
+        if (card_index_ >= unit_words_) {
+            out.play_clip = kEngClipQuizInvite;
+        } else {
+            if (IsReviewDeck()) EnsureWordPackOpen(card_index_);
+            out.play_clip = zh_shown_ ? WordZhClipId(card_index_) : WordEnClipId(card_index_);
+        }
+        return out;
+    }
+    if (mode_ == Mode::Quiz && quiz_phase_ == QuizPhase::Asking) {
+        const QuizRound& qr = quiz_rounds_[quiz_round_idx_];
+        out.stop_audio = true;
+        out.play_clip = WordQuizClipId(qr.target_word);
+        if (out.play_clip == 0) out.play_clip = WordEnClipId(qr.target_word);
+        return out;
+    }
+    if (mode_ == Mode::CategorySelect && UsingKepPack()) {
+        out.stop_audio = true;
+        out.play_clip = kEngKepClipIntro;
+        return out;
+    }
+    return out;
+}
+
+EnglishCardOutput EnglishCardSession::StartQuizNow(uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (!Active()) return out;
+    last_input_ms_ = now_ms;
+    if (mode_ == Mode::Browse) {
+        FlushProgress();
+        StartQuiz(now_ms, &out);
+        return out;
+    }
+    if (mode_ == Mode::UnitSelect) {
+        EnterBrowseUnit(unit_idx_, now_ms, &out);
+        FlushProgress();
+        StartQuiz(now_ms, &out);
+        return out;
+    }
+    return out;
+}
+
 EnglishCardOutput EnglishCardSession::Tick(uint32_t now_ms) {
     EnglishCardOutput out{};
     if (!Active()) return out;

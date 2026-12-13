@@ -20,7 +20,17 @@ constexpr Entry kCommands[] = {
     {"PET_GROOM", VoiceCommand::PetGroom},         {"GO_HOME", VoiceCommand::GoHome},
     {"OPEN_ENGLISH", VoiceCommand::OpenEnglish},   {"OPEN_HANZI", VoiceCommand::OpenHanzi},
     {"OPEN_POETRY", VoiceCommand::OpenPoetry},     {"OPEN_THINKING", VoiceCommand::OpenThinking},
-    {"HANDS_FREE_ON", VoiceCommand::HandsFreeOn},  {"HANDS_FREE_OFF", VoiceCommand::HandsFreeOff}};
+    {"HANDS_FREE_ON", VoiceCommand::HandsFreeOn},  {"HANDS_FREE_OFF", VoiceCommand::HandsFreeOff},
+    {"UI_NEXT", VoiceCommand::UiNext},             {"UI_PREV", VoiceCommand::UiPrev},
+    {"UI_CONFIRM", VoiceCommand::UiConfirm},       {"UI_BACK", VoiceCommand::UiBack},
+    {"UI_REPEAT", VoiceCommand::UiRepeat},         {"PICK_ONE", VoiceCommand::PickOne},
+    {"PICK_TWO", VoiceCommand::PickTwo},           {"PICK_THREE", VoiceCommand::PickThree},
+    {"START_QUIZ", VoiceCommand::StartQuiz},       {"OPEN_CARE", VoiceCommand::OpenCare},
+    {"PET_BATH", VoiceCommand::PetBath},           {"PET_TICKLE", VoiceCommand::PetTickle},
+    {"PET_DRESS", VoiceCommand::PetDress},         {"OPEN_ALBUM", VoiceCommand::OpenAlbum},
+    {"OPEN_DIARY", VoiceCommand::OpenDiary},       {"VOL_UP", VoiceCommand::VolUp},
+    {"VOL_DOWN", VoiceCommand::VolDown},           {"CANCEL_SLEEP", VoiceCommand::CancelSleep},
+    {"STOP_TALK", VoiceCommand::StopTalk}};
 
 // self.pet.request whitelist = intent.py ACTIONS (contract-tested).
 constexpr const char* kRequestActions[] = {
@@ -28,7 +38,11 @@ constexpr const char* kRequestActions[] = {
     "PET_FEED", "PET_GROOM", "GO_HOME", "ASK_NEEDS", "PLAY_SONG",
     "TELL_JOKE", "START_BRUSH", "START_WASH", "OPEN_ENGLISH",
     "OPEN_HANZI", "OPEN_POETRY", "OPEN_THINKING",
-    "HANDS_FREE_ON", "HANDS_FREE_OFF"};
+    "HANDS_FREE_ON", "HANDS_FREE_OFF",
+    "UI_NEXT", "UI_PREV", "UI_CONFIRM", "UI_BACK", "UI_REPEAT",
+    "PICK_ONE", "PICK_TWO", "PICK_THREE", "START_QUIZ",
+    "OPEN_CARE", "PET_BATH", "PET_TICKLE", "PET_DRESS", "OPEN_ALBUM", "OPEN_DIARY",
+    "VOL_UP", "VOL_DOWN", "CANCEL_SLEEP", "STOP_TALK"};
 static_assert(sizeof(kRequestActions) / sizeof(kRequestActions[0]) == kVoiceRequestActionCount,
               "self.pet.request whitelist size");
 
@@ -61,10 +75,11 @@ VoiceDecision Ignored(const char* result) {
     d.result = result;
     return d;
 }
-// A proposal that opens a screen activity: deferred while XiaoZhi talks.
+// A proposal that opens a screen activity: deferred while XiaoZhi talks,
+// unless V25 Voice-Overlay preserves active screens during continuous chat.
 VoiceDecision Screen(VoiceProposal proposal, const VoiceContext& c) {
     VoiceDecision d = Proposed(proposal);
-    if (c.chat_active) {
+    if (c.chat_active && !c.voice_overlay) {
         d.after_chat = true;
         d.result = "deferred";
     }
@@ -115,6 +130,19 @@ const char* VoiceActionName(VoiceAction action) {
         case VoiceAction::GoHome: return "go_home";
         case VoiceAction::EnableHandsFree: return "hands_free_on";
         case VoiceAction::DisableHandsFree: return "hands_free_off";
+        case VoiceAction::UiNext: return "ui_next";
+        case VoiceAction::UiPrev: return "ui_prev";
+        case VoiceAction::UiConfirm: return "ui_confirm";
+        case VoiceAction::UiBack: return "ui_back";
+        case VoiceAction::UiRepeat: return "ui_repeat";
+        case VoiceAction::PickOne: return "pick_one";
+        case VoiceAction::PickTwo: return "pick_two";
+        case VoiceAction::PickThree: return "pick_three";
+        case VoiceAction::StartQuiz: return "start_quiz";
+        case VoiceAction::VolUp: return "vol_up";
+        case VoiceAction::VolDown: return "vol_down";
+        case VoiceAction::CancelSleep: return "cancel_sleep";
+        case VoiceAction::StopTalk: return "stop_talk";
     }
     return "none";
 }
@@ -147,6 +175,12 @@ const char* VoiceProposalName(VoiceProposal proposal) {
         case VoiceProposal::OpenHanzi: return "open_hanzi";
         case VoiceProposal::OpenPoetry: return "open_poetry";
         case VoiceProposal::OpenThinking: return "open_thinking";
+        case VoiceProposal::OpenCare: return "open_care";
+        case VoiceProposal::CareBath: return "care_bath";
+        case VoiceProposal::CareTickle: return "care_tickle";
+        case VoiceProposal::CareDress: return "care_dress";
+        case VoiceProposal::OpenAlbum: return "open_album";
+        case VoiceProposal::OpenDiary: return "open_diary";
     }
     return "none";
 }
@@ -179,14 +213,44 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
     // With Pet mode off there is no pet; the parent menu takes every input.
     if (c.scene == VoiceScene::Off) return Ignored("off");
     if (c.scene == VoiceScene::Parent) return Ignored("parent");
-    if (c.scene == VoiceScene::Sleeping)
+    if (c.scene == VoiceScene::Sleeping) {
+        if (command == VoiceCommand::CancelSleep) return Done(VoiceAction::CancelSleep);
+        if (command == VoiceCommand::StopTalk) return Done(VoiceAction::StopTalk);
         return Ignored(command == VoiceCommand::SleepRequest ? "already" : "ignored");
+    }
 
     const bool at_home = c.scene == VoiceScene::Home;
+    const bool allow_jump = at_home || c.voice_overlay;
     switch (command) {
         case VoiceCommand::SleepRequest:
             // Bedtime talk is welcome in quiet hours and on a low battery.
             return Done(VoiceAction::BeginSleep);
+        case VoiceCommand::CancelSleep:
+            return Ignored("already");
+        case VoiceCommand::StopTalk:
+            return Done(VoiceAction::StopTalk);
+        case VoiceCommand::VolUp:
+            return Done(VoiceAction::VolUp);
+        case VoiceCommand::VolDown:
+            return Done(VoiceAction::VolDown);
+        case VoiceCommand::UiNext:
+            return Done(VoiceAction::UiNext);
+        case VoiceCommand::UiPrev:
+            return Done(VoiceAction::UiPrev);
+        case VoiceCommand::UiConfirm:
+            return Done(VoiceAction::UiConfirm);
+        case VoiceCommand::UiBack:
+            return Done(VoiceAction::UiBack);
+        case VoiceCommand::UiRepeat:
+            return Done(VoiceAction::UiRepeat);
+        case VoiceCommand::PickOne:
+            return Done(VoiceAction::PickOne);
+        case VoiceCommand::PickTwo:
+            return Done(VoiceAction::PickTwo);
+        case VoiceCommand::PickThree:
+            return Done(VoiceAction::PickThree);
+        case VoiceCommand::StartQuiz:
+            return Done(VoiceAction::StartQuiz);
         case VoiceCommand::TellTime: {
             if (!at_home) return Refused(VoiceHint::Busy, "busy");
             if (!c.clock_known) return Refused(VoiceHint::ClockUnknown, "no_clock");
@@ -207,28 +271,29 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Done(VoiceAction::PageNext);
         case VoiceCommand::OpenReader: {
             if (c.scene == VoiceScene::Reader) return Ignored("already");
-            if (c.scene == VoiceScene::Game) return Refused(VoiceHint::Busy, "busy");
+            if (c.scene == VoiceScene::Game && !c.voice_overlay)
+                return Refused(VoiceHint::Busy, "busy");
             // Quiet hours: reading stays calm at the parent's quiet volume ceiling.
             VoiceDecision d = Done(VoiceAction::OpenReader);
             d.silent = c.quiet_hours;
             return d;
         }
         case VoiceCommand::AskNeeds: {
-            if (!at_home) return Refused(VoiceHint::Busy, "busy");
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
             VoiceDecision d = Proposed(VoiceProposal::AskNeeds);
             d.generic = !c.needs_known;
             d.silent = c.quiet_hours;
             return d;
         }
         case VoiceCommand::TellJoke: {
-            if (!at_home) return Refused(VoiceHint::Busy, "busy");
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
             VoiceDecision d = Proposed(VoiceProposal::TellJoke);
             d.silent = c.quiet_hours;
             return d;
         }
         case VoiceCommand::OpenGame:
-            if (c.scene == VoiceScene::Game) return Ignored("already");
-            if (!at_home) return Refused(VoiceHint::Busy, "busy");
+            if (c.scene == VoiceScene::Game && !c.voice_overlay) return Ignored("already");
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
             if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
             return Screen(VoiceProposal::OpenGame, c);
@@ -236,7 +301,7 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
         case VoiceCommand::OpenHanzi:
         case VoiceCommand::OpenPoetry:
         case VoiceCommand::OpenThinking: {
-            if (c.scene == VoiceScene::Game || c.scene == VoiceScene::Reader)
+            if ((c.scene == VoiceScene::Game || c.scene == VoiceScene::Reader) && !c.voice_overlay)
                 return Refused(VoiceHint::Busy, "busy");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
             // Quiet hours: flashcards & calm Thinking Courses open at the parent's quiet ceiling.
@@ -250,7 +315,7 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return d;
         }
         case VoiceCommand::PlaySong: {
-            if (!at_home) return Refused(VoiceHint::Busy, "busy");
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
             // Quiet hours: the player opens with lullabies only, at low volume.
             VoiceDecision d = Screen(VoiceProposal::PlaySong, c);
@@ -259,7 +324,7 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
         }
         case VoiceCommand::StartBrush:
         case VoiceCommand::StartWash: {
-            if (!at_home) return Refused(VoiceHint::Busy, "busy");
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
             // Routines are display-led: bedtime brushing is normal, so quiet
             // hours only mute the cue sounds. The hourglass refreshes cost
             // power, so a low battery waits for a charge.
@@ -281,15 +346,33 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Done(VoiceAction::GoHome);
         case VoiceCommand::PetFeed:
         case VoiceCommand::PetGroom:
-            // The care menu's rules (V8_CARE_AND_GROWTH §2): home only, not in
-            // quiet hours, not on a low battery. Voice opens the session only;
-            // the meal / the strokes come from the dial (ADR-012).
-            if (!at_home) return Refused(VoiceHint::Busy, "busy");
-            if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
+        case VoiceCommand::OpenCare:
+        case VoiceCommand::PetBath:
+        case VoiceCommand::PetTickle:
+        case VoiceCommand::PetDress:
+        case VoiceCommand::OpenAlbum:
+        case VoiceCommand::OpenDiary: {
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
+            const bool calm_view =
+                command == VoiceCommand::OpenAlbum || command == VoiceCommand::OpenDiary;
+            if (c.quiet_hours && !calm_view) return Refused(VoiceHint::QuietHours, "quiet");
             if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
-            return Screen(command == VoiceCommand::PetFeed ? VoiceProposal::CareFeed
-                                                           : VoiceProposal::Groom,
-                          c);
+            VoiceProposal prop = VoiceProposal::CareFeed;
+            switch (command) {
+                case VoiceCommand::PetFeed: prop = VoiceProposal::CareFeed; break;
+                case VoiceCommand::PetGroom: prop = VoiceProposal::Groom; break;
+                case VoiceCommand::OpenCare: prop = VoiceProposal::OpenCare; break;
+                case VoiceCommand::PetBath: prop = VoiceProposal::CareBath; break;
+                case VoiceCommand::PetTickle: prop = VoiceProposal::CareTickle; break;
+                case VoiceCommand::PetDress: prop = VoiceProposal::CareDress; break;
+                case VoiceCommand::OpenAlbum: prop = VoiceProposal::OpenAlbum; break;
+                case VoiceCommand::OpenDiary: prop = VoiceProposal::OpenDiary; break;
+                default: break;
+            }
+            VoiceDecision d = Screen(prop, c);
+            d.silent = c.quiet_hours;
+            return d;
+        }
         case VoiceCommand::HandsFreeOn:
             return Done(VoiceAction::EnableHandsFree);
         case VoiceCommand::HandsFreeOff:

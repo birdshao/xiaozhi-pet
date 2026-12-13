@@ -181,13 +181,19 @@ def patch_application_cc(source: str) -> str:
         if (state == kDeviceStateSpeaking || state == kDeviceStateNotifying) {
             g_pending_aec_off.store(false);
             kid_app::SharedVoiceDuplexGate().ResetSpeaking();
-        } else if (state == kDeviceStateListening && listening_mode_ == kListeningModeRealtime) {
-            if (kid_app::SharedVoiceDuplexGate().ConsumeRecentBargeIn(now_ms)) {
-                g_pending_aec_off.store(false);
-                audio_service_.ResetDecoder();
-            } else if (!audio_service_.IsPlaybackIdle()) {
-                keep_aec_for_tail = true;
-                g_pending_aec_off.store(true);
+            kid_app::SharedVoiceDuplexGate().NoteListeningActivity(now_ms);
+        } else if (state == kDeviceStateListening) {
+            kid_app::SharedVoiceDuplexGate().BeginListeningWindow(now_ms);
+            if (listening_mode_ == kListeningModeRealtime) {
+                if (kid_app::SharedVoiceDuplexGate().ConsumeRecentBargeIn(now_ms)) {
+                    g_pending_aec_off.store(false);
+                    audio_service_.ResetDecoder();
+                } else if (!audio_service_.IsPlaybackIdle()) {
+                    keep_aec_for_tail = true;
+                    g_pending_aec_off.store(true);
+                } else {
+                    g_pending_aec_off.store(false);
+                }
             } else {
                 g_pending_aec_off.store(false);
             }
@@ -433,6 +439,27 @@ def patch_afe_engine_cc(source: str) -> str:
             "                aec_boost_pk = 0;\n"
             "                aec_out_sq = 0;\n"
             "            }\n"
+            + (
+                "            if (kid_app::SharedVoiceDuplexGate().IsLocalPlaybackActive() &&\n"
+                "                kid_app::SharedVoiceDuplexGate().IsHandsFreeArmed() &&\n"
+                "                (xEventGroupGetBits(event_group_) & kWakeWordEnabled) != 0) {\n"
+                "                const uint32_t now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);\n"
+                "                const uint16_t post_rms = kid_app::VoiceDuplexGate::ComputeRms(result->data, samples);\n"
+                "                if (kid_app::SharedVoiceDuplexGate().FeedLocalPlaybackBargeIn(\n"
+                "                        result->vad_state == VAD_SPEECH, post_rms, now_ms)) {\n"
+                "                    ESP_LOGI(TAG, \"PET_LOCAL_BARGE_IN_TRIGGER rms=%u\", static_cast<unsigned>(post_rms));\n"
+                "                    last_detected_wake_word_ = kid_app::kHandsFreeWakeToken;\n"
+                "                    custom_wake_word_->Stop();\n"
+                "                    xEventGroupClearBits(event_group_, kWakeWordEnabled);\n"
+                "                    UpdateActiveState();\n"
+                "                    if (wake_word_detected_callback_) {\n"
+                "                        wake_word_detected_callback_(last_detected_wake_word_);\n"
+                "                    }\n"
+                "                }\n"
+                "            }\n"
+                if has_full_afe
+                else ""
+            ) +
             "        } else {\n"
             "            aec_out_n = 0;\n"
             "            aec_out_pk = 0;\n"
@@ -468,6 +495,10 @@ def patch_afe_engine_cc(source: str) -> str:
             "            offset += chunk;\n"
             "        }\n"
             "    } else {\n"
+            "        if (result->vad_state == VAD_SPEECH) {\n"
+            "            kid_app::SharedVoiceDuplexGate().NoteListeningActivity(\n"
+            "                static_cast<uint32_t>(esp_timer_get_time() / 1000));\n"
+            "        }\n"
             "        output_buffer_.insert(output_buffer_.end(), result->data, result->data + samples);\n"
             "    }",
             "AfeAudioEngine speaking AEC gate and realtime barge-in",

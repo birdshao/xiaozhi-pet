@@ -1697,6 +1697,7 @@ _BOARD_WORKER_CORE = r'''
         // like a dial touch (the command itself still runs).
         if (power_save_timer_) power_save_timer_->WakeUp();
         if (pet_mode_.load()) HandlePowerEvent(power_.OnActivity(NowMs()));
+        kid_app::SharedVoiceDuplexGate().NoteImuMotion(NowMs());
 
         static const char* const kScene[] = {"off", "home", "reader", "game", "parent", "sleeping"};
         const auto status = kid_app::UnpackStatus(status_bits_.load());
@@ -1709,6 +1710,7 @@ _BOARD_WORKER_CORE = r'''
         context.battery_known = battery_.Percent() >= 0;
         context.needs_known = true;
         context.chat_active = chat;
+        context.voice_overlay = (selftest_voice_.load() == 0);
         auto decision = kid_app::DecideVoiceCommand(command, context);
         const char* result = decision.result;
         voice_deferred_.OnDecision(command, decision, NowMs());
@@ -1722,7 +1724,49 @@ _BOARD_WORKER_CORE = r'''
                 // The same flow as PWR / the rail: sleeping picture, 3 s to cancel.
                 HandleSleepAction(sleep_flow_.Request(NowMs()));
                 break;
+            case kid_app::VoiceAction::CancelSleep:
+                if (sleep_flow_.Active()) {
+                    HandleSleepAction(sleep_flow_.OnInput(kid_app::InputKind::DialPress, NowMs()));
+                } else if (sleep_active_.load()) {
+                    WakeFromSleep("voice", true);
+                } else {
+                    result = "already";
+                }
+                break;
+            case kid_app::VoiceAction::StopTalk:
+                Application::GetInstance().GetAudioService().CancelLocalStoryPcm();
+                StopPrompt();
+                if (state == kDeviceStateSpeaking || state == kDeviceStateListening) {
+                    Application::GetInstance().Schedule([]() {
+                        auto& a = Application::GetInstance();
+                        if (a.GetDeviceState() == kDeviceStateSpeaking) {
+                            a.AbortSpeaking(kAbortReasonNone);
+                        } else if (a.GetDeviceState() == kDeviceStateListening) {
+                            a.ToggleChatState();
+                        }
+                    });
+                }
+                break;
+            case kid_app::VoiceAction::VolUp:
+                AdjustVoiceVolume(+15);
+                break;
+            case kid_app::VoiceAction::VolDown:
+                AdjustVoiceVolume(-15);
+                break;
+            case kid_app::VoiceAction::UiNext:
+            case kid_app::VoiceAction::UiPrev:
+            case kid_app::VoiceAction::UiConfirm:
+            case kid_app::VoiceAction::UiBack:
+            case kid_app::VoiceAction::UiRepeat:
+            case kid_app::VoiceAction::PickOne:
+            case kid_app::VoiceAction::PickTwo:
+            case kid_app::VoiceAction::PickThree:
+            case kid_app::VoiceAction::StartQuiz:
+                result = ExecuteVoiceUiAction(decision.action, context.scene);
+                break;
             case kid_app::VoiceAction::OpenReader:
+                // V25 cross-scene jump: leave any active game cleanly before entering reader.
+                if (GameActive()) LeaveGameForVoiceSwitch();
                 // The rail's Story item: a book, or the no-book picture (#75).
                 if (!pet_service_.PostLocal(kid_app::PetAction::StartStory)) result = "rejected";
                 break;
@@ -1785,9 +1829,12 @@ _BOARD_WORKER_CORE = r'''
                 UpdateStatusBar();
                 break;
         }
-        // V8: proposals only; the activity decides for itself and the dial
-        // confirms whatever needs confirming (routines wait for a press, the
-        // food picker for the child's pick). A deferred one runs later.
+        // V8/V25: proposals; cross-scene jumps cleanly exit any current game/reader first.
+        if (decision.proposal != kid_app::VoiceProposal::None &&
+            decision.proposal != kid_app::VoiceProposal::AskNeeds &&
+            decision.proposal != kid_app::VoiceProposal::TellJoke) {
+            PrepareSceneForVoiceProposal();
+        }
         switch (decision.proposal) {
             case kid_app::VoiceProposal::None:
                 break;
@@ -1796,6 +1843,24 @@ _BOARD_WORKER_CORE = r'''
                 break;
             case kid_app::VoiceProposal::Groom:  // the care menu's Brush card
                 StartCare(kid_app::CareKind::Brush);
+                break;
+            case kid_app::VoiceProposal::OpenCare:
+                OpenCareMenu(0);
+                break;
+            case kid_app::VoiceProposal::CareBath:
+                StartCare(kid_app::CareKind::Bath);
+                break;
+            case kid_app::VoiceProposal::CareTickle:
+                StartCare(kid_app::CareKind::Tickle);
+                break;
+            case kid_app::VoiceProposal::CareDress:
+                StartCare(kid_app::CareKind::Dress);
+                break;
+            case kid_app::VoiceProposal::OpenAlbum:
+                StartCare(kid_app::CareKind::Album);
+                break;
+            case kid_app::VoiceProposal::OpenDiary:
+                StartCare(kid_app::CareKind::Diary);
                 break;
             case kid_app::VoiceProposal::OpenGame:
                 OpenGameMenu(0);
@@ -1881,6 +1946,258 @@ _BOARD_WORKER_CORE = r'''
                    decision.hint != kid_app::VoiceHint::QuietHours) {
             PostPhrase(kid_app::PhraseContext::Greeting);
         }
+    }
+
+    // V25: Zero-button voice helpers (pet_input task only).
+    bool voice_bypass_toddler_guard_ = false;
+    bool local_playback_aec_ = false;
+    uint16_t last_game_clip_ = 0;
+    kid_app::PilotCourse last_game_course_ = kid_app::PilotCourse::Builtin;
+
+    void LeaveGameForVoiceSwitch() {
+        for (int depth = 0; depth < 5 && game_active_.load(); ++depth) {
+            if (game_mode_ == GameMode::Menu) {
+                HandleMenuOutput(game_menu_.Home());
+                break;
+            }
+            voice_bypass_toddler_guard_ = true;
+            HandleGameInput(kid_app::InputKind::DialLong);
+            voice_bypass_toddler_guard_ = false;
+        }
+        if (game_active_.load()) EndGame("voice_switch", false);
+    }
+
+    void PrepareSceneForVoiceProposal() {
+        if (GameActive()) LeaveGameForVoiceSwitch();
+        if (book_.Active()) {
+            ApplyBookStep(book_.OnInput(kid_app::InputKind::DialLong, NowMs()), "voice");
+        } else if (static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf ||
+                   static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Opening) {
+            ShelfGoHome();
+        }
+    }
+
+    void AdjustVoiceVolume(int delta_pct) {
+        const uint8_t cap = kid_app::LimitVolumePct(ParentSettingsNow(), 100, quiet_hours_.load());
+        int cur = static_cast<int>(prompt_volume_pct_.load());
+        if (cur > static_cast<int>(cap)) cur = static_cast<int>(cap);
+        int next = cur + delta_pct;
+        if (next < 15) next = 15;
+        if (next > static_cast<int>(cap)) next = static_cast<int>(cap);
+        prompt_volume_pct_.store(static_cast<uint8_t>(next));
+        ESP_LOGI(TAG, "PET_VOICE_VOLUME pct=%d cap=%u", next, static_cast<unsigned>(cap));
+    }
+
+    void SendVoiceGameInput(kid_app::InputKind kind) {
+        voice_bypass_toddler_guard_ = true;
+        HandleGameInput(kind);
+        voice_bypass_toddler_guard_ = false;
+    }
+
+    void MoveAndConfirmGameOption(uint8_t cur, uint8_t count, uint8_t target) {
+        if (count == 0 || target >= count) {
+            SendVoiceGameInput(kid_app::InputKind::DialPress);
+            return;
+        }
+        while (cur < target) {
+            SendVoiceGameInput(kid_app::InputKind::DialDown);
+            ++cur;
+        }
+        while (cur > target) {
+            SendVoiceGameInput(kid_app::InputKind::DialUp);
+            --cur;
+        }
+        SendVoiceGameInput(kid_app::InputKind::DialPress);
+    }
+
+    const char* ExecuteVoiceUiAction(kid_app::VoiceAction action, kid_app::VoiceScene scene) {
+        const uint32_t now = NowMs();
+        const bool is_pick = action == kid_app::VoiceAction::PickOne ||
+                             action == kid_app::VoiceAction::PickTwo ||
+                             action == kid_app::VoiceAction::PickThree;
+        const uint8_t slot = action == kid_app::VoiceAction::PickOne   ? 0u
+                             : action == kid_app::VoiceAction::PickTwo ? 1u
+                                                                       : 2u;
+
+        // 1. Active Game / English / Thinking / Care / Sound screens.
+        if (scene == kid_app::VoiceScene::Game && game_active_.load()) {
+            if (game_mode_ == GameMode::English) {
+                if (action == kid_app::VoiceAction::StartQuiz) {
+                    kid_app::EnglishCardOutput out{};
+                    {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        out = english_cards_.StartQuizNow(now);
+                    }
+                    ApplyEnglishCardsOutput(out);
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiRepeat) {
+                    kid_app::EnglishCardOutput out{};
+                    {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        out = english_cards_.ReplayCurrent(now);
+                    }
+                    ApplyEnglishCardsOutput(out);
+                    return "done";
+                }
+                if (is_pick) {
+                    kid_app::EnglishCardOutput out{};
+                    {
+                        std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                        out = english_cards_.PickVisibleOption(slot, now);
+                    }
+                    ApplyEnglishCardsOutput(out);
+                    return "done";
+                }
+            }
+            if (action == kid_app::VoiceAction::UiNext) {
+                SendVoiceGameInput(kid_app::InputKind::DialDown);
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::UiPrev) {
+                SendVoiceGameInput(kid_app::InputKind::DialUp);
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::UiConfirm) {
+                SendVoiceGameInput(kid_app::InputKind::DialPress);
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::UiBack) {
+                SendVoiceGameInput(kid_app::InputKind::DialLong);
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::UiRepeat) {
+                if (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Songs) {
+                    SendVoiceGameInput(kid_app::InputKind::DialPress);
+                } else if (last_game_clip_ != 0) {
+                    PostGameClip(last_game_clip_, last_game_course_);
+                }
+                return "done";
+            }
+            if (is_pick) {
+                if (game_mode_ == GameMode::Quiz && !mic_session_) {
+                    const auto v = game_.View();
+                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                } else if (game_mode_ == GameMode::SoundGuess) {
+                    const auto v = sound_guess_.View();
+                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                } else if (game_mode_ == GameMode::Care) {
+                    const auto v = care_.View();
+                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                } else if (game_mode_ == GameMode::ThinkingLevels) {
+                    const auto v = thinking_levels_.View();
+                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                } else if (game_mode_ == GameMode::Menu) {
+                    const auto v = game_menu_.View();
+                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                } else if (game_mode_ == GameMode::QuizResult) {
+                    const auto v = quiz_result_.View();
+                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                } else {
+                    SendVoiceGameInput(kid_app::InputKind::DialPress);
+                }
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::StartQuiz) {
+                SendVoiceGameInput(kid_app::InputKind::DialPress);
+                return "done";
+            }
+            return "done";
+        }
+
+        // 2. Reader & Bookshelf screens.
+        if (scene == kid_app::VoiceScene::Reader) {
+            if (!book_.Active() &&
+                static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+                if (action == kid_app::VoiceAction::UiNext) {
+                    HandleShelfInput(kid_app::InputKind::DialDown);
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiPrev) {
+                    HandleShelfInput(kid_app::InputKind::DialUp);
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiConfirm) {
+                    HandleShelfInput(kid_app::InputKind::DialPress);
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiBack) {
+                    ShelfGoHome();
+                    return "done";
+                }
+                if (is_pick) {
+                    const uint8_t target = static_cast<uint8_t>(shelf_view_.first + slot);
+                    if (target < shelf_.Count()) {
+                        OpenShelfBook(target);
+                        return "done";
+                    }
+                    return "ignored";
+                }
+                return "done";
+            }
+            if (book_.Active()) {
+                if (action == kid_app::VoiceAction::UiNext) {
+                    ApplyBookStep(book_.OnInput(kid_app::InputKind::DialDown, now), "voice");
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiPrev) {
+                    ApplyBookStep(book_.OnInput(kid_app::InputKind::DialUp, now), "voice");
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiConfirm) {
+                    ApplyBookStep(book_.OnInput(kid_app::InputKind::DialPress, now), "voice");
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiBack) {
+                    ApplyBookStep(book_.OnInput(kid_app::InputKind::DialLong, now), "voice");
+                    return "done";
+                }
+                if (action == kid_app::VoiceAction::UiRepeat) {
+                    ApplyBookStep(book_.ReplayCurrentPage(now), "voice");
+                    return "done";
+                }
+                if (is_pick) {
+                    if (book_.Asking()) {
+                        ApplyBookStep(book_.PickQuestionOption(slot, now), "voice");
+                    } else {
+                        ApplyBookStep(book_.OnInput(kid_app::InputKind::DialPress, now), "voice");
+                    }
+                    return "done";
+                }
+                return "done";
+            }
+            return "busy";
+        }
+
+        // 3. Home Rail (0=Story, 1=Game, 2=Care/Feed).
+        if (scene == kid_app::VoiceScene::Home) {
+            if (action == kid_app::VoiceAction::UiNext || action == kid_app::VoiceAction::UiPrev) {
+                kid_app::InputEvent ev{};
+                ev.kind = action == kid_app::VoiceAction::UiNext ? kid_app::InputKind::DialDown
+                                                                 : kid_app::InputKind::DialUp;
+                HandleInputEvent(ev);
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::UiConfirm) {
+                kid_app::InputEvent ev{};
+                ev.kind = kid_app::InputKind::DialPress;
+                HandleInputEvent(ev);
+                return "done";
+            }
+            if (is_pick) {
+                if (slot == 0) {
+                    if (!pet_service_.PostLocal(kid_app::PetAction::StartStory)) return "rejected";
+                } else if (slot == 1) {
+                    OpenGameMenu(0);
+                } else {
+                    OpenCareMenu(0);
+                }
+                return "done";
+            }
+            if (action == kid_app::VoiceAction::UiBack) return "already";
+            return "done";
+        }
+        return "ignored";
     }
 
     // ---- V6-01 listening / thinking / speaking faces ----
@@ -3661,13 +3978,48 @@ _BOARD_WORKER_CORE = r'''
             StartWakeChime();
         }
         const uint32_t now = NowMs();
+        if (state != kDeviceStateIdle) {
+            kid_app::SharedVoiceDuplexGate().NoteImuMotion(now);
+        }
+        // V25: 25 s continuous-conversation silence auto-close (gentle power-saving return to Idle).
+        if (state == kDeviceStateListening && !selftest_seen_.load() &&
+            kid_app::SharedVoiceDuplexGate().ShouldCloseSilentListening(now)) {
+            kid_app::SharedVoiceDuplexGate().BeginListeningWindow(now);
+            app.Schedule([]() {
+                auto& a = Application::GetInstance();
+                if (a.GetDeviceState() == kDeviceStateListening) {
+                    ESP_LOGI(TAG, "PET_CONTINUOUS_SILENCE_CLOSE");
+                    a.ToggleChatState();
+                }
+            });
+        }
+        // V25: Default ALWAYS-ON full-scene wake-word-free hands-free with IMU battery gate.
+        // Arms across Home, Shelf, Reader, English/Hanzi/Poetry, Thinking, Games, Care, and Songs;
+        // yields only to Sleep/Nap/QuietHours/ParentMenu and mic-exclusive activities.
+        const bool mic_exclusive =
+            GameActive() && ((game_mode_ == GameMode::Quiz && mic_session_) ||
+                             (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Parrot) ||
+                             eng_follow_armed_.load() || eng_follow_recording_.load());
+        const bool imu_power_ok =
+            !on_battery_.load() || power_.State() == kid_app::PowerState::Active ||
+            kid_app::SharedVoiceDuplexGate().IsImuWindowActive(now);
         const bool hf_armed = hands_free_enabled_.load() && !selftest_seen_.load() &&
                               state == kDeviceStateIdle && !sleep_active_.load() &&
                               !sleep_flow_.Active() && !napping_.load() && !quiet_hours_.load() &&
-                              !ParentMenuOpen() && !GameActive() &&
-                              kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load()) &&
-                              audio.IsPlaybackIdle();
+                              !ParentMenuOpen() && !mic_exclusive && imu_power_ok;
+        const bool local_playing = (state == kDeviceStateIdle) && !audio.IsPlaybackIdle();
+        kid_app::SharedVoiceDuplexGate().SetLocalPlaybackActive(local_playing);
         kid_app::SharedVoiceDuplexGate().SetHandsFreeArmed(hf_armed);
+        const bool want_local_aec = hf_armed && local_playing;
+        if (want_local_aec != local_playback_aec_) {
+            local_playback_aec_ = want_local_aec;
+            app.Schedule([want_local_aec]() {
+                auto& a = Application::GetInstance();
+                if (a.GetDeviceState() == kDeviceStateIdle) {
+                    a.GetAudioService().EnableDeviceAec(want_local_aec);
+                }
+            });
+        }
         const bool was_chatting = prev == kDeviceStateListening || prev == kDeviceStateSpeaking;
         chat_cue_.OnState(was_chatting, state == kDeviceStateIdle, now);
         if (was_chatting && state == kDeviceStateIdle) LogWakeGuard("chat_end", state);
@@ -4989,6 +5341,8 @@ _BOARD_WORKER_CORE = r'''
 
     void PostGameClip(uint16_t clip, kid_app::PilotCourse course = kid_app::PilotCourse::Builtin) {
         if (!clip || !pet_mode_.load() || sleep_active_.load() || ParentMenuOpen()) return;
+        last_game_clip_ = clip;
+        last_game_course_ = course;
         kid_app::PromptRequest request{};
         request.game = clip;
         request.game_course = course;
@@ -5823,6 +6177,7 @@ _BOARD_WORKER_CORE = r'''
                                 game_mode_ == GameMode::Quiz ||
                                 game_mode_ == GameMode::QuizResult;
         if (kind == kid_app::InputKind::DialPress && guard_mode && !mic_session_ &&
+            !voice_bypass_toddler_guard_ &&
             toddler_guard_.ShouldIgnoreShortPress(now_ms)) {
             ESP_LOGI(TAG, "PET_TODDLER_GUARD_DROP mode=%u", static_cast<unsigned>(game_mode_));
             return;
@@ -5920,8 +6275,16 @@ _BOARD_WORKER_CORE = r'''
             EndGame("pet_off");
             return;
         }
-        if (state != kDeviceStateIdle) {  // BOOT: TuanTuan listens instead
-            EndGame("voice");
+        if (state != kDeviceStateIdle) {
+            // V25 Voice-Overlay: preserve non-mic activities while talking so voice commands
+            // (next/prev/confirm/pick 1-3/repeat/back) operate directly on the active screen.
+            const bool mic_exclusive =
+                (game_mode_ == GameMode::Quiz && mic_session_) ||
+                (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Parrot) ||
+                eng_follow_armed_.load() || eng_follow_recording_.load();
+            if (mic_exclusive) {
+                EndGame("voice");
+            }
             return;
         }
         if (quiet_hours_.load() &&

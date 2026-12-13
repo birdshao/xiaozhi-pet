@@ -272,8 +272,11 @@ def _closed(conn) -> bool:
 async def _carry_out_unsafe(conn, command: _Command, turn: int) -> None:
     result = await _device_result(conn, command.action)
     # deferred: a game / care screen opens once XiaoZhi is idle; pending: the board may
-    # still defer it (a busy pet_input). Either way end the chat after the sentence.
-    close = result in ("deferred", "pending")
+    # still defer it (a busy pet_input). V25: STOP_TALK and SLEEP_REQUEST also close cleanly
+    # after speaking, while done UI/navigation actions keep the realtime conversation open.
+    close = result in ("deferred", "pending") or (
+        result == "done" and command.action in ("STOP_TALK", "SLEEP_REQUEST")
+    )
     if result in _ACCEPTED:
         answer = command.spoken or DEVICE_OK
     else:

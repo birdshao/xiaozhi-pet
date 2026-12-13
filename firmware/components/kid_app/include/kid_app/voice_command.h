@@ -55,7 +55,13 @@ enum class VoiceCommand : uint8_t {
     Unknown, SleepRequest, TellTime, TellBattery, PageNext, OpenReader,
     AskNeeds, OpenGame, PlaySong, TellJoke, StartBrush, StartWash,
     PagePrev, PetFeed, PetGroom, GoHome, OpenEnglish, OpenHanzi, OpenPoetry,
-    OpenThinking, HandsFreeOn, HandsFreeOff
+    OpenThinking, HandsFreeOn, HandsFreeOff,
+    // V25: Universal zero-button UI primitives, full care/album/diary direct launches,
+    // volume control, sleep cancel, and quiet stop-talk.
+    UiNext, UiPrev, UiConfirm, UiBack, UiRepeat,
+    PickOne, PickTwo, PickThree, StartQuiz,
+    OpenCare, PetBath, PetTickle, PetDress, OpenAlbum, OpenDiary,
+    VolUp, VolDown, CancelSleep, StopTalk
 };
 
 // Exact, case-sensitive wire name; nullptr or any other text is Unknown.
@@ -66,7 +72,7 @@ const char* VoiceCommandName(VoiceCommand command);
 // fixed-command names (services/pet_learning/intent.py ACTIONS; a contract
 // test keeps the two lists equal). TELL_TIME / TELL_BATTERY stay device-only
 // (self-test), anything else is refused before it reaches the pet.
-constexpr size_t kVoiceRequestActionCount = 19;
+constexpr size_t kVoiceRequestActionCount = 38;
 bool IsVoiceRequestAction(const char* name);
 
 // Where the pet is, as the board sees it right now.
@@ -91,11 +97,18 @@ struct VoiceContext {
     // XiaoZhi is not idle (listening / speaking): a screen activity would be
     // ended at once, so it is deferred until the chat is over.
     bool chat_active = false;
+    // V25: True on the live board when Voice-Overlay preserves active non-mic
+    // screens during speech, enabling immediate execution & cross-scene jumps
+    // without ending the continuous conversation.
+    bool voice_overlay = false;
 };
 
 enum class VoiceAction : uint8_t {
     None, BeginSleep, ShowTime, ShowBattery, PageNext, OpenReader,
-    PagePrev, GoHome, EnableHandsFree, DisableHandsFree
+    PagePrev, GoHome, EnableHandsFree, DisableHandsFree,
+    UiNext, UiPrev, UiConfirm, UiBack, UiRepeat,
+    PickOne, PickTwo, PickThree, StartQuiz,
+    VolUp, VolDown, CancelSleep, StopTalk
 };
 // V8-03 proposals. Kept apart from VoiceAction so the board's existing
 // switch over VoiceAction keeps compiling; the board acts on a proposal
@@ -107,7 +120,13 @@ enum class VoiceProposal : uint8_t {
     OpenEnglish,   // OPEN_ENGLISH: English flashcards shelf
     OpenHanzi,     // OPEN_HANZI: Hanzi flashcard deck
     OpenPoetry,    // OPEN_POETRY: Poetry flashcard deck
-    OpenThinking   // OPEN_THINKING: unified Thinking Courses ("思维课")
+    OpenThinking,  // OPEN_THINKING: unified Thinking Courses ("思维课")
+    OpenCare,      // OPEN_CARE: care menu
+    CareBath,      // PET_BATH: bath care session
+    CareTickle,    // PET_TICKLE: tickle care session
+    CareDress,     // PET_DRESS: dress-up wardrobe session
+    OpenAlbum,     // OPEN_ALBUM: sticker album
+    OpenDiary      // OPEN_DIARY: daily growth diary
 };
 // The gentle reply for a command the pet cannot do now: it says hi instead
 // (like the rail's refused Game item); never an error.

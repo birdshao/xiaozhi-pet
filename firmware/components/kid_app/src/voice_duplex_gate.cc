@@ -99,10 +99,65 @@ void VoiceDuplexGate::NotePlaybackActivity(uint32_t now_ms) {
 void VoiceDuplexGate::ResetIdleHandsFree(uint32_t now_ms, bool apply_cooldown) {
     hf_speech_frames_ = 0;
     hf_gap_frames_ = 0;
+    local_barge_streak_ = 0;
     if (apply_cooldown) {
         hf_cooldown_active_ = true;
         hf_last_trigger_ms_ = now_ms;
     }
+}
+
+void VoiceDuplexGate::SetLocalPlaybackActive(bool active) {
+    local_playback_active_.store(active);
+}
+
+bool VoiceDuplexGate::FeedLocalPlaybackBargeIn(bool vad_speech, uint16_t post_aec_rms,
+                                               uint32_t now_ms) {
+    if (!hands_free_armed_.load() || !local_playback_active_.load()) {
+        local_barge_streak_ = 0;
+        return false;
+    }
+    if (hf_cooldown_active_ && !ElapsedAtLeast(now_ms, hf_last_trigger_ms_, kHandsFreeCooldownMs)) {
+        local_barge_streak_ = 0;
+        return false;
+    }
+    hf_cooldown_active_ = false;
+    const bool speech_like =
+        (vad_speech && post_aec_rms >= kLocalBargeInMinRms) ||
+        (post_aec_rms >= kLocalBargeInStrongRms);
+    if (speech_like) {
+        if (local_barge_streak_ < 255) ++local_barge_streak_;
+        if (local_barge_streak_ >= kLocalBargeInFrames) {
+            ResetIdleHandsFree(now_ms, /*apply_cooldown=*/true);
+            return true;
+        }
+        return false;
+    }
+    local_barge_streak_ = 0;
+    return false;
+}
+
+void VoiceDuplexGate::NoteImuMotion(uint32_t now_ms) {
+    last_imu_motion_ms_.store(now_ms);
+    imu_motion_seen_.store(true);
+}
+
+bool VoiceDuplexGate::IsImuWindowActive(uint32_t now_ms) const {
+    if (!imu_motion_seen_.load()) return true;  // active immediately after boot until first idle
+    return !ElapsedAtLeast(now_ms, last_imu_motion_ms_.load(), kImuHandsFreeWindowMs);
+}
+
+void VoiceDuplexGate::BeginListeningWindow(uint32_t now_ms) {
+    last_listen_activity_ms_.store(now_ms);
+    listen_window_active_.store(true);
+}
+
+void VoiceDuplexGate::NoteListeningActivity(uint32_t now_ms) {
+    last_listen_activity_ms_.store(now_ms);
+}
+
+bool VoiceDuplexGate::ShouldCloseSilentListening(uint32_t now_ms) const {
+    if (!listen_window_active_.load()) return false;
+    return ElapsedAtLeast(now_ms, last_listen_activity_ms_.load(), kContinuousListenTimeoutMs);
 }
 
 uint16_t VoiceDuplexGate::DynamicHandsFreeThreshold() const {
@@ -125,8 +180,9 @@ bool VoiceDuplexGate::FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool 
         hf_gap_frames_ = 0;
         return false;
     }
-    // V24: Update slow ambient noise floor EMA only on clean non-speech idle frames.
-    if (!vad_speech && hf_speech_frames_ == 0) {
+    // V24/V25: Update slow ambient noise floor EMA only on clean non-speech idle frames
+    // when no local playback is active.
+    if (!vad_speech && hf_speech_frames_ == 0 && !local_playback_active_.load()) {
         const uint16_t clamped = raw_rms < kNoiseFloorMinRms   ? kNoiseFloorMinRms
                                  : raw_rms > kNoiseFloorMaxRms ? kNoiseFloorMaxRms
                                                                : raw_rms;

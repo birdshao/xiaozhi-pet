@@ -198,6 +198,49 @@ void TestAdaptiveNoiseFloor() {
     assert(close_hit);
 }
 
+void TestLocalPlaybackBargeInImuAndSilence() {
+    VoiceDuplexGate gate;
+    gate.SetHandsFreeArmed(true);
+    gate.SetLocalPlaybackActive(true);
+    uint32_t t = 10000;
+    const uint16_t floor_before = gate.NoiseFloorRms();
+    // Residual post-AEC echo during local story/song playback never triggers and never drifts floor.
+    for (int i = 0; i < 40; ++i) {
+        assert(!gate.FeedLocalPlaybackBargeIn(false, 45, t));
+        assert(!gate.FeedLocalPlaybackBargeIn(true, 60, t + 16));
+        t += 32;
+    }
+    assert(gate.NoiseFloorRms() == floor_before);
+
+    // Sustained near-field speech during local playback triggers cleanly after kLocalBargeInFrames.
+    bool barged = false;
+    for (uint8_t i = 0; i < VoiceDuplexGate::kLocalBargeInFrames; ++i) {
+        barged = gate.FeedLocalPlaybackBargeIn(true, 120, t);
+        t += 32;
+    }
+    assert(barged);
+    // Cooldown suppresses immediate re-trigger.
+    for (uint8_t i = 0; i < VoiceDuplexGate::kLocalBargeInFrames; ++i) {
+        assert(!gate.FeedLocalPlaybackBargeIn(true, 220, t));
+        t += 32;
+    }
+
+    // IMU battery power-saving window: active for 90 s, sleeps after 90 s, wakes on next motion.
+    gate.NoteImuMotion(50000);
+    assert(gate.IsImuWindowActive(50000));
+    assert(gate.IsImuWindowActive(50000 + VoiceDuplexGate::kImuHandsFreeWindowMs - 1));
+    assert(!gate.IsImuWindowActive(50000 + VoiceDuplexGate::kImuHandsFreeWindowMs));
+    gate.NoteImuMotion(200000);
+    assert(gate.IsImuWindowActive(210000));
+
+    // 25 s continuous listening silence auto-close.
+    gate.BeginListeningWindow(300000);
+    assert(!gate.ShouldCloseSilentListening(315000));
+    gate.NoteListeningActivity(320000);
+    assert(!gate.ShouldCloseSilentListening(340000));
+    assert(gate.ShouldCloseSilentListening(320000 + VoiceDuplexGate::kContinuousListenTimeoutMs));
+}
+
 }  // namespace
 
 int main() {
@@ -205,6 +248,7 @@ int main() {
     TestIdleHandsFreeDetector();
     TestWrapSafeTiming();
     TestAdaptiveNoiseFloor();
+    TestLocalPlaybackBargeInImuAndSilence();
     std::cout << "voice duplex gate tests passed\n";
     return 0;
 }

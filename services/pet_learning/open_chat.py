@@ -45,6 +45,16 @@ LLM_ACTIONS: dict[str, str] = {
     "TELL_JOKE": "讲笑话", "OPEN_ENGLISH": "学英语", "OPEN_HANZI": "学识字", "OPEN_POETRY": "读古诗",
     "OPEN_THINKING": "上思维课", "HANDS_FREE_ON": "开启免唤醒直接对话",
     "HANDS_FREE_OFF": "关闭免唤醒直接对话",
+    "UI_NEXT": "下一个/下一张/下一首", "UI_PREV": "上一个/上一张/上一首",
+    "UI_CONFIRM": "确认/打开/读中文/继续", "UI_BACK": "返回上一级",
+    "UI_REPEAT": "再读一遍/重播", "PICK_ONE": "选第一个/左边那个",
+    "PICK_TWO": "选第二个/中间那个", "PICK_THREE": "选第三个/右边那个",
+    "START_QUIZ": "开始测验", "OPEN_CARE": "照顾团团",
+    "PET_BATH": "给团团洗澡", "PET_TICKLE": "挠痒痒",
+    "PET_DRESS": "给团团换衣服", "OPEN_ALBUM": "看贴纸册",
+    "OPEN_DIARY": "看成长日记", "VOL_UP": "声音调大",
+    "VOL_DOWN": "声音调小", "CANCEL_SLEEP": "取消睡觉",
+    "STOP_TALK": "先停一下保持安静",
 }
 DEFAULT_LLM_ACTIONS = policy.DEFAULT_LLM_ACTIONS
 parse_actions = policy.parse_actions

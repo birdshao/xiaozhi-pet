@@ -110,9 +110,9 @@ def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: l
     if tool_labels:
         parts.append("7. 小朋友想让你做这些事时：" + "、".join(tool_labels) +
                      "，只调用工具 self_pet_request 提出请求，不要用文字说你已经做了；"
-                     "其他动作告诉小朋友用按键来完成。")
+                     "其他动作可以温柔引导小朋友直接说出想做的事。")
     else:
-        parts.append("7. 小朋友想让你做动作时，告诉他用按键来完成。")
+        parts.append("7. 小朋友想让你做动作时，温柔引导他直接说出想做的事或请大人帮忙。")
     if now_line:
         parts.append(now_line)
     if weather_line:

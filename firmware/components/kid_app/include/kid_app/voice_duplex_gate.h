@@ -58,6 +58,14 @@ public:
     static constexpr uint32_t kHandsFreeCooldownMs = 3000;
     static constexpr uint32_t kPostPlaybackHoldoffMs = 900;
 
+    // V25: IMU-assisted power-saving hands-free window, local-playback post-AEC
+    // barge-in thresholds (on -24 dB ducked AEC PCM), and 25 s continuous listening timeout.
+    static constexpr uint32_t kImuHandsFreeWindowMs = 90u * 1000u;
+    static constexpr uint16_t kLocalBargeInMinRms = 95;
+    static constexpr uint16_t kLocalBargeInStrongRms = 165;
+    static constexpr uint8_t kLocalBargeInFrames = 5;        // ~160 ms sustained
+    static constexpr uint32_t kContinuousListenTimeoutMs = 25u * 1000u;
+
     // Computes integer RMS of an int16 PCM buffer.
     static uint16_t ComputeRms(const int16_t* samples, size_t count);
 
@@ -93,6 +101,20 @@ public:
     void SetHandsFreeArmed(bool armed) { hands_free_armed_.store(armed); }
     bool IsHandsFreeArmed() const { return hands_free_armed_.load(); }
 
+    // V25: Local offline playback (story/song/cards/prompt) state & post-AEC barge-in.
+    void SetLocalPlaybackActive(bool active);
+    bool IsLocalPlaybackActive() const { return local_playback_active_.load(); }
+    bool FeedLocalPlaybackBargeIn(bool vad_speech, uint16_t post_aec_rms, uint32_t now_ms);
+
+    // V25: IMU motion-assisted power-saving window for battery hands-free arming.
+    void NoteImuMotion(uint32_t now_ms);
+    bool IsImuWindowActive(uint32_t now_ms) const;
+
+    // V25: 25 s continuous-conversation silence auto-close tracker.
+    void BeginListeningWindow(uint32_t now_ms);
+    void NoteListeningActivity(uint32_t now_ms);
+    bool ShouldCloseSilentListening(uint32_t now_ms) const;
+
     // Optional callback invoked when local post-AEC barge-in confirms during Speaking.
     using BargeInCallback = void (*)(void* context);
     void SetBargeInCallback(BargeInCallback cb, void* context) {
@@ -125,6 +147,12 @@ private:
     bool hf_cooldown_active_ = false;
     uint32_t hf_last_trigger_ms_ = 0;
     uint16_t noise_floor_rms_ = kNoiseFloorInitRms;
+    std::atomic<bool> local_playback_active_{false};
+    uint8_t local_barge_streak_ = 0;
+    std::atomic<bool> imu_motion_seen_{false};
+    std::atomic<uint32_t> last_imu_motion_ms_{0};
+    std::atomic<bool> listen_window_active_{false};
+    std::atomic<uint32_t> last_listen_activity_ms_{0};
     std::atomic<BargeInCallback> barge_in_cb_{nullptr};
     std::atomic<void*> barge_in_ctx_{nullptr};
 };
