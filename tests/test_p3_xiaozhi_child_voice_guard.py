@@ -806,6 +806,9 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
             "            if True:\n"
             '                headers = self.token_auth() if self.auth_method == "token" else None\n'
             '                logger.bind(tag=TAG).info(f"正在连接ASR服务，headers: {headers}")\n'
+            '                if conn.asr_audio and len(conn.asr_audio) > 0:\n'
+            '                    for cached_pcm in conn.asr_audio[-10:]:\n'
+            '                        pass\n'
             "                return headers\n"
             "    async def on_utterance(self, current_text, audio_data, conn):\n"
             "        for _ in range(1):\n"
@@ -830,6 +833,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         )
         patched = overlay_doubao_stream_asr(fixture)
         self.assertIn("if len(audio_data) >= 5:", patched)
+        self.assertIn("conn.asr_audio[-60:]", patched)
         self.assertNotIn("headers: {headers}", patched)
         ns = {}
         exec(patched, ns)

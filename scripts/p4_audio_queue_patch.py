@@ -239,6 +239,9 @@ def patch_application_cc(source: str) -> str:
             }
         } else {
             g_pending_aec_off.store(false);
+            if (state == kDeviceStateIdle) {
+                g_pending_hands_free_preroll.store(false);
+            }
         }
         audio_service_.EnableDeviceAec(state == kDeviceStateSpeaking ||
                                        state == kDeviceStateNotifying ||
@@ -285,6 +288,59 @@ def patch_application_cc(source: str) -> str:
             "            }",
             "Application realtime playback-drain AEC release",
         )
+    if has_full_app and "        if (bits & MAIN_EVENT_SEND_AUDIO) {\n            while (auto packet = audio_service_.PopPacketFromSendQueue()) {" in source:
+        source = once(
+            source,
+            "        if (bits & MAIN_EVENT_SEND_AUDIO) {\n"
+            "            while (auto packet = audio_service_.PopPacketFromSendQueue()) {",
+            "        if (bits & MAIN_EVENT_SEND_AUDIO) {\n"
+            "            if (GetDeviceState() != kDeviceStateConnecting)\n"
+            "            while (auto packet = audio_service_.PopPacketFromSendQueue()) {",
+            "Application hold send queue during hands-free connect",
+        )
+    if has_full_app and "        if (bits & MAIN_EVENT_CLOCK_TICK) {\n            clock_ticks_++;" in source:
+        source = once(
+            source,
+            "        if (bits & MAIN_EVENT_CLOCK_TICK) {\n"
+            "            clock_ticks_++;",
+            "        if (bits & MAIN_EVENT_CLOCK_TICK) {\n"
+            "            clock_ticks_++;\n"
+            "            if (g_pending_aec_off.load() && GetDeviceState() == kDeviceStateListening &&\n"
+            "                audio_service_.IsPlaybackIdle()) {\n"
+            "                g_pending_aec_off.store(false);\n"
+            "                audio_service_.EnableDeviceAec(false);\n"
+            "                ESP_LOGI(TAG, \"PET_AEC_TAIL_OFF source=clock\");\n"
+            "            }",
+            "Application clock-tick AEC tail release fallback",
+        )
+    if has_full_app and "    if (!SetDeviceState(kDeviceStateConnecting)) {\n" in source:
+        source = once(
+            source,
+            "    if (!SetDeviceState(kDeviceStateConnecting)) {\n"
+            "        // Wake word detection was stopped by the detection itself; restore it\n"
+            "        // so the device does not become unresponsive to wake words.\n"
+            "        audio_service_.EnableWakeWordDetection(true);\n"
+            "        return;\n"
+            "    }",
+            "    if (!SetDeviceState(kDeviceStateConnecting)) {\n"
+            "        // Wake word detection was stopped by the detection itself; restore it\n"
+            "        // so the device does not become unresponsive to wake words.\n"
+            "        audio_service_.EnableWakeWordDetection(true);\n"
+            "        return;\n"
+            "    }\n"
+            "    if (wake_word == kid_app::kHandsFreeWakeToken) {\n"
+            "        audio_service_.EnableVoiceProcessing(true);\n"
+            "    }",
+            "Application stream connecting-phase hands-free audio into send queue",
+        )
+    if has_full_app and "            if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {" in source:
+        source = once(
+            source,
+            "            if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {",
+            "            if (play_popup_on_listening_ || g_pending_hands_free_preroll.load() ||\n"
+            "                !audio_service_.IsAudioProcessorRunning()) {",
+            "Application enter StartListeningAudio for hands-free preroll",
+        )
     if has_full_app and "            if (listening_mode_ != kListeningModeRealtime) {\n                audio_service_.EnableVoiceProcessing(false);\n                // Only AFE wake word can be detected in speaking mode\n                audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());\n            }" in source:
         source = once(
             source,
@@ -327,7 +383,12 @@ def patch_application_cc(source: str) -> str:
             "            protocol_->SendAudio(std::move(packet));\n"
             "            ++preroll_packets;\n"
             "        }\n"
-            "        ESP_LOGI(TAG, \"PET_HANDS_FREE_PREROLL_SENT packets=%d\", preroll_packets);\n"
+            "        int queued_packets = 0;\n"
+            "        while (auto packet = audio_service_.PopPacketFromSendQueue()) {\n"
+            "            if (!protocol_->SendAudio(std::move(packet))) break;\n"
+            "            ++queued_packets;\n"
+            "        }\n"
+            "        ESP_LOGI(TAG, \"PET_HANDS_FREE_PREROLL_SENT packets=%d queued=%d\", preroll_packets, queued_packets);\n"
             "    }\n"
             "    audio_service_.EnableVoiceProcessing(true);",
             "Application flush hands-free preroll after listen start",
@@ -369,6 +430,20 @@ def patch_application_cc(source: str) -> str:
             "        if (GetDeviceState() == kDeviceStateSpeaking && !aborted_) {\n"
             "            audio_service_.PushPacketToDecodeQueue(std::move(packet));",
             "Application drop downlink audio after abort")
+    if 'Alert(Lang::Strings::ERROR, Lang::Strings::UPGRADE_FAILED,' in source:
+        source = once(
+            source,
+            '        Alert(Lang::Strings::ERROR, Lang::Strings::UPGRADE_FAILED, "cancel",\n'
+            '              Lang::Sounds::OGG_EXCLAMATION);\n'
+            '        vTaskDelay(pdMS_TO_TICKS(3000));\n'
+            '        return false;',
+            '        Alert(Lang::Strings::ERROR, Lang::Strings::UPGRADE_FAILED, "cancel",\n'
+            '              Lang::Sounds::OGG_EXCLAMATION);\n'
+            '        vTaskDelay(pdMS_TO_TICKS(3000));\n'
+            '        SetDeviceState(kDeviceStateIdle);\n'
+            '        return false;',
+            "Application restore Idle after failed OTA upgrade",
+        )
     return source
 
 
