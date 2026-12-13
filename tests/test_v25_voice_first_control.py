@@ -143,6 +143,7 @@ class V25VoiceFirstTests(unittest.TestCase):
         self.assertIn("display_ready_.store(true);", p1)
         self.assertIn("if (!display_ready_.load() || !display_) return;", p1)
         self.assertIn("WaitForDisplayReady();", p1)
+        self.assertNotIn("!sleep_flow_.Active() && !quiet_hours_.load() &&", p1)
 
         selftest = (ROOT / "scripts/p1_selftest_patch.py").read_text(encoding="utf-8")
         self.assertIn("PET_IMU_HANDS_FREE_WAKE", selftest)

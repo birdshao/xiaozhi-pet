@@ -798,7 +798,7 @@ _BOARD_WORKER_CORE = r'''
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() != kDeviceStateIdle || self->sleep_active_.load() ||
                 self->sleep_flow_.Active() || self->GameActive() || self->ParentMenuOpen() ||
-                self->pet_event_mode_.load() != kid_app::PetMode::Idle ||
+                (self->pet_event_mode_.load() != kid_app::PetMode::Idle && !self->napping_.load()) ||
                 !app.GetAudioService().IsPlaybackIdle()) {
                 return;
             }
@@ -4280,10 +4280,10 @@ _BOARD_WORKER_CORE = r'''
                 }
             });
         }
-        // V25: Default ALWAYS-ON full-scene wake-word-free hands-free with IMU battery gate.
+        // V25/V27: Default ALWAYS-ON 24/7 full-scene wake-word-free hands-free with IMU battery gate.
         // Arms across Home, Shelf, Reader, English/Hanzi/Poetry, Thinking, Games, Care, Songs,
-        // and daytime Nap (when plugged in or IMU-woken); yields only to Sleep/QuietHours/ParentMenu
-        // and mic-exclusive activities.
+        // including evening/night quiet hours (when plugged in or IMU-woken); yields only to explicit
+        // Sleep, ParentMenu, and mic-exclusive activities.
         const bool mic_exclusive =
             GameActive() && ((game_mode_ == GameMode::Quiz && mic_session_) ||
                              (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Parrot) ||
@@ -4293,7 +4293,7 @@ _BOARD_WORKER_CORE = r'''
             kid_app::SharedVoiceDuplexGate().IsImuWindowActive(now);
         const bool hf_armed = hands_free_enabled_.load() && !selftest_seen_.load() &&
                               state == kDeviceStateIdle && !sleep_active_.load() &&
-                              !sleep_flow_.Active() && !quiet_hours_.load() &&
+                              !sleep_flow_.Active() &&
                               !ParentMenuOpen() && !mic_exclusive && imu_power_ok;
         const bool local_playing = (state == kDeviceStateIdle) && !audio.IsPlaybackIdle();
         kid_app::SharedVoiceDuplexGate().SetLocalPlaybackActive(local_playing, hw_now_ms);
