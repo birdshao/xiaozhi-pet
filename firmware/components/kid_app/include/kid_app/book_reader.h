@@ -252,6 +252,9 @@ public:
     bool MotionEnabled() const { return motion_enabled_; }
 
     BookStep OnInput(InputKind kind, uint32_t now_ms);
+    // V25 zero-button voice helpers: replay current page narration or pick question option 0..2.
+    BookStep ReplayCurrentPage(uint32_t now_ms);
+    BookStep PickQuestionOption(uint8_t slot, uint32_t now_ms);
     BookStep OnGesture(Gesture gesture, uint32_t now_ms);
     // The ePaper task drew `view` from the card (only then may it speak).
     BookStep OnShown(const BookView& view, uint32_t now_ms);

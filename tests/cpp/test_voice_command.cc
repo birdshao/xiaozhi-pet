@@ -311,7 +311,12 @@ int main() {
                                  "OPEN_GAME",     "PET_FEED",  "PET_GROOM", "GO_HOME",
                                  "ASK_NEEDS",     "PLAY_SONG", "TELL_JOKE", "START_BRUSH",
                                  "START_WASH",    "OPEN_ENGLISH", "OPEN_HANZI", "OPEN_POETRY",
-                                 "OPEN_THINKING", "HANDS_FREE_ON", "HANDS_FREE_OFF"};
+                                 "OPEN_THINKING", "HANDS_FREE_ON", "HANDS_FREE_OFF",
+                                 "UI_NEXT",       "UI_PREV",   "UI_CONFIRM", "UI_BACK",
+                                 "UI_REPEAT",     "PICK_ONE",  "PICK_TWO",   "PICK_THREE",
+                                 "START_QUIZ",    "OPEN_CARE", "PET_BATH",   "PET_TICKLE",
+                                 "PET_DRESS",     "OPEN_ALBUM", "OPEN_DIARY", "VOL_UP",
+                                 "VOL_DOWN",      "CANCEL_SLEEP", "STOP_TALK"};
         for (const char* n : allowed) {
             assert(IsVoiceRequestAction(n));
             assert(ParseVoiceCommand(n) != VoiceCommand::Unknown);
@@ -426,6 +431,37 @@ int main() {
     assert(std::strcmp(VoiceProposalName(VoiceProposal::OpenPoetry), "open_poetry") == 0);
     assert(std::strcmp(VoiceProposalName(VoiceProposal::OpenThinking), "open_thinking") == 0);
     assert(std::strcmp(VoiceCommandName(VoiceCommand::Unknown), "UNKNOWN") == 0);
+
+    // V25: Voice-Overlay immediate execution, cross-scene switching, zero-button UI primitives,
+    // volume control, stop-talk, and cancel-sleep in Sleeping countdown.
+    {
+        auto overlay_game = Ctx(VoiceScene::Game);
+        overlay_game.chat_active = true;
+        overlay_game.voice_overlay = true;
+        for (const char* n : {"OPEN_READER", "OPEN_ENGLISH", "OPEN_THINKING", "OPEN_CARE",
+                              "PET_FEED", "PET_BATH", "PET_TICKLE", "PET_DRESS", "OPEN_ALBUM",
+                              "OPEN_DIARY", "PLAY_SONG"}) {
+            const auto d = Run(n, overlay_game);
+            assert(std::strcmp(d.result, "done") == 0 && !d.after_chat);
+        }
+        for (const char* ui : {"UI_NEXT", "UI_PREV", "UI_CONFIRM", "UI_BACK", "UI_REPEAT",
+                               "PICK_ONE", "PICK_TWO", "PICK_THREE", "START_QUIZ",
+                               "VOL_UP", "VOL_DOWN", "STOP_TALK"}) {
+            for (VoiceScene s : {VoiceScene::Home, VoiceScene::Reader, VoiceScene::Game}) {
+                auto ctx = Ctx(s);
+                ctx.chat_active = true;
+                ctx.voice_overlay = true;
+                const auto d = Run(ui, ctx);
+                assert(std::strcmp(d.result, "done") == 0 && !d.after_chat);
+            }
+        }
+        assert(Is(Run("CANCEL_SLEEP", Ctx(VoiceScene::Sleeping)), VoiceAction::CancelSleep,
+                  VoiceHint::None, "done"));
+        assert(Is(Run("CANCEL_SLEEP", Ctx(VoiceScene::Home)), VoiceAction::None,
+                  VoiceHint::None, "already"));
+        assert(Is(Run("STOP_TALK", Ctx(VoiceScene::Sleeping)), VoiceAction::StopTalk,
+                  VoiceHint::None, "done"));
+    }
 
     std::cout << "voice command tests passed\n";
     return 0;

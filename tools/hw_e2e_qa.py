@@ -298,6 +298,75 @@ end
             "PET_SELFTEST_DONE",
         ],
     ),
+    "F_voice_only_full": (
+        """PETSELFTEST1
+phase day
+waitidle 10000
+pet
+wait 3000
+mark vf_start
+vcmd OPEN_READER
+wait 3000
+vcmd PICK_TWO
+wait 5500
+vcmd UI_NEXT
+wait 4500
+vcmd UI_REPEAT
+wait 2000
+vcmd OPEN_ENGLISH
+wait 3500
+vcmd UI_CONFIRM
+wait 2500
+vcmd UI_NEXT
+wait 2000
+vcmd START_QUIZ
+wait 2500
+vcmd PICK_ONE
+wait 2000
+vcmd OPEN_THINKING
+wait 2500
+vcmd UI_CONFIRM
+wait 2500
+vcmd PICK_TWO
+wait 2000
+vcmd PET_FEED
+wait 2500
+vcmd PICK_ONE
+wait 2000
+vcmd VOL_DOWN
+wait 800
+vcmd VOL_UP
+wait 800
+vcmd SLEEP_REQUEST
+wait 1000
+vcmd CANCEL_SLEEP
+wait 2500
+vcmd GO_HOME
+wait 2500
+mark vf_done
+end
+""",
+        130,
+        [
+            "PET_VOICE_CMD name=OPEN_READER result=done",
+            "PET_VOICE_CMD name=PICK_TWO result=done",
+            "PET_BOOK_OPEN",
+            "PET_VOICE_CMD name=UI_NEXT result=done",
+            "PET_VOICE_CMD name=UI_REPEAT result=done",
+            "PET_VOICE_CMD name=OPEN_ENGLISH result=done",
+            "PET_ENGLISH_START",
+            "PET_VOICE_CMD name=START_QUIZ result=done",
+            "PET_VOICE_CMD name=PICK_ONE result=done",
+            "PET_VOICE_CMD name=OPEN_THINKING result=done",
+            "PET_VOICE_CMD name=PET_FEED result=done",
+            "PET_VOICE_VOLUME",
+            "PET_VOICE_CMD name=SLEEP_REQUEST result=done",
+            "PET_VOICE_CMD name=CANCEL_SLEEP result=done",
+            "PET_SLEEP_CANCELLED",
+            "PET_SELFTEST_MARK name=vf_done",
+            "PET_SELFTEST_DONE",
+        ],
+    ),
 }
 
 FORBIDDEN_TOKENS = (

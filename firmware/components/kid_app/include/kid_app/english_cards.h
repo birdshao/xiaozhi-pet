@@ -739,6 +739,10 @@ public:
     void ClosePack();
 
     EnglishCardOutput Input(GameInput input, uint32_t now_ms);
+    // V25 zero-button voice helpers: pick visible rail slot 0..2, replay active clip, or launch quiz.
+    EnglishCardOutput PickVisibleOption(uint8_t slot, uint32_t now_ms);
+    EnglishCardOutput ReplayCurrent(uint32_t now_ms);
+    EnglishCardOutput StartQuizNow(uint32_t now_ms);
     EnglishCardOutput Tick(uint32_t now_ms);
     void Interrupt();
 
