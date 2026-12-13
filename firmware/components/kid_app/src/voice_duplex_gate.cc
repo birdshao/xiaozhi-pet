@@ -130,8 +130,9 @@ bool VoiceDuplexGate::FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool 
         const uint16_t clamped = raw_rms < kNoiseFloorMinRms   ? kNoiseFloorMinRms
                                  : raw_rms > kNoiseFloorMaxRms ? kNoiseFloorMaxRms
                                                                : raw_rms;
+        const uint32_t acc = static_cast<uint32_t>(noise_floor_rms_) * 31u + clamped;
         noise_floor_rms_ = static_cast<uint16_t>(
-            (static_cast<uint32_t>(noise_floor_rms_) * 31u + clamped) / 32u);
+            clamped > noise_floor_rms_ ? (acc + 31u) / 32u : acc / 32u);
     }
     if (hf_cooldown_active_ && !ElapsedAtLeast(now_ms, hf_last_trigger_ms_, kHandsFreeCooldownMs)) {
         hf_speech_frames_ = 0;
