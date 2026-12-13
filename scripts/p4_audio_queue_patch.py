@@ -13,6 +13,20 @@ def once(source: str, before: str, after: str, label: str) -> str:
 
 
 def patch_audio_h(source: str) -> str:
+    if "#define MAX_PLAYBACK_TASKS_IN_QUEUE 2\n" in source:
+        source = once(
+            source,
+            "#define MAX_PLAYBACK_TASKS_IN_QUEUE 2\n",
+            "#define MAX_PLAYBACK_TASKS_IN_QUEUE 8\n",
+            "AudioService playback queue depth",
+        )
+    if "#define MAX_DECODE_PACKETS_IN_QUEUE (1200 / OPUS_FRAME_DURATION_MS)\n" in source:
+        source = once(
+            source,
+            "#define MAX_DECODE_PACKETS_IN_QUEUE (1200 / OPUS_FRAME_DURATION_MS)\n",
+            "#define MAX_DECODE_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)\n",
+            "AudioService decode queue depth",
+        )
     source = once(source,
         "    kAudioTaskTypeDecodeToPlaybackQueue,\n",
         "    kAudioTaskTypeDecodeToPlaybackQueue,\n    kAudioTaskTypeLocalStoryPcm,\n",
@@ -136,6 +150,32 @@ def patch_audio_cc(source: str) -> str:
             '        codec_->SetInputGain(enable ? 12.0f : 30.0f);\n'
             '    }',
             "AudioService speaking AEC mic headroom",
+        )
+    if '        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);' in source:
+        source = once(
+            source,
+            '    xTaskCreate(\n'
+            '        [](void* arg) {\n'
+            '            AudioService* audio_service = (AudioService*)arg;\n'
+            '            audio_service->AudioOutputTask();\n'
+            '            vTaskDelete(NULL);\n'
+            '        },\n'
+            '        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);',
+            '    xTaskCreatePinnedToCore(\n'
+            '        [](void* arg) {\n'
+            '            AudioService* audio_service = (AudioService*)arg;\n'
+            '            audio_service->AudioOutputTask();\n'
+            '            vTaskDelete(NULL);\n'
+            '        },\n'
+            '        "audio_output", 2048 * 2, this, 6, &audio_output_task_handle_, 1);',
+            "AudioService output task priority and core pinning",
+        )
+    if '        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);' in source:
+        source = once(
+            source,
+            '        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);',
+            '        "opus_codec", 2048 * 12, this, 5, &opus_codec_task_handle_);',
+            "AudioService opus codec task priority",
         )
     return source
 

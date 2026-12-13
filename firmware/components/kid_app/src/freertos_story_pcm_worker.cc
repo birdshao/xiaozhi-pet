@@ -36,10 +36,10 @@ bool FreertosStoryPcmWorker::Start(
     context_ = context;
     // Prefer PSRAM stack to preserve internal SRAM for Wi-Fi/TLS/AFE/NVS.
     if (xTaskCreateWithCaps(&FreertosStoryPcmWorker::TaskEntry, "kid_story_pcm",
-                            kAudioStackBytes, this, 2, &task_,
+                            kAudioStackBytes, this, 3, &task_,
                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
         xTaskCreate(&FreertosStoryPcmWorker::TaskEntry, "kid_story_pcm",
-                    kAudioStackBytes, this, 2, &task_) != pdPASS) {
+                    kAudioStackBytes, this, 3, &task_) != pdPASS) {
         vQueueDelete(queue_);
         queue_ = nullptr;
         file_.Close();
