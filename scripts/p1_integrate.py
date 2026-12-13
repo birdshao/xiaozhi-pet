@@ -353,7 +353,8 @@ _BOARD_WORKER_CORE = r'''
             self->last_pet_scene_.store(PackPetScene(scene));
             if (!self->selftest_seen_.load() && scene.kind == kid_app::SceneKind::Home)
                 scene.hint = kid_app::InferSceneActionHint(scene, self->GuideEnvNow());
-            if (effects.repaint && !self->sleep_active_.load())
+            if (effects.repaint && !self->sleep_active_.load() &&
+                !self->GameActive() && !self->ParentMenuOpen())
                 self->pet_mailbox_.Publish(self->WithVoiceFace(scene));
             // Mode after scene: the input task never sees a home mode
             // paired with a stale reader scene.
@@ -750,7 +751,8 @@ _BOARD_WORKER_CORE = r'''
                 ESP_LOGI(TAG, "PET_WEATHER icon=%u temp_c=%d",
                          static_cast<unsigned>(icon), static_cast<int>(temp_c));
                 if ((prev_icon != icon || prev_temp != temp_c) &&
-                    self->pet_mode_.load() && !self->sleep_active_.load()) {
+                    self->pet_mode_.load() && !self->sleep_active_.load() &&
+                    !self->GameActive() && !self->ParentMenuOpen()) {
                     SceneStateLock lock(self->scene_state_mutex_);
                     auto scene = self->UnpackPetScene(self->last_pet_scene_.load());
                     if (scene.kind == kid_app::SceneKind::Home) {
@@ -766,7 +768,8 @@ _BOARD_WORKER_CORE = r'''
                 const uint8_t prev = self->home_unread_mail_.exchange(unread_mail);
                 ESP_LOGI(TAG, "PET_MAILBOX unread=%u", static_cast<unsigned>(unread_mail));
                 if (prev != unread_mail &&
-                    self->pet_mode_.load() && !self->sleep_active_.load()) {
+                    self->pet_mode_.load() && !self->sleep_active_.load() &&
+                    !self->GameActive() && !self->ParentMenuOpen()) {
                     SceneStateLock lock(self->scene_state_mutex_);
                     auto scene = self->UnpackPetScene(self->last_pet_scene_.load());
                     if (scene.kind == kid_app::SceneKind::Home) {
@@ -2263,7 +2266,8 @@ _BOARD_WORKER_CORE = r'''
         ESP_LOGI(TAG, "PET_VOICE_FACE face=%s state=%d src=%s", kid_app::VoiceFaceName(face),
                  static_cast<int>(state),
                  forced != kid_app::VoiceFace::None ? "selftest" : "xiaozhi");
-        if (pet_mode_.load() && !sleep_active_.load())
+        if (pet_mode_.load() && !sleep_active_.load() && !GameActive() && !ParentMenuOpen() &&
+            UnpackPetScene(last_pet_scene_.load()).kind == kid_app::SceneKind::Home)
             pet_mailbox_.Publish(WithVoiceFace(UnpackPetScene(last_pet_scene_.load())));
     }
 
@@ -3608,7 +3612,7 @@ _BOARD_WORKER_CORE = r'''
     // UI only: the durable pet state is not touched.
     void PublishPowerScene(bool drowsy) {
         SceneStateLock lock(scene_state_mutex_);
-        if (sleep_active_.load()) return;
+        if (sleep_active_.load() || GameActive() || ParentMenuOpen()) return;
         auto scene = UnpackPetScene(last_pet_scene_.load());
         if (drowsy) {
             if (!kid_app::PetInputRouter::IsHomeRail(pet_event_mode_.load())) return;
