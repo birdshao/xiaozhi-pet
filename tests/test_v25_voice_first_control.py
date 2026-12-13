@@ -112,6 +112,11 @@ class V25VoiceFirstTests(unittest.TestCase):
             "家庭": "ENG_FAMILY",
             "团团，下一个吧": "UI_NEXT",
             "团团选第四关": "PICK_FOUR",
+            "开会": "OPEN_READER",
+            "开会吧": "OPEN_READER",
+            "我要开会吧": "OPEN_READER",
+            "团团开会吧": "OPEN_READER",
+            "看会本": "OPEN_READER",
         }
         for phrase, expected in cases.items():
             m = intent.match_fixed(phrase)
