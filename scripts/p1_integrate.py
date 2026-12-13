@@ -798,7 +798,8 @@ _BOARD_WORKER_CORE = r'''
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() != kDeviceStateIdle || self->sleep_active_.load() ||
                 self->sleep_flow_.Active() || self->GameActive() || self->ParentMenuOpen() ||
-                self->story_pcm_.Ready() || !app.GetAudioService().IsPlaybackIdle()) {
+                self->pet_event_mode_.load() != kid_app::PetMode::Idle ||
+                !app.GetAudioService().IsPlaybackIdle()) {
                 return;
             }
             Ota ota;

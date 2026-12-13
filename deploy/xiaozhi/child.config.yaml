@@ -53,6 +53,8 @@ ASR:
     access_token: ""
     api_key: ""
     resource_id: volc.seedasr.sauc.duration
+    boosting_table_name: ""
+    correct_table_name: ""
     end_window_size: 400
     output_dir: tmp/
 # Children (3-8 y) pause slightly longer mid-sentence than adults; 550 ms prevents
