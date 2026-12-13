@@ -89,6 +89,11 @@ server {
         proxy_read_timeout 300s;                  # N5: >= 120 s idle
         proxy_pass http://172.28.0.2:8780;
     }
+    location ^~ /xiaozhi/ota/download/ {
+        proxy_buffering off;                     # stream ~3.8 MiB firmware without buffering
+        proxy_read_timeout 300s;
+        proxy_pass http://172.28.0.2:8780;
+    }
     location ^~ /xiaozhi/ota/ {
         limit_req zone=ing_ota burst=10 nodelay;
         proxy_pass http://172.28.0.2:8780;

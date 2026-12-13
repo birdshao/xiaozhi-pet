@@ -248,6 +248,73 @@ def overlay_doubao_stream_asr(text: str) -> str:
     return patched
 
 
+OTA_HANDLER_PATH = ("core", "api", "ota_handler.py")
+OTA_HANDLER_PATCHES = (
+    (
+        '    def _refresh_bin_cache_if_needed(self):\n'
+        '        now = int(time.time())\n'
+        '        ttl = int(self._bin_cache.get("ttl", 30))\n'
+        '        if now - int(\n'
+        '            self._bin_cache.get("updated_at", 0)\n'
+        '        ) < ttl and self._bin_cache.get("files_by_model"):\n'
+        '            return\n',
+        '    def _refresh_bin_cache_if_needed(self):\n'
+        '        now = int(time.time())\n'
+        '        ttl = int(self._bin_cache.get("ttl", 30))\n'
+        '        dir_mtime = os.stat(self.bin_dir).st_mtime_ns if os.path.isdir(self.bin_dir) else 0\n'
+        '        if (\n'
+        '            dir_mtime == self._bin_cache.get("dir_mtime")\n'
+        '            and now - int(self._bin_cache.get("updated_at", 0)) < ttl\n'
+        '            and self._bin_cache.get("files_by_model")\n'
+        '        ):\n'
+        '            return\n',
+    ),
+    (
+        '            self._bin_cache["files_by_model"] = files_by_model\n'
+        '            self._bin_cache["updated_at"] = now\n',
+        '            self._bin_cache["files_by_model"] = files_by_model\n'
+        '            self._bin_cache["updated_at"] = now\n'
+        '            self._bin_cache["dir_mtime"] = dir_mtime\n',
+    ),
+    (
+        '                        # Use get_vision_url to get the base URL and replace the path\n'
+        '                        vision_url = get_vision_url(self.config)\n'
+        '                        # Replace the path from "/mcp/vision/explain" to "/xiaozhi/ota/download/{fname}"\n'
+        '                        chosen_url = vision_url.replace(\n'
+        '                            "/mcp/vision/explain", f"/xiaozhi/ota/download/{fname}"\n'
+        '                        )\n',
+        '                        # Prefer the incoming gateway/ingress Host + X-Forwarded-Proto so\n'
+        '                        # ESP32 receives a reachable LAN or WAN download URL.\n'
+        '                        req_host = (request.headers.get("Host") or "").strip()\n'
+        '                        if req_host:\n'
+        '                            req_proto = (\n'
+        '                                request.headers.get("X-Forwarded-Proto")\n'
+        '                                or request.scheme\n'
+        '                                or "http"\n'
+        '                            ).split(",")[0].strip()\n'
+        '                            chosen_url = f"{req_proto}://{req_host}/xiaozhi/ota/download/{fname}"\n'
+        '                        else:\n'
+        '                            vision_url = get_vision_url(self.config)\n'
+        '                            chosen_url = vision_url.replace(\n'
+        '                                "/mcp/vision/explain", f"/xiaozhi/ota/download/{fname}"\n'
+        '                            )\n',
+    ),
+)
+
+
+def overlay_ota_handler(text: str) -> str:
+    """Fix OTA download URL host resolution (LAN/WAN proxy aware) and instant bin_dir mtime refresh."""
+    if 'request.headers.get("X-Forwarded-Proto")' in text:
+        raise ValueError("ota_handler.py: OTA handler patch already installed")
+    patched = text
+    for before, after in OTA_HANDLER_PATCHES:
+        if patched.count(before) != 1:
+            raise ValueError("ota_handler.py: upstream anchor changed; reject unsafe patch")
+        patched = patched.replace(before, after, 1)
+    compile(patched, "ota_handler.py", "exec")
+    return patched
+
+
 def overlay(text: str) -> str:
     if "from plugins_func.functions.child_voice_guard" in text:
         raise ValueError("Child guard already installed; refuse double injection")
@@ -289,6 +356,8 @@ def main() -> None:
     patched_tts_base = overlay_tts_cache(tts_base.read_text(encoding="utf-8"))
     doubao_asr = source.joinpath(*DOUBAO_ASR_PATH)
     patched_doubao_asr = overlay_doubao_stream_asr(doubao_asr.read_text(encoding="utf-8"))
+    ota_handler = source.joinpath(*OTA_HANDLER_PATH)
+    patched_ota_handler = overlay_ota_handler(ota_handler.read_text(encoding="utf-8"))
     module = (Path(__file__).resolve().parents[1] / "integrations" /
               "xiaozhi_server" / "child_voice_guard.py").read_text(encoding="utf-8")
     compile(module, str(plugin), "exec")
@@ -303,6 +372,7 @@ def main() -> None:
         path.write_text(patched_text, encoding="utf-8")
     tts_base.write_text(patched_tts_base, encoding="utf-8")
     doubao_asr.write_text(patched_doubao_asr, encoding="utf-8")
+    ota_handler.write_text(patched_ota_handler, encoding="utf-8")
     plugin.write_text(module, encoding="utf-8")
     print("P3_CHILD_GUARD_INSTALLED_IN_DISPOSABLE_SERVER_CHECKOUT")
 

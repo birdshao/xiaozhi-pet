@@ -63,6 +63,11 @@ server {
         limit_req zone=xz_ws burst=10 nodelay;
         proxy_pass http://172.28.0.20:8000;
     }
+    location ^~ /xiaozhi/ota/download/ {
+        proxy_buffering off;                     # stream ~3.8 MiB firmware without buffering
+        proxy_read_timeout 300s;
+        proxy_pass http://172.28.0.20:8003;
+    }
     location ^~ /xiaozhi/ota/ {
         limit_req zone=xz_ota burst=10 nodelay;
         proxy_pass http://172.28.0.20:8003;

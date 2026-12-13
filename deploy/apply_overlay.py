@@ -8,9 +8,10 @@ Dockerfile before this runs (see docs/DEPLOY_PET_SERVER.md, "pin mismatch").
 import argparse
 from pathlib import Path
 
-from p3_server_overlay import (DOUBAO_ASR_PATH, TTS_CACHE_PATH, TTS_EGRESS_PATHS, overlay,
-                               overlay_doubao_stream_asr, overlay_mcp_client, overlay_mcp_executor,
-                               overlay_tts_cache, overlay_tts_egress)
+from p3_server_overlay import (DOUBAO_ASR_PATH, OTA_HANDLER_PATH, TTS_CACHE_PATH, TTS_EGRESS_PATHS,
+                               overlay, overlay_doubao_stream_asr, overlay_mcp_client,
+                               overlay_mcp_executor, overlay_ota_handler, overlay_tts_cache,
+                               overlay_tts_egress)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--source", type=Path, required=True)
@@ -36,6 +37,8 @@ tts_base = args.source.joinpath(*TTS_CACHE_PATH)
 patched_tts_base = overlay_tts_cache(tts_base.read_text(encoding="utf-8"))
 doubao_asr = args.source.joinpath(*DOUBAO_ASR_PATH)
 patched_doubao_asr = overlay_doubao_stream_asr(doubao_asr.read_text(encoding="utf-8"))
+ota_handler = args.source.joinpath(*OTA_HANDLER_PATH)
+patched_ota_handler = overlay_ota_handler(ota_handler.read_text(encoding="utf-8"))
 handler.write_text(patched_handler, encoding="utf-8")
 client.write_text(patched_client, encoding="utf-8")
 executor.write_text(patched_executor, encoding="utf-8")
@@ -43,5 +46,6 @@ for path, text in egress.items():
     path.write_text(text, encoding="utf-8")
 tts_base.write_text(patched_tts_base, encoding="utf-8")
 doubao_asr.write_text(patched_doubao_asr, encoding="utf-8")
+ota_handler.write_text(patched_ota_handler, encoding="utf-8")
 plugin.write_text(module, encoding="utf-8")
 print("CHILD_GUARD_INSTALLED")

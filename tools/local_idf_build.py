@@ -30,6 +30,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,32 @@ DEFAULT_CACHE_ROOT = Path.home() / "esp" / "xiaozhi-pet-build-cache"
 STATE_FILENAME = ".pet_local_build_state.json"
 BOARD_DIR = "waveshare/esp32-s3-epaper-3.97"
 BOARD_NAME = "esp32-s3-epaper-3.97"
+FIRMWARE_VERSION_FILE = "FIRMWARE_VERSION"
+SEMVER_RE = re.compile(r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
+
+
+def resolve_firmware_version(source_repo: Path, override: str | None = None) -> str:
+    raw = (override or "").strip()
+    if not raw:
+        ver_file = source_repo / FIRMWARE_VERSION_FILE
+        if ver_file.is_file():
+            raw = ver_file.read_text(encoding="utf-8").strip()
+    if not raw:
+        return "2.5.2"
+    if not SEMVER_RE.fullmatch(raw):
+        raise ValueError(f"Invalid firmware SemVer {raw!r}; expected MAJOR.MINOR.PATCH")
+    return raw
+
+
+def patch_project_ver(cmake_text: str, version: str) -> str:
+    patched, count = re.subn(
+        r'(?m)^set\(PROJECT_VER\s+"[^"]+"\)$',
+        f'set(PROJECT_VER "{version}")',
+        cmake_text,
+    )
+    if count != 1:
+        raise RuntimeError(f"Expected 1 PROJECT_VER line in CMakeLists.txt, found {count}")
+    return patched
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -126,6 +153,7 @@ def sync_upstream_patches(
     *,
     wake_word: str | None = None,
     epd_window: bool = False,
+    firmware_version: str | None = None,
 ) -> dict:
     """Apply `scripts/p1_integrate.py` patches from pristine upstream HEAD via content-diff."""
     # Ensure imports inside source_repo/scripts resolve against source_repo first.
@@ -147,8 +175,10 @@ def sync_upstream_patches(
         "scripts.v8_mic_frame_tap_patch", source_repo / "scripts" / "v8_mic_frame_tap_patch.py"
     )
 
+    resolved_ver = resolve_firmware_version(source_repo, firmware_version)
     board_rel = p1.BOARD_REL
     rel_map = {
+        "CMakeLists.txt": lambda s: patch_project_ver(s, resolved_ver),
         "main/CMakeLists.txt": lambda s: p1.patch_main_cmake(s),
         f"{board_rel}/custom_lcd_display.h": lambda s: p1.patch_display_voice_h(
             p1.patch_display_h(p1.patch_display_transport_h(s))
@@ -228,6 +258,7 @@ def sync_upstream_patches(
         "config_fingerprint": cfg_fingerprint,
         "wake_word": resolved_ww,
         "epd_window": bool(epd_window),
+        "firmware_version": resolved_ver,
     }
 
 
@@ -350,6 +381,7 @@ def firmware_source_digest(
     h.update(f"ww={wake_word or 'tuantuan'}|epd={int(bool(epd_window))}\n".encode("utf-8"))
     tracked_singles = (
         source_repo / "version-lock.json",
+        source_repo / FIRMWARE_VERSION_FILE,
         source_repo / "scripts" / "p1_integrate.py",
         source_repo / "scripts" / "p1_epd_bench_patch.py",
         source_repo / "scripts" / "p4_audio_queue_patch.py",
@@ -429,6 +461,7 @@ def run_local_build(
     out_dir: Path,
     wake_word: str | None = None,
     epd_window: bool = False,
+    firmware_version: str | None = None,
     force_reconfigure: bool = False,
 ) -> dict:
     with build_lock(cache_root):
@@ -440,6 +473,7 @@ def run_local_build(
             out_dir=out_dir,
             wake_word=wake_word,
             epd_window=epd_window,
+            firmware_version=firmware_version,
             force_reconfigure=force_reconfigure,
         )
 
@@ -453,6 +487,7 @@ def _run_local_build_locked(
     out_dir: Path,
     wake_word: str | None = None,
     epd_window: bool = False,
+    firmware_version: str | None = None,
     force_reconfigure: bool = False,
 ) -> dict:
     t_total = time.monotonic()
@@ -465,7 +500,11 @@ def _run_local_build_locked(
 
     t_sync0 = time.monotonic()
     sync_info = sync_upstream_patches(
-        source_repo, upstream, wake_word=wake_word, epd_window=epd_window
+        source_repo,
+        upstream,
+        wake_word=wake_word,
+        epd_window=epd_window,
+        firmware_version=firmware_version,
     )
     sync_s = round(time.monotonic() - t_sync0, 3)
 
@@ -531,6 +570,10 @@ def _run_local_build_locked(
         pet_commit=pet_sha,
         run_id="0",
     )
+    manifest["firmware_version"] = sync_info["firmware_version"]
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
     total_s = round(time.monotonic() - t_total, 3)
     return {
@@ -541,6 +584,7 @@ def _run_local_build_locked(
         "total_s": total_s,
         "wake_word": sync_info["wake_word"],
         "epd_window": sync_info["epd_window"],
+        "firmware_version": sync_info["firmware_version"],
         "changed_upstream": sync_info["changed_upstream"],
         "changed_kid_app": sync_info["changed_kid_app"],
         "removed_kid_app": sync_info["removed_kid_app"],
@@ -573,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--wake-word", default=None, choices=("tuantuan", "xiaozhi"))
     parser.add_argument("--epd-window", action="store_true", help="Enable CONFIG_KID_PET_EPD_WINDOW=y")
+    parser.add_argument("--version", default=None, help="Override FIRMWARE_VERSION (MAJOR.MINOR.PATCH)")
     parser.add_argument("--reconfigure", action="store_true", help="Force full scripts/build.py reconfigure")
     parser.add_argument("--watch", action="store_true", help="Watch firmware sources and auto-rebuild on save")
     parser.add_argument("--debounce-s", type=float, default=1.5, help="Debounce window in seconds for --watch")
@@ -607,6 +652,7 @@ def main(argv: list[str] | None = None) -> int:
                                 out_dir=out_dir,
                                 wake_word=args.wake_word,
                                 epd_window=args.epd_window,
+                                firmware_version=args.version,
                                 force_reconfigure=False,
                             )
                             last_built = cur
@@ -630,6 +676,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=out_dir,
         wake_word=args.wake_word,
         epd_window=args.epd_window,
+        firmware_version=args.version,
         force_reconfigure=args.reconfigure,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
