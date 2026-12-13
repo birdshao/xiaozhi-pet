@@ -270,14 +270,14 @@ VoiceDuplexGate& SharedVoiceDuplexGate() {
 bool LoadHandsFreePref() {
 #ifdef ESP_PLATFORM
     nvs_handle_t h = 0;
-    uint8_t val = 1;
+    uint8_t val = 0;
     if (nvs_open("kid_pet", NVS_READONLY, &h) == ESP_OK) {
-        if (nvs_get_u8(h, "hands_free", &val) != ESP_OK) val = 1;
+        if (nvs_get_u8(h, "hands_free_v2", &val) != ESP_OK) val = 0;
         nvs_close(h);
     }
     return val != 0;
 #else
-    return true;
+    return false;
 #endif
 }
 
@@ -285,7 +285,7 @@ bool SaveHandsFreePref(bool enabled) {
 #ifdef ESP_PLATFORM
     nvs_handle_t h = 0;
     if (nvs_open("kid_pet", NVS_READWRITE, &h) != ESP_OK) return false;
-    const esp_err_t set_err = nvs_set_u8(h, "hands_free", enabled ? 1 : 0);
+    const esp_err_t set_err = nvs_set_u8(h, "hands_free_v2", enabled ? 1 : 0);
     const esp_err_t commit_err = (set_err == ESP_OK) ? nvs_commit(h) : set_err;
     nvs_close(h);
     return commit_err == ESP_OK;
