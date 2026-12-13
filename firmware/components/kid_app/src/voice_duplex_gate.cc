@@ -19,9 +19,11 @@ uint16_t VoiceDuplexGate::ComputeRms(const int16_t* samples, size_t count) {
     return rms > 32767u ? 32767u : static_cast<uint16_t>(rms);
 }
 
-void VoiceDuplexGate::ResetSpeaking() {
+void VoiceDuplexGate::ResetSpeaking(uint32_t now_ms) {
     gate_hold_ = 0;
     barge_in_streak_ = 0;
+    speaking_start_ms_.store(now_ms);
+    speaking_settling_.store(now_ms != 0);
 }
 
 SpeakingFrameResult VoiceDuplexGate::ProcessSpeakingFrame(const int16_t* in, int16_t* out,
@@ -32,6 +34,24 @@ SpeakingFrameResult VoiceDuplexGate::ProcessSpeakingFrame(const int16_t* in, int
 
     const uint16_t raw_rms = ComputeRms(in, count);
     res.raw_rms = raw_rms;
+
+    if (speaking_settling_.load()) {
+        if (!ElapsedAtLeast(now_ms, speaking_start_ms_.load(), kSpeakingSettleMs)) {
+            gate_hold_ = 0;
+            barge_in_streak_ = 0;
+            uint64_t out_sq = 0;
+            for (size_t i = 0; i < count; ++i) {
+                const int32_t v = static_cast<int32_t>(in[i]) >> kEchoAttenShift;
+                out[i] = static_cast<int16_t>(v);
+                out_sq += static_cast<uint64_t>(v * v);
+            }
+            const unsigned out_rms = static_cast<unsigned>(
+                std::sqrt(static_cast<double>(out_sq) / static_cast<double>(count)));
+            res.out_rms = out_rms > 32767u ? 32767u : static_cast<uint16_t>(out_rms);
+            return res;
+        }
+        speaking_settling_.store(false);
+    }
 
     if (raw_rms >= kEchoFloorRms) {
         gate_hold_ = kGateHoldFrames;
@@ -106,8 +126,14 @@ void VoiceDuplexGate::ResetIdleHandsFree(uint32_t now_ms, bool apply_cooldown) {
     }
 }
 
-void VoiceDuplexGate::SetLocalPlaybackActive(bool active) {
-    local_playback_active_.store(active);
+void VoiceDuplexGate::SetLocalPlaybackActive(bool active, uint32_t now_ms) {
+    const bool prev = local_playback_active_.exchange(active);
+    if (active && !prev && now_ms != 0) {
+        local_play_start_ms_.store(now_ms);
+        local_play_settling_.store(true);
+    } else if (!active) {
+        local_play_settling_.store(false);
+    }
 }
 
 bool VoiceDuplexGate::FeedLocalPlaybackBargeIn(bool vad_speech, uint16_t post_aec_rms,
@@ -115,6 +141,13 @@ bool VoiceDuplexGate::FeedLocalPlaybackBargeIn(bool vad_speech, uint16_t post_ae
     if (!hands_free_armed_.load() || !local_playback_active_.load()) {
         local_barge_streak_ = 0;
         return false;
+    }
+    if (local_play_settling_.load()) {
+        if (!ElapsedAtLeast(now_ms, local_play_start_ms_.load(), kLocalPlaybackSettleMs)) {
+            local_barge_streak_ = 0;
+            return false;
+        }
+        local_play_settling_.store(false);
     }
     if (hf_cooldown_active_ && !ElapsedAtLeast(now_ms, hf_last_trigger_ms_, kHandsFreeCooldownMs)) {
         local_barge_streak_ = 0;
@@ -148,11 +181,23 @@ bool VoiceDuplexGate::IsImuWindowActive(uint32_t now_ms) const {
 
 void VoiceDuplexGate::BeginListeningWindow(uint32_t now_ms) {
     last_listen_activity_ms_.store(now_ms);
+    listen_speech_streak_ = 0;
     listen_window_active_.store(true);
 }
 
 void VoiceDuplexGate::NoteListeningActivity(uint32_t now_ms) {
     last_listen_activity_ms_.store(now_ms);
+}
+
+void VoiceDuplexGate::FeedListeningFrame(bool vad_speech, uint16_t raw_rms, uint32_t now_ms) {
+    if (vad_speech && raw_rms >= DynamicHandsFreeThreshold()) {
+        if (listen_speech_streak_ < 255) ++listen_speech_streak_;
+        if (listen_speech_streak_ >= kListeningActivityFrames) {
+            NoteListeningActivity(now_ms);
+        }
+    } else {
+        listen_speech_streak_ = 0;
+    }
 }
 
 bool VoiceDuplexGate::ShouldCloseSilentListening(uint32_t now_ms) const {

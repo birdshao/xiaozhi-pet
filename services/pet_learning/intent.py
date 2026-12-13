@@ -149,7 +149,7 @@ def _commands() -> dict[str, FixedMatch]:
         ("PET_FEED", "好呀，选一样好吃的喂团团吧。"): (
             "喂宠物", "喂团团", "喂食", "喂宠物吧", "喂团团吧", "给团团喂食", "给团团吃饭",
             "给团团吃东西", "给团团喂东西", "喂点吃的", "喂它吃东西", "喂团团吃饭",
-            "团团吃饭", "团团吃饭吧", "喂一下团团",
+            "团团吃饭", "团团吃饭吧", "喂一下团团", "我要喂团团", "我想喂团团",
         ),
         ("PET_GROOM", "好呀，我们给团团梳梳毛。"): (
             "给团团梳毛", "团团梳毛", "梳毛", "给团团梳梳毛", "梳梳毛", "帮团团梳毛",
@@ -157,7 +157,7 @@ def _commands() -> dict[str, FixedMatch]:
         ),
         ("GO_HOME", "好的，我们回首页。"): (
             "回家", "回首页", "回到首页", "回家吧", "回到主页", "回主页", "返回首页", "返回主页",
-            "团团回首页", "团团回家", "回到主页面", "回主页面", "退出", "退回首页",
+            "团团回首页", "团团回家", "回到主页面", "回主页面", "退出", "退回首页", "首页吧",
             "回首页吧", "我们回首页", "我们回首页吧", "团团回首页吧", "团团我们回首页",
             "团团我们回首页吧", "我要回首页", "我想回首页", "回到首页吧", "返回首页吧", "回主页吧",
         ),
@@ -216,7 +216,7 @@ def _commands() -> dict[str, FixedMatch]:
             "关掉免唤醒模式", "取消免唤醒", "要叫团团才说话", "关闭自由对话", "关掉自由对话",
         ),
         ("UI_NEXT", "好的，下一个。"): (
-            "下一个", "下一张", "下一首", "下一关", "换一个", "换一张", "换一首",
+            "下一个", "下一张", "下一首", "下一关", "换一个", "换一张", "换一首", "换下一个",
             "换一首歌", "切歌", "切下一首", "往右", "往右选", "往下", "往下选",
             "看下一个", "看下一张", "下个", "下张", "下首",
         ),
@@ -225,7 +225,7 @@ def _commands() -> dict[str, FixedMatch]:
             "往左", "往左选", "往上", "往上选", "看上一个", "看上一张", "上个", "上张", "上首",
         ),
         ("UI_CONFIRM", "好的。"): (
-            "确认", "确定", "打开", "打开这个", "打开这本", "选这个", "就这个", "就是这个",
+            "确认", "确定", "打开", "确认打开", "打开这个", "打开这本", "选这个", "就这个", "就是这个",
             "看这个", "进这个", "进入", "读中文", "中文意思", "什么意思", "看中文", "说中文",
             "开始", "暂停", "继续", "继续播放", "搓泡泡", "搓一搓", "洗一洗", "梳一下",
             "挠一下", "收玩具", "再玩一次", "再来一次", "再来一遍",
@@ -400,8 +400,13 @@ def _is_command_shaped(text: str) -> bool:
 
 
 def match_fixed(text: str) -> FixedMatch | None:
-    """Exact match of the normalised utterance against the reviewed whitelist."""
-    match = _FIXED.get(normalize_speech(text))
+    """Exact match of the normalised utterance against the reviewed whitelist,
+    with optional trailing Chinese modal-particle strip (吧/呀/啊/哦/啦/嘛/呢)
+    so natural 3yo utterances like '上思维课吧' or '今天玩什么呀' match deterministically."""
+    norm = normalize_speech(text)
+    match = _FIXED.get(norm)
+    if match is None and len(norm) >= 3 and norm[-1] in "吧呀啊哦啦嘛呢":
+        match = _FIXED.get(norm[:-1])
     # Questions about time/battery are natural ("几点了？"); only actions need the check.
     if (match is not None and match.kind == "local_command" and match.action not in QUESTION_OK
             and not _is_command_shaped(text)):

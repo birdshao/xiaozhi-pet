@@ -35,14 +35,19 @@ struct SpeakingFrameResult {
 // Zero dynamic allocation; thread-safe cross-task status via atomics.
 class VoiceDuplexGate {
 public:
-    // Speaking-mode AEC post-processing thresholds (on -24 dB ducked AEC PCM).
-    static constexpr uint16_t kEchoFloorRms = 48;         // ~ -56.7 dBFS raw
+    // Speaking-mode AEC post-processing thresholds (on -24 dB ducked AEC PCM),
+    // calibrated against real COM10 ES8311 DACL+ADC hardware logs:
+    //   - first 800 ms: ES8311 30->12 dB PGA step & initial AEC convergence (<=427 RMS)
+    //   - steady-state residual speaker echo: <=120 avg, <=496 peak loud syllable
+    //   - real near-field speech at 12 dB gain: 765..1474+ RMS
+    static constexpr uint16_t kEchoFloorRms = 420;        // above <=397 measured steady TTS residual echo
     static constexpr uint8_t kMakeupGainShift = 3;        // *8 (+18 dB)
     static constexpr uint8_t kEchoAttenShift = 2;         // /4 (-12 dB)
     static constexpr uint8_t kGateHoldFrames = 6;         // ~192 ms hangover
-    static constexpr uint16_t kBargeInMinRms = 85;        // with AFE VAD_SPEECH
-    static constexpr uint16_t kBargeInStrongRms = 140;    // strong near-field even pre-VAD
-    static constexpr uint8_t kBargeInFrames = 4;          // ~128 ms sustained
+    static constexpr uint16_t kBargeInMinRms = 580;       // above <=496 peak TTS residual
+    static constexpr uint16_t kBargeInStrongRms = 760;    // strong near-field even pre-VAD
+    static constexpr uint8_t kBargeInFrames = 5;          // ~160 ms sustained
+    static constexpr uint32_t kSpeakingSettleMs = 800;    // blank ES8311 PGA step + AEC convergence
     static constexpr uint32_t kBargeInCooldownMs = 1500;
     static constexpr uint32_t kRecentBargeInWindowMs = 1500;
 
@@ -53,24 +58,27 @@ public:
     static constexpr uint16_t kNoiseFloorInitRms = 140;
     static constexpr uint16_t kNoiseFloorMinRms = 40;
     static constexpr uint16_t kNoiseFloorMaxRms = 550;
-    static constexpr uint8_t kHandsFreeSpeechFrames = 16;   // ~512 ms @ 32 ms/frame
-    static constexpr uint8_t kHandsFreeMaxGapFrames = 2;    // brief consonant dips
+    static constexpr uint8_t kHandsFreeSpeechFrames = 9;    // ~288 ms @ 32 ms/frame (fast for 2-char child cmds)
+    static constexpr uint8_t kHandsFreeMaxGapFrames = 5;    // ~160 ms Chinese syllable/consonant dips
     static constexpr uint32_t kHandsFreeCooldownMs = 3000;
     static constexpr uint32_t kPostPlaybackHoldoffMs = 900;
 
     // V25: IMU-assisted power-saving hands-free window, local-playback post-AEC
     // barge-in thresholds (on -24 dB ducked AEC PCM), and 25 s continuous listening timeout.
     static constexpr uint32_t kImuHandsFreeWindowMs = 90u * 1000u;
-    static constexpr uint16_t kLocalBargeInMinRms = 95;
-    static constexpr uint16_t kLocalBargeInStrongRms = 165;
+    static constexpr uint16_t kLocalBargeInMinRms = 580;
+    static constexpr uint16_t kLocalBargeInStrongRms = 760;
     static constexpr uint8_t kLocalBargeInFrames = 5;        // ~160 ms sustained
+    static constexpr uint32_t kLocalPlaybackSettleMs = 800;
     static constexpr uint32_t kContinuousListenTimeoutMs = 25u * 1000u;
+    static constexpr uint8_t kListeningActivityFrames = 6;   // ~192 ms sustained speech to extend window
 
     // Computes integer RMS of an int16 PCM buffer.
     static uint16_t ComputeRms(const int16_t* samples, size_t count);
 
-    // Call whenever entering or leaving Speaking/Notifying to clear gate streak.
-    void ResetSpeaking();
+    // Call whenever entering or leaving Speaking/Notifying to clear gate streak
+    // and arm kSpeakingSettleMs blanking against ES8311 gain-step transients.
+    void ResetSpeaking(uint32_t now_ms = 0);
 
     // Processes one post-AEC frame during Speaking/Notifying (in and out may alias).
     SpeakingFrameResult ProcessSpeakingFrame(const int16_t* in, int16_t* out, size_t count,
@@ -102,7 +110,7 @@ public:
     bool IsHandsFreeArmed() const { return hands_free_armed_.load(); }
 
     // V25: Local offline playback (story/song/cards/prompt) state & post-AEC barge-in.
-    void SetLocalPlaybackActive(bool active);
+    void SetLocalPlaybackActive(bool active, uint32_t now_ms = 0);
     bool IsLocalPlaybackActive() const { return local_playback_active_.load(); }
     bool FeedLocalPlaybackBargeIn(bool vad_speech, uint16_t post_aec_rms, uint32_t now_ms);
 
@@ -113,6 +121,7 @@ public:
     // V25: 25 s continuous-conversation silence auto-close tracker.
     void BeginListeningWindow(uint32_t now_ms);
     void NoteListeningActivity(uint32_t now_ms);
+    void FeedListeningFrame(bool vad_speech, uint16_t raw_rms, uint32_t now_ms);
     bool ShouldCloseSilentListening(uint32_t now_ms) const;
 
     // Optional callback invoked when local post-AEC barge-in confirms during Speaking.
@@ -130,11 +139,13 @@ private:
         return static_cast<uint32_t>(now_ms - since_ms) >= window_ms;
     }
 
-    // Speaking state (AFE task only, except recent_barge_in_* atomics).
+    // Speaking state (AFE task only, except recent_barge_in_* and settle atomics).
     uint8_t gate_hold_ = 0;
     uint8_t barge_in_streak_ = 0;
     bool barge_in_has_fired_ = false;
     uint32_t last_barge_in_fire_ms_ = 0;
+    std::atomic<bool> speaking_settling_{false};
+    std::atomic<uint32_t> speaking_start_ms_{0};
     std::atomic<bool> recent_barge_in_{false};
     std::atomic<uint32_t> recent_barge_in_ms_{0};
 
@@ -148,11 +159,14 @@ private:
     uint32_t hf_last_trigger_ms_ = 0;
     uint16_t noise_floor_rms_ = kNoiseFloorInitRms;
     std::atomic<bool> local_playback_active_{false};
+    std::atomic<bool> local_play_settling_{false};
+    std::atomic<uint32_t> local_play_start_ms_{0};
     uint8_t local_barge_streak_ = 0;
     std::atomic<bool> imu_motion_seen_{false};
     std::atomic<uint32_t> last_imu_motion_ms_{0};
     std::atomic<bool> listen_window_active_{false};
     std::atomic<uint32_t> last_listen_activity_ms_{0};
+    uint8_t listen_speech_streak_ = 0;
     std::atomic<BargeInCallback> barge_in_cb_{nullptr};
     std::atomic<void*> barge_in_ctx_{nullptr};
 };
