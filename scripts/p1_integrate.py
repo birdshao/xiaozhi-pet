@@ -93,6 +93,7 @@ _BOARD_WORKER_CORE = r'''
     SemaphoreHandle_t pet_screen_mutex_ = nullptr;
     std::atomic<bool> pet_mode_{false};
     std::atomic<bool> pet_boot_opening_{false};
+    std::atomic<bool> display_ready_{false};
     std::atomic<bool> pet_toggle_busy_{false};
     std::atomic<bool> pet_runtime_ready_{false};
     std::atomic<kid_app::PetMode> pet_event_mode_{kid_app::PetMode::Idle};
@@ -263,7 +264,7 @@ _BOARD_WORKER_CORE = r'''
 
     static bool PetRender(const kid_app::SceneModel& scene, void* context) {
         auto* self = static_cast<WaveshareEsp32s3ePaper3inch97*>(context);
-        if (!self || !self->pet_screen_mutex_ ||
+        if (!self || !self->display_ready_.load() || !self->display_ || !self->pet_screen_mutex_ ||
             xSemaphoreTake(self->pet_screen_mutex_, pdMS_TO_TICKS(30000)) != pdTRUE) {
             return false;
         }
@@ -964,6 +965,7 @@ _BOARD_WORKER_CORE = r'''
         // Voice always keeps its original single-click behavior unless idle;
         // boot and offline entry still open Pet mode so the child always sees
         // the pet home page without waiting for Wi-Fi activation.
+        if (!display_ready_.load() || !display_) return;
         const auto dev_state = Application::GetInstance().GetDeviceState();
         const bool can_enter =
             (dev_state == kDeviceStateIdle) ||
@@ -2498,7 +2500,7 @@ _BOARD_WORKER_CORE = r'''
         if (forced != kid_app::VoiceFace::None)
             link = forced == kid_app::VoiceFace::Speaking ? kid_app::VoiceLink::Speaking
                                                           : kid_app::VoiceLink::Listening;
-        const bool pet = pet_mode_.load();
+        const bool pet = pet_mode_.load() && display_ready_.load() && display_ != nullptr;
         if (!pet || sleep_active_.load()) link = kid_app::VoiceLink::Off;
         const bool was_voice_active = (last_voice_link_ == kid_app::VoiceLink::Listening ||
                                        last_voice_link_ == kid_app::VoiceLink::Speaking);
@@ -4317,7 +4319,13 @@ _BOARD_WORKER_CORE = r'''
     // Plain power-on (no trial script, no alarm): open Pet mode as soon as
     // XiaoZhi is idle, so the child sees the pet, not the XiaoZhi screen.
     // BOOT long press still switches back and forth. Runs on pet_selftest.
+    void WaitForDisplayReady() const {
+        for (int poll = 0; poll < 150 && !display_ready_.load(); ++poll)
+            vTaskDelay(pdMS_TO_TICKS(100));
+    }
+
     void EnterPetAtBoot() {
+        WaitForDisplayReady();
         pet_boot_opening_.store(true);
         for (int attempt = 0; attempt < kMorningEnterTries && !pet_mode_.load(); ++attempt) {
             RequestPetModeToggle();
@@ -4337,6 +4345,7 @@ _BOARD_WORKER_CORE = r'''
     // and let pet_input show the morning. Runs on pet_selftest.
     bool RunMorningWake(const char* source) {
         ESP_LOGI(TAG, "PET_MORNING_WAKE src=%s pet=%d", source, pet_mode_.load() ? 1 : 0);
+        WaitForDisplayReady();
         morning_request_.store(true);
         pet_boot_opening_.store(true);
         for (int attempt = 0; attempt < kMorningEnterTries && !pet_mode_.load(); ++attempt) {
@@ -7513,6 +7522,7 @@ def patch_board(text: str) -> str:
             "                                        DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY, epd_spi_data);\n    }",
             "                                        DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY, epd_spi_data);\n"
             "        if (!BootHasSelfTestScript()) display_->HoldPetPreviewForBoot();\n"
+            "        display_ready_.store(true);\n"
             "    }",
             "board boot pet display hold",
         )
