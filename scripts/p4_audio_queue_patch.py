@@ -180,7 +180,7 @@ def patch_application_cc(source: str) -> str:
         bool keep_aec_for_tail = false;
         if (state == kDeviceStateSpeaking || state == kDeviceStateNotifying) {
             g_pending_aec_off.store(false);
-            kid_app::SharedVoiceDuplexGate().ResetSpeaking();
+            kid_app::SharedVoiceDuplexGate().ResetSpeaking(now_ms);
             kid_app::SharedVoiceDuplexGate().NoteListeningActivity(now_ms);
         } else if (state == kDeviceStateListening) {
             kid_app::SharedVoiceDuplexGate().BeginListeningWindow(now_ms);
@@ -495,8 +495,10 @@ def patch_afe_engine_cc(source: str) -> str:
             "            offset += chunk;\n"
             "        }\n"
             "    } else {\n"
-            "        if (result->vad_state == VAD_SPEECH) {\n"
-            "            kid_app::SharedVoiceDuplexGate().NoteListeningActivity(\n"
+            "        if (samples > 0) {\n"
+            "            const uint16_t listen_rms = kid_app::VoiceDuplexGate::ComputeRms(result->data, samples);\n"
+            "            kid_app::SharedVoiceDuplexGate().FeedListeningFrame(\n"
+            "                result->vad_state == VAD_SPEECH, listen_rms,\n"
             "                static_cast<uint32_t>(esp_timer_get_time() / 1000));\n"
             "        }\n"
             "        output_buffer_.insert(output_buffer_.end(), result->data, result->data + samples);\n"

@@ -21,28 +21,45 @@ std::array<int16_t, 512> MakeConstFrame(int16_t amplitude) {
 void TestSpeakingEchoSuppressionAndBargeIn() {
     VoiceDuplexGate gate;
 
-    // 1. Faint residual echo below kEchoFloorRms is attenuated and never triggers barge-in.
-    auto echo = MakeConstFrame(32);
+    // 0. Speaking startup settle window blanks ES8311 30->12 dB gain-step transient (<=427 RMS).
+    gate.ResetSpeaking(500);
+    auto transient = MakeConstFrame(420);
     std::array<int16_t, 512> out{};
     for (uint32_t i = 0; i < 20; ++i) {
-        const auto res = gate.ProcessSpeakingFrame(echo.data(), out.data(), out.size(), true, 1000 + i * 32);
+        const auto res = gate.ProcessSpeakingFrame(transient.data(), out.data(), out.size(), true, 500 + i * 32);
         assert(!res.gate_open);
         assert(!res.barge_in_triggered);
-        assert(res.raw_rms == 32);
-        assert(res.out_rms == 8);  // attenuated by >> 2 (-12 dB)
+        assert(res.out_rms == 105);  // attenuated by >> 2 (-12 dB)
     }
-    assert(!gate.HasRecentBargeIn(2000));
-    assert(!gate.ConsumeRecentBargeIn(2000));
 
-    // 2. Near-field child speech above kBargeInMinRms with VAD opens gate (+18 dB boost)
-    //    and triggers barge-in on the kBargeInFrames-th consecutive frame (~128 ms).
-    auto speech = MakeConstFrame(100);
+    // 1. Steady residual speaker echo below kEchoFloorRms (420) is attenuated (-12 dB) so server SileroVAD never self-aborts.
+    auto echo = MakeConstFrame(320);
+    for (uint32_t i = 0; i < 20; ++i) {
+        const auto res = gate.ProcessSpeakingFrame(echo.data(), out.data(), out.size(), true, 1500 + i * 32);
+        assert(!res.gate_open);
+        assert(!res.barge_in_triggered);
+        assert(res.raw_rms == 320);
+        assert(res.out_rms == 80);  // attenuated by >> 2 (-12 dB)
+    }
+    assert(!gate.HasRecentBargeIn(2200));
+    assert(!gate.ConsumeRecentBargeIn(2200));
+
+    // 1b. Peak loud TTS syllable residual (~496 RMS) below kBargeInMinRms (580) never self-aborts.
+    auto loud_echo = MakeConstFrame(496);
+    for (uint32_t i = 0; i < 12; ++i) {
+        const auto res = gate.ProcessSpeakingFrame(loud_echo.data(), out.data(), out.size(), true, 2200 + i * 32);
+        assert(!res.barge_in_triggered);
+    }
+
+    // 2. Near-field child speech above kBargeInMinRms (580) with VAD opens gate (+18 dB boost)
+    //    and triggers barge-in on the kBargeInFrames-th consecutive frame (~160 ms).
+    auto speech = MakeConstFrame(640);
     bool fired = false;
     uint32_t t = 3000;
     for (uint8_t i = 0; i < VoiceDuplexGate::kBargeInFrames; ++i) {
         const auto res = gate.ProcessSpeakingFrame(speech.data(), out.data(), out.size(), true, t);
         assert(res.gate_open);
-        assert(res.out_rms == 800);  // 100 * 8 (+18 dB)
+        assert(res.out_rms == 5120);  // 640 * 8 (+18 dB)
         if (i + 1 < VoiceDuplexGate::kBargeInFrames) {
             assert(!res.barge_in_triggered);
         } else {
@@ -97,7 +114,7 @@ void TestIdleHandsFreeDetector() {
     for (uint32_t i = 0; i < VoiceDuplexGate::kHandsFreeSpeechFrames - 2; ++i) {
         assert(!gate.FeedIdleHandsFree(true, 2000, true, 5000 + i * 32));
     }
-    for (uint32_t i = 0; i < 4; ++i) {
+    for (uint32_t i = 0; i < VoiceDuplexGate::kHandsFreeMaxGapFrames + 2; ++i) {
         assert(!gate.FeedIdleHandsFree(false, 80, true, 5500 + i * 32));
     }
 
@@ -107,19 +124,19 @@ void TestIdleHandsFreeDetector() {
         assert(!gate.FeedIdleHandsFree(true, 1800, true, 10000 + i * 32));
     }
 
-    // 5. Sustained near-field speech after holdoff with a 2-frame consonant dip triggers cleanly.
+    // 5. Sustained near-field speech after holdoff with a 3-frame syllable dip triggers cleanly.
     uint32_t t = 11000;
-    for (uint8_t i = 0; i < 8; ++i) {
+    for (uint8_t i = 0; i < 5; ++i) {
         assert(!gate.FeedIdleHandsFree(true, 900, true, t));
         t += 32;
     }
-    // Two brief consonant dips tolerated.
-    assert(!gate.FeedIdleHandsFree(false, 200, true, t));
-    t += 32;
-    assert(!gate.FeedIdleHandsFree(false, 200, true, t));
-    t += 32;
+    // Three brief syllable/consonant dip frames tolerated (~96 ms).
+    for (uint8_t d = 0; d < 3; ++d) {
+        assert(!gate.FeedIdleHandsFree(false, 200, true, t));
+        t += 32;
+    }
     bool triggered = false;
-    for (uint8_t i = 8; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
+    for (uint8_t i = 5; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
         const bool hit = gate.FeedIdleHandsFree(true, 950, true, t);
         if (i + 1 < VoiceDuplexGate::kHandsFreeSpeechFrames) {
             assert(!hit);
@@ -201,13 +218,12 @@ void TestAdaptiveNoiseFloor() {
 void TestLocalPlaybackBargeInImuAndSilence() {
     VoiceDuplexGate gate;
     gate.SetHandsFreeArmed(true);
-    gate.SetLocalPlaybackActive(true);
+    gate.SetLocalPlaybackActive(true, 10000);
     uint32_t t = 10000;
     const uint16_t floor_before = gate.NoiseFloorRms();
-    // Residual post-AEC echo during local story/song playback never triggers and never drifts floor.
+    // Startup settle window ignores ES8311 gain-step transient; steady echo below kLocalBargeInMinRms never triggers.
     for (int i = 0; i < 40; ++i) {
-        assert(!gate.FeedLocalPlaybackBargeIn(false, 45, t));
-        assert(!gate.FeedLocalPlaybackBargeIn(true, 60, t + 16));
+        assert(!gate.FeedLocalPlaybackBargeIn(true, i < 20 ? 500 : 120, t));
         t += 32;
     }
     assert(gate.NoiseFloorRms() == floor_before);
@@ -215,13 +231,13 @@ void TestLocalPlaybackBargeInImuAndSilence() {
     // Sustained near-field speech during local playback triggers cleanly after kLocalBargeInFrames.
     bool barged = false;
     for (uint8_t i = 0; i < VoiceDuplexGate::kLocalBargeInFrames; ++i) {
-        barged = gate.FeedLocalPlaybackBargeIn(true, 120, t);
+        barged = gate.FeedLocalPlaybackBargeIn(true, 650, t);
         t += 32;
     }
     assert(barged);
     // Cooldown suppresses immediate re-trigger.
     for (uint8_t i = 0; i < VoiceDuplexGate::kLocalBargeInFrames; ++i) {
-        assert(!gate.FeedLocalPlaybackBargeIn(true, 220, t));
+        assert(!gate.FeedLocalPlaybackBargeIn(true, 800, t));
         t += 32;
     }
 
@@ -233,12 +249,22 @@ void TestLocalPlaybackBargeInImuAndSilence() {
     gate.NoteImuMotion(200000);
     assert(gate.IsImuWindowActive(210000));
 
-    // 25 s continuous listening silence auto-close.
+    // 25 s continuous listening silence auto-close with transient noise rejection.
     gate.BeginListeningWindow(300000);
     assert(!gate.ShouldCloseSilentListening(315000));
-    gate.NoteListeningActivity(320000);
-    assert(!gate.ShouldCloseSilentListening(340000));
-    assert(gate.ShouldCloseSilentListening(320000 + VoiceDuplexGate::kContinuousListenTimeoutMs));
+    // Brief 3-frame ambient click/noise must NOT reset the silence timer.
+    for (uint32_t i = 0; i < VoiceDuplexGate::kListeningActivityFrames - 2; ++i) {
+        gate.FeedListeningFrame(true, 1200, 320000 + i * 32);
+    }
+    gate.FeedListeningFrame(false, 80, 320200);
+    assert(gate.ShouldCloseSilentListening(300000 + VoiceDuplexGate::kContinuousListenTimeoutMs));
+    // Sustained speech (>= kListeningActivityFrames) DOES extend the listening window.
+    gate.BeginListeningWindow(400000);
+    for (uint32_t i = 0; i < VoiceDuplexGate::kListeningActivityFrames; ++i) {
+        gate.FeedListeningFrame(true, 1200, 418000 + i * 32);
+    }
+    assert(!gate.ShouldCloseSilentListening(435000));
+    assert(gate.ShouldCloseSilentListening(418200 + VoiceDuplexGate::kContinuousListenTimeoutMs));
 }
 
 }  // namespace

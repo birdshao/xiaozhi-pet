@@ -3978,13 +3978,14 @@ _BOARD_WORKER_CORE = r'''
             StartWakeChime();
         }
         const uint32_t now = NowMs();
+        const uint32_t hw_now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);
         if (state != kDeviceStateIdle) {
             kid_app::SharedVoiceDuplexGate().NoteImuMotion(now);
         }
         // V25: 25 s continuous-conversation silence auto-close (gentle power-saving return to Idle).
         if (state == kDeviceStateListening && !selftest_seen_.load() &&
-            kid_app::SharedVoiceDuplexGate().ShouldCloseSilentListening(now)) {
-            kid_app::SharedVoiceDuplexGate().BeginListeningWindow(now);
+            kid_app::SharedVoiceDuplexGate().ShouldCloseSilentListening(hw_now_ms)) {
+            kid_app::SharedVoiceDuplexGate().BeginListeningWindow(hw_now_ms);
             app.Schedule([]() {
                 auto& a = Application::GetInstance();
                 if (a.GetDeviceState() == kDeviceStateListening) {
@@ -3994,8 +3995,9 @@ _BOARD_WORKER_CORE = r'''
             });
         }
         // V25: Default ALWAYS-ON full-scene wake-word-free hands-free with IMU battery gate.
-        // Arms across Home, Shelf, Reader, English/Hanzi/Poetry, Thinking, Games, Care, and Songs;
-        // yields only to Sleep/Nap/QuietHours/ParentMenu and mic-exclusive activities.
+        // Arms across Home, Shelf, Reader, English/Hanzi/Poetry, Thinking, Games, Care, Songs,
+        // and daytime Nap (when plugged in or IMU-woken); yields only to Sleep/QuietHours/ParentMenu
+        // and mic-exclusive activities.
         const bool mic_exclusive =
             GameActive() && ((game_mode_ == GameMode::Quiz && mic_session_) ||
                              (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Parrot) ||
@@ -4005,10 +4007,10 @@ _BOARD_WORKER_CORE = r'''
             kid_app::SharedVoiceDuplexGate().IsImuWindowActive(now);
         const bool hf_armed = hands_free_enabled_.load() && !selftest_seen_.load() &&
                               state == kDeviceStateIdle && !sleep_active_.load() &&
-                              !sleep_flow_.Active() && !napping_.load() && !quiet_hours_.load() &&
+                              !sleep_flow_.Active() && !quiet_hours_.load() &&
                               !ParentMenuOpen() && !mic_exclusive && imu_power_ok;
         const bool local_playing = (state == kDeviceStateIdle) && !audio.IsPlaybackIdle();
-        kid_app::SharedVoiceDuplexGate().SetLocalPlaybackActive(local_playing);
+        kid_app::SharedVoiceDuplexGate().SetLocalPlaybackActive(local_playing, hw_now_ms);
         kid_app::SharedVoiceDuplexGate().SetHandsFreeArmed(hf_armed);
         const bool want_local_aec = hf_armed && local_playing;
         if (want_local_aec != local_playback_aec_) {

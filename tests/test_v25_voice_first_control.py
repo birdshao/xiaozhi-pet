@@ -57,12 +57,21 @@ class V25VoiceFirstTests(unittest.TestCase):
             "小点声": "VOL_DOWN",
             "不睡了": "CANCEL_SLEEP",
             "别说了": "STOP_TALK",
+            "上思维课吧": "OPEN_THINKING",
+            "开始测验吧": "START_QUIZ",
+            "确认打开": "UI_CONFIRM",
+            "换下一个": "UI_NEXT",
+            "我要喂团团": "PET_FEED",
+            "选第二个呀": "PICK_TWO",
         }
         for phrase, expected in cases.items():
             m = intent.match_fixed(phrase)
             self.assertIsNotNone(m, phrase)
             self.assertEqual(m.kind, "local_command", phrase)
             self.assertEqual(m.action, expected, phrase)
+        dp = intent.match_fixed("团团，今天玩什么呀")
+        self.assertIsNotNone(dp)
+        self.assertEqual(dp.kind, "daily_plan")
 
     def test_firmware_and_guard_v25_wiring(self):
         p1 = (ROOT / "scripts/p1_integrate.py").read_text(encoding="utf-8")
