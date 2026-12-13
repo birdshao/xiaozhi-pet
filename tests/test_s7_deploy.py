@@ -110,7 +110,7 @@ class DeployFilesTests(unittest.TestCase):
         self.assertIn("return 404", conf.split("location / ")[-1])
         self.assertEqual(set(locations) - {"/"}, {
             "/healthz", "/v1/devices/", "/v1/pairing/", "/parent/", "/v1/parent/", "/v1/parent/content",
-            "/v1/content/packages/", "/xiaozhi/v1/", "/xiaozhi/ota/"})
+            "/v1/content/packages/", "/xiaozhi/v1/", "/xiaozhi/ota/", "/xiaozhi/ota/download/"})
         self.assertIn("ssl_protocols TLSv1.2 TLSv1.3;", conf)
         self.assertIn("ssl_reject_handshake on", conf)
         self.assertGreaterEqual(int(re.search(r'Strict-Transport-Security "max-age=(\d+)', conf).group(1)), 180 * 86400)
