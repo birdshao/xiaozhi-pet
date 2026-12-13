@@ -567,6 +567,8 @@ _ALIASES = {
     "第五哥": "第五个",
     "第六哥": "第六个",
     "平一半": "拼一半",
+    "拼一把": "拼一半",
+    "思维克": "思维课",
     "听一听谁在教": "听一听谁在叫",
     # SherpaParaformerASR confirmed homophones for "看绘本" (kàn huì běn -> kāi huì ba).
     "开会": "看绘本",
