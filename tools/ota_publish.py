@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -64,14 +65,11 @@ def inspect_firmware_binary(bin_path: Path) -> dict:
     }
 
 
-def _ct_exec(ssh_host: str, ctid: str, python_code: str, stdin_bytes: bytes | None = None) -> str:
-    cmd = ["ssh", "-o", "BatchMode=yes", ssh_host, f"pct exec {ctid} -- python3 -c {json.dumps(python_code)}"]
-    res = subprocess.run(cmd, input=stdin_bytes, capture_output=True)
-    if res.returncode != 0:
-        err = res.stderr.decode("utf-8", errors="replace").strip()
-        out = res.stdout.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"CT {ctid} command failed (rc={res.returncode}): {err or out}")
-    return res.stdout.decode("utf-8", errors="replace")
+def _docker_python_cmd(ssh_host: str, ctid: str, container: str, python_code: str, *, interactive: bool = False) -> list[str]:
+    b64 = base64.b64encode(python_code.encode("utf-8")).decode("ascii")
+    flag = "-i " if interactive else ""
+    remote = f"pct exec {ctid} -- docker exec {flag}{container} python3 -c \"import base64; exec(base64.b64decode('{b64}'))\""
+    return ["ssh", "-o", "BatchMode=yes", ssh_host, remote]
 
 
 def upload_to_ct(
@@ -115,13 +113,7 @@ def upload_to_ct(
         "import json\n"
         "print(json.dumps({'uploaded': dst.name, 'size': len(data), 'kept': kept, 'pruned': pruned}))\n"
     )
-    cmd = [
-        "ssh",
-        "-o",
-        "BatchMode=yes",
-        ssh_host,
-        f"pct exec {ctid} -- docker exec -i {container} python3 -c {json.dumps(remote_inner)}",
-    ]
+    cmd = _docker_python_cmd(ssh_host, ctid, container, remote_inner, interactive=True)
     res = subprocess.run(cmd, input=raw, capture_output=True)
     if res.returncode != 0:
         raise RuntimeError(
@@ -200,13 +192,7 @@ def list_hosted(ssh_host: str, ctid: str, container: str) -> list[dict]:
         "        out.append({'name': p.name, 'size': len(b), 'sha256': hashlib.sha256(b).hexdigest()[:16]})\n"
         "print(json.dumps(out))\n"
     )
-    cmd = [
-        "ssh",
-        "-o",
-        "BatchMode=yes",
-        ssh_host,
-        f"pct exec {ctid} -- docker exec {container} python3 -c {json.dumps(inner)}",
-    ]
+    cmd = _docker_python_cmd(ssh_host, ctid, container, inner)
     res = subprocess.run(cmd, capture_output=True, check=True)
     return json.loads(res.stdout.decode("utf-8", errors="replace").strip() or "[]")
 
@@ -223,13 +209,7 @@ def clear_hosted(ssh_host: str, ctid: str, container: str, board_model: str) -> 
         "    os.utime(d, None)\n"
         "print(json.dumps(removed))\n"
     )
-    cmd = [
-        "ssh",
-        "-o",
-        "BatchMode=yes",
-        ssh_host,
-        f"pct exec {ctid} -- docker exec {container} python3 -c {json.dumps(inner)}",
-    ]
+    cmd = _docker_python_cmd(ssh_host, ctid, container, inner)
     res = subprocess.run(cmd, capture_output=True, check=True)
     return json.loads(res.stdout.decode("utf-8", errors="replace").strip() or "[]")
 
