@@ -44,7 +44,7 @@ class V23UpgradeTests(unittest.TestCase):
 
         m_count = intent.match_fixed("学数数")
         self.assertIsNotNone(m_count)
-        self.assertEqual(m_count.action, "OPEN_THINKING")
+        self.assertEqual(m_count.action, "COURSE_COUNT")
 
     def test_parent_panel_voice_duplex_card_csp_safe(self):
         render = _load_panel_render()

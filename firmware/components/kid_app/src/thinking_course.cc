@@ -525,6 +525,39 @@ ThinkingLevelOutput ThinkingLevelMenu::Input(GameInput input, uint32_t now_ms) {
     return out;
 }
 
+ThinkingLevelOutput ThinkingLevelMenu::PickSlot(uint8_t slot, uint32_t now_ms) {
+    ThinkingLevelOutput out{};
+    if (!active_ || level_count_ == 0) return out;
+    if (slot >= level_count_) return out;
+    index_ = slot;
+    return Input(GameInput::Press, now_ms);
+}
+
+ThinkingLevelOutput ThinkingLevelMenu::PageStep(int delta, uint32_t now_ms) {
+    ThinkingLevelOutput out{};
+    if (!active_ || level_count_ <= 1 || delta == 0) return out;
+    last_input_ms_ = now_ms;
+    uint8_t next = index_;
+    if (level_count_ <= 3) {
+        next = static_cast<uint8_t>((index_ + level_count_ + (delta > 0 ? 1 : -1)) % level_count_);
+    } else if (delta > 0) {
+        next = (index_ + 1 >= level_count_)
+                   ? 0u
+                   : static_cast<uint8_t>(std::min<int>(level_count_ - 1, static_cast<int>(index_) + 3));
+    } else {
+        next = (index_ == 0)
+                   ? static_cast<uint8_t>(level_count_ - 1)
+                   : static_cast<uint8_t>(std::max<int>(0, static_cast<int>(index_) - 3));
+    }
+    if (next == index_) return out;
+    index_ = next;
+    out.redraw = true;
+    out.selected_level = index_;
+    out.clip = GameArtTone(ThinkingLevelArt(static_cast<uint8_t>(index_ + 1),
+                                            (cleared_mask_ & (1u << index_)) != 0));
+    return out;
+}
+
 ThinkingLevelOutput ThinkingLevelMenu::Tick(uint32_t now_ms) {
     ThinkingLevelOutput out{};
     if (active_ && static_cast<int32_t>(now_ms - (last_input_ms_ + SelfTestClock::Scaled(kIdleExitMs))) >= 0) {

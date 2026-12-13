@@ -61,7 +61,21 @@ enum class VoiceCommand : uint8_t {
     UiNext, UiPrev, UiConfirm, UiBack, UiRepeat,
     PickOne, PickTwo, PickThree, StartQuiz,
     OpenCare, PetBath, PetTickle, PetDress, OpenAlbum, OpenDiary,
-    VolUp, VolDown, CancelSleep, StopTalk
+    VolUp, VolDown, CancelSleep, StopTalk,
+    // V26: Extended submenu ordinal picks (4..6) and direct submenu launches
+    // (Game categories, Sound/Move games, all Thinking Courses, all 15 English decks).
+    PickFour, PickFive, PickSix,
+    OpenToday, OpenMove, OpenSound,
+    PlayGuess, PlayGuessCar, PlayGuessMus, PlayGuessHom,
+    OpenRhythm, OpenParrot, PlayCandle, PlayClap,
+    PlayBall, PlayPeek, PlayMaze, PlayStatue, PlayTree, PlayDice, PlayDaynight,
+    CourseCount, CourseCompare, CourseAddsub, CoursePattern, CourseSeq,
+    CourseOdd, CourseClass, CourseSize, CourseShape, CourseHalf,
+    CourseShadow, CourseWhere, CourseLr, CourseDiff, CourseMem, CourseMem6,
+    CourseBaby, CourseClock, CourseWeath, CourseEmot, CourseSafe, CourseQuiz,
+    EngAnimals, EngFruits, EngFood, EngVehicles, EngBody, EngClothes,
+    EngDaily, EngNature, EngColors, EngNumbers, EngActions, EngFeelings,
+    EngSchool, EngSports, EngFamily
 };
 
 // Exact, case-sensitive wire name; nullptr or any other text is Unknown.
@@ -72,7 +86,7 @@ const char* VoiceCommandName(VoiceCommand command);
 // fixed-command names (services/pet_learning/intent.py ACTIONS; a contract
 // test keeps the two lists equal). TELL_TIME / TELL_BATTERY stay device-only
 // (self-test), anything else is refused before it reaches the pet.
-constexpr size_t kVoiceRequestActionCount = 38;
+constexpr size_t kVoiceRequestActionCount = 96;
 bool IsVoiceRequestAction(const char* name);
 
 // Where the pet is, as the board sees it right now.
@@ -107,7 +121,7 @@ enum class VoiceAction : uint8_t {
     None, BeginSleep, ShowTime, ShowBattery, PageNext, OpenReader,
     PagePrev, GoHome, EnableHandsFree, DisableHandsFree,
     UiNext, UiPrev, UiConfirm, UiBack, UiRepeat,
-    PickOne, PickTwo, PickThree, StartQuiz,
+    PickOne, PickTwo, PickThree, PickFour, PickFive, PickSix, StartQuiz,
     VolUp, VolDown, CancelSleep, StopTalk
 };
 // V8-03 proposals. Kept apart from VoiceAction so the board's existing
@@ -126,7 +140,19 @@ enum class VoiceProposal : uint8_t {
     CareTickle,    // PET_TICKLE: tickle care session
     CareDress,     // PET_DRESS: dress-up wardrobe session
     OpenAlbum,     // OPEN_ALBUM: sticker album
-    OpenDiary      // OPEN_DIARY: daily growth diary
+    OpenDiary,     // OPEN_DIARY: daily growth diary
+    // V26: Direct submenu category / game / course / English deck proposals.
+    OpenToday, OpenMove, OpenSound,
+    PlayGuess, PlayGuessCar, PlayGuessMus, PlayGuessHom,
+    OpenRhythm, OpenParrot, PlayCandle, PlayClap,
+    PlayBall, PlayPeek, PlayMaze, PlayStatue, PlayTree, PlayDice, PlayDaynight,
+    CourseCount, CourseCompare, CourseAddsub, CoursePattern, CourseSeq,
+    CourseOdd, CourseClass, CourseSize, CourseShape, CourseHalf,
+    CourseShadow, CourseWhere, CourseLr, CourseDiff, CourseMem, CourseMem6,
+    CourseBaby, CourseClock, CourseWeath, CourseEmot, CourseSafe, CourseQuiz,
+    EngAnimals, EngFruits, EngFood, EngVehicles, EngBody, EngClothes,
+    EngDaily, EngNature, EngColors, EngNumbers, EngActions, EngFeelings,
+    EngSchool, EngSports, EngFamily
 };
 // The gentle reply for a command the pet cannot do now: it says hi instead
 // (like the rail's refused Game item); never an error.

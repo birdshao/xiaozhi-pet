@@ -247,14 +247,20 @@ class IntentAndPersonaTests(unittest.TestCase):
         for phrase in mailbox_phrases:
             self.assertEqual(match_fixed(phrase), FixedMatch("mailbox", "read_mailbox"), phrase)
 
-        topic_phrases = (
-            "学动物英语", "学水果英语", "学颜色英语", "学数字英语",
-            "学食物英语", "学身体英语", "学交通英语", "学家庭英语",
-        )
-        for phrase in topic_phrases:
+        topic_phrases = {
+            "学动物英语": "ENG_ANIMALS",
+            "学水果英语": "ENG_FRUITS",
+            "学颜色英语": "ENG_COLORS",
+            "学数字英语": "ENG_NUMBERS",
+            "学食物英语": "ENG_FOOD",
+            "学身体英语": "ENG_BODY",
+            "学交通英语": "ENG_VEHICLES",
+            "学家庭英语": "ENG_FAMILY",
+        }
+        for phrase, expected_action in topic_phrases.items():
             m = match_fixed(phrase)
             self.assertIsNotNone(m, phrase)
-            self.assertEqual((m.kind, m.action), ("local_command", "OPEN_ENGLISH"), phrase)
+            self.assertEqual((m.kind, m.action), ("local_command", expected_action), phrase)
 
     def test_persona_picture_book_guidance_and_english_summary(self):
         base = persona.system_prompt({"name": "团团", "trait": "gentle"}, None, [])

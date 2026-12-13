@@ -1764,6 +1764,9 @@ _BOARD_WORKER_CORE = r'''
             case kid_app::VoiceAction::PickOne:
             case kid_app::VoiceAction::PickTwo:
             case kid_app::VoiceAction::PickThree:
+            case kid_app::VoiceAction::PickFour:
+            case kid_app::VoiceAction::PickFive:
+            case kid_app::VoiceAction::PickSix:
             case kid_app::VoiceAction::StartQuiz:
                 result = ExecuteVoiceUiAction(decision.action, context.scene);
                 break;
@@ -1774,8 +1777,10 @@ _BOARD_WORKER_CORE = r'''
                 if (!pet_service_.PostLocal(kid_app::PetAction::StartStory)) result = "rejected";
                 break;
             case kid_app::VoiceAction::PageNext:
-                if (!book_.Active() &&
-                    static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+                if (context.scene == kid_app::VoiceScene::Game && game_active_.load()) {
+                    result = ExecuteVoiceSubmenuPage(+1);
+                } else if (!book_.Active() &&
+                           static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
                     HandleShelfInput(kid_app::InputKind::DialDown);  // V9: next book
                 } else if (!book_.Active() || book_.Asking()) {
                     result = "busy";  // still opening / answer the question first
@@ -1785,9 +1790,11 @@ _BOARD_WORKER_CORE = r'''
                     ApplyBookStep(book_.OnInput(kid_app::InputKind::DialDown, NowMs()), "voice");
                 }
                 break;
-            case kid_app::VoiceAction::PagePrev:  // the dial's "up" in the reader
-                if (!book_.Active() &&
-                    static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
+            case kid_app::VoiceAction::PagePrev:  // the dial's "up" in the reader / submenus
+                if (context.scene == kid_app::VoiceScene::Game && game_active_.load()) {
+                    result = ExecuteVoiceSubmenuPage(-1);
+                } else if (!book_.Active() &&
+                           static_cast<StoryPhase>(story_phase_.load()) == StoryPhase::Shelf) {
                     HandleShelfInput(kid_app::InputKind::DialUp);  // V9: previous book
                 } else if (!book_.Active() || book_.Asking()) {
                     result = "busy";
@@ -1890,6 +1897,187 @@ _BOARD_WORKER_CORE = r'''
                 break;
             case kid_app::VoiceProposal::StartWash:
                 StartSound(SoundKind::Wash);
+                break;
+            // V26: Direct submenu category, Sound/Move games, Thinking Courses, and English decks.
+            case kid_app::VoiceProposal::OpenToday:
+                OpenGameMenuCategory(kid_app::ActivityCategory::Today);
+                break;
+            case kid_app::VoiceProposal::OpenMove:
+                OpenGameMenuCategory(kid_app::ActivityCategory::Move);
+                break;
+            case kid_app::VoiceProposal::OpenSound:
+                OpenGameMenuCategory(kid_app::ActivityCategory::Sound);
+                break;
+            case kid_app::VoiceProposal::PlayGuess:
+                StartSoundGuess(kid_app::GameChoice::SoundAnimals);
+                break;
+            case kid_app::VoiceProposal::PlayGuessCar:
+                StartSoundGuess(kid_app::GameChoice::SoundVehicles);
+                break;
+            case kid_app::VoiceProposal::PlayGuessMus:
+                StartSoundGuess(kid_app::GameChoice::SoundMusic);
+                break;
+            case kid_app::VoiceProposal::PlayGuessHom:
+                StartSoundGuess(kid_app::GameChoice::SoundHome);
+                break;
+            case kid_app::VoiceProposal::OpenRhythm:
+                StartRhythmBand();
+                break;
+            case kid_app::VoiceProposal::OpenParrot:
+                if (MicEnabledNow()) StartSound(SoundKind::Parrot);
+                else result = "rejected";
+                break;
+            case kid_app::VoiceProposal::PlayCandle:
+                if (MicEnabledNow()) StartMicGame(kid_app::MicGameKind::Candle);
+                else result = "rejected";
+                break;
+            case kid_app::VoiceProposal::PlayClap:
+                if (MicEnabledNow()) StartMicGame(kid_app::MicGameKind::ClapRhythm);
+                else result = "rejected";
+                break;
+            case kid_app::VoiceProposal::PlayBall:
+                if (motion_enabled_.load()) StartMotion(kid_app::MotionKind::Ball);
+                else {
+                    OpenGameMenuOn(kid_app::GameChoice::Ball);
+                    result = "rejected";
+                }
+                break;
+            case kid_app::VoiceProposal::PlayPeek:
+                if (motion_enabled_.load()) StartMotion(kid_app::MotionKind::Peekaboo);
+                else {
+                    OpenGameMenuOn(kid_app::GameChoice::Peekaboo);
+                    result = "rejected";
+                }
+                break;
+            case kid_app::VoiceProposal::PlayMaze:
+            case kid_app::VoiceProposal::PlayStatue:
+            case kid_app::VoiceProposal::PlayTree:
+            case kid_app::VoiceProposal::PlayDice:
+            case kid_app::VoiceProposal::PlayDaynight: {
+                const kid_app::PlayGame pg =
+                    decision.proposal == kid_app::VoiceProposal::PlayMaze       ? kid_app::PlayGame::Maze
+                    : decision.proposal == kid_app::VoiceProposal::PlayStatue   ? kid_app::PlayGame::Statue
+                    : decision.proposal == kid_app::VoiceProposal::PlayTree     ? kid_app::PlayGame::Tree
+                    : decision.proposal == kid_app::VoiceProposal::PlayDice     ? kid_app::PlayGame::Dice
+                                                                                : kid_app::PlayGame::DayNight;
+                if (motion_enabled_.load()) {
+                    StartPlayGame(pg);
+                } else {
+                    OpenGameMenuCategory(kid_app::ActivityCategory::Move);
+                    result = "rejected";
+                }
+                break;
+            }
+            case kid_app::VoiceProposal::CourseCount:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Counting);
+                break;
+            case kid_app::VoiceProposal::CourseCompare:
+                OpenThinkingLevelMenu(kid_app::GameChoice::CountCompare);
+                break;
+            case kid_app::VoiceProposal::CourseAddsub:
+                OpenThinkingLevelMenu(kid_app::GameChoice::AddSub);
+                break;
+            case kid_app::VoiceProposal::CoursePattern:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Pattern);
+                break;
+            case kid_app::VoiceProposal::CourseSeq:
+                OpenThinkingLevelMenu(kid_app::GameChoice::SequenceNext);
+                break;
+            case kid_app::VoiceProposal::CourseOdd:
+                OpenThinkingLevelMenu(kid_app::GameChoice::OddOneOut);
+                break;
+            case kid_app::VoiceProposal::CourseClass:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Classify);
+                break;
+            case kid_app::VoiceProposal::CourseSize:
+                OpenThinkingLevelMenu(kid_app::GameChoice::SizeOrder);
+                break;
+            case kid_app::VoiceProposal::CourseShape:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Shapes);
+                break;
+            case kid_app::VoiceProposal::CourseHalf:
+                OpenThinkingLevelMenu(kid_app::GameChoice::HalfMatch);
+                break;
+            case kid_app::VoiceProposal::CourseShadow:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Shadow);
+                break;
+            case kid_app::VoiceProposal::CourseWhere:
+                OpenThinkingLevelMenu(kid_app::GameChoice::WhereIsIt);
+                break;
+            case kid_app::VoiceProposal::CourseLr:
+                OpenThinkingLevelMenu(kid_app::GameChoice::LeftRight);
+                break;
+            case kid_app::VoiceProposal::CourseDiff:
+                OpenThinkingLevelMenu(kid_app::GameChoice::SpotDiff);
+                break;
+            case kid_app::VoiceProposal::CourseMem:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Memory4);
+                break;
+            case kid_app::VoiceProposal::CourseMem6:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Memory6);
+                break;
+            case kid_app::VoiceProposal::CourseBaby:
+                OpenThinkingLevelMenu(kid_app::GameChoice::MamaBaby);
+                break;
+            case kid_app::VoiceProposal::CourseClock:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Clock);
+                break;
+            case kid_app::VoiceProposal::CourseWeath:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Weather);
+                break;
+            case kid_app::VoiceProposal::CourseEmot:
+                OpenThinkingLevelMenu(kid_app::GameChoice::EmotionMatch);
+                break;
+            case kid_app::VoiceProposal::CourseSafe:
+                OpenThinkingLevelMenu(kid_app::GameChoice::DailySafety);
+                break;
+            case kid_app::VoiceProposal::CourseQuiz:
+                OpenThinkingLevelMenu(kid_app::GameChoice::Quiz);
+                break;
+            case kid_app::VoiceProposal::EngAnimals:
+                StartEnglishCardsWithPrefix("animals", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngFruits:
+                StartEnglishCardsWithPrefix("fruits", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngFood:
+                StartEnglishCardsWithPrefix("food", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngVehicles:
+                StartEnglishCardsWithPrefix("vehicles", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngBody:
+                StartEnglishCardsWithPrefix("body", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngClothes:
+                StartEnglishCardsWithPrefix("clothes", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngDaily:
+                StartEnglishCardsWithPrefix("daily", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngNature:
+                StartEnglishCardsWithPrefix("nature", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngColors:
+                StartEnglishCardsWithPrefix("colors", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngNumbers:
+                StartEnglishCardsWithPrefix("num", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngActions:
+                StartEnglishCardsWithPrefix("actions", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngFeelings:
+                StartEnglishCardsWithPrefix("feelings", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngSchool:
+                StartEnglishCardsWithPrefix("school", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngSports:
+                StartEnglishCardsWithPrefix("sports", /*from_home=*/true);
+                break;
+            case kid_app::VoiceProposal::EngFamily:
+                StartEnglishCardsWithPrefix("people", /*from_home=*/true);
                 break;
             case kid_app::VoiceProposal::AskNeeds: {
                 ESP_LOGI(TAG, "PET_VOICE_PROPOSAL name=%s generic=%d",
@@ -2013,14 +2201,56 @@ _BOARD_WORKER_CORE = r'''
         SendVoiceGameInput(kid_app::InputKind::DialPress);
     }
 
+    const char* ExecuteVoiceSubmenuPage(int delta) {
+        const uint32_t now = NowMs();
+        if (!game_active_.load()) return "ignored";
+        if (game_mode_ == GameMode::Menu) {
+            HandleMenuOutput(game_menu_.PageStep(delta, now));
+            return "done";
+        }
+        if (game_mode_ == GameMode::ThinkingLevels) {
+            HandleThinkingLevelOutput(thinking_levels_.PageStep(delta, now));
+            return "done";
+        }
+        if (game_mode_ == GameMode::English) {
+            StopEnglishFollowCapture(/*free_buf=*/false);
+            kid_app::EnglishCardOutput out{};
+            {
+                std::lock_guard<std::mutex> lock(rsnd_pack_mutex_);
+                out = english_cards_.PageStep(delta, now);
+            }
+            ApplyEnglishCardsOutput(out);
+            return "done";
+        }
+        if (game_mode_ == GameMode::Care) {
+            ApplyCareOutput(care_.PageStep(delta, now));
+            return "done";
+        }
+        if (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Songs) {
+            ApplySongOutput(songs_.VoiceSwitch(delta, now));
+            if (game_active_.load() && sound_kind_ == SoundKind::Songs)
+                MaybeScheduleSongListPrompt();
+            PublishSoundIfChanged();
+            return "done";
+        }
+        SendVoiceGameInput(delta > 0 ? kid_app::InputKind::DialDown : kid_app::InputKind::DialUp);
+        return "done";
+    }
+
     const char* ExecuteVoiceUiAction(kid_app::VoiceAction action, kid_app::VoiceScene scene) {
         const uint32_t now = NowMs();
         const bool is_pick = action == kid_app::VoiceAction::PickOne ||
                              action == kid_app::VoiceAction::PickTwo ||
-                             action == kid_app::VoiceAction::PickThree;
-        const uint8_t slot = action == kid_app::VoiceAction::PickOne   ? 0u
-                             : action == kid_app::VoiceAction::PickTwo ? 1u
-                                                                       : 2u;
+                             action == kid_app::VoiceAction::PickThree ||
+                             action == kid_app::VoiceAction::PickFour ||
+                             action == kid_app::VoiceAction::PickFive ||
+                             action == kid_app::VoiceAction::PickSix;
+        const uint8_t slot = action == kid_app::VoiceAction::PickOne     ? 0u
+                             : action == kid_app::VoiceAction::PickTwo   ? 1u
+                             : action == kid_app::VoiceAction::PickThree ? 2u
+                             : action == kid_app::VoiceAction::PickFour  ? 3u
+                             : action == kid_app::VoiceAction::PickFive  ? 4u
+                                                                         : 5u;
 
         // 1. Active Game / English / Thinking / Care / Sound screens.
         if (scene == kid_app::VoiceScene::Game && game_active_.load()) {
@@ -2053,6 +2283,23 @@ _BOARD_WORKER_CORE = r'''
                     return "done";
                 }
             }
+            if (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Songs) {
+                if (action == kid_app::VoiceAction::UiNext || action == kid_app::VoiceAction::UiPrev) {
+                    const int delta = action == kid_app::VoiceAction::UiNext ? +1 : -1;
+                    ApplySongOutput(songs_.VoiceSwitch(delta, now));
+                    if (game_active_.load() && sound_kind_ == SoundKind::Songs)
+                        MaybeScheduleSongListPrompt();
+                    PublishSoundIfChanged();
+                    return "done";
+                }
+                if (is_pick) {
+                    ApplySongOutput(songs_.PickSlot(slot, now));
+                    if (game_active_.load() && sound_kind_ == SoundKind::Songs)
+                        MaybeScheduleSongListPrompt();
+                    PublishSoundIfChanged();
+                    return "done";
+                }
+            }
             if (action == kid_app::VoiceAction::UiNext) {
                 SendVoiceGameInput(kid_app::InputKind::DialDown);
                 return "done";
@@ -2071,7 +2318,15 @@ _BOARD_WORKER_CORE = r'''
             }
             if (action == kid_app::VoiceAction::UiRepeat) {
                 if (game_mode_ == GameMode::Sound && sound_kind_ == SoundKind::Songs) {
-                    SendVoiceGameInput(kid_app::InputKind::DialPress);
+                    const auto sv = songs_.View(now);
+                    if (sv.phase == kid_app::SongPhase::Playing) {
+                        ApplySongOutput(songs_.Input(kid_app::GameInput::Press, now));
+                        if (game_active_.load() && sound_kind_ == SoundKind::Songs)
+                            ApplySongOutput(songs_.Input(kid_app::GameInput::Press, now));
+                        PublishSoundIfChanged();
+                    } else {
+                        SendVoiceGameInput(kid_app::InputKind::DialPress);
+                    }
                 } else if (last_game_clip_ != 0) {
                     PostGameClip(last_game_clip_, last_game_course_);
                 }
@@ -2085,14 +2340,13 @@ _BOARD_WORKER_CORE = r'''
                     const auto v = sound_guess_.View();
                     MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
                 } else if (game_mode_ == GameMode::Care) {
-                    const auto v = care_.View();
-                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                    ApplyCareOutput(care_.PickSlot(slot, now));
                 } else if (game_mode_ == GameMode::ThinkingLevels) {
-                    const auto v = thinking_levels_.View();
-                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                    HandleThinkingLevelOutput(thinking_levels_.PickSlot(slot, now));
                 } else if (game_mode_ == GameMode::Menu) {
-                    const auto v = game_menu_.View();
-                    MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
+                    HandleMenuOutput(game_menu_.PickSlot(slot, now));
+                } else if (game_mode_ == GameMode::Play) {
+                    ApplyPlayOutput(play_.PickSlot(slot, now));
                 } else if (game_mode_ == GameMode::QuizResult) {
                     const auto v = quiz_result_.View();
                     MoveAndConfirmGameOption(v.highlight, v.option_count, slot);
@@ -2129,7 +2383,8 @@ _BOARD_WORKER_CORE = r'''
                     return "done";
                 }
                 if (is_pick) {
-                    const uint8_t target = static_cast<uint8_t>(shelf_view_.first + slot);
+                    const uint8_t target =
+                        slot < 3 ? static_cast<uint8_t>(shelf_view_.first + slot) : slot;
                     if (target < shelf_.Count()) {
                         OpenShelfBook(target);
                         return "done";
@@ -2188,6 +2443,7 @@ _BOARD_WORKER_CORE = r'''
                 return "done";
             }
             if (is_pick) {
+                if (slot >= 3) return "ignored";
                 if (slot == 0) {
                     if (!pet_service_.PostLocal(kid_app::PetAction::StartStory)) return "rejected";
                 } else if (slot == 1) {
@@ -5710,6 +5966,19 @@ _BOARD_WORKER_CORE = r'''
         const auto out = game_menu_.StartOn(NowMs(), game);
         if (!ShowGameMenu(out)) return;
         ESP_LOGI(TAG, "PET_GAME_MENU reopen=%s", kid_app::GameChoiceName(game));
+        PostGameClip(out.clip);
+        ScheduleMenuPrompt(CurrentGameMenuPromptClip());
+    }
+
+    void OpenGameMenuCategory(kid_app::ActivityCategory page) {
+        RefreshGamePick();
+        RefreshGameStars();
+        game_menu_.SetCourseAvailability(pilot_courses_available_.load());
+        const auto out = game_menu_.StartCategory(NowMs(), page);
+        if (!ShowGameMenu(out)) return;
+        ESP_LOGI(TAG, "PET_GAME_MENU_LEVEL level=%s page=%s",
+                 game_menu_.Level() == kid_app::MenuLevel::Top ? "top" : "games",
+                 kid_app::ActivityCategoryName(game_menu_.Category()));
         PostGameClip(out.clip);
         ScheduleMenuPrompt(CurrentGameMenuPromptClip());
     }

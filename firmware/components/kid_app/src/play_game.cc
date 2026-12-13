@@ -359,6 +359,28 @@ GameOutput PlaySession::Input(GameInput input, uint32_t now_ms) {
     return out;  // everything else is not asked of the dial
 }
 
+GameOutput PlaySession::PickSlot(uint8_t slot, uint32_t now_ms) {
+    GameOutput out{};
+    if (!Active()) return out;
+    last_input_ms_ = now_ms;
+    if ((game_ == PlayGame::Memory4 || game_ == PlayGame::Memory6) && phase_ == Phase::Playing) {
+        const uint8_t total = static_cast<uint8_t>(cols_ * rows_);
+        if (slot < total && Selectable(slot)) {
+            cursor_ = slot;
+            return FlipCard(now_ms);
+        }
+        return out;
+    }
+    if ((game_ == PlayGame::Dice || game_ == PlayGame::Tree) && phase_ == Phase::Asking) {
+        if (slot < 3) {
+            choice_.Reset(3, slot);
+            return Input(GameInput::Press, now_ms);
+        }
+        return out;
+    }
+    return Input(GameInput::Press, now_ms);
+}
+
 GameOutput PlaySession::OnGesture(Gesture gesture, uint32_t now_ms) {
     GameOutput out{};
     if (!Active()) return out;

@@ -14,8 +14,8 @@ ACTION_RE = re.compile(r"^[A-Z_]{1,15}$")
 
 
 class V25VoiceFirstTests(unittest.TestCase):
-    def test_all_38_actions_match_wire_contract(self):
-        self.assertEqual(len(intent.ACTIONS), 38)
+    def test_all_96_actions_match_wire_contract(self):
+        self.assertEqual(len(intent.ACTIONS), 96)
         for action in intent.ACTIONS:
             self.assertRegex(action, ACTION_RE, f"invalid wire action: {action}")
         if open_chat is not None:
@@ -33,18 +33,32 @@ class V25VoiceFirstTests(unittest.TestCase):
         cases = {
             "下一个": "UI_NEXT",
             "下一首": "UI_NEXT",
+            "上一项": "UI_PREV",
             "上一个": "UI_PREV",
             "读中文": "UI_CONFIRM",
+            "翻面": "UI_CONFIRM",
+            "选它": "UI_CONFIRM",
             "打开这本": "UI_CONFIRM",
             "返回上一级": "UI_BACK",
+            "返回上级": "UI_BACK",
             "再读一遍": "UI_REPEAT",
             "第一个": "PICK_ONE",
             "左边那个": "PICK_ONE",
             "第一哥": "PICK_ONE",
+            "第一单元": "PICK_ONE",
             "第二个": "PICK_TWO",
             "中间那个": "PICK_TWO",
             "第三个": "PICK_THREE",
             "右边那个": "PICK_THREE",
+            "第四个": "PICK_FOUR",
+            "第四关": "PICK_FOUR",
+            "第四哥": "PICK_FOUR",
+            "第五个": "PICK_FIVE",
+            "第五单元": "PICK_FIVE",
+            "第六个": "PICK_SIX",
+            "换一页": "PAGE_NEXT",
+            "往后翻": "PAGE_NEXT",
+            "往前翻": "PAGE_PREV",
             "开始测验": "START_QUIZ",
             "照顾团团": "OPEN_CARE",
             "给团团洗澡": "PET_BATH",
@@ -63,6 +77,41 @@ class V25VoiceFirstTests(unittest.TestCase):
             "换下一个": "UI_NEXT",
             "我要喂团团": "PET_FEED",
             "选第二个呀": "PICK_TWO",
+            # V26 submenu direct launches & leading '团团' address stripping
+            "今日推荐": "OPEN_TODAY",
+            "动一动": "OPEN_MOVE",
+            "听声音": "OPEN_SOUND",
+            "听一听谁在叫": "PLAY_GUESS",
+            "谁在叫": "PLAY_GUESS",
+            "节奏乐队": "OPEN_RHYTHM",
+            "学说话": "OPEN_PARROT",
+            "吹蜡烛": "PLAY_CANDLE",
+            "拍拍手": "PLAY_CLAP",
+            "滚小球": "PLAY_BALL",
+            "躲猫猫": "PLAY_PEEK",
+            "走迷宫": "PLAY_MAZE",
+            "木头人": "PLAY_STATUE",
+            "拼一半": "COURSE_HALF",
+            "团团拼一半吧": "COURSE_HALF",
+            "排顺序": "COURSE_SEQ",
+            "加减法": "COURSE_ADDSUB",
+            "数一数": "COURSE_COUNT",
+            "比多少": "COURSE_COMPARE",
+            "找规律": "COURSE_PATTERN",
+            "找形状": "COURSE_SHAPE",
+            "找不同": "COURSE_DIFF",
+            "翻翻乐": "COURSE_MEM",
+            "动物": "ENG_ANIMALS",
+            "水果": "ENG_FRUITS",
+            "学水果英语": "ENG_FRUITS",
+            "颜色": "ENG_COLORS",
+            "数字": "ENG_NUMBERS",
+            "食物": "ENG_FOOD",
+            "交通": "ENG_VEHICLES",
+            "身体": "ENG_BODY",
+            "家庭": "ENG_FAMILY",
+            "团团，下一个吧": "UI_NEXT",
+            "团团选第四关": "PICK_FOUR",
         }
         for phrase, expected in cases.items():
             m = intent.match_fixed(phrase)

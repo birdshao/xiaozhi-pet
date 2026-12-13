@@ -180,7 +180,12 @@ public:
     // (after a refusal). The album has no page: level one on its card. Not a
     // Play row: does not open (finished).
     GameMenuOutput StartOn(uint32_t now_ms, GameChoice game);
+    // V26 voice submenu direct jump: open Play menu directly on a category page.
+    GameMenuOutput StartCategory(uint32_t now_ms, ActivityCategory page);
     GameMenuOutput Input(GameInput input, uint32_t now_ms);
+    // V26 atomic voice pick (slot 0..2 = visible card; slot 3..5 = absolute index) & 3-card page jump.
+    GameMenuOutput PickSlot(uint8_t slot, uint32_t now_ms);
+    GameMenuOutput PageStep(int delta, uint32_t now_ms);
     // Straight to the home screen from either level (the voice command
     // GO_HOME; a long press only goes up one level). Dead menu: nothing.
     GameMenuOutput Home();

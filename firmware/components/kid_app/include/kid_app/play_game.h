@@ -56,6 +56,7 @@ public:
     bool StartMemoryLevel(PlayGame game, uint8_t level, uint32_t seed, uint32_t now_ms,
                           GameOutput* out);
     GameOutput Input(GameInput input, uint32_t now_ms);
+    GameOutput PickSlot(uint8_t slot, uint32_t now_ms);
     // GentleShake / HardShake (dice, tree), FaceDown / FaceUp (day and night),
     // TiltLeft / TiltRight / TiltUp / TiltDown / Level (maze).
     GameOutput OnGesture(Gesture gesture, uint32_t now_ms);

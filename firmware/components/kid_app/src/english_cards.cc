@@ -1692,6 +1692,15 @@ bool EnglishCardSession::StartWithSlugPrefix(const char* english_dir,
                 return true;
             }
         }
+        // V26 fallback: allow substring match (e.g. "daily" -> "home_daily", "num" -> "num_shape").
+        for (size_t i = 0; i < decks_.size(); ++i) {
+            if (decks_[i].is_review_deck) continue;
+            if (std::strstr(decks_[i].slug, slug_prefix) != nullptr) {
+                deck_idx_ = static_cast<uint8_t>(i);
+                EnterUnitSelect(now_ms, out);
+                return true;
+            }
+        }
     }
     return true;
 }
@@ -2347,17 +2356,20 @@ EnglishCardOutput EnglishCardSession::Input(GameInput input, uint32_t now_ms) {
 
 EnglishCardOutput EnglishCardSession::PickVisibleOption(uint8_t slot, uint32_t now_ms) {
     EnglishCardOutput out{};
-    if (!Active() || slot >= 3) return out;
+    if (!Active() || slot >= 6) return out;
     last_input_ms_ = now_ms;
     if (mode_ == Mode::CategorySelect) {
         const uint8_t total = static_cast<uint8_t>(decks_.size());
         if (total == 0) return out;
-        uint8_t first = 0;
-        if (total > 3 && deck_idx_ > 0) {
-            first = (deck_idx_ + 1 >= total) ? static_cast<uint8_t>(total - 3)
-                                             : static_cast<uint8_t>(deck_idx_ - 1);
+        uint8_t target = slot;
+        if (slot < 3) {
+            uint8_t first = 0;
+            if (total > 3 && deck_idx_ > 0) {
+                first = (deck_idx_ + 1 >= total) ? static_cast<uint8_t>(total - 3)
+                                                 : static_cast<uint8_t>(deck_idx_ - 1);
+            }
+            target = static_cast<uint8_t>(first + slot);
         }
-        const uint8_t target = static_cast<uint8_t>(first + slot);
         if (target >= total) return out;
         deck_idx_ = target;
         OpenDeckPack(deck_idx_);
@@ -2366,12 +2378,15 @@ EnglishCardOutput EnglishCardSession::PickVisibleOption(uint8_t slot, uint32_t n
     }
     if (mode_ == Mode::UnitSelect) {
         const uint8_t total = unit_count_ > 0 ? unit_count_ : 1;
-        uint8_t first = 0;
-        if (total > 3 && unit_idx_ > 0) {
-            first = (unit_idx_ + 1 >= total) ? static_cast<uint8_t>(total - 3)
-                                             : static_cast<uint8_t>(unit_idx_ - 1);
+        uint8_t target = slot;
+        if (slot < 3) {
+            uint8_t first = 0;
+            if (total > 3 && unit_idx_ > 0) {
+                first = (unit_idx_ + 1 >= total) ? static_cast<uint8_t>(total - 3)
+                                                 : static_cast<uint8_t>(unit_idx_ - 1);
+            }
+            target = static_cast<uint8_t>(first + slot);
         }
-        const uint8_t target = static_cast<uint8_t>(first + slot);
         if (target >= total) return out;
         unit_idx_ = target;
         if (progress_) progress_->SetLastUnit(ActiveSlug(), unit_idx_);
@@ -2379,10 +2394,65 @@ EnglishCardOutput EnglishCardSession::PickVisibleOption(uint8_t slot, uint32_t n
         return out;
     }
     if (mode_ == Mode::Quiz && quiz_phase_ == QuizPhase::Asking) {
+        if (slot >= 3) return out;
         quiz_choice_.Reset(3, slot);
         return Input(GameInput::Press, now_ms);
     }
     return Input(GameInput::Press, now_ms);
+}
+
+EnglishCardOutput EnglishCardSession::PageStep(int delta, uint32_t now_ms) {
+    EnglishCardOutput out{};
+    if (!Active() || delta == 0) return out;
+    last_input_ms_ = now_ms;
+    if (mode_ == Mode::CategorySelect) {
+        const uint8_t total = static_cast<uint8_t>(decks_.size());
+        if (total <= 1) return out;
+        uint8_t next = deck_idx_;
+        if (total <= 3) {
+            next = static_cast<uint8_t>((deck_idx_ + total + (delta > 0 ? 1 : -1)) % total);
+        } else if (delta > 0) {
+            next = (deck_idx_ + 1 >= total)
+                       ? 0u
+                       : static_cast<uint8_t>(std::min<int>(total - 1, static_cast<int>(deck_idx_) + 3));
+        } else {
+            next = (deck_idx_ == 0)
+                       ? static_cast<uint8_t>(total - 1)
+                       : static_cast<uint8_t>(std::max<int>(0, static_cast<int>(deck_idx_) - 3));
+        }
+        if (next == deck_idx_) return out;
+        deck_idx_ = next;
+        OpenDeckPack(deck_idx_);
+        PublishSnap();
+        out.redraw = true;
+        out.stop_audio = true;
+        out.tone_clip = kGameTonePrompt;
+        return out;
+    }
+    if (mode_ == Mode::UnitSelect) {
+        const uint8_t total = unit_count_ > 0 ? unit_count_ : 1;
+        if (total <= 1) return out;
+        uint8_t next = unit_idx_;
+        if (total <= 3) {
+            next = static_cast<uint8_t>((unit_idx_ + total + (delta > 0 ? 1 : -1)) % total);
+        } else if (delta > 0) {
+            next = (unit_idx_ + 1 >= total)
+                       ? 0u
+                       : static_cast<uint8_t>(std::min<int>(total - 1, static_cast<int>(unit_idx_) + 3));
+        } else {
+            next = (unit_idx_ == 0)
+                       ? static_cast<uint8_t>(total - 1)
+                       : static_cast<uint8_t>(std::max<int>(0, static_cast<int>(unit_idx_) - 3));
+        }
+        if (next == unit_idx_) return out;
+        unit_idx_ = next;
+        PublishSnap();
+        out.redraw = true;
+        out.stop_audio = true;
+        out.tone_clip = kGameTonePrompt;
+        return out;
+    }
+    return Input(delta > 0 ? GameInput::Down : GameInput::Up, now_ms);
 }
 
 EnglishCardOutput EnglishCardSession::ReplayCurrent(uint32_t now_ms) {

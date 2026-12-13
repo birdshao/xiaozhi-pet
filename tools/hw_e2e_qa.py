@@ -325,9 +325,25 @@ vcmd PICK_ONE
 wait 2000
 vcmd OPEN_THINKING
 wait 2500
-vcmd UI_CONFIRM
+vcmd PAGE_NEXT
+wait 2000
+vcmd COURSE_HALF
 wait 2500
-vcmd PICK_TWO
+vcmd PICK_FOUR
+wait 2500
+vcmd UI_BACK
+wait 2000
+vcmd ENG_FRUITS
+wait 3000
+vcmd PICK_ONE
+wait 2500
+vcmd PAGE_NEXT
+wait 2000
+vcmd OPEN_SOUND
+wait 2500
+vcmd PLAY_GUESS
+wait 2500
+vcmd PICK_ONE
 wait 2000
 vcmd PET_FEED
 wait 2500
@@ -346,7 +362,7 @@ wait 2500
 mark vf_done
 end
 """,
-        130,
+        175,
         [
             "PET_VOICE_CMD name=OPEN_READER result=done",
             "PET_VOICE_CMD name=PICK_TWO result=done",
@@ -358,6 +374,13 @@ end
             "PET_VOICE_CMD name=START_QUIZ result=done",
             "PET_VOICE_CMD name=PICK_ONE result=done",
             "PET_VOICE_CMD name=OPEN_THINKING result=done",
+            "PET_VOICE_CMD name=PAGE_NEXT result=done",
+            "PET_VOICE_CMD name=COURSE_HALF result=done",
+            "PET_VOICE_CMD name=PICK_FOUR result=done",
+            "PET_THINK_START course=half_match",
+            "PET_VOICE_CMD name=ENG_FRUITS result=done",
+            "PET_VOICE_CMD name=OPEN_SOUND result=done",
+            "PET_VOICE_CMD name=PLAY_GUESS result=done",
             "PET_VOICE_CMD name=PET_FEED result=done",
             "PET_VOICE_VOLUME",
             "PET_VOICE_CMD name=SLEEP_REQUEST result=done",

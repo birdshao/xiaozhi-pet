@@ -138,6 +138,8 @@ public:
 
     bool Start(CareKind kind, const CareContext& context, uint32_t now_ms, CareOutput* out);
     CareOutput Input(GameInput input, uint32_t now_ms);
+    CareOutput PickSlot(uint8_t slot, uint32_t now_ms);
+    CareOutput PageStep(int delta, uint32_t now_ms);
     CareOutput OnGesture(Gesture gesture, uint32_t now_ms);
     // One IMU window (500 ms): `still` when the board lies at rest. Only the
     // lullaby listens; every other session ignores resting windows.
