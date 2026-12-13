@@ -206,7 +206,7 @@ bool VoiceDuplexGate::ShouldCloseSilentListening(uint32_t now_ms) const {
 }
 
 uint16_t VoiceDuplexGate::DynamicHandsFreeThreshold() const {
-    uint32_t thr = (static_cast<uint32_t>(noise_floor_rms_) * 12u) / 5u + 180u;  // 2.4x + 180
+    uint32_t thr = (static_cast<uint32_t>(noise_floor_rms_) * 12u) / 5u + 30u;  // 2.4x + 30
     if (thr < kHandsFreeMinRmsFloor) thr = kHandsFreeMinRmsFloor;
     if (thr > kHandsFreeMaxRmsCeil) thr = kHandsFreeMaxRmsCeil;
     return static_cast<uint16_t>(thr);

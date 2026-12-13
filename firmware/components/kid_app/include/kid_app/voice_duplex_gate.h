@@ -51,14 +51,16 @@ public:
     static constexpr uint32_t kBargeInCooldownMs = 1500;
     static constexpr uint32_t kRecentBargeInWindowMs = 1500;
 
-    // Idle hands-free thresholds (on raw 30 dB mic PCM) with V24 adaptive noise floor.
-    static constexpr uint16_t kHandsFreeMinRms = 520;       // nominal room baseline
-    static constexpr uint16_t kHandsFreeMinRmsFloor = 380;  // quiet bedroom whisper floor
+    // Idle hands-free thresholds (on AFE 30 dB mic PCM) calibrated against real
+    // COM10 ES8311 hardware logs: quiet room floor ~40-70 RMS, soft/normal child
+    // speech ~180-350+ RMS (already gated by ESP-SR VAD_SPEECH).
+    static constexpr uint16_t kHandsFreeMinRms = 220;       // nominal room baseline
+    static constexpr uint16_t kHandsFreeMinRmsFloor = 150;  // quiet bedroom soft-voice floor
     static constexpr uint16_t kHandsFreeMaxRmsCeil = 1350;  // noisy living-room TV/AC cap
-    static constexpr uint16_t kNoiseFloorInitRms = 140;
-    static constexpr uint16_t kNoiseFloorMinRms = 40;
+    static constexpr uint16_t kNoiseFloorInitRms = 60;
+    static constexpr uint16_t kNoiseFloorMinRms = 35;
     static constexpr uint16_t kNoiseFloorMaxRms = 550;
-    static constexpr uint8_t kHandsFreeSpeechFrames = 9;    // ~288 ms @ 32 ms/frame (fast for 2-char child cmds)
+    static constexpr uint8_t kHandsFreeSpeechFrames = 6;    // ~192 ms @ 32 ms/frame (snappy 2-char child cmds)
     static constexpr uint8_t kHandsFreeMaxGapFrames = 5;    // ~160 ms Chinese syllable/consonant dips
     static constexpr uint32_t kHandsFreeCooldownMs = 3000;
     static constexpr uint32_t kPostPlaybackHoldoffMs = 900;
