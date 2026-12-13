@@ -189,6 +189,65 @@ def overlay_tts_cache(text: str) -> str:
     return patched
 
 
+DOUBAO_ASR_PATH = ("core", "providers", "asr", "doubao_stream.py")
+DOUBAO_ASR_PATCHES = (
+    (
+        '        self.access_token = config.get("access_token")\n',
+        '        self.access_token = config.get("access_token")\n'
+        '        self.api_key = config.get("api_key", "")\n',
+    ),
+    (
+        '                headers = self.token_auth() if self.auth_method == "token" else None\n'
+        '                logger.bind(tag=TAG).info(f"正在连接ASR服务，headers: {headers}")\n',
+        '                headers = self.token_auth() if self.auth_method in ("token", "api_key") else None\n'
+        '                logger.bind(tag=TAG).info(f"正在连接ASR服务，resource_id: {self.resource_id}, auth_method: {self.auth_method}")\n',
+    ),
+    (
+        '                                        # 自动模式下直接覆盖\n'
+        '                                        self.text = current_text\n'
+        '                                        if len(audio_data) > 15:  # 确保有足够音频数据\n',
+        '                                        # 自动模式下直接覆盖\n'
+        '                                        self.text = current_text\n'
+        '                                        if len(audio_data) >= 5:  # 3岁儿童短口令(>=300ms)即可触发\n',
+    ),
+    (
+        '    def token_auth(self):\n'
+        '        return {\n'
+        '            "X-Api-App-Key": self.appid,\n'
+        '            "X-Api-Access-Key": self.access_token,\n'
+        '            "X-Api-Resource-Id": self.resource_id,\n'
+        '            "X-Api-Connect-Id": str(uuid.uuid4()),\n'
+        '        }\n',
+        '    def token_auth(self):\n'
+        '        if self.auth_method == "api_key" or (self.api_key and not self.access_token):\n'
+        '            return {\n'
+        '                "x-api-key": self.api_key,\n'
+        '                "X-Api-Resource-Id": self.resource_id,\n'
+        '                "X-Api-Connect-Id": str(uuid.uuid4()),\n'
+        '            }\n'
+        '        return {\n'
+        '            "X-Api-App-Key": self.appid,\n'
+        '            "X-Api-Access-Key": self.access_token,\n'
+        '            "X-Api-Resource-Id": self.resource_id,\n'
+        '            "X-Api-Connect-Id": str(uuid.uuid4()),\n'
+        '        }\n',
+    ),
+)
+
+
+def overlay_doubao_stream_asr(text: str) -> str:
+    """Enable Volcengine Seed-ASR 2.0 x-api-key auth, mask keys in logs, and accept short toddler commands."""
+    if '"x-api-key": self.api_key' in text:
+        raise ValueError("doubao_stream.py: Doubao api_key patch already installed")
+    patched = text
+    for before, after in DOUBAO_ASR_PATCHES:
+        if patched.count(before) != 1:
+            raise ValueError("doubao_stream.py: upstream anchor changed; reject unsafe patch")
+        patched = patched.replace(before, after, 1)
+    compile(patched, "doubao_stream.py", "exec")
+    return patched
+
+
 def overlay(text: str) -> str:
     if "from plugins_func.functions.child_voice_guard" in text:
         raise ValueError("Child guard already installed; refuse double injection")
@@ -228,6 +287,8 @@ def main() -> None:
               for name, parts in TTS_EGRESS_PATHS.items()}
     tts_base = source.joinpath(*TTS_CACHE_PATH)
     patched_tts_base = overlay_tts_cache(tts_base.read_text(encoding="utf-8"))
+    doubao_asr = source.joinpath(*DOUBAO_ASR_PATH)
+    patched_doubao_asr = overlay_doubao_stream_asr(doubao_asr.read_text(encoding="utf-8"))
     module = (Path(__file__).resolve().parents[1] / "integrations" /
               "xiaozhi_server" / "child_voice_guard.py").read_text(encoding="utf-8")
     compile(module, str(plugin), "exec")
@@ -241,6 +302,7 @@ def main() -> None:
     for path, patched_text in egress.items():
         path.write_text(patched_text, encoding="utf-8")
     tts_base.write_text(patched_tts_base, encoding="utf-8")
+    doubao_asr.write_text(patched_doubao_asr, encoding="utf-8")
     plugin.write_text(module, encoding="utf-8")
     print("P3_CHILD_GUARD_INSTALLED_IN_DISPOSABLE_SERVER_CHECKOUT")
 
