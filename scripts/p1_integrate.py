@@ -3810,9 +3810,9 @@ _BOARD_WORKER_CORE = r'''
         };
         // Prefer 8 KiB PSRAM stack (pet_prompt only uses SDMMC, AudioService, RAM state; never NVS).
         if (!prompt_queue_ ||
-            (xTaskCreateWithCaps(prompt_fn, "pet_prompt", 8192, this, 2, &pet_prompt_task_,
+            (xTaskCreateWithCaps(prompt_fn, "pet_prompt", 8192, this, 3, &pet_prompt_task_,
                                  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS &&
-             xTaskCreate(prompt_fn, "pet_prompt", 6144, this, 2, &pet_prompt_task_) != pdPASS))
+             xTaskCreate(prompt_fn, "pet_prompt", 6144, this, 3, &pet_prompt_task_) != pdPASS))
             ESP_LOGW(TAG, "PET_PROMPT_TASK_FAILED");
         pet_input_queue_ = xQueueCreate(16, sizeof(RawKeyEdge));
         if (!pet_input_queue_ ||

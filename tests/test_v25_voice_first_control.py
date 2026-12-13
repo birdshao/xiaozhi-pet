@@ -150,6 +150,9 @@ class V25VoiceFirstTests(unittest.TestCase):
         p4 = (ROOT / "scripts/p4_audio_queue_patch.py").read_text(encoding="utf-8")
         self.assertIn("PET_LOCAL_BARGE_IN_TRIGGER", p4)
         self.assertIn("BeginListeningWindow", p4)
+        self.assertIn("#define MAX_PLAYBACK_TASKS_IN_QUEUE 8", p4)
+        self.assertIn('"audio_output", 2048 * 2, this, 6, &audio_output_task_handle_, 1', p4)
+        self.assertIn('"opus_codec", 2048 * 12, this, 5, &opus_codec_task_handle_', p4)
 
         guard = (ROOT / "integrations/xiaozhi_server/child_voice_guard.py").read_text(encoding="utf-8")
         self.assertIn('command.action in ("STOP_TALK", "SLEEP_REQUEST")', guard)

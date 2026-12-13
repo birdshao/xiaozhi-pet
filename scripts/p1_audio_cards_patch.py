@@ -55,9 +55,9 @@ BOARD_AUDIO_CARDS_WORKER = r'''    // ---- V9-3BC rhythm band, sound guess & Eng
         };
         // Prefer PSRAM stack so pet_rsnd still starts when internal SRAM is tight
         // (pet_rsnd only accesses SDMMC files, RAM synth, and AudioService; never NVS/flash).
-        if (xTaskCreateWithCaps(task_fn, "pet_rsnd", 6144, this, 2, &rsnd_task_,
+        if (xTaskCreateWithCaps(task_fn, "pet_rsnd", 6144, this, 3, &rsnd_task_,
                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS ||
-            xTaskCreate(task_fn, "pet_rsnd", 6144, this, 2, &rsnd_task_) == pdPASS) {
+            xTaskCreate(task_fn, "pet_rsnd", 6144, this, 3, &rsnd_task_) == pdPASS) {
             rsnd_worker_started_ = true;
         } else {
             ESP_LOGW(TAG, "PET_RSND_TASK_FAILED");
