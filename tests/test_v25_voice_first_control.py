@@ -79,6 +79,10 @@ class V25VoiceFirstTests(unittest.TestCase):
         self.assertIn("PET_CONTINUOUS_SILENCE_CLOSE", p1)
         self.assertIn("ExecuteVoiceUiAction(", p1)
         self.assertIn("AdjustVoiceVolume(", p1)
+        self.assertIn(
+            "if (pet_mode_.load() && !sleep_active_.load() && !GameActive() && !ParentMenuOpen() &&",
+            p1,
+        )
 
         selftest = (ROOT / "scripts/p1_selftest_patch.py").read_text(encoding="utf-8")
         self.assertIn("PET_IMU_HANDS_FREE_WAKE", selftest)
