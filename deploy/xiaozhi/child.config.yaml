@@ -62,8 +62,8 @@ ASR:
 VAD:
   SileroVAD:
     type: silero
-    threshold: 0.5
-    threshold_low: 0.3
+    threshold: 0.30
+    threshold_low: 0.15
     model_dir: models/snakers4_silero-vad
     min_silence_duration_ms: 550
 # Bright, child-friendly Mandarin voice (Xiaoyi) instead of upstream's adult default.
