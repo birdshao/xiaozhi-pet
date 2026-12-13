@@ -165,6 +165,7 @@ private:
     bool pending_saved_ = false;          // the pending pairing is in NVS
     bool flush_pending_ = false;
     bool stack_logged_ = false;
+    bool server_rejects_thinking_ = false;  // V23: 422 legacy fallback for pre-V22 servers
     std::atomic<bool> flush_requested_{false};
     std::atomic<bool> flush_done_{true};
     std::atomic<bool> sync_now_{false};

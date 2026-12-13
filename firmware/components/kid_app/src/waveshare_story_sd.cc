@@ -8,6 +8,8 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
 
 #include <dirent.h>
@@ -532,14 +534,34 @@ bool WaveshareStorySd::Initialize(const char* book_id) {
         slot.d2 = static_cast<gpio_num_t>(kD2);
         slot.d3 = static_cast<gpio_num_t>(kD3);
         sdmmc_card_t* card = nullptr;
-        const esp_err_t result =
-            esp_vfs_fat_sdmmc_mount(kMount, &host, &slot, &config, &card);
+        static constexpr int kAttemptFreqKhz[3] = {
+            SDMMC_FREQ_DEFAULT, SDMMC_FREQ_DEFAULT, 10000
+        };
+        static constexpr uint32_t kRetryDelayMs[3] = {0, 200, 350};
+        esp_err_t result = ESP_FAIL;
+        unsigned used_attempt = 0;
+        int used_freq = SDMMC_FREQ_DEFAULT;
+        for (unsigned attempt = 0; attempt < 3; ++attempt) {
+            if (kRetryDelayMs[attempt] > 0) {
+                vTaskDelay(pdMS_TO_TICKS(kRetryDelayMs[attempt]));
+            }
+            host.max_freq_khz = kAttemptFreqKhz[attempt];
+            result = esp_vfs_fat_sdmmc_mount(kMount, &host, &slot, &config, &card);
+            if (result == ESP_OK) {
+                used_attempt = attempt + 1;
+                used_freq = host.max_freq_khz;
+                break;
+            }
+            ESP_LOGW(kTag, "SD mount attempt %u/3 failed (%s, %d kHz)",
+                     attempt + 1, esp_err_to_name(result), host.max_freq_khz);
+        }
         if (result != ESP_OK) {
             ESP_LOGW(kTag, "Optional SD mount unavailable: %s",
                      esp_err_to_name(result));
             return false;
         }
         mounted_ = true;
+        ESP_LOGI(kTag, "PET_SD_MOUNT_OK attempt=%u freq_khz=%d", used_attempt, used_freq);
         ESP_LOGI(kTag, "SD mounted with official 4-bit GPIO mapping");
         LogFileNameSupport();
         LogDirectory(kMount);

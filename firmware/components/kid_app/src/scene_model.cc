@@ -1171,6 +1171,13 @@ void StatusLeft(MonoFrame& f, const StatusBar& s) {
     if (s.quiet) {  // crescent moon
         Disk(f, 136, 20, 13);
         Disk(f, 143, 14, 11, false);
+    } else if (s.hands_free) {  // V23: mini mic-wave icon when direct hands-free talk is armed
+        FillRoundRect(f, 129, 10, 8, 13, 4);
+        Arc(f, 133, 18, 7, 7, 0, 180, 2);
+        FillRect(f, 132, 25, 2, 5);
+        FillRect(f, 128, 30, 10, 2);
+        Arc(f, 139, 17, 6, 6, -45, 45, 2);
+        Arc(f, 140, 17, 11, 11, -45, 45, 2);
     }
     if (s.network != NetworkState::Unknown) {
         const int cx = 190, cy = 32;

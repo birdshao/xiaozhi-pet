@@ -84,6 +84,16 @@ int main() {
         broken.link_repair = true;
         assert(MakeStatusBar(broken, StatusBar{}).link_repair);
         assert(!MakeStatusBar(StatusReadings{}, repair).link_repair);
+        // V23: hands-free direct-talk badge has bit 28 and hides during quiet hours.
+        StatusBar hf;
+        hf.hands_free = true;
+        assert(PackStatus(hf) == (PackStatus(StatusBar{}) | (1u << 28)));
+        assert(UnpackStatus(PackStatus(hf)) == hf && hf != StatusBar{});
+        StatusReadings hf_in;
+        hf_in.hands_free = true;
+        assert(MakeStatusBar(hf_in, StatusBar{}).hands_free);
+        hf_in.quiet = true;
+        assert(!MakeStatusBar(hf_in, StatusBar{}).hands_free);
     }
 
     // Readings -> shown values: rounding, quantizing, hiding.

@@ -296,8 +296,11 @@ int main() {
         chat_reader.chat_active = true;
         assert(!Run("PAGE_NEXT", chat_reader).after_chat);
         assert(!Run("PAGE_PREV", chat_reader).after_chat);
-        for (const char* n : {"SLEEP_REQUEST", "TELL_TIME", "ASK_NEEDS", "TELL_JOKE", "OPEN_READER"})
+        for (const char* n : {"SLEEP_REQUEST", "TELL_TIME", "ASK_NEEDS", "TELL_JOKE", "OPEN_READER",
+                              "HANDS_FREE_ON", "HANDS_FREE_OFF"})
             assert(!Run(n, chat).after_chat && std::strcmp(Run(n, chat).result, "deferred") != 0);
+        assert(Is(Run("HANDS_FREE_ON", home), VoiceAction::EnableHandsFree, VoiceHint::None, "done"));
+        assert(Is(Run("HANDS_FREE_OFF", night), VoiceAction::DisableHandsFree, VoiceHint::None, "done"));
     }
 
     // The MCP tool self.pet.request accepts exactly the server's fixed-command
@@ -308,7 +311,7 @@ int main() {
                                  "OPEN_GAME",     "PET_FEED",  "PET_GROOM", "GO_HOME",
                                  "ASK_NEEDS",     "PLAY_SONG", "TELL_JOKE", "START_BRUSH",
                                  "START_WASH",    "OPEN_ENGLISH", "OPEN_HANZI", "OPEN_POETRY",
-                                 "OPEN_THINKING"};
+                                 "OPEN_THINKING", "HANDS_FREE_ON", "HANDS_FREE_OFF"};
         for (const char* n : allowed) {
             assert(IsVoiceRequestAction(n));
             assert(ParseVoiceCommand(n) != VoiceCommand::Unknown);

@@ -55,7 +55,7 @@ enum class VoiceCommand : uint8_t {
     Unknown, SleepRequest, TellTime, TellBattery, PageNext, OpenReader,
     AskNeeds, OpenGame, PlaySong, TellJoke, StartBrush, StartWash,
     PagePrev, PetFeed, PetGroom, GoHome, OpenEnglish, OpenHanzi, OpenPoetry,
-    OpenThinking
+    OpenThinking, HandsFreeOn, HandsFreeOff
 };
 
 // Exact, case-sensitive wire name; nullptr or any other text is Unknown.
@@ -66,7 +66,7 @@ const char* VoiceCommandName(VoiceCommand command);
 // fixed-command names (services/pet_learning/intent.py ACTIONS; a contract
 // test keeps the two lists equal). TELL_TIME / TELL_BATTERY stay device-only
 // (self-test), anything else is refused before it reaches the pet.
-constexpr size_t kVoiceRequestActionCount = 17;
+constexpr size_t kVoiceRequestActionCount = 19;
 bool IsVoiceRequestAction(const char* name);
 
 // Where the pet is, as the board sees it right now.
@@ -95,7 +95,7 @@ struct VoiceContext {
 
 enum class VoiceAction : uint8_t {
     None, BeginSleep, ShowTime, ShowBattery, PageNext, OpenReader,
-    PagePrev, GoHome
+    PagePrev, GoHome, EnableHandsFree, DisableHandsFree
 };
 // V8-03 proposals. Kept apart from VoiceAction so the board's existing
 // switch over VoiceAction keeps compiling; the board acts on a proposal

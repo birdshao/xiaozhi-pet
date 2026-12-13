@@ -131,6 +131,9 @@ struct StateSnapshotInput {
     uint8_t receipt_count = 0;
     const EnglishSyncSummary* english = nullptr;
     const ThinkingSyncSummary* thinking = nullptr;
+    // Set false to omit the V22 "thinking" block when falling back after a
+    // pre-V22 server rejects unknown top-level keys with HTTP 422.
+    bool include_thinking = true;
 };
 
 // Compact JSON exactly as the server's StateSnapshot model wants it (no
