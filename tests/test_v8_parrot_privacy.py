@@ -144,7 +144,8 @@ class ParrotVoiceEffectsPrivacy(unittest.TestCase):
         self.assertNotIn("Render(", view)
 
     def test_board_parrot_wiring_logs_counts_only_and_has_no_exit_path(self):
-        src = (ROOT / "scripts/p1_integrate.py").read_text(encoding="utf-8")
+        from scripts.p1_integrate import BOARD_WORKER
+        src = BOARD_WORKER
         parrot = src[src.index("void ApplyParrotOutput("):src.index("// ---- songs ----")]
         for bad in ("fopen", "fwrite", "nvs_", "esp_http", "esp_websocket", "SendAudio", "Opus"):
             self.assertNotIn(bad, parrot)
