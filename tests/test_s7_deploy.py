@@ -49,7 +49,9 @@ class DeployFilesTests(unittest.TestCase):
 
     def test_local_asr_and_child_audio_stay_on_box(self):
         config = text("xiaozhi", "child.config.yaml")
-        self.assertIn("ASR: SherpaParaformerASR", config)
+        self.assertIn("ASR: SherpaASR", config)
+        self.assertIn("DoubaoStreamASR:", config)
+        self.assertIn("volc.seedasr.sauc.duration", config)
         self.assertIn("sherpa-onnx-paraformer-zh-small-2024-03-09", text("compose.yaml"))
         self.assertRegex(text("fetch_models.sh"), r"SHA256=[0-9a-f]{64}")
 

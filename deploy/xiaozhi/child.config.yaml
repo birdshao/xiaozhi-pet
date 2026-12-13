@@ -46,6 +46,15 @@ ASR:
     output_dir: tmp/
     model_type: sense_voice
     language: zh
+  DoubaoStreamASR:
+    type: doubao_stream
+    auth_method: api_key
+    appid: ""
+    access_token: ""
+    api_key: ""
+    resource_id: volc.seedasr.sauc.duration
+    end_window_size: 400
+    output_dir: tmp/
 # Children (3-8 y) pause slightly longer mid-sentence than adults; 550 ms prevents
 # clipping soft final syllables (e.g. "-n" in "看绘本") while keeping turns snappy.
 VAD:

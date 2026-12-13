@@ -782,12 +782,75 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
     def test_overlay_installs_all_three_patches(self):
         source = (ROOT / "deploy" / "apply_overlay.py").read_text(encoding="utf-8")
         for needle in ("overlay_mcp_client(", "overlay_mcp_executor(", "mcp_client.py",
-                       "mcp_executor.py", "overlay_tts_egress(", "TTS_EGRESS_PATHS"):
+                       "mcp_executor.py", "overlay_tts_egress(", "TTS_EGRESS_PATHS",
+                       "overlay_doubao_stream_asr(", "DOUBAO_ASR_PATH"):
             self.assertIn(needle, source)
         main = (ROOT / "scripts" / "p3_server_overlay.py").read_text(encoding="utf-8")
         self.assertIn("overlay_mcp_client(", main[main.index("def main()"):])
         self.assertIn("overlay_mcp_executor(", main[main.index("def main()"):])
         self.assertIn("overlay_tts_egress(", main[main.index("def main()"):])
+        self.assertIn("overlay_doubao_stream_asr(", main[main.index("def main()"):])
+
+    def test_doubao_stream_asr_overlay_supports_api_key_and_short_commands(self):
+        from scripts.p3_server_overlay import overlay_doubao_stream_asr
+        fixture = (
+            "import uuid\n"
+            "class ASRProvider:\n"
+            "    def __init__(self, config):\n"
+            '        self.appid = str(config.get("appid"))\n'
+            '        self.access_token = config.get("access_token")\n'
+            '        self.resource_id = config.get("resource_id", "volc.bigasr.sauc.duration")\n'
+            '        self.auth_method = config.get("auth_method", "token")\n'
+            "    async def connect(self, logger, TAG):\n"
+            "        if True:\n"
+            "            if True:\n"
+            '                headers = self.token_auth() if self.auth_method == "token" else None\n'
+            '                logger.bind(tag=TAG).info(f"正在连接ASR服务，headers: {headers}")\n'
+            "                return headers\n"
+            "    async def on_utterance(self, current_text, audio_data, conn):\n"
+            "        for _ in range(1):\n"
+            "            for _ in range(1):\n"
+            "                for _ in range(1):\n"
+            "                    for _ in range(1):\n"
+            "                        for _ in range(1):\n"
+            "                            for _ in range(1):\n"
+            "                                for _ in range(1):\n"
+            "                                    if True:\n"
+            "                                        # 自动模式下直接覆盖\n"
+            "                                        self.text = current_text\n"
+            "                                        if len(audio_data) > 15:  # 确保有足够音频数据\n"
+            "                                            await self.handle_voice_stop(conn, audio_data)\n"
+            "    def token_auth(self):\n"
+            "        return {\n"
+            '            "X-Api-App-Key": self.appid,\n'
+            '            "X-Api-Access-Key": self.access_token,\n'
+            '            "X-Api-Resource-Id": self.resource_id,\n'
+            '            "X-Api-Connect-Id": str(uuid.uuid4()),\n'
+            "        }\n"
+        )
+        patched = overlay_doubao_stream_asr(fixture)
+        self.assertIn("if len(audio_data) >= 5:", patched)
+        self.assertNotIn("headers: {headers}", patched)
+        ns = {}
+        exec(patched, ns)
+        p_key = ns["ASRProvider"]({
+            "auth_method": "api_key",
+            "api_key": "test-uuid-key",
+            "resource_id": "volc.seedasr.sauc.duration",
+        })
+        hdrs = p_key.token_auth()
+        self.assertEqual(hdrs["x-api-key"], "test-uuid-key")
+        self.assertEqual(hdrs["X-Api-Resource-Id"], "volc.seedasr.sauc.duration")
+        self.assertNotIn("X-Api-App-Key", hdrs)
+        p_tok = ns["ASRProvider"]({
+            "auth_method": "token",
+            "appid": "123",
+            "access_token": "tok",
+            "resource_id": "volc.bigasr.sauc.duration",
+        })
+        self.assertEqual(p_tok.token_auth()["X-Api-App-Key"], "123")
+        with self.assertRaisesRegex(ValueError, "already"):
+            overlay_doubao_stream_asr(patched)
 
     def test_tts_egress_patches_close_every_upstream_source_in_child_mode(self):
         """S6 TTS egress audit: each patched upstream function is silent in child mode only."""

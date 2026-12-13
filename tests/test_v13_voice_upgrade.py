@@ -138,7 +138,7 @@ class VoiceUpgradeTests(unittest.TestCase):
 
     def test_child_config_vad_tuned_and_passes_checklist(self):
         cfg = yaml.safe_load((ROOT / "deploy" / "xiaozhi" / "child.config.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["VAD"]["SileroVAD"]["min_silence_duration_ms"], 450)
+        self.assertEqual(cfg["VAD"]["SileroVAD"]["min_silence_duration_ms"], 550)
         cfg["server"]["auth_key"] = "a" * 40
         cfg["server"]["websocket"] = "wss://pet.myhome.cn:8443/xiaozhi/v1/"
         self.assertEqual(check_xiaozhi_config(cfg), [])
