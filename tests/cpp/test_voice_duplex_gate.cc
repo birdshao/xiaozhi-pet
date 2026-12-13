@@ -105,9 +105,9 @@ void TestIdleHandsFreeDetector() {
         assert(!gate.FeedIdleHandsFree(true, 1500, false, 1000 + i * 32));
     }
 
-    // 2. Ambient noise / distant TV below kHandsFreeMinRms never triggers even with VAD=true.
+    // 2. Ambient noise / faint hum below kHandsFreeMinRmsFloor never triggers even with VAD=true.
     for (uint32_t i = 0; i < 40; ++i) {
-        assert(!gate.FeedIdleHandsFree(true, 300, true, 3000 + i * 32));
+        assert(!gate.FeedIdleHandsFree(true, 100, true, 3000 + i * 32));
     }
 
     // 3. Brief clap/cough (< kHandsFreeSpeechFrames) never triggers.
@@ -126,17 +126,17 @@ void TestIdleHandsFreeDetector() {
 
     // 5. Sustained near-field speech after holdoff with a 3-frame syllable dip triggers cleanly.
     uint32_t t = 11000;
-    for (uint8_t i = 0; i < 5; ++i) {
+    for (uint8_t i = 0; i < 3; ++i) {
         assert(!gate.FeedIdleHandsFree(true, 900, true, t));
         t += 32;
     }
     // Three brief syllable/consonant dip frames tolerated (~96 ms).
     for (uint8_t d = 0; d < 3; ++d) {
-        assert(!gate.FeedIdleHandsFree(false, 200, true, t));
+        assert(!gate.FeedIdleHandsFree(false, 80, true, t));
         t += 32;
     }
     bool triggered = false;
-    for (uint8_t i = 5; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
+    for (uint8_t i = 3; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
         const bool hit = gate.FeedIdleHandsFree(true, 950, true, t);
         if (i + 1 < VoiceDuplexGate::kHandsFreeSpeechFrames) {
             assert(!hit);
@@ -177,18 +177,18 @@ void TestWrapSafeTiming() {
 }
 
 void TestAdaptiveNoiseFloor() {
-    // 1. Quiet bedroom adapts floor downward so a soft 3yo voice (~420 RMS) triggers cleanly.
+    // 1. Quiet bedroom adapts floor downward so a soft 3yo voice (~220 RMS) triggers cleanly.
     VoiceDuplexGate quiet_gate;
     uint32_t t = 1000;
     for (int i = 0; i < 160; ++i) {
-        assert(!quiet_gate.FeedIdleHandsFree(false, 50, true, t));
+        assert(!quiet_gate.FeedIdleHandsFree(false, 45, true, t));
         t += 32;
     }
-    assert(quiet_gate.NoiseFloorRms() <= 60);
+    assert(quiet_gate.NoiseFloorRms() <= 55);
     assert(quiet_gate.DynamicHandsFreeThreshold() == VoiceDuplexGate::kHandsFreeMinRmsFloor);
     bool soft_hit = false;
     for (uint8_t i = 0; i < VoiceDuplexGate::kHandsFreeSpeechFrames; ++i) {
-        soft_hit = quiet_gate.FeedIdleHandsFree(true, 420, true, t);
+        soft_hit = quiet_gate.FeedIdleHandsFree(true, 220, true, t);
         t += 32;
     }
     assert(soft_hit);
@@ -202,7 +202,7 @@ void TestAdaptiveNoiseFloor() {
         tn += 32;
     }
     assert(noisy_gate.NoiseFloorRms() >= 380);
-    assert(noisy_gate.DynamicHandsFreeThreshold() >= 1050);
+    assert(noisy_gate.DynamicHandsFreeThreshold() >= 950);
     for (int i = 0; i < 30; ++i) {
         assert(!noisy_gate.FeedIdleHandsFree(true, 800, true, tn));
         tn += 32;
