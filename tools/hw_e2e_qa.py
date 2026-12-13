@@ -435,7 +435,12 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> tuple[bool, int 
     epd_full = len(re.findall(r"PET_DIAG_EPD .*mode=full", joined))
     epd_total = len(re.findall(r"PET_DIAG_EPD .*mode=(?:full|partial)", joined))
     missing = [m for m in must_have if m not in joined]
-    for base_marker in ("PET_HW_AEC_LOOPBACK reg44=0x48 err=0", "PET_HANDS_FREE_CFG"):
+    for base_marker in (
+        "PET_HW_AEC_LOOPBACK reg44=0x48 err=0",
+        "PET_HANDS_FREE_CFG",
+        "PET_SD_MOUNT_OK",
+        "Offline story ready",
+    ):
         if base_marker not in joined:
             missing.append(base_marker)
     forbidden = [tok for tok in FORBIDDEN_TOKENS if tok in joined]

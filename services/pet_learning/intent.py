@@ -252,6 +252,11 @@ def _commands() -> dict[str, FixedMatch]:
         "有留言吗", "有什么留言", "听信", "收信", "读留言", "看看留言", "爸爸妈妈说什么",
     ):
         table[normalize_speech(phrase)] = FixedMatch("mailbox", "read_mailbox")
+    for phrase in (
+        "今天玩什么", "今天学什么", "今日计划", "今日成长计划", "今天做什么",
+        "推荐玩什么", "团团今天玩什么", "团团今天学什么", "团团推荐玩什么", "今天玩点什么",
+    ):
+        table[normalize_speech(phrase)] = FixedMatch("daily_plan", "daily_plan")
     # Explicit alias table: only mis-recognitions confirmed on the real board
     # (docs/voice baseline 2026-11-09 & 2026-12-08) that cannot be another sentence. No edit
     # distance, no substring matching. Too short / ambiguous ones ("一页", "半业",

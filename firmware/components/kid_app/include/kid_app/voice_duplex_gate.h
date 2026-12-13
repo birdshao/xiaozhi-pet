@@ -46,10 +46,15 @@ public:
     static constexpr uint32_t kBargeInCooldownMs = 1500;
     static constexpr uint32_t kRecentBargeInWindowMs = 1500;
 
-    // Idle hands-free thresholds (on raw 30 dB mic PCM).
-    static constexpr uint16_t kHandsFreeMinRms = 520;     // near-field child speech
-    static constexpr uint8_t kHandsFreeSpeechFrames = 16; // ~512 ms @ 32 ms/frame
-    static constexpr uint8_t kHandsFreeMaxGapFrames = 2;  // brief consonant dips
+    // Idle hands-free thresholds (on raw 30 dB mic PCM) with V24 adaptive noise floor.
+    static constexpr uint16_t kHandsFreeMinRms = 520;       // nominal room baseline
+    static constexpr uint16_t kHandsFreeMinRmsFloor = 380;  // quiet bedroom whisper floor
+    static constexpr uint16_t kHandsFreeMaxRmsCeil = 1350;  // noisy living-room TV/AC cap
+    static constexpr uint16_t kNoiseFloorInitRms = 140;
+    static constexpr uint16_t kNoiseFloorMinRms = 40;
+    static constexpr uint16_t kNoiseFloorMaxRms = 550;
+    static constexpr uint8_t kHandsFreeSpeechFrames = 16;   // ~512 ms @ 32 ms/frame
+    static constexpr uint8_t kHandsFreeMaxGapFrames = 2;    // brief consonant dips
     static constexpr uint32_t kHandsFreeCooldownMs = 3000;
     static constexpr uint32_t kPostPlaybackHoldoffMs = 900;
 
@@ -79,6 +84,10 @@ public:
     // Evaluates one idle AFE frame (at full 30 dB mic gain). Returns true on the
     // single frame where sustained near-field speech confirms a hands-free trigger.
     bool FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool armed, uint32_t now_ms);
+
+    // V24: current adaptive room noise floor and resulting hands-free RMS threshold.
+    uint16_t NoiseFloorRms() const { return noise_floor_rms_; }
+    uint16_t DynamicHandsFreeThreshold() const;
 
     // Cross-task arming switch (written by board task, read by AFE task).
     void SetHandsFreeArmed(bool armed) { hands_free_armed_.store(armed); }
@@ -115,6 +124,7 @@ private:
     uint8_t hf_gap_frames_ = 0;
     bool hf_cooldown_active_ = false;
     uint32_t hf_last_trigger_ms_ = 0;
+    uint16_t noise_floor_rms_ = kNoiseFloorInitRms;
     std::atomic<BargeInCallback> barge_in_cb_{nullptr};
     std::atomic<void*> barge_in_ctx_{nullptr};
 };

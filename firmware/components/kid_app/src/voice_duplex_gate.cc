@@ -105,6 +105,13 @@ void VoiceDuplexGate::ResetIdleHandsFree(uint32_t now_ms, bool apply_cooldown) {
     }
 }
 
+uint16_t VoiceDuplexGate::DynamicHandsFreeThreshold() const {
+    uint32_t thr = (static_cast<uint32_t>(noise_floor_rms_) * 12u) / 5u + 180u;  // 2.4x + 180
+    if (thr < kHandsFreeMinRmsFloor) thr = kHandsFreeMinRmsFloor;
+    if (thr > kHandsFreeMaxRmsCeil) thr = kHandsFreeMaxRmsCeil;
+    return static_cast<uint16_t>(thr);
+}
+
 bool VoiceDuplexGate::FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool armed,
                                         uint32_t now_ms) {
     if (!armed) {
@@ -118,6 +125,15 @@ bool VoiceDuplexGate::FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool 
         hf_gap_frames_ = 0;
         return false;
     }
+    // V24: Update slow ambient noise floor EMA only on clean non-speech idle frames.
+    if (!vad_speech && hf_speech_frames_ == 0) {
+        const uint16_t clamped = raw_rms < kNoiseFloorMinRms   ? kNoiseFloorMinRms
+                                 : raw_rms > kNoiseFloorMaxRms ? kNoiseFloorMaxRms
+                                                               : raw_rms;
+        const uint32_t acc = static_cast<uint32_t>(noise_floor_rms_) * 31u + clamped;
+        noise_floor_rms_ = static_cast<uint16_t>(
+            clamped > noise_floor_rms_ ? (acc + 31u) / 32u : acc / 32u);
+    }
     if (hf_cooldown_active_ && !ElapsedAtLeast(now_ms, hf_last_trigger_ms_, kHandsFreeCooldownMs)) {
         hf_speech_frames_ = 0;
         hf_gap_frames_ = 0;
@@ -125,7 +141,8 @@ bool VoiceDuplexGate::FeedIdleHandsFree(bool vad_speech, uint16_t raw_rms, bool 
     }
     hf_cooldown_active_ = false;
 
-    if (vad_speech && raw_rms >= kHandsFreeMinRms) {
+    const uint16_t threshold = DynamicHandsFreeThreshold();
+    if (vad_speech && raw_rms >= threshold) {
         hf_gap_frames_ = 0;
         if (hf_speech_frames_ < 255) ++hf_speech_frames_;
         if (hf_speech_frames_ >= kHandsFreeSpeechFrames) {
