@@ -229,6 +229,40 @@ SongOutput SongPlayer::Input(GameInput input, uint32_t now_ms) {
     return o;
 }
 
+SongOutput SongPlayer::PickSlot(uint8_t slot, uint32_t now_ms) {
+    SongOutput o;
+    if (!Active()) return o;
+    last_input_ms_ = now_ms;
+    if (phase_ == SongPhase::List) {
+        const uint8_t n = static_cast<uint8_t>(catalog_.Count());
+        if (slot >= n) return o;
+        selected_ = slot;
+        return Input(GameInput::Press, now_ms);
+    }
+    if (phase_ == SongPhase::Timer) {
+        if (slot >= kTimerMinutes.size()) return o;
+        timer_choice_ = slot;
+        return Input(GameInput::Press, now_ms);
+    }
+    return Input(GameInput::Press, now_ms);
+}
+
+SongOutput SongPlayer::VoiceSwitch(int delta, uint32_t now_ms) {
+    SongOutput o;
+    if (!Active() || delta == 0) return o;
+    last_input_ms_ = now_ms;
+    const uint8_t n = static_cast<uint8_t>(catalog_.Count());
+    if (n == 0) return o;
+    if (phase_ == SongPhase::Playing) {
+        selected_ = delta > 0 ? static_cast<uint8_t>((selected_ + 1) % n)
+                              : static_cast<uint8_t>((selected_ + n - 1) % n);
+        SongOutput s = Start(now_ms);
+        s.stop_audio = true;
+        return s;
+    }
+    return Input(delta > 0 ? GameInput::Down : GameInput::Up, now_ms);
+}
+
 SongOutput SongPlayer::Loaded(uint8_t pages, uint32_t now_ms) {
     SongOutput o;
     if (phase_ != SongPhase::Loading) return o;

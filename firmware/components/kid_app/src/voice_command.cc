@@ -30,7 +30,37 @@ constexpr Entry kCommands[] = {
     {"PET_DRESS", VoiceCommand::PetDress},         {"OPEN_ALBUM", VoiceCommand::OpenAlbum},
     {"OPEN_DIARY", VoiceCommand::OpenDiary},       {"VOL_UP", VoiceCommand::VolUp},
     {"VOL_DOWN", VoiceCommand::VolDown},           {"CANCEL_SLEEP", VoiceCommand::CancelSleep},
-    {"STOP_TALK", VoiceCommand::StopTalk}};
+    {"STOP_TALK", VoiceCommand::StopTalk},
+    {"PICK_FOUR", VoiceCommand::PickFour},         {"PICK_FIVE", VoiceCommand::PickFive},
+    {"PICK_SIX", VoiceCommand::PickSix},
+    {"OPEN_TODAY", VoiceCommand::OpenToday},       {"OPEN_MOVE", VoiceCommand::OpenMove},
+    {"OPEN_SOUND", VoiceCommand::OpenSound},       {"PLAY_GUESS", VoiceCommand::PlayGuess},
+    {"PLAY_GUESS_CAR", VoiceCommand::PlayGuessCar}, {"PLAY_GUESS_MUS", VoiceCommand::PlayGuessMus},
+    {"PLAY_GUESS_HOM", VoiceCommand::PlayGuessHom}, {"OPEN_RHYTHM", VoiceCommand::OpenRhythm},
+    {"OPEN_PARROT", VoiceCommand::OpenParrot},     {"PLAY_CANDLE", VoiceCommand::PlayCandle},
+    {"PLAY_CLAP", VoiceCommand::PlayClap},         {"PLAY_BALL", VoiceCommand::PlayBall},
+    {"PLAY_PEEK", VoiceCommand::PlayPeek},         {"PLAY_MAZE", VoiceCommand::PlayMaze},
+    {"PLAY_STATUE", VoiceCommand::PlayStatue},     {"PLAY_TREE", VoiceCommand::PlayTree},
+    {"PLAY_DICE", VoiceCommand::PlayDice},         {"PLAY_DAYNIGHT", VoiceCommand::PlayDaynight},
+    {"COURSE_COUNT", VoiceCommand::CourseCount},   {"COURSE_COMPARE", VoiceCommand::CourseCompare},
+    {"COURSE_ADDSUB", VoiceCommand::CourseAddsub}, {"COURSE_PATTERN", VoiceCommand::CoursePattern},
+    {"COURSE_SEQ", VoiceCommand::CourseSeq},       {"COURSE_ODD", VoiceCommand::CourseOdd},
+    {"COURSE_CLASS", VoiceCommand::CourseClass},   {"COURSE_SIZE", VoiceCommand::CourseSize},
+    {"COURSE_SHAPE", VoiceCommand::CourseShape},   {"COURSE_HALF", VoiceCommand::CourseHalf},
+    {"COURSE_SHADOW", VoiceCommand::CourseShadow}, {"COURSE_WHERE", VoiceCommand::CourseWhere},
+    {"COURSE_LR", VoiceCommand::CourseLr},         {"COURSE_DIFF", VoiceCommand::CourseDiff},
+    {"COURSE_MEM", VoiceCommand::CourseMem},       {"COURSE_MEM_SIX", VoiceCommand::CourseMem6},
+    {"COURSE_BABY", VoiceCommand::CourseBaby},     {"COURSE_CLOCK", VoiceCommand::CourseClock},
+    {"COURSE_WEATH", VoiceCommand::CourseWeath},   {"COURSE_EMOT", VoiceCommand::CourseEmot},
+    {"COURSE_SAFE", VoiceCommand::CourseSafe},     {"COURSE_QUIZ", VoiceCommand::CourseQuiz},
+    {"ENG_ANIMALS", VoiceCommand::EngAnimals},     {"ENG_FRUITS", VoiceCommand::EngFruits},
+    {"ENG_FOOD", VoiceCommand::EngFood},           {"ENG_VEHICLES", VoiceCommand::EngVehicles},
+    {"ENG_BODY", VoiceCommand::EngBody},           {"ENG_CLOTHES", VoiceCommand::EngClothes},
+    {"ENG_DAILY", VoiceCommand::EngDaily},         {"ENG_NATURE", VoiceCommand::EngNature},
+    {"ENG_COLORS", VoiceCommand::EngColors},       {"ENG_NUMBERS", VoiceCommand::EngNumbers},
+    {"ENG_ACTIONS", VoiceCommand::EngActions},     {"ENG_FEELINGS", VoiceCommand::EngFeelings},
+    {"ENG_SCHOOL", VoiceCommand::EngSchool},       {"ENG_SPORTS", VoiceCommand::EngSports},
+    {"ENG_FAMILY", VoiceCommand::EngFamily}};
 
 // self.pet.request whitelist = intent.py ACTIONS (contract-tested).
 constexpr const char* kRequestActions[] = {
@@ -40,9 +70,21 @@ constexpr const char* kRequestActions[] = {
     "OPEN_HANZI", "OPEN_POETRY", "OPEN_THINKING",
     "HANDS_FREE_ON", "HANDS_FREE_OFF",
     "UI_NEXT", "UI_PREV", "UI_CONFIRM", "UI_BACK", "UI_REPEAT",
-    "PICK_ONE", "PICK_TWO", "PICK_THREE", "START_QUIZ",
+    "PICK_ONE", "PICK_TWO", "PICK_THREE", "PICK_FOUR", "PICK_FIVE", "PICK_SIX",
+    "START_QUIZ",
     "OPEN_CARE", "PET_BATH", "PET_TICKLE", "PET_DRESS", "OPEN_ALBUM", "OPEN_DIARY",
-    "VOL_UP", "VOL_DOWN", "CANCEL_SLEEP", "STOP_TALK"};
+    "VOL_UP", "VOL_DOWN", "CANCEL_SLEEP", "STOP_TALK",
+    "OPEN_TODAY", "OPEN_MOVE", "OPEN_SOUND",
+    "PLAY_GUESS", "PLAY_GUESS_CAR", "PLAY_GUESS_MUS", "PLAY_GUESS_HOM",
+    "OPEN_RHYTHM", "OPEN_PARROT", "PLAY_CANDLE", "PLAY_CLAP",
+    "PLAY_BALL", "PLAY_PEEK", "PLAY_MAZE", "PLAY_STATUE", "PLAY_TREE", "PLAY_DICE", "PLAY_DAYNIGHT",
+    "COURSE_COUNT", "COURSE_COMPARE", "COURSE_ADDSUB", "COURSE_PATTERN", "COURSE_SEQ",
+    "COURSE_ODD", "COURSE_CLASS", "COURSE_SIZE", "COURSE_SHAPE", "COURSE_HALF",
+    "COURSE_SHADOW", "COURSE_WHERE", "COURSE_LR", "COURSE_DIFF", "COURSE_MEM", "COURSE_MEM_SIX",
+    "COURSE_BABY", "COURSE_CLOCK", "COURSE_WEATH", "COURSE_EMOT", "COURSE_SAFE", "COURSE_QUIZ",
+    "ENG_ANIMALS", "ENG_FRUITS", "ENG_FOOD", "ENG_VEHICLES", "ENG_BODY", "ENG_CLOTHES",
+    "ENG_DAILY", "ENG_NATURE", "ENG_COLORS", "ENG_NUMBERS", "ENG_ACTIONS", "ENG_FEELINGS",
+    "ENG_SCHOOL", "ENG_SPORTS", "ENG_FAMILY"};
 static_assert(sizeof(kRequestActions) / sizeof(kRequestActions[0]) == kVoiceRequestActionCount,
               "self.pet.request whitelist size");
 
@@ -80,6 +122,15 @@ VoiceDecision Ignored(const char* result) {
 VoiceDecision Screen(VoiceProposal proposal, const VoiceContext& c) {
     VoiceDecision d = Proposed(proposal);
     if (c.chat_active && !c.voice_overlay) {
+        d.after_chat = true;
+        d.result = "deferred";
+    }
+    return d;
+}
+// Mic-exclusive activities (parrot/candle/clap) MUST defer until chat ends even in Voice-Overlay.
+VoiceDecision MicScreen(VoiceProposal proposal, const VoiceContext& c) {
+    VoiceDecision d = Proposed(proposal);
+    if (c.chat_active) {
         d.after_chat = true;
         d.result = "deferred";
     }
@@ -138,6 +189,9 @@ const char* VoiceActionName(VoiceAction action) {
         case VoiceAction::PickOne: return "pick_one";
         case VoiceAction::PickTwo: return "pick_two";
         case VoiceAction::PickThree: return "pick_three";
+        case VoiceAction::PickFour: return "pick_four";
+        case VoiceAction::PickFive: return "pick_five";
+        case VoiceAction::PickSix: return "pick_six";
         case VoiceAction::StartQuiz: return "start_quiz";
         case VoiceAction::VolUp: return "vol_up";
         case VoiceAction::VolDown: return "vol_down";
@@ -181,6 +235,61 @@ const char* VoiceProposalName(VoiceProposal proposal) {
         case VoiceProposal::CareDress: return "care_dress";
         case VoiceProposal::OpenAlbum: return "open_album";
         case VoiceProposal::OpenDiary: return "open_diary";
+        case VoiceProposal::OpenToday: return "open_today";
+        case VoiceProposal::OpenMove: return "open_move";
+        case VoiceProposal::OpenSound: return "open_sound";
+        case VoiceProposal::PlayGuess: return "play_guess";
+        case VoiceProposal::PlayGuessCar: return "play_guess_car";
+        case VoiceProposal::PlayGuessMus: return "play_guess_mus";
+        case VoiceProposal::PlayGuessHom: return "play_guess_hom";
+        case VoiceProposal::OpenRhythm: return "open_rhythm";
+        case VoiceProposal::OpenParrot: return "open_parrot";
+        case VoiceProposal::PlayCandle: return "play_candle";
+        case VoiceProposal::PlayClap: return "play_clap";
+        case VoiceProposal::PlayBall: return "play_ball";
+        case VoiceProposal::PlayPeek: return "play_peek";
+        case VoiceProposal::PlayMaze: return "play_maze";
+        case VoiceProposal::PlayStatue: return "play_statue";
+        case VoiceProposal::PlayTree: return "play_tree";
+        case VoiceProposal::PlayDice: return "play_dice";
+        case VoiceProposal::PlayDaynight: return "play_daynight";
+        case VoiceProposal::CourseCount: return "course_count";
+        case VoiceProposal::CourseCompare: return "course_compare";
+        case VoiceProposal::CourseAddsub: return "course_addsub";
+        case VoiceProposal::CoursePattern: return "course_pattern";
+        case VoiceProposal::CourseSeq: return "course_seq";
+        case VoiceProposal::CourseOdd: return "course_odd";
+        case VoiceProposal::CourseClass: return "course_class";
+        case VoiceProposal::CourseSize: return "course_size";
+        case VoiceProposal::CourseShape: return "course_shape";
+        case VoiceProposal::CourseHalf: return "course_half";
+        case VoiceProposal::CourseShadow: return "course_shadow";
+        case VoiceProposal::CourseWhere: return "course_where";
+        case VoiceProposal::CourseLr: return "course_lr";
+        case VoiceProposal::CourseDiff: return "course_diff";
+        case VoiceProposal::CourseMem: return "course_mem";
+        case VoiceProposal::CourseMem6: return "course_mem6";
+        case VoiceProposal::CourseBaby: return "course_baby";
+        case VoiceProposal::CourseClock: return "course_clock";
+        case VoiceProposal::CourseWeath: return "course_weath";
+        case VoiceProposal::CourseEmot: return "course_emot";
+        case VoiceProposal::CourseSafe: return "course_safe";
+        case VoiceProposal::CourseQuiz: return "course_quiz";
+        case VoiceProposal::EngAnimals: return "eng_animals";
+        case VoiceProposal::EngFruits: return "eng_fruits";
+        case VoiceProposal::EngFood: return "eng_food";
+        case VoiceProposal::EngVehicles: return "eng_vehicles";
+        case VoiceProposal::EngBody: return "eng_body";
+        case VoiceProposal::EngClothes: return "eng_clothes";
+        case VoiceProposal::EngDaily: return "eng_daily";
+        case VoiceProposal::EngNature: return "eng_nature";
+        case VoiceProposal::EngColors: return "eng_colors";
+        case VoiceProposal::EngNumbers: return "eng_numbers";
+        case VoiceProposal::EngActions: return "eng_actions";
+        case VoiceProposal::EngFeelings: return "eng_feelings";
+        case VoiceProposal::EngSchool: return "eng_school";
+        case VoiceProposal::EngSports: return "eng_sports";
+        case VoiceProposal::EngFamily: return "eng_family";
     }
     return "none";
 }
@@ -249,6 +358,12 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Done(VoiceAction::PickTwo);
         case VoiceCommand::PickThree:
             return Done(VoiceAction::PickThree);
+        case VoiceCommand::PickFour:
+            return Done(VoiceAction::PickFour);
+        case VoiceCommand::PickFive:
+            return Done(VoiceAction::PickFive);
+        case VoiceCommand::PickSix:
+            return Done(VoiceAction::PickSix);
         case VoiceCommand::StartQuiz:
             return Done(VoiceAction::StartQuiz);
         case VoiceCommand::TellTime: {
@@ -266,9 +381,9 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return d;
         }
         case VoiceCommand::PageNext:
-            if (c.scene != VoiceScene::Reader)
-                return Refused(VoiceHint::NotInReader, "not_in_reader");
-            return Done(VoiceAction::PageNext);
+            if (c.scene == VoiceScene::Reader || (c.scene == VoiceScene::Game && c.voice_overlay))
+                return Done(VoiceAction::PageNext);
+            return Refused(VoiceHint::NotInReader, "not_in_reader");
         case VoiceCommand::OpenReader: {
             if (c.scene == VoiceScene::Reader) return Ignored("already");
             if (c.scene == VoiceScene::Game && !c.voice_overlay)
@@ -337,9 +452,9 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return d;
         }
         case VoiceCommand::PagePrev:
-            if (c.scene != VoiceScene::Reader)
-                return Refused(VoiceHint::NotInReader, "not_in_reader");
-            return Done(VoiceAction::PagePrev);
+            if (c.scene == VoiceScene::Reader || (c.scene == VoiceScene::Game && c.voice_overlay))
+                return Done(VoiceAction::PagePrev);
+            return Refused(VoiceHint::NotInReader, "not_in_reader");
         case VoiceCommand::GoHome:
             // The dial's long press; always allowed (it only ever calms things).
             if (at_home) return Ignored("already");
@@ -377,6 +492,142 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Done(VoiceAction::EnableHandsFree);
         case VoiceCommand::HandsFreeOff:
             return Done(VoiceAction::DisableHandsFree);
+        case VoiceCommand::OpenToday:
+        case VoiceCommand::OpenMove:
+        case VoiceCommand::OpenSound:
+        case VoiceCommand::PlayGuess:
+        case VoiceCommand::PlayGuessCar:
+        case VoiceCommand::PlayGuessMus:
+        case VoiceCommand::PlayGuessHom:
+        case VoiceCommand::OpenRhythm:
+        case VoiceCommand::PlayBall:
+        case VoiceCommand::PlayPeek:
+        case VoiceCommand::PlayMaze:
+        case VoiceCommand::PlayStatue:
+        case VoiceCommand::PlayTree:
+        case VoiceCommand::PlayDice:
+        case VoiceCommand::PlayDaynight: {
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
+            if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
+            if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
+            VoiceProposal prop = VoiceProposal::OpenGame;
+            switch (command) {
+                case VoiceCommand::OpenToday: prop = VoiceProposal::OpenToday; break;
+                case VoiceCommand::OpenMove: prop = VoiceProposal::OpenMove; break;
+                case VoiceCommand::OpenSound: prop = VoiceProposal::OpenSound; break;
+                case VoiceCommand::PlayGuess: prop = VoiceProposal::PlayGuess; break;
+                case VoiceCommand::PlayGuessCar: prop = VoiceProposal::PlayGuessCar; break;
+                case VoiceCommand::PlayGuessMus: prop = VoiceProposal::PlayGuessMus; break;
+                case VoiceCommand::PlayGuessHom: prop = VoiceProposal::PlayGuessHom; break;
+                case VoiceCommand::OpenRhythm: prop = VoiceProposal::OpenRhythm; break;
+                case VoiceCommand::PlayBall: prop = VoiceProposal::PlayBall; break;
+                case VoiceCommand::PlayPeek: prop = VoiceProposal::PlayPeek; break;
+                case VoiceCommand::PlayMaze: prop = VoiceProposal::PlayMaze; break;
+                case VoiceCommand::PlayStatue: prop = VoiceProposal::PlayStatue; break;
+                case VoiceCommand::PlayTree: prop = VoiceProposal::PlayTree; break;
+                case VoiceCommand::PlayDice: prop = VoiceProposal::PlayDice; break;
+                case VoiceCommand::PlayDaynight: prop = VoiceProposal::PlayDaynight; break;
+                default: break;
+            }
+            return Screen(prop, c);
+        }
+        case VoiceCommand::OpenParrot:
+        case VoiceCommand::PlayCandle:
+        case VoiceCommand::PlayClap: {
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
+            if (c.quiet_hours) return Refused(VoiceHint::QuietHours, "quiet");
+            if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
+            const VoiceProposal prop = command == VoiceCommand::OpenParrot
+                                           ? VoiceProposal::OpenParrot
+                                           : (command == VoiceCommand::PlayCandle
+                                                  ? VoiceProposal::PlayCandle
+                                                  : VoiceProposal::PlayClap);
+            return MicScreen(prop, c);
+        }
+        case VoiceCommand::CourseCount:
+        case VoiceCommand::CourseCompare:
+        case VoiceCommand::CourseAddsub:
+        case VoiceCommand::CoursePattern:
+        case VoiceCommand::CourseSeq:
+        case VoiceCommand::CourseOdd:
+        case VoiceCommand::CourseClass:
+        case VoiceCommand::CourseSize:
+        case VoiceCommand::CourseShape:
+        case VoiceCommand::CourseHalf:
+        case VoiceCommand::CourseShadow:
+        case VoiceCommand::CourseWhere:
+        case VoiceCommand::CourseLr:
+        case VoiceCommand::CourseDiff:
+        case VoiceCommand::CourseMem:
+        case VoiceCommand::CourseMem6:
+        case VoiceCommand::CourseBaby:
+        case VoiceCommand::CourseClock:
+        case VoiceCommand::CourseWeath:
+        case VoiceCommand::CourseEmot:
+        case VoiceCommand::CourseSafe:
+        case VoiceCommand::CourseQuiz:
+        case VoiceCommand::EngAnimals:
+        case VoiceCommand::EngFruits:
+        case VoiceCommand::EngFood:
+        case VoiceCommand::EngVehicles:
+        case VoiceCommand::EngBody:
+        case VoiceCommand::EngClothes:
+        case VoiceCommand::EngDaily:
+        case VoiceCommand::EngNature:
+        case VoiceCommand::EngColors:
+        case VoiceCommand::EngNumbers:
+        case VoiceCommand::EngActions:
+        case VoiceCommand::EngFeelings:
+        case VoiceCommand::EngSchool:
+        case VoiceCommand::EngSports:
+        case VoiceCommand::EngFamily: {
+            if (!allow_jump) return Refused(VoiceHint::Busy, "busy");
+            if (c.low_battery) return Refused(VoiceHint::LowBattery, "low_battery");
+            VoiceProposal prop = VoiceProposal::OpenThinking;
+            switch (command) {
+                case VoiceCommand::CourseCount: prop = VoiceProposal::CourseCount; break;
+                case VoiceCommand::CourseCompare: prop = VoiceProposal::CourseCompare; break;
+                case VoiceCommand::CourseAddsub: prop = VoiceProposal::CourseAddsub; break;
+                case VoiceCommand::CoursePattern: prop = VoiceProposal::CoursePattern; break;
+                case VoiceCommand::CourseSeq: prop = VoiceProposal::CourseSeq; break;
+                case VoiceCommand::CourseOdd: prop = VoiceProposal::CourseOdd; break;
+                case VoiceCommand::CourseClass: prop = VoiceProposal::CourseClass; break;
+                case VoiceCommand::CourseSize: prop = VoiceProposal::CourseSize; break;
+                case VoiceCommand::CourseShape: prop = VoiceProposal::CourseShape; break;
+                case VoiceCommand::CourseHalf: prop = VoiceProposal::CourseHalf; break;
+                case VoiceCommand::CourseShadow: prop = VoiceProposal::CourseShadow; break;
+                case VoiceCommand::CourseWhere: prop = VoiceProposal::CourseWhere; break;
+                case VoiceCommand::CourseLr: prop = VoiceProposal::CourseLr; break;
+                case VoiceCommand::CourseDiff: prop = VoiceProposal::CourseDiff; break;
+                case VoiceCommand::CourseMem: prop = VoiceProposal::CourseMem; break;
+                case VoiceCommand::CourseMem6: prop = VoiceProposal::CourseMem6; break;
+                case VoiceCommand::CourseBaby: prop = VoiceProposal::CourseBaby; break;
+                case VoiceCommand::CourseClock: prop = VoiceProposal::CourseClock; break;
+                case VoiceCommand::CourseWeath: prop = VoiceProposal::CourseWeath; break;
+                case VoiceCommand::CourseEmot: prop = VoiceProposal::CourseEmot; break;
+                case VoiceCommand::CourseSafe: prop = VoiceProposal::CourseSafe; break;
+                case VoiceCommand::CourseQuiz: prop = VoiceProposal::CourseQuiz; break;
+                case VoiceCommand::EngAnimals: prop = VoiceProposal::EngAnimals; break;
+                case VoiceCommand::EngFruits: prop = VoiceProposal::EngFruits; break;
+                case VoiceCommand::EngFood: prop = VoiceProposal::EngFood; break;
+                case VoiceCommand::EngVehicles: prop = VoiceProposal::EngVehicles; break;
+                case VoiceCommand::EngBody: prop = VoiceProposal::EngBody; break;
+                case VoiceCommand::EngClothes: prop = VoiceProposal::EngClothes; break;
+                case VoiceCommand::EngDaily: prop = VoiceProposal::EngDaily; break;
+                case VoiceCommand::EngNature: prop = VoiceProposal::EngNature; break;
+                case VoiceCommand::EngColors: prop = VoiceProposal::EngColors; break;
+                case VoiceCommand::EngNumbers: prop = VoiceProposal::EngNumbers; break;
+                case VoiceCommand::EngActions: prop = VoiceProposal::EngActions; break;
+                case VoiceCommand::EngFeelings: prop = VoiceProposal::EngFeelings; break;
+                case VoiceCommand::EngSchool: prop = VoiceProposal::EngSchool; break;
+                case VoiceCommand::EngSports: prop = VoiceProposal::EngSports; break;
+                case VoiceCommand::EngFamily: prop = VoiceProposal::EngFamily; break;
+                default: break;
+            }
+            VoiceDecision d = Screen(prop, c);
+            d.silent = c.quiet_hours;
+            return d;
+        }
         case VoiceCommand::Unknown:
             break;
     }

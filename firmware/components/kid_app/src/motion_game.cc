@@ -416,6 +416,69 @@ GameMenuOutput GameMenu::StartOn(uint32_t now_ms, GameChoice game) {
     return out;
 }
 
+GameMenuOutput GameMenu::StartCategory(uint32_t now_ms, ActivityCategory page) {
+    GameMenuOutput out{};
+    group_ = ActivityGroup::Play;
+    end_ = GameEnd::None;
+    if (page == ActivityCategory::Today && !HasPick()) {
+        return Start(now_ms, 0, ActivityGroup::Play);
+    }
+    if (page == ActivityCategory::Album || page == ActivityCategory::English) {
+        const Activity* row = ActivityInCategory(page, 0);
+        return row ? StartOn(now_ms, row->id) : Start(now_ms, 0, ActivityGroup::Play);
+    }
+    if (page != ActivityCategory::Today && !PageActivityAt(page, 0)) {
+        return Start(now_ms, 0, ActivityGroup::Play);
+    }
+    active_ = true;
+    OpenPage(page, 0);
+    last_input_ms_ = now_ms;
+    out.redraw = true;
+    out.level_changed = true;
+    out.clip = kClipPrompt;
+    return out;
+}
+
+GameMenuOutput GameMenu::PickSlot(uint8_t slot, uint32_t now_ms) {
+    GameMenuOutput out{};
+    if (!active_) return out;
+    const uint8_t n = Count();
+    if (n == 0) return out;
+    uint8_t target = slot;
+    if (slot < 3) {
+        const uint8_t shown = std::min<uint8_t>(n, 3);
+        const uint8_t first = index_ == 0 ? 0 : std::min<uint8_t>(index_ - 1, n - shown);
+        target = static_cast<uint8_t>(first + slot);
+    }
+    if (target >= n) return out;
+    index_ = target;
+    return Input(GameInput::Press, now_ms);
+}
+
+GameMenuOutput GameMenu::PageStep(int delta, uint32_t now_ms) {
+    GameMenuOutput out{};
+    if (!active_ || delta == 0) return out;
+    last_input_ms_ = now_ms;
+    const uint8_t n = Count();
+    if (n <= 1) return out;
+    uint8_t next = index_;
+    if (n <= 3) {
+        next = static_cast<uint8_t>((index_ + n + (delta > 0 ? 1 : -1)) % n);
+    } else if (delta > 0) {
+        if (index_ + 1 >= n) next = 0;
+        else next = static_cast<uint8_t>(std::min<int>(n - 1, static_cast<int>(index_) + 3));
+    } else {
+        if (index_ == 0) next = static_cast<uint8_t>(n - 1);
+        else next = static_cast<uint8_t>(std::max<int>(0, static_cast<int>(index_) - 3));
+    }
+    if (next == index_) return out;
+    index_ = next;
+    out.redraw = true;
+    const GameView v = View();
+    out.clip = ChoiceTone(v.options[v.highlight]);
+    return out;
+}
+
 GameMenuOutput GameMenu::Input(GameInput input, uint32_t now_ms) {
     GameMenuOutput out{};
     if (!active_) return out;

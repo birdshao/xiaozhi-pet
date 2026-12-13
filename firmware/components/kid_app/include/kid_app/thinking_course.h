@@ -138,6 +138,8 @@ public:
                              uint8_t start_level, uint8_t cleared_mask,
                              const uint8_t level_stars[kThinkingMaxLevels], uint32_t now_ms);
     ThinkingLevelOutput Input(GameInput input, uint32_t now_ms);
+    ThinkingLevelOutput PickSlot(uint8_t slot, uint32_t now_ms);
+    ThinkingLevelOutput PageStep(int delta, uint32_t now_ms);
     ThinkingLevelOutput Tick(uint32_t now_ms);
     void Close() { active_ = false; }
 

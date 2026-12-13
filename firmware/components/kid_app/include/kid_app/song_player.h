@@ -149,6 +149,8 @@ public:
     // Long = home. While playing, Press stops (back to the list), Up/Down are
     // ignored (no accidental skips).
     SongOutput Input(GameInput input, uint32_t now_ms);
+    SongOutput PickSlot(uint8_t slot, uint32_t now_ms);
+    SongOutput VoiceSwitch(int delta, uint32_t now_ms);
     // The board opened the chosen book (pages >= 1) or failed (0 -> list again;
     // an unreadable card book with a same-id built-in melody asks once for that
     // melody instead: `load` is set again, read Chosen().builtin).

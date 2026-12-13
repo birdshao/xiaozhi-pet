@@ -27,19 +27,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PhaseBThinkingVoiceAndPanelTests(unittest.TestCase):
     def test_open_thinking_matches_natural_toddler_phrases_and_homophones(self):
-        for phrase in (
-            "我要上思维课",
-            "思维课",
-            "玩动脑筋",
-            "做加减法",
-            "找规律",
-            "拼一半",
-            "四维课",
-            "思维科",
-        ):
+        cases = {
+            "我要上思维课": "OPEN_THINKING",
+            "思维课": "OPEN_THINKING",
+            "玩动脑筋": "OPEN_THINKING",
+            "做加减法": "COURSE_ADDSUB",
+            "找规律": "COURSE_PATTERN",
+            "拼一半": "COURSE_HALF",
+            "四维课": "OPEN_THINKING",
+            "思维科": "OPEN_THINKING",
+        }
+        for phrase, expected_action in cases.items():
             m = intent.match_fixed(phrase)
             self.assertIsNotNone(m, phrase)
-            self.assertEqual(m.action, "OPEN_THINKING", phrase)
+            self.assertEqual(m.action, expected_action, phrase)
 
     def test_firmware_and_server_voice_action_whitelists_match(self):
         vc = (ROOT / "firmware/components/kid_app/src/voice_command.cc").read_text(encoding="utf-8")

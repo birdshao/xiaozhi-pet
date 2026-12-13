@@ -314,9 +314,25 @@ int main() {
                                  "OPEN_THINKING", "HANDS_FREE_ON", "HANDS_FREE_OFF",
                                  "UI_NEXT",       "UI_PREV",   "UI_CONFIRM", "UI_BACK",
                                  "UI_REPEAT",     "PICK_ONE",  "PICK_TWO",   "PICK_THREE",
+                                 "PICK_FOUR",     "PICK_FIVE", "PICK_SIX",
                                  "START_QUIZ",    "OPEN_CARE", "PET_BATH",   "PET_TICKLE",
                                  "PET_DRESS",     "OPEN_ALBUM", "OPEN_DIARY", "VOL_UP",
-                                 "VOL_DOWN",      "CANCEL_SLEEP", "STOP_TALK"};
+                                 "VOL_DOWN",      "CANCEL_SLEEP", "STOP_TALK",
+                                 "OPEN_TODAY",    "OPEN_MOVE", "OPEN_SOUND",
+                                 "PLAY_GUESS",    "PLAY_GUESS_CAR", "PLAY_GUESS_MUS", "PLAY_GUESS_HOM",
+                                 "OPEN_RHYTHM",   "OPEN_PARROT", "PLAY_CANDLE", "PLAY_CLAP",
+                                 "PLAY_BALL",     "PLAY_PEEK", "PLAY_MAZE", "PLAY_STATUE",
+                                 "PLAY_TREE",     "PLAY_DICE", "PLAY_DAYNIGHT",
+                                 "COURSE_COUNT",  "COURSE_COMPARE", "COURSE_ADDSUB", "COURSE_PATTERN",
+                                 "COURSE_SEQ",    "COURSE_ODD", "COURSE_CLASS", "COURSE_SIZE",
+                                 "COURSE_SHAPE",  "COURSE_HALF", "COURSE_SHADOW", "COURSE_WHERE",
+                                 "COURSE_LR",     "COURSE_DIFF", "COURSE_MEM", "COURSE_MEM_SIX",
+                                 "COURSE_BABY",   "COURSE_CLOCK", "COURSE_WEATH", "COURSE_EMOT",
+                                 "COURSE_SAFE",   "COURSE_QUIZ",
+                                 "ENG_ANIMALS",   "ENG_FRUITS", "ENG_FOOD", "ENG_VEHICLES",
+                                 "ENG_BODY",      "ENG_CLOTHES", "ENG_DAILY", "ENG_NATURE",
+                                 "ENG_COLORS",    "ENG_NUMBERS", "ENG_ACTIONS", "ENG_FEELINGS",
+                                 "ENG_SCHOOL",    "ENG_SPORTS", "ENG_FAMILY"};
         for (const char* n : allowed) {
             assert(IsVoiceRequestAction(n));
             assert(ParseVoiceCommand(n) != VoiceCommand::Unknown);
@@ -461,6 +477,26 @@ int main() {
                   VoiceHint::None, "already"));
         assert(Is(Run("STOP_TALK", Ctx(VoiceScene::Sleeping)), VoiceAction::StopTalk,
                   VoiceHint::None, "done"));
+
+        // V26: Submenu PAGE_NEXT/PREV under voice_overlay, PICK_FOUR..SIX, direct submenu/course/English
+        // launches, and mandatory deferral for mic-exclusive games (Parrot/Candle/Clap).
+        assert(Is(Run("PAGE_NEXT", overlay_game), VoiceAction::PageNext, VoiceHint::None, "done"));
+        assert(Is(Run("PAGE_PREV", overlay_game), VoiceAction::PagePrev, VoiceHint::None, "done"));
+        for (const char* p : {"PICK_FOUR", "PICK_FIVE", "PICK_SIX"}) {
+            const auto d = Run(p, overlay_game);
+            assert(std::strcmp(d.result, "done") == 0 && !d.after_chat);
+        }
+        for (const char* direct : {"OPEN_TODAY", "OPEN_MOVE", "OPEN_SOUND", "PLAY_GUESS",
+                                   "OPEN_RHYTHM", "COURSE_HALF", "COURSE_ADDSUB", "COURSE_SEQ",
+                                   "ENG_FRUITS", "ENG_COLORS", "ENG_ANIMALS"}) {
+            const auto d = Run(direct, overlay_game);
+            assert(std::strcmp(d.result, "done") == 0 && !d.after_chat &&
+                   d.proposal != VoiceProposal::None);
+        }
+        for (const char* mic : {"OPEN_PARROT", "PLAY_CANDLE", "PLAY_CLAP"}) {
+            const auto d = Run(mic, overlay_game);
+            assert(d.after_chat && std::strcmp(d.result, "deferred") == 0);
+        }
     }
 
     std::cout << "voice command tests passed\n";

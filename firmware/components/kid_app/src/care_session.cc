@@ -747,4 +747,43 @@ CareView CareSession::View() const {
     return v;
 }
 
+CareOutput CareSession::PickSlot(uint8_t slot, uint32_t now_ms) {
+    CareOutput out{};
+    if (!active_ || reacting_ || awaiting_) return out;
+    const uint8_t n = CardCount();
+    if (n == 0) return Input(GameInput::Press, now_ms);
+    uint8_t target = slot;
+    if (slot < 3) {
+        const uint8_t shown = std::min<uint8_t>(n, 3);
+        const uint8_t first = index_ == 0 ? 0 : std::min<uint8_t>(index_ - 1, n - shown);
+        target = static_cast<uint8_t>(first + slot);
+    }
+    if (target >= n) return out;
+    index_ = target;
+    return Input(GameInput::Press, now_ms);
+}
+
+CareOutput CareSession::PageStep(int delta, uint32_t now_ms) {
+    CareOutput out{};
+    if (!active_ || reacting_ || awaiting_ || delta == 0) return out;
+    const uint8_t n = CardCount();
+    if (n <= 3) return Input(delta > 0 ? GameInput::Down : GameInput::Up, now_ms);
+    last_input_ms_ = now_ms;
+    uint8_t next = index_;
+    if (delta > 0) {
+        next = (index_ + 1 >= n)
+                   ? 0u
+                   : static_cast<uint8_t>(std::min<int>(n - 1, static_cast<int>(index_) + 3));
+    } else {
+        next = (index_ == 0)
+                   ? static_cast<uint8_t>(n - 1)
+                   : static_cast<uint8_t>(std::max<int>(0, static_cast<int>(index_) - 3));
+    }
+    if (next == index_) return out;
+    index_ = next;
+    out.redraw = true;
+    out.clip = kTick;
+    return out;
+}
+
 }  // namespace kid_app
