@@ -203,6 +203,12 @@ DOUBAO_ASR_PATCHES = (
         '                logger.bind(tag=TAG).info(f"正在连接ASR服务，resource_id: {self.resource_id}, auth_method: {self.auth_method}")\n',
     ),
     (
+        '                if conn.asr_audio and len(conn.asr_audio) > 0:\n'
+        '                    for cached_pcm in conn.asr_audio[-10:]:\n',
+        '                if conn.asr_audio and len(conn.asr_audio) > 0:\n'
+        '                    for cached_pcm in conn.asr_audio[-60:]:\n',
+    ),
+    (
         '                                        # 自动模式下直接覆盖\n'
         '                                        self.text = current_text\n'
         '                                        if len(audio_data) > 15:  # 确保有足够音频数据\n',
