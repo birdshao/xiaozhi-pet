@@ -26,6 +26,7 @@ constexpr uint32_t kStackBytes = 10240;
 constexpr UBaseType_t kEventCapacity = 16;
 constexpr uint32_t kTickMs = 1000;
 constexpr uint32_t kPollMs = 15 * 60 * 1000u;  // GET commands when nothing else is sent
+constexpr uint32_t kOtaPollMs = 60 * 1000u;    // V27 hot-OTA check while online & idle
 constexpr uint32_t kTriggerSyncMinMs = 5000;    // cooldown for TriggerSyncNow()
 constexpr uint32_t kBootSyncDelayMs = 19000;    // wait for AFE/MultiNet7 boot SRAM spike to settle before first TLS
 constexpr uint32_t kStaleMs = 60000;        // an outcome that never came back
@@ -519,6 +520,7 @@ void FreertosServerSyncWorker::Run() {
     // after 24.8 days of uptime (int32 wrap).
     next_rotate_check_ms_ = NowMs();
     next_confirm_ms_ = NowMs();
+    next_ota_poll_ms_ = NowMs() + kOtaPollMs;
     LoadNvs();
     applied_saved_rev_ = tracker_.Revision();
     PublishLink();
@@ -566,7 +568,19 @@ void FreertosServerSyncWorker::Run() {
                 flush_done_.store(true);  // nothing to send: do not hold up the power-off
             }
         }
-        if (!online || !origin_ok_) {
+        if (!online) {
+            was_online_ = false;
+            continue;
+        }
+        // V27 hot-OTA poll: runs every 60 s while Wi-Fi is up (even without
+        // parent pairing) once boot SRAM spike has settled and EPD is idle.
+        if (hooks_.ota_poll && !flush_pending_ && !pairing_.Active() &&
+            now >= kBootSyncDelayMs && Reached(now, next_ota_poll_ms_) &&
+            !(hooks_.epd_busy && hooks_.epd_busy(hooks_.context))) {
+            next_ota_poll_ms_ = now + kOtaPollMs;
+            hooks_.ota_poll(hooks_.context);
+        }
+        if (!origin_ok_) {
             was_online_ = false;
             continue;
         }
