@@ -26,13 +26,16 @@ struct StatusBar {
     bool parent_request = false;
     // The server link needs pairing again (revoked / lost rotation / new address).
     bool link_repair = false;
+    // V23: wake-word-free direct-talk mode actively enabled (hidden during quiet hours).
+    bool hands_free = false;
 };
 
 inline bool operator==(const StatusBar& a, const StatusBar& b) {
     return a.hour == b.hour && a.minute == b.minute && a.temp_c == b.temp_c &&
            a.battery_bars == b.battery_bars && a.charging == b.charging &&
            a.quiet == b.quiet && a.network == b.network &&
-           a.parent_request == b.parent_request && a.link_repair == b.link_repair;
+           a.parent_request == b.parent_request && a.link_repair == b.link_repair &&
+           a.hands_free == b.hands_free;
 }
 inline bool operator!=(const StatusBar& a, const StatusBar& b) { return !(a == b); }
 
@@ -58,6 +61,7 @@ struct StatusReadings {
     NetworkState network = NetworkState::Unknown;
     bool parent_request = false;
     bool link_repair = false;
+    bool hands_free = false;
 };
 
 // previous: the last value this function returned (hysteresis).

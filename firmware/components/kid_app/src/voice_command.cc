@@ -19,14 +19,16 @@ constexpr Entry kCommands[] = {
     {"PAGE_PREV", VoiceCommand::PagePrev},         {"PET_FEED", VoiceCommand::PetFeed},
     {"PET_GROOM", VoiceCommand::PetGroom},         {"GO_HOME", VoiceCommand::GoHome},
     {"OPEN_ENGLISH", VoiceCommand::OpenEnglish},   {"OPEN_HANZI", VoiceCommand::OpenHanzi},
-    {"OPEN_POETRY", VoiceCommand::OpenPoetry},     {"OPEN_THINKING", VoiceCommand::OpenThinking}};
+    {"OPEN_POETRY", VoiceCommand::OpenPoetry},     {"OPEN_THINKING", VoiceCommand::OpenThinking},
+    {"HANDS_FREE_ON", VoiceCommand::HandsFreeOn},  {"HANDS_FREE_OFF", VoiceCommand::HandsFreeOff}};
 
 // self.pet.request whitelist = intent.py ACTIONS (contract-tested).
 constexpr const char* kRequestActions[] = {
     "SLEEP_REQUEST", "PAGE_NEXT", "PAGE_PREV", "OPEN_READER", "OPEN_GAME",
     "PET_FEED", "PET_GROOM", "GO_HOME", "ASK_NEEDS", "PLAY_SONG",
     "TELL_JOKE", "START_BRUSH", "START_WASH", "OPEN_ENGLISH",
-    "OPEN_HANZI", "OPEN_POETRY", "OPEN_THINKING"};
+    "OPEN_HANZI", "OPEN_POETRY", "OPEN_THINKING",
+    "HANDS_FREE_ON", "HANDS_FREE_OFF"};
 static_assert(sizeof(kRequestActions) / sizeof(kRequestActions[0]) == kVoiceRequestActionCount,
               "self.pet.request whitelist size");
 
@@ -111,6 +113,8 @@ const char* VoiceActionName(VoiceAction action) {
         case VoiceAction::OpenReader: return "open_reader";
         case VoiceAction::PagePrev: return "page_prev";
         case VoiceAction::GoHome: return "go_home";
+        case VoiceAction::EnableHandsFree: return "hands_free_on";
+        case VoiceAction::DisableHandsFree: return "hands_free_off";
     }
     return "none";
 }
@@ -286,6 +290,10 @@ VoiceDecision DecideVoiceCommand(VoiceCommand command, const VoiceContext& c) {
             return Screen(command == VoiceCommand::PetFeed ? VoiceProposal::CareFeed
                                                            : VoiceProposal::Groom,
                           c);
+        case VoiceCommand::HandsFreeOn:
+            return Done(VoiceAction::EnableHandsFree);
+        case VoiceCommand::HandsFreeOff:
+            return Done(VoiceAction::DisableHandsFree);
         case VoiceCommand::Unknown:
             break;
     }

@@ -214,10 +214,14 @@ wait 4000
 mark vcmd_reader
 vcmd GO_HOME
 wait 3000
+vcmd HANDS_FREE_OFF
+wait 1500
+vcmd HANDS_FREE_ON
+wait 1500
 mark vcmd_done
 end
 """,
-        105,
+        115,
         [
             "PET_POWER_PS mode=none",
             "PET_VOICE_CMD name=ASK_NEEDS result=done",
@@ -228,6 +232,8 @@ end
             "PET_VOICE_CMD name=OPEN_GAME result=done",
             "PET_VOICE_CMD name=OPEN_THINKING result=done",
             "PET_VOICE_CMD name=OPEN_READER result=done",
+            "PET_VOICE_CMD name=HANDS_FREE_OFF result=done",
+            "PET_VOICE_CMD name=HANDS_FREE_ON result=done",
             "PET_SELFTEST_MARK name=vcmd_done",
             "PET_SELFTEST_DONE",
         ],
@@ -306,7 +312,14 @@ FORBIDDEN_TOKENS = (
     "PET_RHYTHM_DEMO_SKIP",
     "PET_PARROT_PLAY_FAILED",
     "PET_RUNTIME_TOGGLE_TASK_FAILED",
+    "PET_SYNC_HTTP_FAILED what=state status=422",
 )
+
+MAX_FULL_REFRESHES: dict[str, int] = {
+    "A_english": 4,
+    "B_games_courses": 4,
+    "D_voice_cmds": 3,
+}
 
 CRASH_TOKENS = (
     "Guru Meditation",
@@ -419,21 +432,30 @@ def run_suite(py: Path, port: str, name: str, log_dir: Path) -> tuple[bool, int 
     log_file.write_text("\n".join(lines), encoding="utf-8")
 
     joined = "\n".join(lines)
+    epd_full = len(re.findall(r"PET_DIAG_EPD .*mode=full", joined))
+    epd_total = len(re.findall(r"PET_DIAG_EPD .*mode=(?:full|partial)", joined))
     missing = [m for m in must_have if m not in joined]
+    for base_marker in ("PET_HW_AEC_LOOPBACK reg44=0x48 err=0", "PET_HANDS_FREE_CFG"):
+        if base_marker not in joined:
+            missing.append(base_marker)
     forbidden = [tok for tok in FORBIDDEN_TOKENS if tok in joined]
-    ok = (not crashed) and (epd_fails == 0) and (len(missing) == 0) and (len(forbidden) == 0)
+    full_cap = MAX_FULL_REFRESHES.get(name)
+    full_exceeded = (full_cap is not None) and (epd_full > full_cap)
+    ok = (not crashed) and (epd_fails == 0) and (len(missing) == 0) and (len(forbidden) == 0) and (not full_exceeded)
     if hwm_min["input"] < 2000 or hwm_min["prompt"] < 2000:
         ok = False
     if sram_min is not None and sram_min < 20000:
         ok = False
     print(f"[{name}] {'PASS' if ok else 'FAIL'} | lines={len(lines)} crashed={crashed} epd_fails={epd_fails} "
-          f"min_hwm={hwm_min} min_sram={format_sram(sram_min)} log={log_file}", flush=True)
+          f"epd_full={epd_full}/{epd_total} min_hwm={hwm_min} min_sram={format_sram(sram_min)} log={log_file}", flush=True)
     if crashed:
         print(f"  CRASH: {crash_line}", flush=True)
     if missing:
         print(f"  MISSING MARKERS: {missing}", flush=True)
     if forbidden:
         print(f"  FORBIDDEN ERRORS: {forbidden}", flush=True)
+    if full_exceeded:
+        print(f"  FULL REFRESH BUDGET EXCEEDED: {epd_full} > {full_cap}", flush=True)
     return ok, sram_min, hwm_min
 
 

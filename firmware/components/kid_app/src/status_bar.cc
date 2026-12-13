@@ -40,7 +40,7 @@ uint32_t PackStatus(const StatusBar& s) {
     return hour | (minute << 5) | (uint32_t{static_cast<uint8_t>(s.temp_c)} << 11) |
            (bars << 19) | (uint32_t{s.charging} << 22) | (uint32_t{s.quiet} << 23) |
            (network << 24) | (uint32_t{s.parent_request} << 26) |
-           (uint32_t{s.link_repair} << 27);
+           (uint32_t{s.link_repair} << 27) | (uint32_t{s.hands_free} << 28);
 }
 
 StatusBar UnpackStatus(uint32_t bits) {
@@ -54,6 +54,7 @@ StatusBar UnpackStatus(uint32_t bits) {
     s.quiet = ((bits >> 23) & 1) != 0;
     s.parent_request = ((bits >> 26) & 1) != 0;
     s.link_repair = ((bits >> 27) & 1) != 0;
+    s.hands_free = ((bits >> 28) & 1) != 0;
     const uint32_t network = (bits >> 24) & 0x03;
     s.network = network <= static_cast<uint32_t>(NetworkState::Online)
                     ? static_cast<NetworkState>(network)
@@ -88,6 +89,7 @@ StatusBar MakeStatusBar(const StatusReadings& in, const StatusBar& previous) {
     }
     s.quiet = in.quiet;
     s.network = in.network;
+    s.hands_free = in.hands_free && !in.quiet;
     return s;
 }
 

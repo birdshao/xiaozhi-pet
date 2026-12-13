@@ -83,12 +83,14 @@ ACTIONS = frozenset({
     "OPEN_HANZI", "OPEN_POETRY",
     # V22: Direct Thinking Courses ("思维课") launch for 3-year-old zero-menu UX.
     "OPEN_THINKING",
+    # V23: Voice toggle for wake-word-free direct talk (persisted to NVS).
+    "HANDS_FREE_ON", "HANDS_FREE_OFF",
 })
 # Spoken as a question on purpose ("团团饿了吗？"): the question mark is allowed.
 QUESTION_OK = frozenset({"ASK_NEEDS"})
 # Bedtime talk is welcome in quiet hours (the device runs its one sleep flow); "唱首歌"
 # then opens the player with lullabies only, quietly (the device filters).
-QUIET_OK = frozenset({"SLEEP_REQUEST", "PLAY_SONG"})
+QUIET_OK = frozenset({"SLEEP_REQUEST", "PLAY_SONG", "HANDS_FREE_OFF"})
 
 
 @dataclass(frozen=True)
@@ -193,8 +195,16 @@ def _commands() -> dict[str, FixedMatch]:
         ("OPEN_THINKING", "好呀，我们一起上思维课动动小脑筋。"): (
             "思维课", "上思维课", "打开思维课", "玩思维课", "我想上思维课", "我要上思维课",
             "团团上思维课", "动脑筋", "玩动脑筋", "我想动脑筋", "我要动脑筋",
-            "做加减法", "学加减法", "加减法", "玩加减法", "数一数", "比多少",
+            "做加减法", "学加减法", "加减法", "玩加减法", "数一数", "学数数", "比多少",
             "找规律", "拼一半", "找不同", "排顺序", "玩小测验", "四维课", "思维科",
+        ),
+        ("HANDS_FREE_ON", "好的，已经开启直接对话啦，以后在首页可以直接和我说话哦。"): (
+            "开启免唤醒", "打开免唤醒", "开启直接对话", "打开直接对话", "开启免唤醒模式",
+            "打开免唤醒模式", "不用叫名字", "可以直接说话", "开启自由对话", "打开自由对话",
+        ),
+        ("HANDS_FREE_OFF", "好的，已经关闭免唤醒啦，想找我时叫你好团团就可以。"): (
+            "关闭免唤醒", "关掉免唤醒", "关闭直接对话", "关掉直接对话", "关闭免唤醒模式",
+            "关掉免唤醒模式", "取消免唤醒", "要叫团团才说话", "关闭自由对话", "关掉自由对话",
         ),
     }
     table = {}

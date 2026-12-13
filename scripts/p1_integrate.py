@@ -1770,6 +1770,14 @@ _BOARD_WORKER_CORE = r'''
                 ESP_LOGI(TAG, "PET_VOICE_BATTERY pct=%d charging=%d state=%s", battery_.Percent(),
                          battery_.External() ? 1 : 0, kid_app::BatteryStateName(battery_.State()));
                 break;
+            case kid_app::VoiceAction::EnableHandsFree:
+                SaveHandsFreeSetting(true);
+                UpdateStatusBar();
+                break;
+            case kid_app::VoiceAction::DisableHandsFree:
+                SaveHandsFreeSetting(false);
+                UpdateStatusBar();
+                break;
         }
         // V8: proposals only; the activity decides for itself and the dial
         // confirms whatever needs confirming (routines wait for a press, the
@@ -4458,6 +4466,8 @@ _BOARD_WORKER_CORE = r'''
         in.parent_request = server_sync_.WaitingRequests() > 0;
         // The server link needs pairing again (revoked / lost rotation / new address).
         in.link_repair = server_sync_.Link().state == kid_app::LinkState::NeedsRepair;
+        // V23: mini mic-wave indicator on Home status band when direct talk is enabled.
+        in.hands_free = hands_free_enabled_.load() && !in.quiet;
         if (in.battery_pct >= 0) {  // no PMIC reading: keep the last one
             sync_battery_pct_.store(static_cast<uint8_t>(in.battery_pct > 100 ? 100 : in.battery_pct));
             sync_charging_.store(in.charging);

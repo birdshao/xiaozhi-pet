@@ -434,8 +434,8 @@ size_t EncodeStateSnapshot(const StateSnapshotInput& in, char* out, size_t capac
         w.Put("}");
     }
     ThinkingSyncSummary think_provided{};
-    const ThinkingSyncSummary* think = in.thinking;
-    if (!think) {
+    const ThinkingSyncSummary* think = in.include_thinking ? in.thinking : nullptr;
+    if (in.include_thinking && !think) {
         ThinkingSyncProvider tp = g_thinking_sync_provider.load(std::memory_order_acquire);
         void* tc = g_thinking_sync_context.load(std::memory_order_relaxed);
         if (tp && tp(tc, &think_provided) && think_provided.present) think = &think_provided;

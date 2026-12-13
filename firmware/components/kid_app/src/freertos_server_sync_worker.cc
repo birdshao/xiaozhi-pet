@@ -822,7 +822,8 @@ void FreertosServerSyncWorker::Upload(uint32_t now_ms) {
     const uint32_t requests_rev = requests_.Revision();
     xSemaphoreGive(requests_mutex_);
     in.receipt_count = static_cast<uint8_t>(tracker_.Receipts(in.receipts, kMaxReceipts));
-    const size_t size = EncodeStateSnapshot(in, buf_->body, sizeof(buf_->body));
+    in.include_thinking = !server_rejects_thinking_;
+    size_t size = EncodeStateSnapshot(in, buf_->body, sizeof(buf_->body));
     const bool new_generation = view.generation != accepted_generation_;
     if (!size) {
         ESP_LOGE(kTag, "PET_SYNC_SNAPSHOT_ENCODE_FAILED gen=%" PRIu64, view.generation);
@@ -833,6 +834,16 @@ void FreertosServerSyncWorker::Upload(uint32_t now_ms) {
     std::snprintf(path, sizeof(path), "/v1/devices/%s/state", device_id_);
     Http http{};
     Request("PUT", path, buf_->body, size, token_, &http);
+    if (http.status == 422 && in.include_thinking) {
+        ESP_LOGW(kTag, "PET_SYNC_LEGACY_RETRY reason=422_drop_thinking");
+        server_rejects_thinking_ = true;
+        in.include_thinking = false;
+        size = EncodeStateSnapshot(in, buf_->body, sizeof(buf_->body));
+        if (size) {
+            http = Http{};
+            Request("PUT", path, buf_->body, size, token_, &http);
+        }
+    }
     StateReply& reply = buf_->state;
     if (http.status == 200 && !http.overflow &&
         ParseStateReply(buf_->reply, http.length, &buf_->doc, &reply)) {

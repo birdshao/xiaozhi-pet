@@ -508,6 +508,18 @@ def growth_trend_card(days: list[dict] | None) -> Safe:
     )
 
 
+def voice_duplex_card() -> Safe:
+    return Safe(
+        '<div class="card"><h2>语音交互与免唤醒直聊</h2>'
+        '<dl>'
+        '<dt>对话模式</dt><dd><span class="badge ok">全双工实时</span> 支持连续多轮对话与说话中直接开口插话打断</dd>'
+        '<dt>免唤醒直聊</dt><dd><span class="badge ok">首页直聊</span> 首页清醒待机可直接开口说话，自动带预录补全首字（睡眠/安静时段/游戏绘本中自动静默）</dd>'
+        '<dt>随时开关</dt><dd>直接对团团说「开启免唤醒」或「关闭免唤醒」，也可在设备家长菜单第 2 页切换「直接对话」</dd>'
+        '<dt>常用直达口令</dt><dd>「我想上思维课」「我要学英语」「我想学识字」「我想背古诗」「给我讲个故事」</dd>'
+        '</dl></div>'
+    )
+
+
 def device_overview(d: dict, now: int, tz: str, csrf: str, *,
                     unread_mail: int = 0, prefs: dict | None = None,
                     latest_ota: dict | None = None) -> Safe:
@@ -537,6 +549,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
 <dt>英语进度</dt><dd>{english_summary(state)}</dd>
 <dt>固件版本</dt><dd>{e(device['fw_version'] or (state or {}).get('fw_version') or '—')}</dd></dl></div>
 {ota_status_card(device, state, now, latest_ota=latest_ota)}
+{voice_duplex_card()}
 <div class="card"><h2>命令回执</h2>
 <p class="hint">「修改性格」「清空记忆」需要在设备上由家长确认后才会生效。</p>{command_table(d['commands'], tz)}</div>
 <div class="card">{revoke or '<p class="muted">此设备已撤销。</p>'}</div>""")
