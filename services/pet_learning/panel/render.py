@@ -323,9 +323,10 @@ def device_list(rows: list[dict], now: int, tz: str) -> Safe:
         online = is_online(r, now)
         state = r["state"]
         awaiting = r["awaiting"]
+        status = str(r['status'])
         cards.append(f"""<a class="card device" href="/parent/devices/{e(r['device_id'])}">
 <div class="row"><strong>{e(r['pet_name'] or r['device_id'])}</strong>
-{badge("在线", "ok") if online else badge("离线" if r['status'] == 'active' else DEVICE_STATUS.get(r['status'], r['status']), "muted")}</div>
+{badge("在线", "ok") if online else badge("离线" if status == 'active' else DEVICE_STATUS.get(status, status), "muted")}</div>
 <dl><dt>设备 ID</dt><dd>{e(r['device_id'])}</dd>
 <dt>最近活跃</dt><dd>{e(ago(r['last_seen_at'], now))}</dd>
 <dt>电量</dt><dd>{e(battery_text(state))}</dd>
@@ -395,7 +396,8 @@ def ota_status_card(device: dict, state: dict | None, now: int, *,
     elif device.get("status") == "active":
         conn_badge = badge("离线", "muted")
     else:
-        conn_badge = badge(DEVICE_STATUS.get(device.get("status", ""), device.get("status", "")), "muted")
+        status = str(device.get("status", ""))
+        conn_badge = badge(DEVICE_STATUS.get(status, status), "muted")
     latest_rows = ""
     if latest_ota:
         ver = str(latest_ota.get("version") or "—")
@@ -557,7 +559,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
 {growth_trend_card(d.get('days'))}
 <div class="card"><h2>状态</h2><dl>
 <dt>设备 ID</dt><dd>{e(device['device_id'])}</dd>
-<dt>设备状态</dt><dd>{badge("在线", "ok") if online else badge(DEVICE_STATUS.get(device['status'], device['status']) if device['status'] != 'active' else '离线', 'muted')}</dd>
+<dt>设备状态</dt><dd>{badge("在线", "ok") if online else badge(DEVICE_STATUS.get(str(device['status']), str(device['status'])) if device['status'] != 'active' else '离线', 'muted')}</dd>
 <dt>最近活跃</dt><dd>{e(clock(device['last_seen_at'], tz))}（{e(ago(device['last_seen_at'], now))}）</dd>
 <dt>配对时间</dt><dd>{e(clock(device['enrolled_at'], tz))}</dd>
 <dt>最近快照</dt><dd>{e(snap)}</dd>
@@ -633,7 +635,7 @@ def profile_page(device: dict, view: dict, tz: str, csrf: str, *,
         resend = ""
         if (view["temperament"] != view["temperament_confirmed"] and cmd
                 and cmd["status"] in {"rejected", "expired"}):
-            resend = (f'<button type="submit" name="resend" value="1" formnovalidate>重新请求设备确认</button>')
+            resend = ('<button type="submit" name="resend" value="1" formnovalidate>重新请求设备确认</button>')
         form = (f'<form method="post" action="/parent/devices/{e(device_id)}/profile">'
                 f'{hidden(csrf, base_rev=view["rev"])}'
                 f'<label>宠物名字<input name="pet_name" value="{e(view["pet_name"])}" required maxlength="12"></label>'
@@ -820,8 +822,9 @@ def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: s
     state = badge("已打开", "ok") if on else badge("已关闭", "muted")
     reason = ""
     if not on and view.get("open_chat_disabled_reason"):
-        label = CHAT_REASONS.get(view["open_chat_disabled_reason"], view["open_chat_disabled_reason"])
-        kind = "bad" if view["open_chat_disabled_reason"] != "parent" else "muted"
+        reason_code = str(view["open_chat_disabled_reason"])
+        label = CHAT_REASONS.get(reason_code, reason_code)
+        kind = "bad" if reason_code != "parent" else "muted"
         reason = (f'<dt>关闭原因</dt><dd>{badge(label, kind)}</dd>'
                   f'<dt>关闭时间</dt><dd>{e(clock(view.get("open_chat_disabled_at"), tz))}</dd>')
     unavailable = view.get("open_chat_unavailable")
@@ -868,7 +871,8 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str, *, unread_mail: in
     device_id = device["device_id"]
     clear = view["memory_clear"]
     tomb = clear["state"] in {"pending", "rejected", "expired"}
-    state_line = f'清空状态：{badge(CLEAR_LABELS.get(clear["state"], clear["state"]), "warn" if tomb else "muted")}'
+    clear_state = str(clear["state"])
+    state_line = f'清空状态：{badge(CLEAR_LABELS.get(clear_state, clear_state), "warn" if tomb else "muted")}'
     if tomb:
         state_line += ("（墓碑已启用：服务器暂不接收设备上传的记忆。）")
     if clear.get("command"):
@@ -888,7 +892,7 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str, *, unread_mail: in
     warnings = "".join(f'<div class="flash warn">{e(w)}</div>' for w in view["warnings"])
     mem = view["memory"]
     if mem:
-        likes = "".join(f"<li>{e(l['topic'] or '（未知）')}：{e(l['label'] or '（未知）')}</li>" for l in mem["likes"]) \
+        likes = "".join(f"<li>{e(like['topic'] or '（未知）')}：{e(like['label'] or '（未知）')}</li>" for like in mem["likes"]) \
             or "<li class=muted>暂无</li>"
         books = "".join(
             f"<li>{e(b['title'] or KNOWN_BOOK_TITLES.get(b['content_id']) or ('书 #' + str(b['content_id'])))}</li>"

@@ -98,7 +98,8 @@ def format_weather(data: dict[str, Any], city: str, *, tomorrow: bool = False) -
         return None
     prefix = f"{'明天' if tomorrow else '今天'}{city}"
     if not tomorrow:
-        current = data.get("current") if isinstance(data.get("current"), dict) else {}
+        raw_current = data.get("current")
+        current = raw_current if isinstance(raw_current, dict) else {}
         cur_code = current.get("weather_code", codes[0])
         desc, rainy = describe_wmo(cur_code)
         _, daily_rainy = describe_wmo(codes[0])
@@ -122,9 +123,12 @@ def badge_from_payload(data: dict[str, Any]) -> dict[str, int] | None:
     """
     if not isinstance(data, dict):
         return None
-    current = data.get("current") if isinstance(data.get("current"), dict) else {}
-    daily = data.get("daily") if isinstance(data.get("daily"), dict) else {}
-    codes = daily.get("weather_code") if isinstance(daily.get("weather_code"), list) else []
+    raw_current = data.get("current")
+    current = raw_current if isinstance(raw_current, dict) else {}
+    raw_daily = data.get("daily")
+    daily = raw_daily if isinstance(raw_daily, dict) else {}
+    raw_codes = daily.get("weather_code")
+    codes = raw_codes if isinstance(raw_codes, list) else []
 
     cur_temp = current.get("temperature_2m")
     temp_c: int | None = None
@@ -134,8 +138,10 @@ def badge_from_payload(data: dict[str, Any]) -> dict[str, int] | None:
         except (TypeError, ValueError):
             temp_c = None
     if temp_c is None:
-        highs = daily.get("temperature_2m_max") if isinstance(daily.get("temperature_2m_max"), list) else []
-        lows = daily.get("temperature_2m_min") if isinstance(daily.get("temperature_2m_min"), list) else []
+        raw_highs = daily.get("temperature_2m_max")
+        highs = raw_highs if isinstance(raw_highs, list) else []
+        raw_lows = daily.get("temperature_2m_min")
+        lows = raw_lows if isinstance(raw_lows, list) else []
         if highs and lows:
             try:
                 temp_c = round((float(highs[0]) + float(lows[0])) / 2.0)
@@ -148,7 +154,7 @@ def badge_from_payload(data: dict[str, Any]) -> dict[str, int] | None:
     if raw_code is None and codes:
         raw_code = codes[0]
     try:
-        code = int(raw_code)
+        code = int(raw_code) if raw_code is not None else 2
     except (TypeError, ValueError):
         code = 2
 

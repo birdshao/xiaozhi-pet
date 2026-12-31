@@ -60,6 +60,36 @@ permissions:
   contents: read
 
 jobs:
+  lint-and-typecheck:
+    name: Python guardrails (ruff & pyright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install service dependencies and static checkers
+        run: python -m pip install -r services/requirements.txt -r tools/story_pack_requirements.txt ruff pyright
+      - name: Check services/ with ruff
+        run: ruff check --config services/pyproject.toml services/
+      - name: Check services/ with pyright
+        run: pyright -p services/pyproject.toml
+      - name: Check changed tools/ and scripts/ Python files with ruff (PR incremental)
+        if: github.event_name == 'pull_request'
+        run: |
+          mapfile -t changed_py < <(
+            git diff --name-only --diff-filter=ACMR "${{ github.event.pull_request.base.sha }}...${{ github.sha }}" -- 'tools/*.py' 'tools/**/*.py' 'scripts/*.py' 'scripts/**/*.py'
+          )
+          if [ "${#changed_py[@]}" -gt 0 ]; then
+            echo "Linting changed files:"
+            printf '  %s\n' "${changed_py[@]}"
+            ruff check --config services/pyproject.toml "${changed_py[@]}"
+          else
+            echo "No changed Python files under tools/ or scripts/."
+          fi
+
   pet-service:
     name: SQLite, API and speech routing (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

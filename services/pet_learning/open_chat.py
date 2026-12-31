@@ -24,9 +24,9 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any, Callable, cast
 from zoneinfo import ZoneInfo
 
 from . import chat_rules, commands, persona, policy
@@ -290,8 +290,9 @@ class OpenChat:
         tools = tool_schema(actions)
 
         def _chunks():
-            stream_fn = getattr(provider, "complete_stream", None)
-            if callable(stream_fn):
+            raw_stream = getattr(provider, "complete_stream", None)
+            if callable(raw_stream):
+                stream_fn = cast(Callable[..., Iterable[Any]], raw_stream)
                 if prior and _supports_history(stream_fn):
                     yield from stream_fn(system, text, tools, history=prior)
                 else:

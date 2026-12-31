@@ -65,7 +65,8 @@ SpeakingFrameResult VoiceDuplexGate::ProcessSpeakingFrame(const int16_t* in, int
     uint64_t out_sq = 0;
     if (open) {
         for (size_t i = 0; i < count; ++i) {
-            int32_t v = static_cast<int32_t>(in[i]) << kMakeupGainShift;
+            // Avoid left-shifting negative signed PCM (UB in C++17).
+            int32_t v = static_cast<int32_t>(in[i]) * (1 << kMakeupGainShift);
             if (v > 32767) v = 32767;
             if (v < -32768) v = -32768;
             out[i] = static_cast<int16_t>(v);

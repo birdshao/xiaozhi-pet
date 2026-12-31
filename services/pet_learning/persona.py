@@ -104,7 +104,8 @@ def system_prompt(summary: dict[str, Any], page_text: str | None, tool_labels: l
                   habit_hint: str | None = None) -> str:
     """summary: the §7.3 minimal summary; tool_labels: Chinese labels of the parent's subset."""
     name = _name(summary.get("name"))
-    trait = summary.get("trait") if summary.get("trait") in TEMPLATES else "gentle"
+    raw_trait = summary.get("trait")
+    trait = raw_trait if isinstance(raw_trait, str) and raw_trait in TEMPLATES else "gentle"
     parts = [f"你叫“{name}”，是一只住在电子屏幕里的小宠物，正在和一个3到8岁的小朋友说话。",
              TEMPLATES[trait], "说话规则：", *RULES]
     if tool_labels:

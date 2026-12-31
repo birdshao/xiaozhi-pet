@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 
-from ..models import EventBatch, QuizAnswer, StrictModel, VoiceQuery
+from ..models import StrictModel, VoiceQuery
 from ..pairing import device_auth
 from ..voice import PageContext
 from ..intent import resolve
@@ -74,7 +74,7 @@ def create_router(store, quiz, reader):
     # holds no device token), so it deliberately does not use device_auth.
     @router.post("/v1/voice/{device_id}/turn")
     async def voice_turn(device_id: str, request: Request,
-                         authorization: str | None = Header(default=None)) -> dict:
+                         authorization: str | None = Header(default=None)) -> Response:
         turns = _require_voice_auth(request, authorization)
         body = await request.body()
         # Off the event loop: an open-chat turn waits up to 6 s for the model.

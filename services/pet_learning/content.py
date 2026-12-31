@@ -15,7 +15,7 @@ import secrets
 import struct
 import sys
 import time
-from typing import Callable
+from typing import Callable, cast
 
 from .db import connect, migrate
 
@@ -60,14 +60,16 @@ def audit(db, now, actor, action, target, result, ip=None):
                (now, actor, action, str(target)[:80], result, ip))
 
 
-def inspect(blob: bytes, pack_id: str | None = None) -> dict:
+def inspect(blob: bytes | mmap.mmap, pack_id: str | None = None) -> dict:
     """Validate with the existing tool parsers and return catalog metadata."""
     magic = bytes(blob[:4])
     if len(blob) == 0:
         raise ContentError(415, "UNSUPPORTED_PACK_FORMAT")
+    # Tool parsers accept mmap via the buffer protocol without copying into RAM.
+    data = cast(bytes, blob)
     try:
         if magic == b"KPB2":
-            parsed = kpb2.parse(blob)
+            parsed = kpb2.parse(data)
             meta = {"kind": "book", "content_id": parsed["content_id"],
                     "revision": parsed["revision"], "title": parsed["title"],
                     "path": f"/books/c{parsed['content_id']}.kpb", "parsed": parsed,
@@ -77,19 +79,19 @@ def inspect(blob: bytes, pack_id: str | None = None) -> dict:
                     "interactive": parsed.get("interactive", False),
                     "series": parsed["series"]}
         elif magic == b"KPG1":
-            parsed = game_pack.parse(blob)
+            parsed = game_pack.parse(data)
             slug = pack_id or f"g{parsed['content_id']}"
             meta = {"kind": "game", "content_id": parsed["content_id"],
                     "revision": parsed["revision"], "title": f"游戏包 {slug}",
                     "path": f"/games/{slug}.kpg", "parsed": parsed}
         elif magic == b"KPS1":
-            revision, clips = sound_pack.decode(blob)
+            revision, clips = sound_pack.decode(data)
             slug = pack_id or sound_pack.DEFAULT_PACK_ID
             meta = {"kind": "soundpack", "content_id": None, "revision": revision,
                     "title": f"声音包 {slug}", "path": f"/sounds/{slug}.kps",
                     "parsed": {"clips": len(clips)}}
         elif magic == b"KEP1":
-            parsed = english_pack.parse_kep_pack(blob, verify_payloads=True)
+            parsed = english_pack.parse_kep_pack(data, verify_payloads=True)
             slug = pack_id if pack_id is not None else parsed["slug"]
             if not slug or not PACK_ID_RE.fullmatch(slug):
                 raise ContentError(422, "PACK_ID_INVALID")
@@ -179,12 +181,11 @@ class ContentCatalog:
             if size > MAX_UPLOAD_BYTES:
                 raise ContentError(413, "PACK_TOO_LARGE")
             with open(spool, "rb") as handle:
-                view = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) if size else b""
-                try:
-                    meta = inspect(view, pack_id)
-                finally:
-                    if size:
-                        view.close()
+                if size:
+                    with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as view:
+                        meta = inspect(view, pack_id)
+                else:
+                    meta = inspect(b"", pack_id)
             meta.pop("parsed", None)
         except ContentError as error:
             spool.unlink(missing_ok=True)
