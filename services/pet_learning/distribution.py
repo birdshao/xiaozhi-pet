@@ -260,7 +260,8 @@ class Distribution:
                     present.add(match["package_id"])
                     if best is None or match["status"] == "approved":
                         best = match["status"]
-                review = {"approved": "approved", "retired": "outdated"}.get(best, "unreviewed")
+                review = ({"approved": "approved", "retired": "outdated"}.get(best, "unreviewed")
+                          if best is not None else "unreviewed")
                 checked.append({**item, "review": review})
             for r in db.execute("SELECT * FROM device_content WHERE device_id=?", (device_id,)).fetchall():
                 here = r["package_id"] in present
@@ -443,6 +444,8 @@ def create_router(app, database) -> APIRouter:
                  x_device_id: str | None = Header(default=None),
                  range_header: str | None = Header(default=None, alias="Range"),
                  if_range: str | None = Header(default=None)):
+        if not x_device_id:
+            raise HTTPException(401, "DEVICE_AUTH_REQUIRED", headers=NO_STORE)
         # Unapproved, unassigned (or another device's) and unknown all look the same.
         package = dist.downloadable(x_device_id, sha256) if SHA_RE.fullmatch(sha256) else None
         if package is None:

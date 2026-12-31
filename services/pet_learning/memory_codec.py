@@ -62,8 +62,8 @@ class Day:
         return bool(self.feeds or self.greetings or self.books or self.games or self.choices)
 
     def valid(self) -> bool:
-        return (max(self.feeds, self.greetings, self.books, self.games, self.choices) <= TODAY_CAP
-                and (self.books or not self.last_book) and (self.games or not self.last_game))
+        return bool(max(self.feeds, self.greetings, self.books, self.games, self.choices) <= TODAY_CAP
+                    and (self.books or not self.last_book) and (self.games or not self.last_game))
 
     def counts(self) -> dict:
         return {"feeds": self.feeds, "greetings": self.greetings, "books": self.books,
@@ -140,8 +140,8 @@ def decode_memory(blob: bytes) -> Memory:
     today, yesterday = (Day(*DAY.unpack_from(blob, at)) for at in (TODAY_AT, YESTERDAY_AT))
     growth = Growth(*GROWTH.unpack_from(blob, GROWTH_AT))
     _corrupt(not today.valid() or not yesterday.valid()
-             or growth.milestones & ~ALL_MILESTONES
-             or (yesterday.day and yesterday.day >= today.day)
+             or bool(growth.milestones & ~ALL_MILESTONES)
+             or (bool(yesterday.day) and yesterday.day >= today.day)
              or (not yesterday.day and yesterday != Day()), "MEMORY_CORRUPT")
     books = tuple(struct.unpack_from("<H", blob, BOOKS_AT + 2 * i)[0] for i in range(blob[3]))
     _corrupt(0 in books or len(set(books)) != len(books), "MEMORY_CORRUPT")
@@ -214,7 +214,7 @@ def decode_parent_settings(blob: bytes) -> ParentSettings:
     _corrupt(tag != b"PS", "SETTINGS_CORRUPT")
     if version != SETTINGS_VERSION:
         raise CodecError("SETTINGS_VERSION_UNSUPPORTED")
-    _corrupt(flags & ~(FLAG_NAP | FLAG_MOTION) or blob[5] or any(blob[20:24])
+    _corrupt(bool(flags & ~(FLAG_NAP | FLAG_MOTION)) or bool(blob[5]) or any(blob[20:24])
              or crc != zlib.crc32(bytes(blob[:24])), "SETTINGS_CORRUPT")
     wake, evening, quiet_start, quiet_end, nap_start, nap_end = minutes
     settings = ParentSettings(wake, evening, quiet_start, quiet_end, bool(flags & FLAG_NAP),

@@ -128,7 +128,10 @@ def _safe_extract(archive: Path, dest: Path):
                 target.mkdir(parents=True, exist_ok=True)
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            with tar.extractfile(member) as src, target.open("wb") as dst:
+            src = tar.extractfile(member)
+            if src is None:
+                raise OpsError("Backup archive member cannot be read")
+            with src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
 
 

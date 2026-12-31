@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
-from typing import Any, Iterable
+from typing import Any, Iterable, overload
 
 DAY_SECONDS = 24 * 3600
 # kind -> needs a parent confirmation on the device (D5) before it applies.
@@ -76,7 +76,9 @@ def enqueue(db: sqlite3.Connection, device_id: str, kind: str, payload: dict[str
                (command_id, device_id, server_rev(db, device_id), kind,
                 json.dumps(payload, sort_keys=True), now, now + ttl))
     audit(db, now, actor, f"command.{kind.lower()}", device_id, "queued", ip)
-    return get(db, command_id)
+    created = get(db, command_id)
+    assert created is not None
+    return created
 
 
 def supersede(db: sqlite3.Connection, device_id: str, kind: str, now: int) -> int:
@@ -167,6 +169,18 @@ def _wire(row: sqlite3.Row) -> dict[str, Any]:
     return {"command_id": row["command_id"], "kind": row["kind"], "expires_at": row["expires_at"],
             "requires_confirm": KINDS[row["kind"]] or row["kind"] in CONFIRM_KINDS,
             "payload": json.loads(row["payload_json"])}
+
+
+@overload
+def status(row: dict[str, Any], awaiting: Iterable[int] = ()) -> dict[str, Any]: ...
+
+
+@overload
+def status(row: None, awaiting: Iterable[int] = ()) -> None: ...
+
+
+@overload
+def status(row: dict[str, Any] | None, awaiting: Iterable[int] = ()) -> dict[str, Any] | None: ...
 
 
 def status(row: dict[str, Any] | None, awaiting: Iterable[int] = ()) -> dict[str, Any] | None:

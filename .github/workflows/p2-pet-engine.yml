@@ -88,4 +88,4 @@ jobs:
           exec g++ -fsanitize=address,undefined -fno-omit-frame-pointer "$@"
           EOF
           chmod +x "$WRAPPER"
-          CXX="$WRAPPER" bash scripts/p2_test.sh build/p2-asan
+          CXX="$WRAPPER" bash scripts/p2_test.sh "$GITHUB_WORKSPACE/build/p2-asan"

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import re
 import sqlite3
 import time
@@ -78,7 +79,7 @@ def _parse_hhmm(value: str) -> int:
 class MailboxStore:
     """SQLite-backed parent mailbox and per-device weather/TTS preferences."""
 
-    def __init__(self, filename: str, settings=None, *,
+    def __init__(self, filename: str | Path, settings=None, *,
                  clock: Callable[[], float] = time.time) -> None:
         self.filename = str(filename)
         self.settings = settings
@@ -106,6 +107,8 @@ class MailboxStore:
                 "VALUES(?, ?, ?, ?, NULL)",
                 (device_id, sender_clean, cleaned, ts),
             )
+            if cur.lastrowid is None:
+                raise RuntimeError("INSERT did not produce a rowid")
             msg_id = int(cur.lastrowid)
             db.commit()
         return {

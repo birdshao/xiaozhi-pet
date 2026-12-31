@@ -70,7 +70,8 @@ class ChatReply:
 
 
 class ChatProvider(Protocol):
-    configured: bool
+    @property
+    def configured(self) -> bool: ...
 
     def complete(self, system: str, user: str, tools: list[dict[str, Any]],
                  history: tuple[tuple[str, str], ...] = ()) -> ChatReply: ...
@@ -213,6 +214,8 @@ class GlmProvider:
             return ChatReply(filtered="input")  # the platform's own filter refused the request
         if status != 200:
             raise ProviderError("http")
+        if not isinstance(data, dict):
+            raise ProviderError("format")
         try:
             return _parse(data)
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):

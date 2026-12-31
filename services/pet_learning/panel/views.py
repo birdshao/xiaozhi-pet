@@ -16,6 +16,7 @@ import secrets
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TypeVar
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, HTTPException, Request
@@ -30,7 +31,7 @@ from ..db import connect
 from ..pairing import DEVICE_RE, PAIRING_ID_RE, CODE_RE, PairingError
 # Notes are reached only through profile.py (the isolation test pins who imports notes.py).
 from ..open_chat import LLM_ACTIONS as LLM_ACTION_LABELS
-from ..profile import InitBody, NotesError, PolicyBody, ProfileBody, ProfileError, validate_notes
+from ..profile import InitBody, NotesError, PolicyBody, ProfileBody, ProfileError, Reauth, validate_notes
 from ..routers.parent import check_origin, client_ip
 from ..story_studio import StudioError
 from ..sync import SyncError, TOMBSTONED, parse_english_json, parse_thinking_json  # noqa: F401
@@ -149,7 +150,10 @@ ERRORS = {
 }
 
 
-def _headers(response: Response) -> Response:
+_R = TypeVar("_R", bound=Response)
+
+
+def _headers(response: _R) -> _R:
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -932,7 +936,7 @@ def create_router(app, database) -> APIRouter:
             if fields.get("ack") != "1":
                 raise ValueError("risk not acknowledged")
             return PolicyBody(base_rev=rev, open_chat=True,
-                              reauth={"password": fields.get("password", ""), "otp": fields.get("otp", "").strip()})
+                              reauth=Reauth(password=fields.get("password", ""), otp=fields.get("otp", "").strip()))
         return await chat_update(device_id, request, body, "chat_enabled")
 
     @router.post("/devices/{device_id}/chat/disable")
@@ -948,7 +952,7 @@ def create_router(app, database) -> APIRouter:
                 raise ValueError("unknown action")
             proof = None
             if fields.get("password") or fields.get("otp"):  # only adding actions needs them
-                proof = {"password": fields.get("password", ""), "otp": fields.get("otp", "").strip()}
+                proof = Reauth(password=fields.get("password", ""), otp=fields.get("otp", "").strip())
             return PolicyBody(base_rev=rev, llm_actions=[a for a in LLM_ACTION_LABELS if fields.get(f"act_{a}") == "1"],
                               reauth=proof)
         return await chat_update(device_id, request, body, "chat_actions_saved")

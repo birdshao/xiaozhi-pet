@@ -81,7 +81,8 @@ def build_daily_growth_plan(
         }
 
     # Task 3: bedtime storybook reading.
-    today = mem.get("today") if isinstance(mem.get("today"), dict) else {}
+    raw_today = mem.get("today")
+    today = raw_today if isinstance(raw_today, dict) else {}
     books_today = int(today.get("books", 0) or 0)
     story_title = "已完成今日共读，睡前可再听 1 篇温柔故事" if books_today > 0 else "亲子共读 1 篇绘本故事"
 

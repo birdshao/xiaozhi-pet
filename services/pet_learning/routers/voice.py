@@ -74,7 +74,7 @@ def create_router(store, quiz, reader):
     # holds no device token), so it deliberately does not use device_auth.
     @router.post("/v1/voice/{device_id}/turn")
     async def voice_turn(device_id: str, request: Request,
-                         authorization: str | None = Header(default=None)) -> dict:
+                         authorization: str | None = Header(default=None)) -> Response:
         turns = _require_voice_auth(request, authorization)
         body = await request.body()
         # Off the event loop: an open-chat turn waits up to 6 s for the model.
