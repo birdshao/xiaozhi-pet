@@ -331,7 +331,6 @@ def create_router(app, database) -> APIRouter:
     dist = Distribution(catalog)
     app.state.content_catalog = catalog
     app.state.content_distribution = dist
-    store = app.state.pet_store
     router = APIRouter()
 
     def parent(request: Request, *, write: bool = False) -> int:

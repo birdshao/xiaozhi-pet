@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 
-from ..models import EventBatch, QuizAnswer, StrictModel, VoiceQuery
+from ..models import StrictModel, VoiceQuery
 from ..pairing import device_auth
 from ..voice import PageContext
 from ..intent import resolve

@@ -35,7 +35,6 @@ from ..routers.parent import check_origin, client_ip
 from ..story_studio import StudioError
 from ..sync import SyncError, TOMBSTONED, parse_english_json, parse_thinking_json  # noqa: F401
 from . import render
-from .render import e
 
 STATIC = Path(__file__).resolve().parent / "static"
 LOGIN_CSRF_COOKIE = "__Host-pet_login_csrf"

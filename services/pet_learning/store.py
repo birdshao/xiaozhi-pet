@@ -11,7 +11,6 @@ from .pairing import verify_token
 
 from contextlib import contextmanager
 import hashlib
-import hmac
 import json
 from pathlib import Path
 import re

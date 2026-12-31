@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 from ..pairing import device_auth
-from ..models import EventBatch, QuizAnswer, VoiceQuery
-from ..intent import resolve
+from ..models import EventBatch, QuizAnswer
 
 
 def create_router(store, quiz, reader):

@@ -633,7 +633,7 @@ def profile_page(device: dict, view: dict, tz: str, csrf: str, *,
         resend = ""
         if (view["temperament"] != view["temperament_confirmed"] and cmd
                 and cmd["status"] in {"rejected", "expired"}):
-            resend = (f'<button type="submit" name="resend" value="1" formnovalidate>重新请求设备确认</button>')
+            resend = ('<button type="submit" name="resend" value="1" formnovalidate>重新请求设备确认</button>')
         form = (f'<form method="post" action="/parent/devices/{e(device_id)}/profile">'
                 f'{hidden(csrf, base_rev=view["rev"])}'
                 f'<label>宠物名字<input name="pet_name" value="{e(view["pet_name"])}" required maxlength="12"></label>'
@@ -888,7 +888,7 @@ def memory_page(device: dict, view: dict, tz: str, csrf: str, *, unread_mail: in
     warnings = "".join(f'<div class="flash warn">{e(w)}</div>' for w in view["warnings"])
     mem = view["memory"]
     if mem:
-        likes = "".join(f"<li>{e(l['topic'] or '（未知）')}：{e(l['label'] or '（未知）')}</li>" for l in mem["likes"]) \
+        likes = "".join(f"<li>{e(like['topic'] or '（未知）')}：{e(like['label'] or '（未知）')}</li>" for like in mem["likes"]) \
             or "<li class=muted>暂无</li>"
         books = "".join(
             f"<li>{e(b['title'] or KNOWN_BOOK_TITLES.get(b['content_id']) or ('书 #' + str(b['content_id'])))}</li>"
