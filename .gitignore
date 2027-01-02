@@ -21,3 +21,15 @@ deploy/models/
 
 # Local educational source snapshots, unpublished previews and study outputs.
 /research_content/
+
+# Android TV app (apps/tuantuan-tv): keep Kotlin/XML/scripts/art in git, exclude build/APK/large ML models.
+apps/tuantuan-tv/.gradle/
+apps/tuantuan-tv/build/
+apps/tuantuan-tv/local.properties
+apps/tuantuan-tv/app/build/
+apps/tuantuan-tv/app/libs/
+apps/tuantuan-tv/*.apk
+apps/tuantuan-tv/**/*.onnx
+apps/tuantuan-tv/**/*.aar
+apps/tuantuan-tv/**/*.task
+apps/tuantuan-tv/app/src/main/assets/tts_matcha/lexicon.txt

@@ -8,6 +8,7 @@ password + TOTP step-up, the model's allowed actions, and the breaker state.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -21,7 +22,7 @@ from urllib.parse import parse_qs
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import ValidationError
 
 from .. import commands
@@ -44,7 +45,7 @@ MAX_FORM_BYTES = 8192
 PAGE_SIZE = 50
 MSG_ID_RE = re.compile(r"^[1-9][0-9]{0,11}$")
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-       "connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+       "connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 
 _DEFAULT_CITIES: dict[str, tuple[float, float]] = {
     "上海": (31.2304, 121.4737), "北京": (39.9042, 116.4074), "广州": (23.1291, 113.2644),
@@ -105,11 +106,30 @@ FLASH = {
     "chat_enabled": ("开放问答已打开。", "ok"),
     "chat_disabled": ("开放问答已关闭。", "ok"),
     "chat_actions_saved": ("允许大模型执行的动作已保存。", "ok"),
+    "chat_test_ok": ("AI 大脑连通测试成功，响应正常。", "ok"),
+    "chat_test_fail": ("AI 大脑连通测试失败，请检查密钥、网络或反代地址。", "bad"),
+    "chat_breaker_reset": ("已清除熔断计数，主引擎恢复尝试。", "ok"),
     "mail_sent": ("留言已发送，孩子说「听留言」时团团会读出来。", "ok"),
     "mail_deleted": ("留言已删除。", "ok"),
     "prefs_saved": ("天气城市与播报音色已保存。", "ok"),
     "habits_saved": ("日常习惯温柔提醒已保存。", "ok"),
     "studio_created": ("定制绘本已生成并加入书架同步队列，设备联网后会自动下载。", "ok"),
+    "hub_launched": ("已向电视发送模块切换指令。", "ok"),
+    "hub_handoff_sent": ("已把故事接力给床头墨水屏。", "ok"),
+    "hub_policy_saved": ("电视护眼与学习策略已保存并实时推送。", "ok"),
+    "hub_policy_extended": ("已为电视临时加时 10 分钟并实时推送。", "ok"),
+    "hub_book_pushed": ("已通知 5.65 寸墨水屏拉取并打开该绘本。", "ok"),
+    "hub_nl_applied": ("家长自然语言指令已解析并立即生效。", "ok"),
+    "hub_nl_rolled_back": ("已撤销该条家长指令并恢复原策略。", "ok"),
+    "hub_mem_added": ("已写入团团跨端长期记忆。", "ok"),
+    "hub_mem_updated": ("记忆置顶状态已更新。", "ok"),
+    "hub_mem_deleted": ("已删除该条记忆。", "ok"),
+    "hub_mem_distilled": ("已触发近期互动记忆提炼。", "ok"),
+    "hub_pbook_started": ("AI 插画有声绘本已启动后台生成，完成后会自动打包 KPB2 并同步。", "ok"),
+    "hub_pbook_deleted": ("已删除该 AI 有声绘本。", "ok"),
+    "hub_plan_refreshed": ("已重新生成今日 10 分钟自适应领学计划。", "ok"),
+    "hub_remote_sent": ("已向客厅电视发送快捷遥控指令。", "ok"),
+    "hub_treasure_sent": ("已向 5.65 寸墨水屏下发随身寻宝任务。", "ok"),
 }
 ERRORS = {
     "PAIRING_THROTTLED": "操作过于频繁，请稍后再试。",
@@ -147,6 +167,7 @@ ERRORS = {
     "STUDIO_ACK_REQUIRED": "请先勾选确认框，确认主题适合孩子后再生成并推送。",
     "STUDIO_OUTPUT_UNSAFE": "生成的故事未通过儿童安全检查，请换一个更温和的主题重试。",
     "STUDIO_CAPACITY_FULL": "定制绘本编号已满，请先清理旧绘本。",
+    "HUB_FORM_INVALID": "参数无效，请检查输入范围（时长 5 至 120 分钟，时间格式 HH:MM）。",
 }
 
 
@@ -331,7 +352,12 @@ def create_router(app, database) -> APIRouter:
 
     @router.get("/static/{name}")
     def static(name: str):
-        types = {"panel.css": "text/css; charset=utf-8", "panel.js": "text/javascript; charset=utf-8"}
+        types = {
+            "panel.css": "text/css; charset=utf-8",
+            "panel.js": "text/javascript; charset=utf-8",
+            "manifest.webmanifest": "application/manifest+json; charset=utf-8",
+            "icon.svg": "image/svg+xml; charset=utf-8",
+        }
         if name not in types:
             return _headers(Response("Not found", status_code=404))
         return _headers(Response((STATIC / name).read_bytes(), media_type=types[name]))
@@ -464,11 +490,23 @@ def create_router(app, database) -> APIRouter:
         csrf = panel.csrf(request)
         ota_store = getattr(request.app.state, "ota_store", None)
         latest_ota = ota_store.latest_release() if ota_store is not None else None
+        detail = panel.detail(device)
+        ai_insight = None
+        bedtime_diary = None
+        insights_svc = getattr(request.app.state, "ai_insights", None)
+        if insights_svc is not None:
+            from ..growth_plan import build_weekly_growth_digest
+            st = detail.get("state") if isinstance(detail.get("state"), dict) else {}
+            digest = build_weekly_growth_digest(days=detail.get("days"), thinking=st.get("thinking"), english=st.get("english"))
+            ai_insight = insights_svc.get_weekly_insight(device_id, detail.get("days"), st, digest["parent_tip"], async_refresh=True)
+            bedtime_diary = insights_svc.get_bedtime_diary(device_id, detail.get("days"), st, async_refresh=True)
         body = render.device_overview(
-            panel.detail(device), int(panel.clock()), panel.tz(), csrf,
+            detail, int(panel.clock()), panel.tz(), csrf,
             unread_mail=unread_mail(request, device_id),
             prefs=device_prefs(request, device_id),
             latest_ota=latest_ota,
+            ai_insight=ai_insight,
+            bedtime_diary=bedtime_diary,
         )
         return page(render.layout(f"设备 {device_id}", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 
@@ -897,8 +935,25 @@ def create_router(app, database) -> APIRouter:
         except ProfileError as error:
             return service_error(error, "/parent/devices")
         csrf = panel.csrf(request)
+        provider = getattr(request.app.state, "chat_provider", None)
+        engine = None
+        if provider is not None:
+            status_fn = getattr(provider, "engine_status", None)
+            if callable(status_fn):
+                engine = status_fn()
+            else:
+                engine = {
+                    "primary": "none",
+                    "primary_model": "",
+                    "vision_enabled": False,
+                    "fallback": "glm" if getattr(provider, "configured", False) else "none",
+                    "fallback_model": getattr(provider, "model", ""),
+                    "breaker_open": False,
+                    "breaker_remaining_s": 0,
+                    "consecutive_failures": 0,
+                }
         body = render.chat_page(device, view, LLM_ACTION_LABELS, panel.tz(), csrf,
-                                unread_mail=unread_mail(request, device_id))
+                                unread_mail=unread_mail(request, device_id), engine=engine)
         return page(render.layout("开放问答", body, active="devices", csrf=csrf, notice=panel.notice(request)))
 
     async def chat_update(device_id: str, request: Request, make_body, flash: str):
@@ -956,6 +1011,418 @@ def create_router(app, database) -> APIRouter:
             return PolicyBody(base_rev=rev, llm_actions=[a for a in LLM_ACTION_LABELS if fields.get(f"act_{a}") == "1"],
                               reauth=proof)
         return await chat_update(device_id, request, body, "chat_actions_saved")
+
+    @router.post("/devices/{device_id}/chat/test")
+    async def chat_test(device_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        if find(device_id) is None:
+            return not_found()
+        back = f"/parent/devices/{device_id}/chat"
+        provider = getattr(request.app.state, "chat_provider", None)
+        test_fn = getattr(provider, "test_connection", None)
+        if callable(test_fn):
+            res = await run_in_threadpool(test_fn)
+            return redirect(back, flash="chat_test_ok" if res.get("ok") else "chat_test_fail")
+        return redirect(back, flash="chat_test_fail")
+
+    @router.post("/devices/{device_id}/chat/reset-breaker")
+    async def chat_reset_breaker(device_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        if find(device_id) is None:
+            return not_found()
+        provider = getattr(request.app.state, "chat_provider", None)
+        reset_fn = getattr(provider, "reset_breaker", None)
+        if callable(reset_fn):
+            reset_fn()
+        return redirect(f"/parent/devices/{device_id}/chat", flash="chat_breaker_reset")
+
+    # -- unified hub (one pet, two screens) ------------------------------
+
+    hub_launch_set = {act for act, _ in render.HUB_LAUNCH_ACTIONS}
+    time_hhmm_re = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+    @router.get("/hub")
+    def hub_overview(request: Request):
+        if (denied := get_page(request)) is not None:
+            return denied
+        hub = request.app.state.canonical_hub
+        state = hub.get_state()
+        policy = hub.get_tv_policy()
+        gallery = hub.list_gallery(30)
+        books_svc = getattr(request.app.state, "book_pipeline", None)
+        books = books_svc.list_index(limit=20) if books_svc is not None else []
+        mastery = hub.list_mastery(domain="english")
+        provider = getattr(request.app.state, "chat_provider", None)
+        status_fn = getattr(provider, "engine_status", None)
+        engine = status_fn() if callable(status_fn) else {"configured": bool(getattr(provider, "configured", False)), "model": "未配置"}
+        mem_svc = getattr(request.app.state, "memory_store", None)
+        rt_svc = getattr(request.app.state, "gemini_router", None)
+        ag_svc = getattr(request.app.state, "agent_brain", None)
+        ps_svc = getattr(request.app.state, "progressive_studio", None)
+        pl_svc = getattr(request.app.state, "adaptive_planner", None)
+        memory_cards = mem_svc.list_cards(limit=40) if mem_svc is not None else []
+        quota_rows = rt_svc.quota_snapshot() if rt_svc is not None else []
+        nl_audits = ag_svc.list_parent_nl_audit(limit=10) if ag_svc is not None else []
+        progressive_books = ps_svc.list_books(limit=12) if ps_svc is not None else []
+        daily_plan = pl_svc.get_cached_or_schedule_plan() if pl_svc is not None else None
+        csrf = panel.csrf(request)
+        body = render.hub_page(
+            state, policy, gallery, panel.tz(), csrf,
+            books=books, mastery=mastery, engine=engine,
+            memory_cards=memory_cards, quota_rows=quota_rows, nl_audits=nl_audits,
+            progressive_books=progressive_books, daily_plan=daily_plan,
+        )
+        return page(render.layout("一体两端", body, active="hub", csrf=csrf, notice=panel.notice(request)))
+
+    @router.post("/hub/daily-plan/refresh")
+    async def hub_daily_plan_refresh(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        pl_svc = getattr(request.app.state, "adaptive_planner", None)
+        if pl_svc is not None:
+            await run_in_threadpool(pl_svc.get_or_build_plan, force_refresh=True)
+        return redirect("/parent/hub", flash="hub_plan_refreshed")
+
+    @router.post("/hub/progressive-book")
+    async def hub_progressive_book_create(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        topic = (fields.get("topic") or "").strip()
+        protagonist = (fields.get("protagonist") or "团团").strip() or "团团"
+        try:
+            page_count = int((fields.get("page_count") or "4").strip())
+        except ValueError:
+            page_count = 4
+        auto_push = fields.get("auto_push_board") == "1"
+        ps_svc = getattr(request.app.state, "progressive_studio", None)
+        if ps_svc is None or len(topic) < 2:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        try:
+            await run_in_threadpool(
+                ps_svc.start_book,
+                topic,
+                protagonist=protagonist,
+                page_count=page_count,
+                source_terminal=f"parent:{account}",
+                auto_push_board=auto_push,
+            )
+        except ValueError:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_pbook_started")
+
+    @router.post("/hub/progressive-book/{book_id}/delete")
+    async def hub_progressive_book_delete(book_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        ps_svc = getattr(request.app.state, "progressive_studio", None)
+        if ps_svc is None:
+            return error_page(503, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        ok = await run_in_threadpool(ps_svc.delete_book, book_id)
+        if not ok:
+            return error_page(404, "找不到这本 AI 有声绘本。", back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_pbook_deleted")
+
+    @router.post("/hub/gallery/{item_id}/to-book")
+    async def hub_gallery_to_book(item_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        hub = request.app.state.canonical_hub
+        ps_svc = getattr(request.app.state, "progressive_studio", None)
+        found = hub.get_gallery_file(item_id)
+        if ps_svc is None or found is None:
+            return error_page(404, "找不到这张作品。", back="/parent/hub")
+        title = (fields.get("title") or "团团的小发现").strip()[:40] or "团团的小发现"
+        try:
+            await run_in_threadpool(
+                ps_svc.start_book,
+                title,
+                protagonist="团团",
+                ref_image_bytes=found[0].read_bytes(),
+                ref_mime=found[1],
+                source_terminal=f"parent:{account}",
+                page_count=4,
+                auto_push_board=True,
+            )
+        except ValueError:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_pbook_started")
+
+    @router.post("/hub/nl")
+    async def hub_nl_apply(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        _, fields = got
+        inst = (fields.get("instruction") or "").strip()
+        if not inst:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        ag_svc = getattr(request.app.state, "agent_brain", None)
+        if ag_svc is None:
+            return error_page(503, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        await run_in_threadpool(ag_svc.apply_parent_nl, inst)
+        return redirect("/parent/hub", flash="hub_nl_applied")
+
+    @router.post("/hub/nl/{audit_id}/rollback")
+    async def hub_nl_rollback(audit_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        ag_svc = getattr(request.app.state, "agent_brain", None)
+        if ag_svc is None:
+            return error_page(503, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        res = await run_in_threadpool(ag_svc.rollback_parent_nl, audit_id)
+        if res is None:
+            return error_page(404, "找不到这条控场记录。", back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_nl_rolled_back")
+
+    @router.post("/hub/memory/add")
+    async def hub_memory_add(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        _, fields = got
+        content = (fields.get("content") or "").strip()
+        category = (fields.get("category") or "parent_note").strip()
+        pinned = fields.get("pinned") == "1"
+        mem_svc = getattr(request.app.state, "memory_store", None)
+        if mem_svc is None or not content:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        try:
+            await run_in_threadpool(mem_svc.add_card, category, content, pinned=pinned, source="parent")
+        except ValueError:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_mem_added")
+
+    @router.post("/hub/memory/{card_id}/pin")
+    async def hub_memory_pin(card_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        mem_svc = getattr(request.app.state, "memory_store", None)
+        if mem_svc is None or await run_in_threadpool(mem_svc.toggle_pin, card_id) is None:
+            return error_page(404, "找不到这条记忆。", back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_mem_updated")
+
+    @router.post("/hub/memory/{card_id}/delete")
+    async def hub_memory_delete(card_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        mem_svc = getattr(request.app.state, "memory_store", None)
+        if mem_svc is None:
+            return error_page(503, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        await run_in_threadpool(mem_svc.delete_card, card_id)
+        return redirect("/parent/hub", flash="hub_mem_deleted")
+
+    @router.post("/hub/memory/distill")
+    async def hub_memory_distill(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        mem_svc = getattr(request.app.state, "memory_store", None)
+        hub = request.app.state.canonical_hub
+        if mem_svc is not None:
+            await run_in_threadpool(mem_svc.distill_recent_memories, hub.get_state())
+        return redirect("/parent/hub", flash="hub_mem_distilled")
+
+    @router.post("/hub/books/{book_id}/push")
+    async def hub_book_push(book_id: str, request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        books_svc = getattr(request.app.state, "book_pipeline", None)
+        if books_svc is None or books_svc.get_kpb2_file(book_id) is None:
+            return error_page(404, "找不到这本共享绘本。", back="/parent/hub")
+        title = (fields.get("title") or book_id).strip()[:40] or book_id
+        hub = request.app.state.canonical_hub
+        await run_in_threadpool(
+            hub.dispatch_handoff,
+            f"parent:{account}",
+            "board_565",
+            "book",
+            {"book_id": book_id, "title": title, "page": 1},
+        )
+        return redirect("/parent/hub", flash="hub_book_pushed")
+
+    @router.get("/hub/gallery/{item_id}/image")
+    def hub_gallery_image(item_id: str, request: Request):
+        if (denied := get_page(request)) is not None:
+            return denied
+        hub = request.app.state.canonical_hub
+        found = hub.get_gallery_file(item_id)
+        if found is None:
+            return error_page(404, "找不到这张作品。", back="/parent/hub")
+        full, mime = found
+        return _headers(FileResponse(full, media_type=mime))
+
+    @router.post("/hub/launch")
+    async def hub_launch(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        action = (fields.get("action") or "").strip()
+        if action not in hub_launch_set:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        hub = request.app.state.canonical_hub
+        await run_in_threadpool(
+            hub.dispatch_handoff,
+            f"parent:{account}",
+            "tv-aris780d",
+            "tv_launch",
+            {"action": action},
+        )
+        return redirect("/parent/hub", flash="hub_launched")
+
+    @router.post("/hub/handoff")
+    async def hub_handoff(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        title = (fields.get("title") or "晚安故事时间").strip()[:40] or "晚安故事时间"
+        hub = request.app.state.canonical_hub
+        await run_in_threadpool(
+            hub.dispatch_handoff,
+            f"parent:{account}",
+            "board_565",
+            "bedtime",
+            {"title": title},
+        )
+        return redirect("/parent/hub", flash="hub_handoff_sent")
+
+    @router.post("/hub/remote")
+    async def hub_remote(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        key = (fields.get("key") or "").strip().upper()
+        hub = request.app.state.canonical_hub
+        try:
+            await run_in_threadpool(hub.dispatch_remote, f"parent:{account}", key, {})
+        except ValueError:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        return redirect("/parent/hub", flash="hub_remote_sent")
+
+    @router.post("/hub/board-treasure")
+    async def hub_board_treasure(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        account, fields = got
+        mode = (fields.get("mode") or "mixed").strip().lower()
+        if mode not in {"mixed", "color", "animal", "daily"}:
+            mode = "mixed"
+        hub = request.app.state.canonical_hub
+        await run_in_threadpool(
+            hub.dispatch_handoff,
+            f"parent:{account}",
+            "board_565",
+            "treasure_hunt",
+            {"mode": mode},
+        )
+        return redirect("/parent/hub", flash="hub_treasure_sent")
+
+    @router.get("/hub/live")
+    async def hub_live_sse(request: Request):
+        if (denied := get_page(request)) is not None:
+            return denied
+        hub = request.app.state.canonical_hub
+        queue, _ = hub.broker.subscribe(last_event_id=0)
+
+        def _snap_json() -> str:
+            st = hub.get_state()
+            pres = st.get("presence") or {}
+            return json.dumps(
+                {
+                    "revision": st.get("revision", 1),
+                    "total_stars": st.get("total_stars", 0),
+                    "books_finished": st.get("books_finished", 0),
+                    "games_completed": st.get("games_completed", 0),
+                    "eye_care_stars": st.get("eye_care_stars", 0),
+                    "tv_foreground": bool(pres.get("tv_foreground")),
+                    "wake_owner": pres.get("wake_owner", "board_565"),
+                    "terminals": pres.get("terminals") or {},
+                },
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+
+        async def _gen():
+            try:
+                yield f"event: snapshot\ndata: {_snap_json()}\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        _, etype, _ = await asyncio.wait_for(queue.get(), timeout=20.0)
+                        if etype in {"state.updated", "presence.update", "gallery.added", "policy.updated"}:
+                            yield f"event: snapshot\ndata: {_snap_json()}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+            finally:
+                hub.broker.unsubscribe(queue)
+
+        return _headers(StreamingResponse(
+            _gen(),
+            media_type="text/event-stream",
+            headers={"Connection": "keep-alive", "X-Accel-Buffering": "no"},
+        ))
+
+    @router.post("/hub/policy/extend")
+    async def hub_policy_extend(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        hub = request.app.state.canonical_hub
+        await run_in_threadpool(hub.update_tv_policy, {"add_extra_min": 10})
+        return redirect("/parent/hub", flash="hub_policy_extended")
+
+    @router.post("/hub/policy")
+    async def hub_policy_update(request: Request):
+        got = await write(request)
+        if isinstance(got, Response):
+            return got
+        _, fields = got
+        try:
+            limit_min = int((fields.get("session_limit_min") or "").strip())
+        except ValueError:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        if not (5 <= limit_min <= 120):
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        q_start = (fields.get("quiet_start") or "").strip()
+        q_end = (fields.get("quiet_end") or "").strip()
+        if not time_hhmm_re.fullmatch(q_start) or not time_hhmm_re.fullmatch(q_end):
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        focus = (fields.get("ai_focus_mode") or "balanced").strip()
+        pace = (fields.get("daily_plan_pace") or "standard").strip()
+        if focus not in {"balanced", "english", "sport", "habit", "math"}:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        if pace not in {"gentle", "standard", "challenge"}:
+            return error_page(422, ERRORS["HUB_FORM_INVALID"], back="/parent/hub")
+        hub = request.app.state.canonical_hub
+        patch = {
+            "session_limit_min": limit_min,
+            "quiet_start": q_start,
+            "quiet_end": q_end,
+            "eye_care_enabled": fields.get("eye_care_enabled") == "1",
+            "ai_focus_mode": focus,
+            "daily_plan_pace": pace,
+        }
+        await run_in_threadpool(hub.update_tv_policy, patch)
+        return redirect("/parent/hub", flash="hub_policy_saved")
 
     # -- audit -----------------------------------------------------------
 

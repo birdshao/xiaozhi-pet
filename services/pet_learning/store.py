@@ -7,7 +7,7 @@ No raw audio, ASR transcript or unreviewed AI reply is stored here.
 from __future__ import annotations
 
 from .db import migrate
-from .pairing import verify_token
+from .pairing import verify_any_active_token, verify_token
 
 from contextlib import contextmanager
 import hashlib
@@ -84,6 +84,9 @@ class PetStore:
     def authenticated(self, device_id: str, token: str) -> bool:
         # Status, rotation overlap and last-used records live in pairing.py (S1).
         return verify_token(self.path, device_id, token)
+
+    def authenticated_any(self, token: str) -> bool:
+        return verify_any_active_token(self.path, token)
 
     def add_approved_page(self, book_id: str, title: str, page: int,
                           text: str, *, approved: bool = False) -> None:

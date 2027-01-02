@@ -55,6 +55,44 @@ server {
         proxy_pass http://pet-learning:8765;
     }
 
+    location = /v1/vision/explain {
+        client_max_body_size 1m;
+        proxy_read_timeout 30s;
+        proxy_pass http://pet-learning:8765;
+    }
+
+    # V30.1 Unified Hub (LAN direct SSE + canonical state/brain/gallery/remote)
+    location = /v1/hub/stream {
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_pass http://pet-learning:8765;
+    }
+    location ^~ /v1/hub/ {
+        client_max_body_size 1m;
+        proxy_pass http://pet-learning:8765;
+    }
+    location ^~ /v1/pet/ { proxy_pass http://pet-learning:8765; }
+    location ^~ /v1/brain/ {
+        client_max_body_size 2m;
+        proxy_read_timeout 30s;
+        proxy_pass http://pet-learning:8765;
+    }
+    location = /v1/gallery {
+        client_max_body_size 2m;
+        proxy_pass http://pet-learning:8765;
+    }
+    location ^~ /v1/gallery/ {
+        client_max_body_size 2m;
+        proxy_pass http://pet-learning:8765;
+    }
+    location ^~ /v1/learning/ { proxy_pass http://pet-learning:8765; }
+    location ^~ /v1/books/ {
+        client_max_body_size 16m;
+        proxy_read_timeout 60s;
+        proxy_pass http://pet-learning:8765;
+    }
+
     # XiaoZhi server (own container, fixed address).
     location ^~ /xiaozhi/v1/ {
         proxy_set_header Upgrade $http_upgrade;

@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import threading
 from collections.abc import Iterator
-from time import monotonic
+from time import monotonic, time as _wall_time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -459,4 +460,487 @@ def _parse(data: dict[str, Any]) -> ChatReply:
 
 
 def from_settings(settings) -> ChatProvider:
-    return GlmProvider(settings)
+    glm = GlmProvider(settings)
+    if getattr(settings, "gemini_api_key", ""):
+        gemini = GeminiInteractionsProvider(settings)
+        return FallbackChatProvider(gemini, glm)
+    return glm
+
+
+# -- V26 Gemini Interactions API provider ------------------------------------
+
+GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com"
+GEMINI_DEFAULT_MODEL = "gemini-4-hydrogen"
+GEMINI_SESSION_TTL_S = 180.0
+GEMINI_SESSION_MAX_KEYS = 256
+GEMINI_VISION_TIMEOUT_S = 14.0
+GEMINI_BREAKER_THRESHOLD = 3
+GEMINI_BREAKER_COOLDOWN_S = 180.0
+_GEMINI_MARKUP_RE = re.compile(r"[*#`_~>]+")
+_GEMINI_JSON_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
+
+
+def resolve_gemini_interactions_url(base_url: str | None) -> str:
+    raw = (base_url or "").strip().rstrip("/")
+    if not raw:
+        return f"{GEMINI_DEFAULT_BASE_URL}/v1beta/interactions"
+    if raw.endswith("/v1beta/interactions") or raw.endswith("/interactions"):
+        return raw
+    if raw.endswith("/v1beta"):
+        return f"{raw}/interactions"
+    return f"{raw}/v1beta/interactions"
+
+
+def _strip_gemini_markup(raw: str) -> str:
+    text = re.sub(r"```[\s\S]*?```", " ", raw)
+    text = _GEMINI_MARKUP_RE.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _extract_gemini_text_and_tool(root: dict[str, Any]) -> tuple[str, str | None, str | None]:
+    """Return (text, tool_action, filtered_reason) from Interactions / generateContent JSON."""
+    if not isinstance(root, dict):
+        return "", None, None
+    if root.get("error") is not None:
+        raise ProviderError("http")
+
+    status = str(root.get("status") or "").lower()
+    if status in {"blocked", "safety", "content_filter"}:
+        return "", None, "output"
+
+    tool_action: str | None = None
+    parts: list[str] = []
+
+    def _visit(el: Any) -> None:
+        nonlocal tool_action
+        if not isinstance(el, dict):
+            return
+        et = str(el.get("type") or "")
+        if et == "thought":
+            return
+        if et in {"function_call", "tool_call"}:
+            name = el.get("name") or (el.get("function") or {}).get("name")
+            args = el.get("arguments") or el.get("args") or (el.get("function") or {}).get("arguments")
+            if name == TOOL_NAME:
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except ValueError:
+                        args = {}
+                if isinstance(args, dict) and isinstance(args.get("action"), str):
+                    tool_action = args["action"]
+            return
+        txt = el.get("text")
+        if isinstance(txt, str) and txt.strip() and et in {"", "text", "output_text", "model_output"}:
+            parts.append(txt.strip())
+            return
+        content = el.get("content")
+        if isinstance(content, list):
+            for child in content:
+                _visit(child)
+
+    steps = root.get("steps")
+    if isinstance(steps, list):
+        for step in steps:
+            if isinstance(step, dict) and step.get("type") != "thought":
+                _visit(step)
+
+    if not parts and tool_action is None:
+        outputs = root.get("outputs")
+        if isinstance(outputs, list):
+            for item in outputs:
+                _visit(item)
+
+    if not parts and tool_action is None and "output" in root:
+        out = root["output"]
+        if isinstance(out, str) and out.strip():
+            parts.append(out.strip())
+        elif isinstance(out, dict):
+            _visit(out)
+
+    if not parts and tool_action is None:
+        candidates = root.get("candidates")
+        if isinstance(candidates, list) and candidates:
+            c0 = candidates[0] if isinstance(candidates[0], dict) else {}
+            fr = str(c0.get("finishReason") or c0.get("finish_reason") or "").upper()
+            if fr in {"SAFETY", "PROHIBITED_CONTENT", "SPII", "BLOCKLIST"}:
+                return "", None, "output"
+            content_parts = (c0.get("content") or {}).get("parts") or []
+            for p in content_parts:
+                if isinstance(p, dict) and isinstance(p.get("text"), str) and p["text"].strip():
+                    parts.append(p["text"].strip())
+
+    return " ".join(parts).strip(), tool_action, None
+
+
+def parse_gemini_interaction(data: dict[str, Any], allowed_actions: set[str] | None = None) -> tuple[ChatReply, str]:
+    """Parse Gemini Interactions API JSON -> (ChatReply, interaction_id)."""
+    interaction_id = str(data.get("id") or "") if isinstance(data, dict) else ""
+    text, tool_action, filtered = _extract_gemini_text_and_tool(data)
+    if filtered:
+        return ChatReply(filtered=filtered), interaction_id
+    if tool_action is not None:
+        return ChatReply(tool_action=tool_action), interaction_id
+    if not text:
+        raise ProviderError("format")
+    # Support structured JSON tool request fallback when custom proxies don't emit native tool_call steps
+    if allowed_actions:
+        fenced = _GEMINI_JSON_FENCE_RE.match(text)
+        raw_json = fenced.group(1).strip() if fenced else text.strip()
+        if raw_json.startswith("{") and raw_json.endswith("}"):
+            try:
+                obj = json.loads(raw_json)
+                if isinstance(obj, dict) and obj.get("tool") == TOOL_NAME and isinstance(obj.get("action"), str):
+                    return ChatReply(tool_action=obj["action"]), interaction_id
+            except ValueError:
+                pass
+    return ChatReply(text=_strip_gemini_markup(text)), interaction_id
+
+
+def _allowed_actions_from_tools(tools: list[dict[str, Any]]) -> list[str]:
+    for tool in tools or []:
+        if not isinstance(tool, dict):
+            continue
+        fn = tool.get("function") or {}
+        if fn.get("name") == TOOL_NAME:
+            enum = ((fn.get("parameters") or {}).get("properties") or {}).get("action", {}).get("enum")
+            if isinstance(enum, list):
+                return [str(a) for a in enum if isinstance(a, str)]
+    return []
+
+
+class GeminiInteractionsProvider:
+    """Google Gemini Interactions API provider (POST /v1beta/interactions + x-goog-api-key)."""
+
+    def __init__(self, settings, *, transport: httpx.BaseTransport | None = None,
+                 clock=None) -> None:
+        self._key = getattr(settings, "gemini_api_key", "") or ""
+        self.base_url = getattr(settings, "gemini_base_url", "") or ""
+        self.model = getattr(settings, "gemini_model", "") or GEMINI_DEFAULT_MODEL
+        self.vision_enabled = bool(getattr(settings, "gemini_vision_enabled", True))
+        self._endpoint = resolve_gemini_interactions_url(self.base_url)
+        self._transport = transport
+        self._clock = clock or _wall_time
+        self._client_lock = threading.Lock()
+        self._client: httpx.Client | None = None
+        self._sessions_lock = threading.Lock()
+        self._sessions: dict[str, tuple[float, str]] = {}
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._key)
+
+    def __repr__(self) -> str:
+        return f"GeminiInteractionsProvider(model={self.model!r}, configured={self.configured})"
+
+    def _http_client(self) -> httpx.Client:
+        with self._client_lock:
+            if self._client is None or self._client.is_closed:
+                self._client = httpx.Client(
+                    follow_redirects=False,
+                    trust_env=False,
+                    transport=self._transport,
+                    limits=httpx.Limits(max_connections=8, max_keepalive_connections=4,
+                                        keepalive_expiry=60.0),
+                )
+            return self._client
+
+    def clear_session(self, session_key: str) -> None:
+        with self._sessions_lock:
+            self._sessions.pop(session_key, None)
+
+    def _get_session_id(self, session_key: str | None) -> str | None:
+        if not session_key:
+            return None
+        now = self._clock()
+        with self._sessions_lock:
+            entry = self._sessions.get(session_key)
+            if entry is None:
+                return None
+            if entry[0] <= now:
+                self._sessions.pop(session_key, None)
+                return None
+            return entry[1]
+
+    def _save_session_id(self, session_key: str | None, interaction_id: str) -> None:
+        if not session_key or not interaction_id:
+            return
+        now = self._clock()
+        with self._sessions_lock:
+            self._sessions = {k: v for k, v in self._sessions.items() if v[0] > now}
+            if len(self._sessions) >= GEMINI_SESSION_MAX_KEYS and session_key not in self._sessions:
+                oldest = min(self._sessions, key=lambda k: self._sessions[k][0])
+                self._sessions.pop(oldest, None)
+            self._sessions[session_key] = (now + GEMINI_SESSION_TTL_S, interaction_id)
+
+    def _build_payload(self, system: str, user: str, *, previous_id: str | None = None,
+                       tools: list[dict[str, Any]] | None = None,
+                       image_b64: str | None = None, mime_type: str = "image/jpeg") -> dict[str, Any]:
+        sys_text = system or ""
+        allowed = _allowed_actions_from_tools(tools or [])
+        if allowed and not previous_id:
+            sys_text = (
+                sys_text.rstrip()
+                + "\n如需请求设备执行动作（仅限: "
+                + ",".join(allowed[:30])
+                + ("等" if len(allowed) > 30 else "")
+                + '），请只返回 JSON：{"tool":"self_pet_request","action":"<动作名>"}，不要附带其他文字。'
+            )
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "generation_config": {"thinking_level": "low"},
+        }
+        if image_b64:
+            payload["input"] = [
+                {"type": "text", "text": user},
+                {"type": "image", "data": image_b64, "mime_type": mime_type},
+            ]
+        else:
+            payload["input"] = user
+        if sys_text.strip() and not previous_id:
+            payload["system_instruction"] = sys_text.strip()
+        if previous_id:
+            payload["previous_interaction_id"] = previous_id
+        return payload
+
+    def _post_with_deadline(self, payload: dict[str, Any], total_timeout: float) -> dict[str, Any]:
+        if not self._key:
+            raise ProviderError("http")
+        outcome: list[Any] = []
+        done = threading.Event()
+
+        def run() -> None:
+            try:
+                per_phase = max(1.0, min(TIMEOUT_S if total_timeout <= 8.0 else 10.0, total_timeout))
+                timeout = httpx.Timeout(per_phase, connect=min(4.0, per_phase), read=total_timeout)
+                resp = self._http_client().post(
+                    self._endpoint,
+                    headers={"x-goog-api-key": self._key, "Content-Type": "application/json"},
+                    json=payload,
+                    timeout=timeout,
+                )
+                if resp.status_code != 200:
+                    raise ProviderError("http")
+                if len(resp.content) > MAX_RESPONSE_BYTES:
+                    raise ProviderError("format")
+                data = resp.json()
+                if not isinstance(data, dict):
+                    raise ProviderError("format")
+                outcome.append(data)
+            except ProviderError as err:
+                outcome.append(err)
+            except httpx.TimeoutException:
+                outcome.append(ProviderError("timeout"))
+            except httpx.HTTPError:
+                outcome.append(ProviderError("http"))
+            except ValueError:
+                outcome.append(ProviderError("format"))
+            finally:
+                done.set()
+
+        threading.Thread(target=run, name="gemini-interactions", daemon=True).start()
+        if not done.wait(total_timeout):
+            raise ProviderError("timeout")
+        result = outcome[0]
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]],
+                 history: tuple[tuple[str, str], ...] = (),
+                 *, session_key: str | None = None) -> ChatReply:
+        if not self._key:
+            raise ProviderError("http")
+        allowed = set(_allowed_actions_from_tools(tools))
+        prev_id = self._get_session_id(session_key)
+        prompt = user
+        if not prev_id and history:
+            ctx = "\n".join(f"孩子：{u}\n团团：{a}" for u, a in history[-4:])
+            prompt = f"刚才对话：\n{ctx}\n孩子：{user}"
+        payload = self._build_payload(system, prompt, previous_id=prev_id, tools=tools)
+        try:
+            data = self._post_with_deadline(payload, TOTAL_TIMEOUT_S)
+        except ProviderError:
+            if not prev_id:
+                raise
+            # Stale previous_interaction_id: drop session and retry stateless once.
+            self.clear_session(session_key or "")
+            retry_payload = self._build_payload(system, prompt, previous_id=None, tools=tools)
+            data = self._post_with_deadline(retry_payload, TOTAL_TIMEOUT_S)
+        reply, interaction_id = parse_gemini_interaction(data, allowed_actions=allowed)
+        self._save_session_id(session_key, interaction_id)
+        return reply
+
+    def complete_stream(self, system: str, user: str, tools: list[dict[str, Any]],
+                        history: tuple[tuple[str, str], ...] = (),
+                        *, session_key: str | None = None) -> Iterator[ChatReply]:
+        reply = self.complete(system, user, tools, history=history, session_key=session_key)
+        if reply.tool_action is not None or reply.filtered is not None or reply.text is None:
+            yield reply
+            return
+        parts, tail = _pop_sentences(reply.text)
+        tail_clean = tail.strip()
+        if not parts and not tail_clean:
+            yield reply
+            return
+        for idx, part in enumerate(parts):
+            is_last = (idx == len(parts) - 1) and not tail_clean
+            yield ChatReply(text=part, truncated=reply.truncated if is_last else False)
+        if tail_clean:
+            yield ChatReply(text=tail_clean, truncated=reply.truncated)
+
+    def complete_vision(self, system: str, prompt: str, image_b64: str,
+                        mime_type: str = "image/jpeg") -> ChatReply:
+        if not self._key or not self.vision_enabled:
+            raise ProviderError("http")
+        payload = self._build_payload(system, prompt, image_b64=image_b64, mime_type=mime_type)
+        data = self._post_with_deadline(payload, GEMINI_VISION_TIMEOUT_S)
+        reply, _ = parse_gemini_interaction(data)
+        return reply
+
+    def test_connection(self) -> dict[str, Any]:
+        if not self._key:
+            return {"ok": False, "engine": "gemini", "model": self.model, "elapsed_ms": 0, "error": "missing_key"}
+        t0 = monotonic()
+        try:
+            payload = self._build_payload("你是可爱的小橘猫团团。", "用一句话（20字以内）打个招呼。")
+            data = self._post_with_deadline(payload, GEMINI_VISION_TIMEOUT_S)
+            reply, _ = parse_gemini_interaction(data)
+            elapsed_ms = int((monotonic() - t0) * 1000)
+            return {
+                "ok": bool(reply.text),
+                "engine": "gemini",
+                "model": self.model,
+                "elapsed_ms": elapsed_ms,
+                "reply": (reply.text or "")[:60],
+            }
+        except ProviderError as err:
+            return {
+                "ok": False,
+                "engine": "gemini",
+                "model": self.model,
+                "elapsed_ms": int((monotonic() - t0) * 1000),
+                "error": err.kind,
+            }
+
+
+class FallbackChatProvider:
+    """Gemini-first provider with 3-error circuit breaker and transparent GLM fallback."""
+
+    def __init__(self, primary: GeminiInteractionsProvider, fallback: GlmProvider,
+                 *, clock=None, cooldown_s: float = GEMINI_BREAKER_COOLDOWN_S,
+                 threshold: int = GEMINI_BREAKER_THRESHOLD) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self._clock = clock or _wall_time
+        self._cooldown_s = cooldown_s
+        self._threshold = threshold
+        self._lock = threading.Lock()
+        self._failures = 0
+        self._open_until = 0.0
+        self._last_error = ""
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.primary.configured or self.fallback.configured)
+
+    def _breaker_open(self) -> bool:
+        with self._lock:
+            return self._clock() < self._open_until
+
+    def _record_success(self) -> None:
+        with self._lock:
+            self._failures = 0
+            self._open_until = 0.0
+            self._last_error = ""
+
+    def _record_failure(self, kind: str) -> None:
+        with self._lock:
+            self._failures += 1
+            self._last_error = kind
+            if self._failures >= self._threshold:
+                self._open_until = self._clock() + self._cooldown_s
+
+    def reset_breaker(self) -> None:
+        with self._lock:
+            self._failures = 0
+            self._open_until = 0.0
+            self._last_error = ""
+
+    def clear_session(self, session_key: str) -> None:
+        if hasattr(self.primary, "clear_session"):
+            self.primary.clear_session(session_key)
+
+    def engine_status(self) -> dict[str, Any]:
+        with self._lock:
+            open_rem = max(0, int(self._open_until - self._clock()))
+            failures = self._failures
+            last_error = self._last_error
+        return {
+            "primary": "gemini" if self.primary.configured else "none",
+            "primary_model": self.primary.model if self.primary.configured else "",
+            "vision_enabled": bool(self.primary.configured and self.primary.vision_enabled),
+            "fallback": "glm" if self.fallback.configured else "none",
+            "fallback_model": self.fallback.model if self.fallback.configured else "",
+            "breaker_open": open_rem > 0,
+            "breaker_remaining_s": open_rem,
+            "consecutive_failures": failures,
+            "last_error": last_error,
+        }
+
+    def complete(self, system: str, user: str, tools: list[dict[str, Any]],
+                 history: tuple[tuple[str, str], ...] = (),
+                 *, session_key: str | None = None) -> ChatReply:
+        if self.primary.configured and not self._breaker_open():
+            try:
+                reply = self.primary.complete(system, user, tools, history=history, session_key=session_key)
+                self._record_success()
+                return reply
+            except ProviderError as err:
+                self._record_failure(err.kind)
+                if not self.fallback.configured:
+                    raise
+        if self.fallback.configured:
+            return self.fallback.complete(system, user, tools, history=history)
+        raise ProviderError("http")
+
+    def complete_stream(self, system: str, user: str, tools: list[dict[str, Any]],
+                        history: tuple[tuple[str, str], ...] = (),
+                        *, session_key: str | None = None) -> Iterator[ChatReply]:
+        if self.primary.configured and not self._breaker_open():
+            emitted = False
+            try:
+                for chunk in self.primary.complete_stream(system, user, tools, history=history,
+                                                          session_key=session_key):
+                    emitted = True
+                    yield chunk
+                self._record_success()
+                return
+            except ProviderError as err:
+                self._record_failure(err.kind)
+                if emitted or not self.fallback.configured:
+                    raise
+        if self.fallback.configured:
+            yield from self.fallback.complete_stream(system, user, tools, history=history)
+            return
+        raise ProviderError("http")
+
+    def complete_vision(self, system: str, prompt: str, image_b64: str,
+                        mime_type: str = "image/jpeg") -> ChatReply:
+        if not self.primary.configured or not self.primary.vision_enabled or self._breaker_open():
+            raise ProviderError("http")
+        try:
+            reply = self.primary.complete_vision(system, prompt, image_b64, mime_type=mime_type)
+            self._record_success()
+            return reply
+        except ProviderError as err:
+            self._record_failure(err.kind)
+            raise
+
+    def test_connection(self) -> dict[str, Any]:
+        if self.primary.configured:
+            res = self.primary.test_connection()
+            if res.get("ok"):
+                self._record_success()
+            return res
+        return {"ok": False, "engine": "none", "model": "", "elapsed_ms": 0, "error": "not_configured"}

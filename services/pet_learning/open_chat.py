@@ -152,6 +152,17 @@ class SessionHistory:
             self._items.pop(device_id, None)
 
 
+def _supports_explicit_kw(fn: Callable[..., Any], kw: str) -> bool:
+    try:
+        param = inspect.signature(fn).parameters.get(kw)
+    except (ValueError, TypeError):
+        return False
+    return param is not None and param.kind in (
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        inspect.Parameter.KEYWORD_ONLY,
+    )
+
+
 def _supports_history(complete_fn: Callable[..., Any]) -> bool:
     try:
         params = inspect.signature(complete_fn).parameters
@@ -168,15 +179,56 @@ class OpenChat:
     def __init__(self, filename, settings, provider: Callable[[], Any], *,
                  summary: Callable[[str], dict[str, Any]] | None = None,
                  weather_cached: Callable[[], str | None] | None = None,
+                 canonical_hub: Any = None,
+                 memory_store: Any = None,
                  clock: Callable[[], float] = time.time) -> None:
         self.filename, self.settings, self.clock = filename, settings, clock
         self._provider = provider
         self.summary = summary
         self.weather_cached = weather_cached
+        self.canonical_hub = canonical_hub
+        self.memory_store = memory_store
         self._history = SessionHistory(clock=lambda: self.clock())
 
     def clear_session(self, device_id: str) -> None:
         self._history.clear(device_id)
+        provider = self.provider
+        if provider is not None and callable(getattr(provider, "clear_session", None)):
+            provider.clear_session(self._session_key(device_id))
+
+    def _session_key(self, device_id: str) -> str:
+        return "tuantuan-main" if self.canonical_hub is not None else device_id
+
+    def _inject_episodes(self, system: str, query: str = "") -> str:
+        extras: list[str] = []
+        if self.memory_store is not None:
+            try:
+                mem_ctx = self.memory_store.format_prompt_context(query)
+                if mem_ctx:
+                    extras.append(mem_ctx)
+            except Exception:  # noqa: BLE001 - persona works without memory store
+                pass
+        if self.canonical_hub is not None:
+            try:
+                ep = self.canonical_hub.recent_episodes_prompt(limit=6)
+                if ep:
+                    extras.append(ep)
+            except Exception:  # noqa: BLE001 - persona works without episode context
+                pass
+        return (system + "\n" + "\n".join(extras)) if extras else system
+
+    def _record_episode(self, device_id: str, question: str, answer: str) -> None:
+        summary = f"问「{question[:24]}」→ 团团答「{answer[:36]}」"
+        if self.canonical_hub is not None:
+            try:
+                self.canonical_hub.record_episode("board", "chat", summary)
+            except Exception:  # noqa: BLE001 - never fail voice turn on episode write
+                pass
+        if self.memory_store is not None:
+            try:
+                self.memory_store.record_episode_async("board_565", "chat", summary)
+            except Exception:  # noqa: BLE001 - never fail voice turn on memory write
+                pass
 
     @property
     def provider(self):
@@ -213,17 +265,22 @@ class OpenChat:
         if blocked:
             return reply("fixed", PRIVATE_INPUT if blocked in ("phone", "address") else BLOCKED,
                          "open_chat_input_blocked")
-        system = persona.system_prompt(self._summary(device_id), self._page(page_text),
-                                       [LLM_ACTIONS[a] for a in actions],
-                                       now_line=self._now_line(),
-                                       weather_line=self._weather_line())
+        system = self._inject_episodes(
+            persona.system_prompt(self._summary(device_id), self._page(page_text),
+                                  [LLM_ACTIONS[a] for a in actions],
+                                  now_line=self._now_line(),
+                                  weather_line=self._weather_line()),
+            text,
+        )
         prior = self._history.get(device_id)
         try:
             tools = tool_schema(actions)
+            kwargs: dict[str, Any] = {}
             if prior and _supports_history(provider.complete):
-                result = provider.complete(system, text, tools, history=prior)
-            else:
-                result = provider.complete(system, text, tools)
+                kwargs["history"] = prior
+            if _supports_explicit_kw(provider.complete, "session_key"):
+                kwargs["session_key"] = self._session_key(device_id)
+            result = provider.complete(system, text, tools, **kwargs)
         except Exception as error:  # noqa: BLE001 - any provider failure counts towards the breaker
             log.warning("open_chat provider_error kind=%s",
                         error.kind if isinstance(error, ProviderError) else "unexpected")
@@ -263,6 +320,7 @@ class OpenChat:
             return reply("fallback", BLOCKED, "open_chat_output_blocked")
         self._note(device_id, "ok")
         self._history.append(device_id, text, spoken)
+        self._record_episode(device_id, text, spoken)
         return reply("open_chat", spoken, "open_chat")
 
     def answer_stream(self, device_id: str, text: str, page_text: Callable[[], str | None],
@@ -282,10 +340,13 @@ class OpenChat:
             yield reply("fixed", PRIVATE_INPUT if blocked in ("phone", "address") else BLOCKED,
                         "open_chat_input_blocked")
             return
-        system = persona.system_prompt(self._summary(device_id), self._page(page_text),
-                                       [LLM_ACTIONS[a] for a in actions],
-                                       now_line=self._now_line(),
-                                       weather_line=self._weather_line())
+        system = self._inject_episodes(
+            persona.system_prompt(self._summary(device_id), self._page(page_text),
+                                  [LLM_ACTIONS[a] for a in actions],
+                                  now_line=self._now_line(),
+                                  weather_line=self._weather_line()),
+            text,
+        )
         prior = self._history.get(device_id)
         tools = tool_schema(actions)
 
@@ -293,15 +354,19 @@ class OpenChat:
             raw_stream = getattr(provider, "complete_stream", None)
             if callable(raw_stream):
                 stream_fn = cast(Callable[..., Iterable[Any]], raw_stream)
+                kw: dict[str, Any] = {}
                 if prior and _supports_history(stream_fn):
-                    yield from stream_fn(system, text, tools, history=prior)
-                else:
-                    yield from stream_fn(system, text, tools)
+                    kw["history"] = prior
+                if _supports_explicit_kw(stream_fn, "session_key"):
+                    kw["session_key"] = self._session_key(device_id)
+                yield from stream_fn(system, text, tools, **kw)
                 return
+            kw = {}
             if prior and _supports_history(provider.complete):
-                yield provider.complete(system, text, tools, history=prior)
-            else:
-                yield provider.complete(system, text, tools)
+                kw["history"] = prior
+            if _supports_explicit_kw(provider.complete, "session_key"):
+                kw["session_key"] = self._session_key(device_id)
+            yield provider.complete(system, text, tools, **kw)
 
         spoken_parts: list[str] = []
         yielded_any = False
@@ -372,7 +437,9 @@ class OpenChat:
             return
         if spoken_parts:
             self._note(device_id, "ok")
-            self._history.append(device_id, text, "".join(spoken_parts))
+            joined = "".join(spoken_parts)
+            self._history.append(device_id, text, joined)
+            self._record_episode(device_id, text, joined)
         else:
             self._note(device_id, "error")
             yield reply("fallback", CHAT_ERROR, "open_chat_error")

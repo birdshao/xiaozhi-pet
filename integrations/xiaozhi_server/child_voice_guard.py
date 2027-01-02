@@ -31,6 +31,7 @@ OTA_HOT_PHRASES = frozenset({
     "空中升级", "检查更新", "检查固件更新", "开始升级",
 })
 OTA_BOARD_MODEL = "esp32-s3-epaper-3.97"
+OTA_BOARD_MODEL_AUDIO565 = "esp32-s3-audio-board"
 _OTA_TRIM_RE = re.compile(r"[\s，。！？、,.!?~～]+")
 # Ends a run of unclear turns: also tells the child how to get the pet back.
 UNCLEAR_GOODBYE = "想找我就再叫我一声哦，拜拜。"
@@ -194,6 +195,156 @@ def _verify_ndjson_line(line: str, token: str, turn_id: str) -> dict | None:
     return payload
 
 
+def _allowed_upstream_ids() -> frozenset[str]:
+    """Comma-separated MAC/device IDs sharing one business device profile."""
+    raw = os.getenv("KID_PET_UPSTREAM_DEVICE_ID", "")
+    return frozenset(part.strip().lower() for part in raw.split(",") if part.strip())
+
+
+def _is_bound_upstream_device(conn) -> bool:
+    allowed = _allowed_upstream_ids()
+    dev = getattr(conn, "device_id", None)
+    if not allowed or not isinstance(dev, str) or not dev.strip():
+        return False
+    return dev.strip().lower() in allowed
+
+
+_VISION_PHRASES = (
+    "看看这是什么", "帮我看看", "帮我看一下", "拍张照", "拍照识物",
+    "看这幅画", "看看我画的", "这是什么东西", "瞧瞧这是什么",
+)
+_VISION_TOOLS = ("self_camera_take_photo", "self.camera.take_photo")
+
+
+async def _try_handle_camera_explain(conn, text: str, turn: int) -> bool:
+    """When child asks to look at an object/drawing and the board exposes a camera tool, call it."""
+    if not isinstance(text, str):
+        return False
+    cleaned = _OTA_TRIM_RE.sub("", text.strip())
+    if not any(phrase in cleaned for phrase in _VISION_PHRASES):
+        return False
+    if not _is_bound_upstream_device(conn):
+        return False
+    client = getattr(conn, "mcp_client", None)
+    if client is None or not hasattr(client, "has_tool"):
+        return False
+    tool_name = next((name for name in _VISION_TOOLS if client.has_tool(name)), None)
+    if tool_name is None:
+        return False
+    from core.providers.tools.device_mcp import mcp_handler
+    try:
+        invoker = mcp_handler.call_mcp_tool
+        raw = await invoker(conn, client, tool_name, {"question": text.strip()[:80]}, timeout=18.0)
+        answer = json.loads(raw) if isinstance(raw, str) else raw
+        spoken = ""
+        if isinstance(answer, dict):
+            spoken = str(answer.get("text") or "").strip()
+        if not spoken:
+            spoken = "团团看到啦，真有意思！我们一起仔细看看它吧。"
+        await _speak(conn, spoken[:90], turn)
+        return True
+    except Exception:  # noqa: BLE001 - fall back to normal voice turn if camera fails
+        return False
+
+
+_TV_LAUNCH_RULES = (
+    (("去电视上画画", "大电视画画", "在电视上画画", "电视涂鸦"), "OpenMagicDraw", "好呀，团团已经帮你打开大电视画画啦！"),
+    (("去电视上跳体感", "去电视上玩游戏", "大电视运动", "电视跳体感", "大电视玩游戏"), "OpenSportHub", "太棒啦，大电视的体感运动已经打开啦！"),
+    (("去电视上看绘本", "大电视看绘本", "去电视上看书", "大电视看书"), "OpenBookShelf", "好呀，大电视绘本架已经为你打开啦！"),
+    (("去电视上敲鼓", "大电视敲鼓", "去电视上玩音乐", "大电视玩音乐"), "OpenRhythmBand", "咚咚咚，大电视节奏乐队准备好啦！"),
+    (("去电视上学数学", "大电视学数学", "电视思维课"), "OpenLogicMath", "好呀，大电视的数学小游戏打开啦！"),
+    (("去电视上看词卡", "大电视学英语", "电视双语闪卡"), "OpenFlashcards", "好呀，大电视双语词卡已经打开啦！"),
+    (("去电视上照顾团团", "大电视喂团团"), "OpenCare", "喵呜，我在大电视里等你来照顾我啦！"),
+    (("去电视上寻宝", "大电视寻宝", "电视找东西"), "OpenTreasureHunt", "太好玩啦，大电视的实物寻宝游戏开始咯！"),
+)
+
+_V32_AGENT_TRIGGERS = (
+    "投到电视", "投屏到电视", "放到电视上看", "投屏电视",
+    "帮我画一本", "画一本绘本", "编一本绘本", "创作绘本",
+    "随身寻宝", "小板子寻宝", "用板子寻宝",
+    "记住我喜欢", "记住我不喜欢", "记住今天", "帮我记住",
+    "电视黑屏听", "电视闭眼听", "电视先睡觉", "让电视睡觉",
+)
+
+
+async def _try_handle_v32_agent(conn, text: str, turn: int) -> bool:
+    """Route explicit cross-terminal / memory / AI-storybook requests from the 5.65" board into V31/V32 AgentBrain."""
+    if not isinstance(text, str):
+        return False
+    cleaned = _OTA_TRIM_RE.sub("", text.strip())
+    if not any(kw in cleaned for kw in _V32_AGENT_TRIGGERS):
+        return False
+    if not _is_bound_upstream_device(conn):
+        return False
+    base = _approved_local_url()
+    token = os.getenv("KID_PET_VOICE_TOKEN", "")
+    if not base or len(token) < 32:
+        return False
+    payload = {
+        "terminal_id": "board_565",
+        "question": text.strip()[:200],
+    }
+    headers = {"Authorization": f"Bearer {token}", "X-Pet-Device-Id": "board_565"}
+    try:
+        client = _shared_http_client()
+        if client is not None:
+            resp = await client.post(f"{base}/v1/brain/agent", json=payload, headers=headers, timeout=9.0)
+        else:
+            import httpx
+            async with httpx.AsyncClient(timeout=9.0) as tmp_client:
+                resp = await tmp_client.post(f"{base}/v1/brain/agent", json=payload, headers=headers)
+        if 200 <= resp.status_code < 300:
+            data = resp.json()
+            reply = str(data.get("reply") or "").strip()
+            if data.get("ok") and reply:
+                await _speak(conn, reply[:90], turn)
+                return True
+    except Exception:  # noqa: BLE001 - seamlessly fall back to standard voice turn
+        logging.getLogger(__name__).warning("v32 agent bridge failed", exc_info=True)
+    return False
+
+
+async def _try_handle_tv_cross_launch(conn, text: str, turn: int) -> bool:
+    """When child asks to open an activity on the living-room TV, dispatch handoff via PetLearning."""
+    if not isinstance(text, str):
+        return False
+    cleaned = _OTA_TRIM_RE.sub("", text.strip())
+    matched = next(
+        ((action, spoken) for phrases, action, spoken in _TV_LAUNCH_RULES if any(p in cleaned for p in phrases)),
+        None,
+    )
+    if matched is None:
+        return False
+    if not _is_bound_upstream_device(conn):
+        return False
+    base = _approved_local_url()
+    token = os.getenv("KID_PET_VOICE_TOKEN", "")
+    if not base or len(token) < 32:
+        return False
+    action, spoken = matched
+    payload = {
+        "from_terminal": "board_565",
+        "to_terminal": "tv-aris780d",
+        "kind": "tv_launch",
+        "payload": {"action": action},
+    }
+    headers = {"Authorization": f"Bearer {token}", "X-Pet-Device-Id": "board_565"}
+    try:
+        client = _shared_http_client()
+        if client is not None:
+            resp = await client.post(f"{base}/v1/hub/handoff", json=payload, headers=headers, timeout=4.0)
+        else:
+            import httpx
+            async with httpx.AsyncClient(timeout=4.0) as tmp_client:
+                resp = await tmp_client.post(f"{base}/v1/hub/handoff", json=payload, headers=headers)
+        if 200 <= resp.status_code < 300:
+            await _speak(conn, spoken, turn)
+            return True
+    except Exception:  # noqa: BLE001 - fall back to normal voice turn if handoff fails
+        logging.getLogger(__name__).warning("tv cross-launch handoff failed", exc_info=True)
+    return False
+
+
 async def _voice_reply(conn, text: str):
     """Forward the ASR text to PetLearning and return the sentence it chose.
 
@@ -201,13 +352,11 @@ async def _voice_reply(conn, text: str):
     this function holds no intent logic and never triggers a device action
     itself: a local_command comes back as a _Command for _carry_out().
     """
-    upstream_id = os.getenv("KID_PET_UPSTREAM_DEVICE_ID", "")
     business_id = os.getenv("KID_PET_BUSINESS_DEVICE_ID", "")
     token = os.getenv("KID_PET_VOICE_TOKEN", "")
     base = _approved_local_url()
-    if (not upstream_id or not business_id or len(token) < 32
-            or not base or not getattr(conn, "device_id", None)
-            or conn.device_id != upstream_id):
+    if (not business_id or len(token) < 32
+            or not base or not _is_bound_upstream_device(conn)):
         return _Unclear(NOT_BOUND)
     if not isinstance(text, str):
         return _Unclear(REVIEWED_FALLBACK)
@@ -445,13 +594,11 @@ async def _handle_stream_turn(conn, text: str, turn: int, client: httpx.AsyncCli
     tts_dto = _load_stream_tts(conn)
     if tts_dto is None:
         return False
-    upstream_id = os.getenv("KID_PET_UPSTREAM_DEVICE_ID", "")
     business_id = os.getenv("KID_PET_BUSINESS_DEVICE_ID", "")
     token = os.getenv("KID_PET_VOICE_TOKEN", "")
     base = _approved_local_url()
-    if (not upstream_id or not business_id or len(token) < 32
-            or not base or not getattr(conn, "device_id", None)
-            or conn.device_id != upstream_id):
+    if (not business_id or len(token) < 32
+            or not base or not _is_bound_upstream_device(conn)):
         await _dispatch_single_reply(conn, _Unclear(NOT_BOUND), turn)
         return True
     if not isinstance(text, str):
@@ -560,6 +707,34 @@ def _ota_download_base(conn) -> str | None:
     return None
 
 
+def _resolve_ota_board_model(conn) -> str:
+    """Resolve exact OTA board model per connected device to prevent cross-board flashing."""
+    for attr in ("board_type", "board_model"):
+        val = getattr(conn, attr, None)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    headers = getattr(conn, "headers", None)
+    if isinstance(headers, dict):
+        for hk in ("board-type", "Board-Type", "x-board-model", "X-Board-Model"):
+            hv = headers.get(hk)
+            if isinstance(hv, str) and hv.strip():
+                return hv.strip()
+    dev = str(getattr(conn, "device_id", "") or "").strip().lower()
+    raw_map = os.getenv("PET_OTA_BOARD_MAP", "").strip()
+    if dev and raw_map:
+        for entry in raw_map.split(","):
+            k, sep, v = entry.partition("=")
+            if sep and k.strip().lower() == dev and v.strip():
+                return v.strip()
+    # Hardware capability discriminator: the 5.65" audio board exposes OV2640 camera MCP tool;
+    # the 3.97" e-paper board has no camera.
+    client = getattr(conn, "mcp_client", None)
+    if client is not None and hasattr(client, "has_tool"):
+        if any(client.has_tool(name) for name in _VISION_TOOLS):
+            return OTA_BOARD_MODEL_AUDIO565
+    return OTA_BOARD_MODEL
+
+
 async def _try_handle_hot_ota(conn, text: str, turn: int) -> bool:
     """Trigger in-place Wi-Fi OTA via device MCP self.upgrade_firmware on explicit phrase."""
     if not isinstance(text, str):
@@ -567,11 +742,11 @@ async def _try_handle_hot_ota(conn, text: str, turn: int) -> bool:
     normalized = _OTA_TRIM_RE.sub("", text.strip())
     if normalized not in OTA_HOT_PHRASES:
         return False
-    upstream_id = os.getenv("KID_PET_UPSTREAM_DEVICE_ID", "")
-    if not upstream_id or getattr(conn, "device_id", None) != upstream_id:
+    if not _is_bound_upstream_device(conn):
         await _dispatch_single_reply(conn, _Unclear(NOT_BOUND), turn)
         return True
-    latest = _latest_ota_firmware()
+    board_model = _resolve_ota_board_model(conn)
+    latest = _latest_ota_firmware(board_model=board_model)
     base = _ota_download_base(conn)
     client = getattr(conn, "mcp_client", None)
     if latest is None or not base or client is None:
@@ -632,6 +807,12 @@ async def handle_child_guard(conn, text: str) -> bool:
         await _speak(conn, GOODBYE, turn)
         return True
     if await _try_handle_hot_ota(conn, text, turn):
+        return True
+    if await _try_handle_camera_explain(conn, text, turn):
+        return True
+    if await _try_handle_tv_cross_launch(conn, text, turn):
+        return True
+    if await _try_handle_v32_agent(conn, text, turn):
         return True
     shared = _shared_http_client()
     if shared is not None and await _handle_stream_turn(conn, text, turn, shared):

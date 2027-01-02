@@ -307,6 +307,8 @@ class StateSync:
         self.hooks: list[Callable[..., None]] = []
         # fn(db, device_id, changed_command_rows, now) after receipts are applied (S3 temperament).
         self.command_hooks: list[Callable[..., None]] = []
+        # V30.1: fn(db, device_id, memory, stickers, now) for legacy 3.97" HWM delta bridge.
+        self.project_hooks: list[Callable[..., None]] = []
         migrate(filename)
 
     # -- device ---------------------------------------------------------
@@ -486,6 +488,8 @@ class StateSync:
             hook(db, device_id, settings, snap.parent_settings_rev, now)
         if project and not tombstoned:
             self._project(db, device_id, snap.generation, memory, snap.stickers)
+            for hook in self.project_hooks:
+                hook(db, device_id, memory, snap.stickers, now)
         return [r.command_id for r in snap.applied_commands]
 
     def _tombstoned(self, db, device_id: str, generation: int | None = None) -> bool:

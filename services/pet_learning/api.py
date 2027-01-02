@@ -16,13 +16,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import chat_provider, commands, distribution
+from .adaptive_plan import AdaptiveDailyPlanner
+from .agent_brain import CrossTerminalAgent
+from .ai_insights import AiInsightsService
+from .book_pipeline import BookPipeline
+from .canonical import CanonicalPetHub
 from .db import connect
+from .gemini_router import GeminiModelRouter
 from .mailbox import MailboxStore
+from .memory_store import DualMemoryStore
+from .native_audio import NativeAudioPipeline
 from .open_chat import OpenChat
+from .progressive_studio import ProgressiveBookStudio
+from .treasure_hunt import TreasureHuntEngine
 from .config import Settings
 from .auth import ParentAuth
 from . import pairing
-from .routers import device, voice, parent
+from .routers import device, voice, parent, vision, hub
 from .quiz import QuizEngine
 from .story_reader import StoryReader
 from .story_studio import StoryStudio
@@ -68,6 +78,68 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
     app.state.voice_turns = VoiceTurns(store, database, settings, mailbox=app.state.mailbox)
     # S6: swappable provider (tests put a FakeChatProvider here); read on every turn.
     app.state.chat_provider = chat_provider.from_settings(settings)
+    app.state.ai_insights = AiInsightsService(lambda: app.state.chat_provider, timezone=settings.timezone)
+    app.state.canonical_hub = CanonicalPetHub(
+        database,
+        Path(database).resolve().parent / "gallery",
+        timezone=settings.timezone,
+    )
+    app.state.book_pipeline = BookPipeline(
+        database,
+        Path(database).resolve().parent / "books",
+        broker=app.state.canonical_hub.broker,
+    )
+    app.state.gemini_router = GeminiModelRouter(database, settings)
+    app.state.memory_store = DualMemoryStore(
+        database,
+        lambda: app.state.gemini_router,
+        timezone=settings.timezone,
+    )
+    app.state.agent_brain = CrossTerminalAgent(
+        database,
+        app.state.canonical_hub,
+        app.state.book_pipeline,
+        app.state.memory_store,
+        lambda: app.state.gemini_router,
+        progressive_studio_getter=lambda: getattr(app.state, "progressive_studio", None),
+        timezone=settings.timezone,
+    )
+    app.state.progressive_studio = ProgressiveBookStudio(
+        database,
+        Path(database).resolve().parent / "books",
+        app.state.book_pipeline,
+        app.state.canonical_hub,
+        app.state.memory_store,
+        lambda: app.state.gemini_router,
+        timezone=settings.timezone,
+    )
+    app.state.treasure_hunt = TreasureHuntEngine(
+        app.state.canonical_hub,
+        app.state.memory_store,
+        lambda: app.state.gemini_router,
+        lambda: app.state.chat_provider,
+    )
+    app.state.native_audio = NativeAudioPipeline(
+        Path(database).resolve().parent / "tts_cache",
+        app.state.canonical_hub,
+        app.state.memory_store,
+        lambda: app.state.gemini_router,
+        agent_getter=lambda: getattr(app.state, "agent_brain", None),
+    )
+    app.state.adaptive_planner = AdaptiveDailyPlanner(
+        Path(database).resolve().parent / "daily_plans",
+        app.state.canonical_hub,
+        app.state.book_pipeline,
+        app.state.memory_store,
+        lambda: app.state.gemini_router,
+        timezone=settings.timezone,
+    )
+    if (
+        str(database) != ":memory:"
+        and os.environ.get("KID_PET_DISABLE_GUARDIAN") != "1"
+        and "PYTEST_CURRENT_TEST" not in os.environ
+    ):
+        app.state.agent_brain.start_background_guardian(interval_s=60.0)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -112,9 +184,16 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
 
     app.include_router(device.create_router(store, quiz, reader))
     app.include_router(voice.create_router(store, quiz, reader))
+    app.include_router(vision.create_router(app))
+    app.include_router(hub.create_router(app))
     app.include_router(parent.router)
     pairing.mount(app, database)
     app.include_router(sync.create_router(app, store))
+    app.state.state_sync.project_hooks.append(
+        lambda db, dev_id, memory, stickers, now: app.state.canonical_hub.absorb_legacy_snapshot(
+            db, dev_id, memory, stickers, now
+        )
+    )
     app.include_router(distribution.create_router(app, database))
 
     def _enqueue_content_sync(device_id: str) -> None:
@@ -157,6 +236,8 @@ def create_app(filename: str | Path | None = None, *, settings: Settings | None 
         database, settings, lambda: app.state.chat_provider,
         summary=open_chat_summary,
         weather_cached=open_chat_weather,
+        canonical_hub=app.state.canonical_hub,
+        memory_store=app.state.memory_store,
     )
 
     return app

@@ -1,0 +1,4 @@
+-keep class com.google.mediapipe.** { *; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class com.family.tuantuantv.core.** { *; }
+-keep class com.family.tuantuantv.library.** { *; }

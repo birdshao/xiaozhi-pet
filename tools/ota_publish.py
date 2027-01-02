@@ -27,7 +27,11 @@ import urllib.request
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BIN = Path.home() / "esp" / "xiaozhi-pet-build-cache" / "release" / "xiaozhi-pet-esp32s3-app.bin"
+DEFAULT_BIN_AUDIO565 = (
+    Path.home() / "esp" / "xiaozhi-pet-build-cache" / "xiaozhi-esp32" / "build_audio_ed057" / "xiaozhi.bin"
+)
 DEFAULT_BOARD_MODEL = "esp32-s3-epaper-3.97"
+AUDIO565_BOARD_MODEL = "esp32-s3-audio-board"
 DEFAULT_SSH_HOST = "pve"
 DEFAULT_CTID = "108"
 DEFAULT_CONTAINER = "pet-server-xiaozhi-server-1"
@@ -216,9 +220,10 @@ def clear_hosted(ssh_host: str, ctid: str, container: str, board_model: str) -> 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bin", type=Path, default=DEFAULT_BIN, help="App-only .bin path")
+    parser.add_argument("--bin", type=Path, default=None, help="App-only .bin path")
     parser.add_argument("--board-model", default=DEFAULT_BOARD_MODEL)
-    parser.add_argument("--build", action="store_true", help="Build firmware (--epd-window) before publishing")
+    parser.add_argument("--audio565", action="store_true", help="Shortcut for 5.65-inch esp32-s3-audio-board OTA")
+    parser.add_argument("--build", action="store_true", help="Build firmware before publishing")
     parser.add_argument("--version", default=None, help="Version override when used with --build")
     parser.add_argument("--ssh-host", default=DEFAULT_SSH_HOST)
     parser.add_argument("--ctid", default=DEFAULT_CTID)
@@ -230,6 +235,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-verify", action="store_true", help="Skip live HTTP download verification")
     args = parser.parse_args(argv)
 
+    if args.audio565:
+        args.board_model = AUDIO565_BOARD_MODEL
+
     if args.status:
         print(json.dumps({"hosted": list_hosted(args.ssh_host, args.ctid, args.container)}, indent=2))
         return 0
@@ -239,12 +247,18 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"cleared": removed}, indent=2))
         return 0
 
-    bin_path = args.bin
+    bin_path = args.bin or (
+        DEFAULT_BIN_AUDIO565 if args.board_model == AUDIO565_BOARD_MODEL else DEFAULT_BIN
+    )
     if args.build:
-        build_cmd = [sys.executable, "-m", "tools.local_idf_build", "--epd-window"]
-        if args.version:
-            build_cmd += ["--version", args.version]
-        subprocess.run(build_cmd, cwd=REPO_ROOT, check=True)
+        if args.board_model == AUDIO565_BOARD_MODEL:
+            ninja_dir = DEFAULT_BIN_AUDIO565.parent
+            subprocess.run(["ninja", "-C", str(ninja_dir), "app"], check=True)
+        else:
+            build_cmd = [sys.executable, "-m", "tools.local_idf_build", "--epd-window"]
+            if args.version:
+                build_cmd += ["--version", args.version]
+            subprocess.run(build_cmd, cwd=REPO_ROOT, check=True)
 
     meta = inspect_firmware_binary(bin_path)
     upload_res = upload_to_ct(

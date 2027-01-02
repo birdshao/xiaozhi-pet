@@ -106,8 +106,34 @@ def status_badge(status: str) -> Safe:
 
 
 NAV = (("devices", "/parent/devices", "设备"),
+       ("hub", "/parent/hub", "一体两端"),
        ("pairing", "/parent/pairing", "添加设备"),
        ("audit", "/parent/audit", "审计日志"))
+
+HUB_LAUNCH_ACTIONS = (
+    ("OpenMagicDraw", "魔法画板"),
+    ("OpenSportHub", "体感运动"),
+    ("OpenBookShelf", "绘本馆"),
+    ("OpenRhythmBand", "音乐节拍"),
+    ("OpenLogicMath", "逻辑数感"),
+    ("OpenFlashcards", "双语闪卡"),
+    ("OpenTreasureHunt", "实物寻宝"),
+    ("OpenCare", "照护小屋"),
+)
+
+HUB_FOCUS_OPTIONS = (
+    ("balanced", "均衡成长"),
+    ("english", "双语启蒙"),
+    ("sport", "活力运动"),
+    ("habit", "生活习惯"),
+    ("math", "逻辑数感"),
+)
+
+HUB_PACE_OPTIONS = (
+    ("gentle", "轻松陪伴"),
+    ("standard", "日常标准"),
+    ("challenge", "进阶挑战"),
+)
 
 
 def layout(title: str, body: Safe, *, active: str = "", csrf: str | None = None,
@@ -124,13 +150,19 @@ def layout(title: str, body: Safe, *, active: str = "", csrf: str | None = None,
         flash = f'<div class="flash {e(notice[1])}" role="status">{e(notice[0])}</div>'
     return Safe(f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e07a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="robots" content="noindex,nofollow">
-<title>{e(title)} · 宠物家长面板</title>
+<title>{e(title)} - 团团家长控制台</title>
+<link rel="manifest" href="/parent/static/manifest.webmanifest">
+<link rel="icon" href="/parent/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/parent/static/icon.svg">
 <link rel="stylesheet" href="/parent/static/panel.css">
 <script src="/parent/static/panel.js" defer></script></head>
 <body><div class="shell">
-<aside class="side"><div class="brand">小宠家长面板</div><nav>{nav}</nav>{logout}</aside>
+<aside class="side"><div class="brand">团团家长台</div><nav>{nav}</nav>{logout}</aside>
 <main class="main"><h1>{e(title)}</h1>{flash}{body}</main></div></body></html>""")
 
 
@@ -522,11 +554,21 @@ def voice_duplex_card() -> Safe:
     )
 
 
-def weekly_growth_digest_card(days: list[dict] | None, state: dict | None) -> Safe:
-    """V24: Parent-friendly 7-day growth summary card (CSP-safe)."""
+def weekly_growth_digest_card(days: list[dict] | None, state: dict | None, *,
+                              ai_insight: dict | None = None,
+                              bedtime_diary: dict | None = None) -> Safe:
+    """V24/V26: Parent-friendly 7-day growth summary card with daily-cached Gemini insight & diary."""
     from ..growth_plan import build_weekly_growth_digest
     st = state if isinstance(state, dict) else {}
     digest = build_weekly_growth_digest(days=days, thinking=st.get("thinking"), english=st.get("english"))
+    insight_html = ""
+    if isinstance(ai_insight, dict) and ai_insight.get("text"):
+        tag = badge("Gemini 点评", "ok") if ai_insight.get("source") == "gemini" else badge("本地建议", "muted")
+        insight_html = f'<dt>AI 陪读顾问 {tag}</dt><dd>{e(ai_insight["text"])}</dd>'
+    diary_html = ""
+    if isinstance(bedtime_diary, dict) and bedtime_diary.get("text"):
+        dtag = badge("Gemini 日记", "ok") if bedtime_diary.get("source") == "gemini" else badge("团团日记", "muted")
+        diary_html = f'<dt>今晚晚安日记 {dtag}</dt><dd>{e(bedtime_diary["text"])}</dd>'
     return Safe(
         '<div class="card"><h2>本周成长小结</h2>'
         f'<p><strong>{e(digest["headline"])}</strong></p>'
@@ -534,13 +576,16 @@ def weekly_growth_digest_card(days: list[dict] | None, state: dict | None) -> Sa
         f'<dt>近 7 天活跃</dt><dd>{e(digest["active_days"])} 天（共读 {e(digest["total_books"])} 本 / 游戏 {e(digest["total_games"])} 次 / 互动照顾 {e(digest["total_cares"])} 次）</dd>'
         f'<dt>累计闯关与词卡</dt><dd>思维课通关 {e(digest["levels_cleared"])} 关（{e(digest["thinking_stars"])} 颗星）/ 英语已学 {e(digest["eng_learned"])} 词（掌握 {e(digest["eng_mastered"])} 词）</dd>'
         f'<dt>亲子陪伴建议</dt><dd>{e(digest["parent_tip"])}</dd>'
+        f'{insight_html}{diary_html}'
         '</dl></div>'
     )
 
 
 def device_overview(d: dict, now: int, tz: str, csrf: str, *,
                     unread_mail: int = 0, prefs: dict | None = None,
-                    latest_ota: dict | None = None) -> Safe:
+                    latest_ota: dict | None = None,
+                    ai_insight: dict | None = None,
+                    bedtime_diary: dict | None = None) -> Safe:
     device, state = d["device"], d["state"]
     online = is_online(device, now)
     revoke = ""
@@ -555,7 +600,7 @@ def device_overview(d: dict, now: int, tz: str, csrf: str, *,
         pet = pet_summary(state)
     return Safe(f"""{device_tabs(device['device_id'], 'overview', unread_mail=unread_mail)}
 {growth_dashboard_card(device['device_id'], d, unread_mail=unread_mail, prefs=prefs)}
-{weekly_growth_digest_card(d.get('days'), state)}
+{weekly_growth_digest_card(d.get('days'), state, ai_insight=ai_insight, bedtime_diary=bedtime_diary)}
 {growth_trend_card(d.get('days'))}
 <div class="card"><h2>状态</h2><dl>
 <dt>设备 ID</dt><dd>{e(device['device_id'])}</dd>
@@ -803,10 +848,10 @@ def mailbox_page(device: dict, messages: list[dict], tz: str, csrf: str, senders
 CHAT_REASONS = {"parent": "家长关闭", "model_errors": "大模型 10 分钟内连续出错 3 次，已自动关闭",
                 "output_blocked": "今天大模型的回答被本地规则拦下 5 次，已自动关闭"}
 CHAT_UNAVAILABLE = {
-    "provider_missing": "服务器上还没有配置智谱 GLM 密钥（providers.env 里的 KID_PET_GLM_API_KEY），开关不可用。",
+    "provider_missing": "服务器上还没有配置大模型密钥（providers.env 里的 KID_PET_GEMINI_API_KEY 或 KID_PET_GLM_API_KEY），开关不可用。",
     "tts_audit": "小智服务端的播报出口审计还没完成，开放问答在代码里被禁用。",
 }
-CHAT_RISK = ("打开后，团团听不懂固定说法时，会把孩子的这句话发到智谱 GLM（云端大模型）生成回答，孩子的话会离开家里的服务器。"
+CHAT_RISK = ("打开后，团团听不懂固定说法时，会把孩子的这句话发到已配置的大模型（Gemini 优先，失败自动回落智谱 GLM）生成回答。"
              "按家长的决定，这里不接内容审核服务，也不让第二个模型复查；只在本机检查长度、电话、地址、链接和敏感词，"
              "不通过就换成固定的话。模型仍可能答错、说出不合适的话。"
              "大模型可以请求板子做下面勾选的动作，板子照样按安静时段、低电量、睡觉和家长菜单的规则决定做不做；"
@@ -814,8 +859,42 @@ CHAT_RISK = ("打开后，团团听不懂固定说法时，会把孩子的这句
              "大模型连续出错或一天被拦 5 次会自动关闭，需要您在这里重新打开。建议先在大人陪同下试用。")
 
 
+def _engine_status_card(device_id: str, engine: dict | None, csrf: str, writable: bool) -> Safe:
+    if not isinstance(engine, dict):
+        return Safe("")
+    prim = engine.get("primary") or "none"
+    fb = engine.get("fallback") or "none"
+    prim_label = f"Gemini ({engine.get('primary_model') or 'gemini-4-hydrogen'})" if prim == "gemini" else "未配置"
+    fb_label = f"GLM ({engine.get('fallback_model') or 'glm-4.7-flash'})" if fb == "glm" else "未配置"
+    vis_badge = badge("识物已启用", "ok") if engine.get("vision_enabled") else badge("未启用", "muted")
+    if engine.get("breaker_open"):
+        brk = badge(f"熔断冷却中 ({engine.get('breaker_remaining_s', 0)}s)", "bad")
+    else:
+        brk = badge("正常", "ok")
+    controls = ""
+    if writable:
+        action = f"/parent/devices/{e(device_id)}/chat"
+        controls = (
+            f'<div class="row">'
+            f'<form method="post" action="{action}/test">{hidden(csrf)}'
+            f'<button type="submit">一键测试连通性</button></form>'
+            f'<form method="post" action="{action}/reset-breaker">{hidden(csrf)}'
+            f'<button type="submit">清除熔断计数</button></form>'
+            f'</div>'
+        )
+    return Safe(
+        '<div class="card"><h2>AI 大脑引擎状态</h2><dl>'
+        f'<dt>主引擎</dt><dd>{e(prim_label)}</dd>'
+        f'<dt>多模态识物</dt><dd>{vis_badge}</dd>'
+        f'<dt>自动回落备用</dt><dd>{e(fb_label)}</dd>'
+        f'<dt>熔断器</dt><dd>{brk}</dd>'
+        f'<dt>连续错误数</dt><dd>{e(engine.get("consecutive_failures", 0))}</dd>'
+        f'</dl>{controls}</div>'
+    )
+
+
 def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: str, *,
-              unread_mail: int = 0) -> Safe:
+              unread_mail: int = 0, engine: dict | None = None) -> Safe:
     device_id = device["device_id"]
     writable = device["status"] == "active"
     on = view["open_chat"]
@@ -859,6 +938,7 @@ def chat_page(device: dict, view: dict, labels: dict[str, str], tz: str, csrf: s
                f'{boxes}'
                + (step_up + '<button type="submit">保存动作</button>' if writable else "") + '</form>')
     return Safe(f"""{device_tabs(device_id, 'chat', unread_mail=unread_mail)}
+{_engine_status_card(device_id, engine, csrf, writable)}
 <div class="card"><h2>开放问答</h2><dl><dt>状态</dt><dd>{state}</dd>{reason}</dl>
 <div class="flash warn">{e(CHAT_RISK)}</div>{switch}</div>
 <div class="card"><h2>允许大模型执行的动作</h2>
@@ -976,3 +1056,490 @@ def audit_page(rows: list[dict], tz: str, page: int, more: bool) -> Safe:
     return Safe('<div class="card"><p class="hint">只读。仅记录操作类型，不含密码、令牌或备注内容。</p><div class="scroll"><table>'
                 '<thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>对象</th><th>结果</th><th>IP</th></tr></thead>'
                 f'<tbody>{body}</tbody></table></div><p class="pager">{" · ".join(pager)}</p></div>')
+
+
+# -- unified hub (one pet, two screens) --------------------------------------
+
+def hub_page(
+    state: dict,
+    policy: dict,
+    gallery: list[dict],
+    tz: str,
+    csrf: str,
+    *,
+    books: list[dict] | None = None,
+    mastery: list[dict] | None = None,
+    engine: dict | None = None,
+    memory_cards: list[dict] | None = None,
+    quota_rows: list[dict] | None = None,
+    nl_audits: list[dict] | None = None,
+    progressive_books: list[dict] | None = None,
+    daily_plan: dict | None = None,
+) -> Safe:
+    presence = state.get("presence") or {}
+    terminals = presence.get("terminals") or {}
+    tv_fg = bool(presence.get("tv_foreground"))
+    wake_badge = badge("电视优先", "wait") if tv_fg else badge("墨水屏优先", "ok")
+
+    kpis = "".join(
+        f'<div class="kpi"><span class="kpi-val" data-live-kpi="{e(kkey)}">{e(val)}</span><span class="kpi-label">{e(lbl)}</span></div>'
+        for kkey, lbl, val in (
+            ("total_stars", "累计星星", state.get("total_stars", 0)),
+            ("books_finished", "读完绘本", state.get("books_finished", 0)),
+            ("games_completed", "完成游戏", state.get("games_completed", 0)),
+            ("eye_care_stars", "护眼星星", state.get("eye_care_stars", 0)),
+        )
+    )
+
+    if terminals:
+        term_rows = "".join(
+            "<tr>"
+            f"<td>{e(tid)}</td>"
+            f"<td>{e(info.get('scene', 'Home'))}</td>"
+            f"<td>{badge('前台', 'ok') if info.get('foreground') else badge('后台', 'muted')}</td>"
+            f"<td>{badge('说话中', 'wait') if info.get('speaking') else badge('安静', 'muted')}</td>"
+            f"<td>{e(info.get('page', 0))}</td>"
+            "</tr>"
+            for tid, info in sorted(terminals.items())
+        )
+        term_table = (
+            '<div class="scroll"><table><thead><tr>'
+            "<th>终端</th><th>当前场景</th><th>前后台</th><th>语音</th><th>页码</th>"
+            f"</tr></thead><tbody>{term_rows}</tbody></table></div>"
+        )
+    else:
+        term_table = '<p class="muted">暂无在线终端心跳（15 秒内上报的心跳会实时显示在这里）。</p>'
+
+    launch_btns = "".join(
+        f'<form method="post" action="/parent/hub/launch" class="inline-form">'
+        f"{hidden(csrf, action=act)}"
+        f'<button type="submit" class="btn-sm">{e(lbl)}</button></form>'
+        for act, lbl in HUB_LAUNCH_ACTIONS
+    )
+
+    focus_cur = policy.get("ai_focus_mode", "balanced")
+    focus_opts = "".join(
+        f'<option value="{e(k)}"{" selected" if focus_cur == k else ""}>{e(lbl)}</option>'
+        for k, lbl in HUB_FOCUS_OPTIONS
+    )
+    pace_cur = policy.get("daily_plan_pace", "standard")
+    pace_opts = "".join(
+        f'<option value="{e(k)}"{" selected" if pace_cur == k else ""}>{e(lbl)}</option>'
+        for k, lbl in HUB_PACE_OPTIONS
+    )
+    eye_checked = " checked" if policy.get("eye_care_enabled", True) else ""
+    limit_min = int(policy.get("session_limit_min", 20))
+    used_min = int(policy.get("today_used_min", 0))
+    extra_min = int(policy.get("extra_granted_min", 0))
+
+    if gallery:
+        cards = []
+        for item in gallery:
+            iid = str(item.get("item_id") or "")
+            src = str(item.get("source_terminal") or "")
+            if src == "board_inkpad":
+                src_badge = badge("5.65寸涂鸦", "ok")
+            elif src == "board_treasure":
+                src_badge = badge("寻宝战利品", "warn")
+            elif "draw" in src or "tv" in src:
+                src_badge = badge("电视涂鸦", "wait")
+            else:
+                src_badge = badge("随身拍", "ok")
+            title = str(item.get("title") or "团团的小发现")
+            comment = str(item.get("ai_comment") or "")
+            when = clock(item.get("created_at"), tz)
+            comment_html = f'<p class="muted">{e(comment)}</p>' if comment else ""
+            cards.append(
+                f'<div class="gallery-card">'
+                f'<img src="/parent/hub/gallery/{e(iid)}/image" alt="{e(title)}" loading="lazy">'
+                f'<div class="gallery-meta"><div class="row">{src_badge}'
+                f'<span class="hint">{e(when)}</span></div>'
+                f'<div class="gallery-title">{e(title)}</div>{comment_html}'
+                f'<form method="post" action="/parent/hub/gallery/{e(iid)}/to-book" class="inline-form">'
+                f"{hidden(csrf, title=title)}"
+                '<button type="submit" class="btn-sm">变成绘本</button></form></div></div>'
+            )
+        gallery_html = f'<div class="gallery-grid">{"".join(cards)}</div>'
+    else:
+        gallery_html = '<p class="muted">还没有作品，在电视魔法画板保存画作或用墨水屏随身拍后会自动汇总到这里。</p>'
+
+    eng = engine or {}
+    eng_model = str(eng.get("model") or eng.get("active") or "未配置")
+    eng_ok = bool(eng.get("configured", False))
+    eng_tripped = bool(eng.get("breaker_open", False))
+    eng_badge = badge("运行正常", "ok") if (eng_ok and not eng_tripped) else (badge("熔断降级中", "warn") if eng_tripped else badge("离线兜底", "muted"))
+    eng_card = (
+        '<div class="card">'
+        f'<div class="row"><h2>AI 统一大脑状态</h2><div>{eng_badge}</div></div>'
+        f'<p>当前主引擎: <strong>{e(eng_model)}</strong> | 电视与墨水屏共用 CT 108 单一记忆会话（tuantuan-main）。</p>'
+        "</div>"
+    )
+
+    book_list = books or []
+    if book_list:
+        book_rows = "".join(
+            "<tr>"
+            f"<td>{e(b.get('title') or b.get('book_id'))}</td>"
+            f"<td>{e(b.get('page_count', 0))} 页</td>"
+            f"<td>{badge('已就绪', 'ok') if b.get('kpb2_status') == 'ready' else badge(str(b.get('kpb2_status') or '待编译'), 'muted')}</td>"
+            "<td>"
+            + (
+                f'<form method="post" action="/parent/hub/books/{e(b.get("book_id"))}/push" class="inline-form">'
+                f"{hidden(csrf, title=str(b.get('title') or b.get('book_id')))}"
+                '<button type="submit" class="btn-sm">推到墨水屏</button></form>'
+                if b.get("kpb2_status") == "ready" else ""
+            )
+            + "</td></tr>"
+            for b in book_list
+        )
+        books_html = (
+            '<div class="scroll"><table><thead><tr>'
+            "<th>绘本标题</th><th>页数</th><th>KPB2 状态</th><th>操作</th>"
+            f"</tr></thead><tbody>{book_rows}</tbody></table></div>"
+        )
+    else:
+        books_html = '<p class="muted">暂无共享绘本。在电视端翻开 PDF/图集绘本后会自动编译入库并出现在这里。</p>'
+
+    mastery_list = mastery or []
+    today_ymd = clock(state.get("updated_at") or 0, tz)[:10] if state.get("updated_at") else ""
+    m_total = len(mastery_list)
+    m_mastered = sum(1 for m in mastery_list if int(m.get("mastery_score") or 0) >= 75)
+    m_due = sum(
+        1 for m in mastery_list
+        if int(m.get("mastery_score") or 0) < 75 and (not m.get("next_review_date") or (today_ymd and m.get("next_review_date") <= today_ymd))
+    )
+    weak_words = [m for m in sorted(mastery_list, key=lambda x: int(x.get("mastery_score") or 0)) if int(m.get("mastery_score") or 0) < 75][:8]
+    weak_html = (
+        "<p>" + " ".join(badge(f"{m.get('card_id')} ({int(m.get('mastery_score') or 0)}%)", "warn") for m in weak_words) + "</p>"
+        if weak_words else '<p class="muted">暂无薄弱词卡，继续在电视闪卡里练习吧。</p>'
+    )
+    mastery_kpis = "".join(
+        f'<div class="kpi"><span class="kpi-val">{e(val)}</span><span class="kpi-label">{e(lbl)}</span></div>'
+        for lbl, val in (
+            ("追踪词卡", m_total),
+            ("已熟练", m_mastered),
+            ("待复习", m_due),
+            ("共享绘本", len(book_list)),
+        )
+    )
+
+    mem_list = memory_cards or []
+    if mem_list:
+        mem_rows = "".join(
+            "<tr>"
+            f"<td>{badge(str(c.get('category_label') or c.get('category') or '备忘'), 'wait' if c.get('pinned') else 'muted')}</td>"
+            f"<td>{e(c.get('content'))}</td>"
+            f"<td>{e(c.get('source'))}</td>"
+            "<td>"
+            f'<form method="post" action="/parent/hub/memory/{e(c.get("id"))}/pin" class="inline-form">'
+            f"{hidden(csrf)}"
+            f'<button type="submit" class="btn-sm">{"取消置顶" if c.get("pinned") else "置顶"}</button></form> '
+            f'<form method="post" action="/parent/hub/memory/{e(c.get("id"))}/delete" class="inline-form">'
+            f"{hidden(csrf)}"
+            '<button type="submit" class="btn-sm">删除</button></form>'
+            "</td></tr>"
+            for c in mem_list
+        )
+        mem_html = (
+            '<div class="scroll"><table><thead><tr>'
+            "<th>分类</th><th>记忆内容</th><th>来源</th><th>操作</th>"
+            f"</tr></thead><tbody>{mem_rows}</tbody></table></div>"
+        )
+    else:
+        mem_html = '<p class="muted">还没有沉淀长期记忆卡片，可手动新增或点击下方提炼近期互动。</p>'
+
+    nl_list = nl_audits or []
+    if nl_list:
+        nl_rows = "".join(
+            "<tr>"
+            f"<td>{e(a.get('instruction'))}</td>"
+            f"<td>{e(a.get('summary'))}</td>"
+            f"<td>{badge('已撤销', 'muted') if a.get('rolled_back') else badge('已生效', 'ok')}</td>"
+            "<td>"
+            + (
+                ""
+                if a.get("rolled_back")
+                else f'<form method="post" action="/parent/hub/nl/{e(a.get("id"))}/rollback" class="inline-form">'
+                     f"{hidden(csrf)}<button type=\"submit\" class=\"btn-sm\">撤销</button></form>"
+            )
+            + "</td></tr>"
+            for a in nl_list
+        )
+        nl_html = (
+            '<div class="scroll"><table><thead><tr>'
+            "<th>家长指令</th><th>执行摘要</th><th>状态</th><th>操作</th>"
+            f"</tr></thead><tbody>{nl_rows}</tbody></table></div>"
+        )
+    else:
+        nl_html = '<p class="muted">暂无自然语言控场记录。</p>'
+
+    q_list = quota_rows or []
+    if q_list:
+        q_rows = "".join(
+            "<tr>"
+            f"<td>{e(q.get('label') or q.get('bucket'))}</td>"
+            f"<td>{e(q.get('used', 0))} / {e(q.get('limit', 0))}</td>"
+            f"<td>{badge('充足', 'ok') if int(q.get('remaining', 0)) > 0 else badge('已熔断兜底', 'warn')}</td>"
+            "</tr>"
+            for q in q_list
+        )
+        quota_html = (
+            '<div class="scroll"><table><thead><tr>'
+            "<th>能力通道</th><th>今日已用 / 上限</th><th>状态</th>"
+            f"</tr></thead><tbody>{q_rows}</tbody></table></div>"
+        )
+    else:
+        quota_html = '<p class="muted">配额记录暂未初始化。</p>'
+
+    pb_list = progressive_books or []
+    pb_generating = any(b.get("status") == "generating" for b in pb_list)
+    if pb_list:
+        pb_rows = "".join(
+            "<tr>"
+            f"<td>{e(b.get('title') or b.get('book_id'))}</td>"
+            f"<td>{e(b.get('ready_pages', 0))} / {e(b.get('page_count', 0))} 页</td>"
+            f"<td>{badge('已同步KPB2', 'ok') if b.get('kpb2_ready') else (badge('生成失败', 'bad') if b.get('status') == 'error' else badge('绘制配音中', 'wait'))}</td>"
+            "<td>"
+            + (
+                f'<form method="post" action="/parent/hub/books/{e(b.get("book_id"))}/push" class="inline-form">'
+                f"{hidden(csrf, title=str(b.get('title') or b.get('book_id')))}"
+                '<button type="submit" class="btn-sm">推到墨水屏</button></form> '
+                if b.get("kpb2_ready") else ""
+            )
+            + f'<form method="post" action="/parent/hub/progressive-book/{e(b.get("book_id"))}/delete" class="inline-form" data-confirm="确定删除这本 AI 有声绘本吗？">'
+            f"{hidden(csrf)}"
+            '<button type="submit" class="btn-sm">删除</button></form>'
+            "</td></tr>"
+            for b in pb_list
+        )
+        pb_html = (
+            '<div class="scroll"><table><thead><tr>'
+            "<th>AI 绘本标题</th><th>进度</th><th>状态</th><th>操作</th>"
+            f"</tr></thead><tbody>{pb_rows}</tbody></table></div>"
+        )
+    else:
+        pb_html = '<p class="muted">还没有 AI 插画有声绘本，可在下方输入主题或点击画廊照片的变成绘本一键创作。</p>'
+
+    pb_card_attr = ' data-auto-refresh="6"' if pb_generating else ""
+    pb_status_badge = badge("后台绘制中，页面每 6 秒自动刷新", "wait") if pb_generating else badge(f"{len(pb_list)} 本", "muted")
+    nl_details = (
+        f'<details class="sub-fold"><summary>查看近期控场记录（{len(nl_list)} 条）</summary>{nl_html}</details>'
+        if nl_list else nl_html
+    )
+
+    if daily_plan and daily_plan.get("steps"):
+        dp_steps = "".join(
+            "<tr>"
+            f"<td>{badge(str(s.get('slot') or '步骤'), 'ok')}</td>"
+            f"<td><strong>{e(s.get('title'))}</strong><br><span class=\"muted\">{e(s.get('detail'))}</span></td>"
+            f"<td>{e(s.get('minutes', 3))} 分钟</td>"
+            "<td>"
+            f'<form method="post" action="/parent/hub/launch" class="inline-form">'
+            f"{hidden(csrf, action=str(s.get('tv_action') or 'OpenBookShelf'))}"
+            '<button type="submit" class="btn-sm">在电视启动</button></form>'
+            "</td></tr>"
+            for s in daily_plan["steps"]
+        )
+        dp_src = badge("AI 定制", "ok") if daily_plan.get("source") == "neon" else badge("本地编排", "muted")
+        dp_card = (
+            '<div class="card">'
+            '<div class="row"><h2>AI 自适应今日 10 分钟领学计划</h2>'
+            f'<div>{dp_src} '
+            '<form method="post" action="/parent/hub/daily-plan/refresh" class="inline-form">'
+            f'{hidden(csrf)}<button type="submit" class="btn-sm">刷新今日计划</button></form></div></div>'
+            f'<p><strong>{e(daily_plan.get("headline"))}</strong>（约 {e(daily_plan.get("total_minutes", 10))} 分钟）</p>'
+            f'<p class="hint">陪伴建议：{e(daily_plan.get("parent_tip"))} | 睡前接力：{e(daily_plan.get("board_handoff_hint"))}</p>'
+            '<div class="scroll"><table><thead><tr>'
+            "<th>环节</th><th>内容</th><th>时长</th><th>联动</th>"
+            f"</tr></thead><tbody>{dp_steps}</tbody></table></div></div>"
+        )
+    else:
+        dp_card = ""
+
+    remote_btns = "".join(
+        f'<form method="post" action="/parent/hub/remote" class="inline-form">'
+        f"{hidden(csrf, key=rkey)}"
+        f'<button type="submit" class="btn-sm">{e(rlbl)}</button></form>'
+        for rkey, rlbl in (
+            ("BACK", "返回"),
+            ("PREV", "上一页"),
+            ("CONFIRM", "确定"),
+            ("PAUSE", "暂停/继续"),
+            ("NEXT", "下一页"),
+            ("HOME", "回树屋"),
+        )
+    )
+    nl_presets = "".join(
+        f'<button type="button" class="chip-btn" data-nl-preset="{e(preset)}">{e(lbl)}</button>'
+        for lbl, preset in (
+            ("护眼20分钟", "单次限制20分钟，护眼优先"),
+            ("20:30切墨水屏", "每晚20:30准时切墨水屏睡前故事"),
+            ("重点练英语", "这周重点练英语单词，轻松一点"),
+            ("立刻睡前故事", "现在立刻把睡前故事交给床头墨水屏，大电视休息"),
+        )
+    )
+
+    return Safe(f"""
+<div class="hub-console" data-hub-console="1" data-live-url="/parent/hub/live">
+  <nav class="hub-tabbar" role="tablist" aria-label="控制台分页">
+    <button type="button" class="hub-tab on" data-hub-tab="live" role="tab" aria-selected="true">实况</button>
+    <button type="button" class="hub-tab" data-hub-tab="studio" role="tab" aria-selected="false">画廊绘本</button>
+    <button type="button" class="hub-tab" data-hub-tab="growth" role="tab" aria-selected="false">成长记忆</button>
+    <button type="button" class="hub-tab" data-hub-tab="control" role="tab" aria-selected="false">控场设置</button>
+  </nav>
+
+  <section class="hub-pane on" data-hub-pane="live">
+    <div class="card hero-card">
+      <div class="row">
+        <h2>双端实时状态与唤醒仲裁</h2>
+        <div class="live-badges">
+          <span class="badge ok" data-live-status="1">实时待机</span>
+          <span data-live-wake="1">{wake_badge}</span>
+        </div>
+      </div>
+      <div class="kpi-grid">{kpis}</div>
+      <p class="hint">统一档案版本: rev <span data-live-kpi="revision">{e(state.get('revision', 0))}</span> | 电视前台时由电视响应你好团团，墨水屏自动退让。</p>
+      <div data-live-terms="1">{term_table}</div>
+    </div>
+
+    <div class="card">
+      <h2>家长一句话控场（立即生效，支持撤销）</h2>
+      <p class="hint">像发微信一样对团团下指令，自动解析策略与备忘并支持一键回滚。</p>
+      <div class="chip-row">{nl_presets}</div>
+      <form method="post" action="/parent/hub/nl" class="nl-chat-form">
+        {hidden(csrf)}
+        <label>输入自然语言育儿指令<input name="instruction" maxlength="300" data-nl-input="1" placeholder="例如：这周重点练刷牙，每晚20:30切墨水屏睡前故事"></label>
+        <button type="submit" class="primary">立即生效</button>
+      </form>
+      {nl_details}
+    </div>
+
+    <details class="card fold" open>
+      <summary><span class="fold-title">一键联动、手机遥控与跨端接力</span>{badge("电视 / 5.65寸", "ok")}</summary>
+      <div class="fold-body">
+        <h3>客厅电视快捷遥控</h3>
+        <div class="hub-actions">{remote_btns}</div>
+        <h3>电视模块直达</h3>
+        <div class="hub-actions">{launch_btns}</div>
+        <h3>双屏接力与随身寻宝</h3>
+        <div class="hub-actions">
+          <form method="post" action="/parent/hub/board-treasure" class="inline-form">
+            {hidden(csrf, mode="mixed")}
+            <button type="submit" class="primary">让 5.65 寸发起随身寻宝</button>
+          </form>
+        </div>
+        <form method="post" action="/parent/hub/handoff">
+          {hidden(csrf)}
+          <label>接力标题（可选）<input name="title" maxlength="40" value="晚安故事时间"></label>
+          <button type="submit" class="primary">交给墨水屏床头继续听</button>
+        </form>
+      </div>
+    </details>
+  </section>
+
+  <section class="hub-pane" data-hub-pane="studio">
+    <details class="card fold" open>
+      <summary><span class="fold-title">双端统一画廊（电视画作与 5.65 寸随身拍）</span>{badge(f"{len(gallery)} 张", "ok" if gallery else "muted")}</summary>
+      <div class="fold-body">
+        {gallery_html}
+      </div>
+    </details>
+
+    <div class="card"{pb_card_attr}>
+      <div class="row"><h2>AI 插画有声绘本工坊（彩色 + 墨水屏）</h2><div>{pb_status_badge}</div></div>
+      <p class="hint">自动编写简短剧本、绘制插画、情感配音并同步打包墨水屏 KPB2。</p>
+      <form method="post" action="/parent/hub/progressive-book">
+        {hidden(csrf)}
+        <div class="hub-grid-2">
+          <label>绘本主题<input name="topic" maxlength="80" placeholder="例如：小橘猫和会发光的恐龙蛋" required></label>
+          <label>主角名字<input name="protagonist" maxlength="12" value="团团"></label>
+          <label>页数（2 至 6 页）<input type="number" name="page_count" min="2" max="6" value="4"></label>
+          <label>完成后自动推给墨水屏<span class="check"><input type="checkbox" name="auto_push_board" value="1" checked>自动推送</span></label>
+        </div>
+        <button type="submit" class="primary">开始创作双屏有声绘本</button>
+      </form>
+      {pb_html}
+    </div>
+
+    <details class="card fold">
+      <summary><span class="fold-title">共享绘本书库与双语词卡进度</span>{badge(f"{len(book_list)} 本", "muted")}</summary>
+      <div class="fold-body">
+        <h3>共享绘本书库（点击直推 5.65 寸屏）</h3>
+        {books_html}
+        <h3>双语词卡掌握度摘要</h3>
+        <div class="kpi-grid">{mastery_kpis}</div>
+        {weak_html}
+      </div>
+    </details>
+  </section>
+
+  <section class="hub-pane" data-hub-pane="growth">
+    {dp_card}
+    <details class="card fold" open>
+      <summary><span class="fold-title">团团记住的事（跨端双层记忆）</span>{badge(f"{len(mem_list)} 条", "wait" if mem_list else "muted")}</summary>
+      <div class="fold-body">
+        <div class="row">
+          <span class="hint">置顶记忆会在电视和 5.65 寸墨水屏对话时优先注入。</span>
+          <form method="post" action="/parent/hub/memory/distill" class="inline-form">
+            {hidden(csrf)}
+            <button type="submit" class="btn-sm">提炼近期记忆</button>
+          </form>
+        </div>
+        <form method="post" action="/parent/hub/memory/add" class="mem-form">
+          {hidden(csrf)}
+          <div class="hub-grid-2">
+            <label>分类<select name="category">
+              <option value="parent_note">家长备忘</option>
+              <option value="interest">兴趣偏好</option>
+              <option value="habit">习惯养成</option>
+              <option value="weakness">学习薄弱点</option>
+              <option value="curiosity">好奇心问题</option>
+              <option value="episode">近期小事</option>
+            </select></label>
+            <label>置顶提醒<span class="check"><input type="checkbox" name="pinned" value="1" checked>每次对话优先注入</span></label>
+          </div>
+          <label>新增记忆内容<input name="content" maxlength="120" placeholder="例如：周六要去动物园看大熊猫"></label>
+          <button type="submit" class="primary">记住这条</button>
+        </form>
+        {mem_html}
+      </div>
+    </details>
+  </section>
+
+  <section class="hub-pane" data-hub-pane="control">
+    <details class="card fold" open>
+      <summary><span class="fold-title">电视护眼与时长管控</span>{badge(f"上限 {limit_min} 分钟", "wait")}</summary>
+      <div class="fold-body">
+        <div class="row">
+          <p>今日已用 <strong>{e(used_min)}</strong> 分钟 | 单次上限 <strong>{e(limit_min)}</strong> 分钟 | 已额外加时 <strong>{e(extra_min)}</strong> 分钟</p>
+          <form method="post" action="/parent/hub/policy/extend" class="inline-form">
+            {hidden(csrf)}
+            <button type="submit" class="btn-sm">+10 分钟</button>
+          </form>
+        </div>
+        <form method="post" action="/parent/hub/policy">
+          {hidden(csrf)}
+          <div class="hub-grid-2">
+            <label>单次观看上限（5 至 120 分钟）<input type="number" name="session_limit_min" min="5" max="120" value="{e(limit_min)}"></label>
+            <label>今日护眼开关<span class="check"><input type="checkbox" name="eye_care_enabled" value="1"{eye_checked}>启用距离与时长护眼</span></label>
+            <label>晚安安静开始（HH:MM）<input type="text" name="quiet_start" maxlength="5" value="{e(policy.get('quiet_start', '21:00'))}"></label>
+            <label>晚安安静结束（HH:MM）<input type="text" name="quiet_end" maxlength="5" value="{e(policy.get('quiet_end', '07:00'))}"></label>
+            <label>AI 领学侧重<select name="ai_focus_mode">{focus_opts}</select></label>
+            <label>每日学习节奏<select name="daily_plan_pace">{pace_opts}</select></label>
+          </div>
+          <button type="submit" class="primary">保存护眼与策略</button>
+        </form>
+      </div>
+    </details>
+
+    <details class="card fold" open>
+      <summary><span class="fold-title">AI 统一大脑状态与 Gemini 今日配额</span>{eng_badge}</summary>
+      <div class="fold-body">
+        <p>当前主引擎: <strong>{e(eng_model)}</strong> | 电视与 5.65 寸墨水屏共用 V32 统一 Agent 大脑与双层记忆。</p>
+        <h3>Gemini 多模型日配额</h3>
+        {quota_html}
+        <p class="hint">设备列表与分机型 Wi-Fi OTA 管理可从顶部「设备」页进入对应硬件查看。</p>
+      </div>
+    </details>
+  </section>
+</div>""")

@@ -152,6 +152,32 @@ def verify_token(filename, device_id, token, *, allow_pending=False):
     return True
 
 
+def verify_any_active_token(filename, token):
+    """Constant-time scan over active devices for EspVideo::Explain() (sends MAC, not dev_id)."""
+    if not token or len(token) < 32 or len(token) > 256:
+        return False
+    at = now()
+    matched_id = None
+    matched_row = None
+    with connect(filename) as db:
+        rows = db.execute("SELECT * FROM devices WHERE status='active'").fetchall()
+        if not rows:
+            hmac.compare_digest(digest(token), "0" * 64)
+            return False
+        for row in rows:
+            if _matches(row, token) is not None and matched_id is None:
+                matched_id = row["device_id"]
+                matched_row = row
+        if matched_id is None:
+            return False
+        ip = request_ip.get()
+        if (matched_row["last_seen_at"] is None or at - matched_row["last_seen_at"] >= TOUCH_INTERVAL
+                or (ip and ip != matched_row["last_seen_ip"])):
+            db.execute("UPDATE devices SET last_seen_at=?, last_seen_ip=COALESCE(?,last_seen_ip) "
+                       "WHERE device_id=?", (at, ip, matched_id))
+    return True
+
+
 class PairingService:
     def __init__(self, filename, pepper=None):
         self.filename = filename

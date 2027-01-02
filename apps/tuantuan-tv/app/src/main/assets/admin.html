@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>团团成长屏 · 家长水彩手账</title>
+<style>
+  :root {
+    --paper:#FAF3E6; --card:#FFFDF8; --sage:#5C9E78; --sage-soft:#EAF4EE;
+    --honey:#EFA94A; --honey-soft:#FFF5E0; --coral:#E37D6F; --ink:#423125; --muted:#7D6B5D; --line:#E7DAC8;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(circle at top right, #FFF8EA 0%, var(--paper) 60%);
+    color:var(--ink); padding:20px 14px 60px;
+  }
+  .wrap { max-width:960px; margin:0 auto; }
+  .hero { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:18px; }
+  h1 { font-size:25px; margin:0; letter-spacing:.5px; }
+  .sub { color:var(--muted); font-size:13.5px; margin-top:4px; }
+  .card {
+    background:var(--card); border:1.5px solid var(--line); border-radius:22px;
+    padding:18px 20px; margin-bottom:16px; box-shadow:0 8px 24px rgba(66,49,37,.05);
+  }
+  .card h2 { font-size:17.5px; margin:0 0 12px; color:#3D7B59; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .section-title { font-size:15px; font-weight:700; color:#423125; margin:16px 0 8px; padding-top:12px; border-top:1px dashed var(--line); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(205px,1fr)); gap:11px; }
+  label { display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px; }
+  input[type=text],input[type=password],input[type=number],select {
+    width:100%; padding:9px 12px; border:1.5px solid var(--line); border-radius:12px;
+    font-size:13.5px; background:#FFFEFA; color:var(--ink); outline:none;
+  }
+  input:focus, select:focus { border-color:var(--sage); }
+  .row { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin-top:11px; }
+  .chk { display:flex; align-items:center; gap:7px; font-size:13.5px; background:#FAF5EC; padding:7px 11px; border-radius:11px; cursor:pointer; }
+  button {
+    border:none; border-radius:999px; padding:9px 16px; font-size:13.5px; font-weight:700;
+    cursor:pointer; background:var(--sage); color:#fff; transition:transform .12s;
+  }
+  button:active { transform:scale(.97); }
+  button.sec { background:#F2E7D8; color:var(--ink); }
+  button.honey { background:var(--honey); color:#fff; }
+  button.sm { padding:6px 11px; font-size:12px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:9px; }
+  .stat { background:var(--honey-soft); border:1px solid #F3DFB8; border-radius:15px; padding:10px; text-align:center; font-size:12.5px; }
+  .stat b { font-size:21px; display:block; color:#3D7B59; }
+  .diary { background:var(--sage-soft); border-left:4px solid var(--sage); padding:12px 15px; border-radius:12px; line-height:1.62; margin-top:12px; font-size:13.5px; }
+  .series-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:9px; margin-top:9px; }
+  .series-pill {
+    border:1.5px solid var(--line); border-radius:15px; padding:11px 13px; background:#FFFDF9;
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+  }
+  .series-pill.hidden { opacity:.52; background:#F3ECE2; }
+  .series-pill b { font-size:13.5px; display:block; }
+  .series-pill small { color:var(--muted); font-size:12px; }
+  .book-list { max-height:270px; overflow:auto; margin-top:10px; border-top:1px solid var(--line); }
+  .book-item { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px dashed var(--line); font-size:13px; }
+  .tag { display:inline-block; background:var(--sage-soft); color:#3D7B59; padding:2px 8px; border-radius:999px; font-size:11px; margin-left:6px; }
+  details.drawer { background:var(--card); border:1.5px solid var(--line); border-radius:22px; padding:16px 20px; margin-bottom:16px; }
+  details.drawer > summary { cursor:pointer; font-size:16.5px; font-weight:700; color:#5A4738; list-style:none; display:flex; justify-content:space-between; align-items:center; }
+  details.drawer > summary::-webkit-details-marker { display:none; }
+  .toast { position:fixed; bottom:22px; right:22px; background:var(--ink); color:#fff; padding:11px 17px; border-radius:14px; display:none; max-width:360px; box-shadow:0 8px 24px rgba(0,0,0,.2); z-index:99; }
+  @media (max-width:680px) {
+    #aiRadarLayout { grid-template-columns:1fr !important; }
+    .card { padding:15px 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h1>团团成长屏 · 家长水彩手账</h1>
+      <div class="sub">华为 Vision 智慧屏 4 Pro · V24.0 终极稳健修复版 · 局域网私密管理</div>
+    </div>
+    <div class="row" style="margin-top:0;">
+      <button class="honey" onclick="downloadWeeklyPoster()">🖼️ 下载本周成长海报</button>
+      <button class="sec" onclick="loadAll()">刷新数据</button>
+    </div>
+  </div>
+
+  <!-- 卡片 1：今日成长小报、微信周报海报 & 电视一键遥控 -->
+  <div class="card">
+    <h2>
+      <span>1. 今日成长小报 · 电视一键遥控 & 手机快捷遥控条</span>
+      <span id="aiAffectionBadge" class="tag" style="font-size:12px;">加载中...</span>
+    </h2>
+    <div class="row" style="margin-top:2px;">
+      <button class="sm sec" onclick="remoteCmd('back')">◀ 返回</button>
+      <button class="sm" onclick="remoteCmd('home')">🏠 回首页</button>
+      <button class="sm sec" onclick="remoteCmd('prev')">⏮ 上一页</button>
+      <button class="sm honey" onclick="remoteCmd('pause')">⏸ 暂停</button>
+      <button class="sm" onclick="remoteCmd('resume')">▶ 继续</button>
+      <button class="sm sec" onclick="remoteCmd('next')">⏭ 下一页</button>
+      <button class="sm sec" onclick="remoteCmd('vol_down')">🔉 音量-</button>
+      <button class="sm sec" onclick="remoteCmd('vol_up')">🔊 音量+</button>
+      <button class="sm" style="background:#5699C9;" onclick="remoteCmd('listen')">🎙 唤醒团团听</button>
+      <button class="sm sec" onclick="extendSession(5)">⏱️ 加时 +5 分</button>
+    </div>
+    <div class="row" style="margin-top:9px;margin-bottom:12px;">
+      <input id="remoteVoiceInput" type="text" placeholder="或直接打字替宝宝说（如：开始上课 / 打开熏听台 / 打开海尼曼 / 讲个小猫的故事）..." style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter')sendVoiceText()">
+      <button onclick="sendVoiceText()">发送给团团 ▶</button>
+    </div>
+
+    <div class="stats" id="statsBox">加载中...</div>
+    <div class="diary" id="diaryBox">正在读取今日团团日记...</div>
+
+    <div class="row" style="margin-top:12px;">
+      <button class="sm" style="background:#3D7B59;" onclick="remoteLaunch('guided')">▶ 一键电视领学</button>
+      <button class="sm" style="background:#D98C36;" onclick="remoteLaunch('curriculum')">✨ AI 学习计划</button>
+      <button class="sm" style="background:#6B4E9B;" onclick="remoteLaunch('listen')">🎧 护眼熏听台</button>
+      <button class="sm" onclick="remoteLaunch('bookshelf')">📚 绘本馆</button>
+      <button class="sm" style="background:#5699C9;" onclick="remoteLaunch('flashcards')">双语闪卡</button>
+      <button class="sm" style="background:#8A63C7;" onclick="remoteLaunch('math')">🔢 数感逻辑</button>
+      <button class="sm" onclick="remoteLaunch('sporthub')">运动乐园</button>
+      <button class="sm honey" onclick="remoteLaunch('pop')">拍拍乐</button>
+      <button class="sm honey" onclick="remoteLaunch('mimic')">模仿秀</button>
+      <button class="sm honey" onclick="remoteLaunch('redlight')">木头人</button>
+      <button class="sm" style="background:#5699C9;" onclick="remoteLaunch('music')">🎵 节拍屋</button>
+      <button class="sm" style="background:#9A72C9;" onclick="remoteLaunch('draw')">🎨 魔法画板</button>
+      <button class="sm sec" onclick="remoteLaunch('care')">陪团团</button>
+      <button class="sm sec" onclick="remoteLaunch('greet')">🔊 打招呼</button>
+      <button class="sm sec" onclick="remoteLaunch('guide')">📘 玩法指南</button>
+      <button class="sm sec" onclick="remoteLaunch('onboarding')">🎬 3步新手引导</button>
+      <button class="sm" style="background:#55638B;" onclick="remoteLaunch('bedtime')">温柔晚安</button>
+    </div>
+
+    <div class="section-title">
+      <span>✨ 本周 7 天路线图 · 五维成长画像 & 今日 AI 课表</span>
+      <span id="learningHighlights" class="tag" style="font-size:12px;">统计中...</span>
+    </div>
+    <div id="aiThemeBanner" class="diary" style="margin-top:0;margin-bottom:10px;background:#FFF8E7;border-color:#F0C97A;display:none;"></div>
+    <div id="aiWeeklyRoadmap" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:12px;"></div>
+    <div style="display:grid;grid-template-columns:235px 1fr;gap:14px;align-items:center;" id="aiRadarLayout">
+      <div style="text-align:center;">
+        <svg id="radarSvg" viewBox="0 0 240 220" width="225" height="205"></svg>
+      </div>
+      <div>
+        <div class="diary" id="aiInsightBox" style="margin-top:0;">正在分析宝宝五维成长画像...</div>
+        <div class="stats" id="aiMasteryStats" style="margin-top:10px;"></div>
+      </div>
+    </div>
+    <div id="aiLessonsList" class="series-grid" style="margin-top:12px;"></div>
+    <div id="gradedTracksGrid" class="series-grid" style="margin-top:10px;"></div>
+    <div id="themeMasteryGrid" class="series-grid" style="margin-top:10px;"></div>
+
+    <div class="section-title">
+      <span>🎨 宝宝魔法画廊（隔空创作 & AI 艺术点评）</span>
+      <button class="sm sec" onclick="remoteLaunch('draw')">去电视画一幅 ▶</button>
+    </div>
+    <div id="drawingsGrid" class="series-grid">
+      <div class="sub">宝宝在电视「魔法画板」保存画作后，这里会立刻呈现高清原图与团团 AI 点评。</div>
+    </div>
+  </div>
+
+  <!-- 卡片 2：圆圆 3 岁书库与置顶推荐 -->
+  <div class="card">
+    <h2>
+      <span>2. 圆圆 3 岁书库、分级筛选与置顶推荐</span>
+      <button class="sm honey" onclick="scanNas()">🔄 重新扫描 NAS</button>
+    </h2>
+    <div class="sub" style="margin-bottom:8px;">支持 NAS 视频/音频 350ms 边下边播秒开；系统每 12 小时也会自动静默增量同步新书并向圆圆播报</div>
+    <div class="row" style="margin-top:0;margin-bottom:8px;">
+      <label class="chk"><input type="checkbox" id="hideFutureLibrary" onchange="saveConfig()"> 自动收纳 5~12 岁超龄/打印版到「未来成长库」</label>
+      <label class="chk"><input type="checkbox" id="hideParentGuides" onchange="saveConfig()"> 自动过滤家长手册/说明书</label>
+      <label class="chk"><input type="checkbox" id="autoPlayNextEpisode" onchange="saveConfig()"> 看完自动连播下一集</label>
+    </div>
+    <div class="series-grid" id="seriesGrid"></div>
+
+    <div class="row" style="margin-top:14px;">
+      <input id="searchQuery" type="text" placeholder="搜索 9,000+ 绘本与启蒙视频（如 海尼曼 / 斑马 / Super Simple / 凯叔）..." style="flex:1;min-width:220px;" oninput="searchBooks()">
+      <select id="searchCat" style="width:180px;" onchange="searchBooks()"><option value="">全部系列</option></select>
+      <label class="chk" style="margin:0;"><input type="checkbox" id="searchAudioOnly" onchange="searchBooks()"> 仅看有声</label>
+    </div>
+    <div class="book-list" id="bookList"></div>
+  </div>
+
+  <!-- 卡片 3：学习计划、宝宝档案 & 护眼规则 -->
+  <div class="card">
+    <h2>3. 学习计划、宝宝档案与 AI 护眼规则</h2>
+    <div class="grid">
+      <div><label>宝宝小名</label><input id="childName" type="text" value="圆圆"></div>
+      <div><label>出生年份</label><input id="birthYear" type="number" value="2023"></div>
+      <div><label>出生月份</label><input id="birthMonth" type="number" value="12"></div>
+      <div><label>团团性格</label>
+        <select id="temperament">
+          <option value="gentle">温柔型（最爱牛奶/饭团）</option>
+          <option value="curious">好奇型（最爱苹果/胡萝卜）</option>
+          <option value="lively">活泼型（最爱小鱼/小饼干）</option>
+        </select>
+      </div>
+      <div><label>AI 每日排课侧重点</label>
+        <select id="aiFocusMode">
+          <option value="balanced">五维均衡启蒙（自动补齐弱项·推荐）</option>
+          <option value="english">英语磨耳朵优先（海尼曼/牛津/双语闪卡）</option>
+          <option value="math">数感与逻辑思维优先（斑马/摩比/点数）</option>
+          <option value="sport">活力大运动优先（动物模仿秀/拍拍乐）</option>
+          <option value="habit">好习惯与共情优先（刷牙/照顾团团）</option>
+        </select>
+      </div>
+      <div><label>每日学习节奏档位</label>
+        <select id="dailyPlanPace">
+          <option value="light">轻松档（3 课 · 约 15 分钟）</option>
+          <option value="standard">标准档（4 课 · 约 25 分钟 · 推荐）</option>
+          <option value="deep">畅学档（5 课 · 约 35 分钟）</option>
+        </select>
+      </div>
+      <div><label>单次观看时长上限（分钟）</label><input id="sessionLimitMinutes" type="number" value="30"></div>
+      <div><label>护眼距离敏感度（0.25~0.55）</label><input id="tooCloseShoulderThreshold" type="number" step="0.01" value="0.39"></div>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="eyeCareEnabled"> AI 护眼距离提醒</label>
+      <label class="chk"><input type="checkbox" id="voiceAssistantEnabled"> 全语音交互与「你好团团」</label>
+      <label class="chk"><input type="checkbox" id="showParentSubtitle"> 显示陪读字幕</label>
+      <label class="chk"><input type="checkbox" id="twoPlayerSport"> 运动默认双人同玩</label>
+      <label class="chk"><input type="checkbox" id="autoLaunchOnBoot"> 电视开机自启</label>
+    </div>
+    <div class="row"><button onclick="saveConfig()">保存学习与护眼设置</button></div>
+  </div>
+
+  <!-- 卡片 4：豆包在线语音（ASR + TTS）& AI 大脑 -->
+  <div class="card">
+    <h2>4. ☁️ 火山引擎豆包在线语音（ASR + TTS）& AI 对话大脑</h2>
+    <div class="sub">全链路云端优先 + 端侧极速回落：豆包 Seed-ASR 2.0 负责远场 98%+ 听清童声；豆包 Seed-TTS 2.0 赋予团团真人般温柔自然音色（留空 TTS Key 将自动复用上方豆包 ASR Key！）</div>
+
+    <div class="section-title" style="border-top:none;margin-top:8px;padding-top:4px;">
+      <span>🎙️ 豆包在线语音识别（Seed-ASR 2.0）</span>
+      <button class="sm honey" onclick="testCloudAsr()">🧪 测试豆包在线识别</button>
+    </div>
+    <div class="grid">
+      <div><label>ASR 鉴权方式</label>
+        <select id="cloudAsrAuthMode">
+          <option value="api_key">API Key 模式（x-api-key，推荐）</option>
+          <option value="token">AppID + Access Token 模式</option>
+        </select>
+      </div>
+      <div><label>豆包 ASR API Key（x-api-key）</label><input id="cloudAsrApiKey" type="password" placeholder="填火山引擎豆包 API Key"></div>
+      <div><label>ASR Resource ID</label><input id="cloudAsrResourceId" type="text" value="volc.seedasr.sauc.duration"></div>
+      <div><label>ASR 接口地址（留空用默认）</label><input id="cloudAsrUrl" type="text" placeholder="留空自动使用 Seed-ASR 2.0"></div>
+      <div><label>ASR AppID（仅 Token 模式）</label><input id="cloudAsrAppId" type="text" placeholder="选填"></div>
+      <div><label>ASR Access Token（仅 Token 模式）</label><input id="cloudAsrAccessToken" type="password" placeholder="选填"></div>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="cloudAsrEnabled"> 启用豆包在线识别（断网自动回落端侧 SenseVoice）</label>
+      <label class="chk"><input type="checkbox" id="cloudAsrPresenceGateEnabled"> 👁️ 无人自动休眠省额度（电视前没人时不调云端识别，喊「你好团团」仍 0 成本秒醒）</label>
+    </div>
+    <div id="cloudAsrTestResult" class="diary" style="display:none;"></div>
+
+    <div class="section-title">
+      <span>🔊 豆包在线自然音色（Seed-TTS 2.0 · 自动本地缓存省额度）</span>
+      <button class="sm honey" onclick="testCloudTts()">🧪 试听豆包在线音色</button>
+    </div>
+    <div class="grid">
+      <div><label>TTS 鉴权方式</label>
+        <select id="cloudTtsAuthMode">
+          <option value="api_key">API Key 模式（留空 Key 自动复用上方 ASR Key）</option>
+          <option value="token">AppID + Access Token 模式</option>
+        </select>
+      </div>
+      <div><label>豆包 TTS API Key（留空自动复用 ASR Key）</label><input id="cloudTtsApiKey" type="password" placeholder="留空即自动复用豆包 ASR Key"></div>
+      <div><label>TTS Resource ID</label><input id="cloudTtsResourceId" type="text" value="seed-tts-2.0"></div>
+      <div><label>快捷选择推荐音色（Seed-TTS 2.0 / 1.0）</label>
+        <select id="cloudTtsSpeakerPreset" onchange="if(this.value) cloudTtsSpeaker.value=this.value;">
+          <option value="">— 选择预置自然音色 —</option>
+          <option value="zh_female_vv_uranus_bigtts">Vivi 2.0（温柔活泼中英双语·推荐）</option>
+          <option value="zh_female_xiaohe_uranus_bigtts">小何 2.0（亲切温暖姐姐）</option>
+          <option value="zh_female_shuangkuaisisi_moon_bigtts">爽快思思（活泼明朗故事风）</option>
+          <option value="zh_female_cancan_mars_bigtts">灿灿（清脆甜美童趣女声）</option>
+          <option value="zh_female_tianmeixiaoyuan_moon_bigtts">甜美小源（哄睡轻柔女声）</option>
+        </select>
+      </div>
+      <div><label>当前音色 Speaker ID（可自定义）</label><input id="cloudTtsSpeaker" type="text" value="zh_female_vv_uranus_bigtts"></div>
+      <div><label>播报语速（0.80~1.20，默认 0.96）</label><input id="aiTtsSpeed" type="number" step="0.02" min="0.80" max="1.20" value="0.96"></div>
+      <div><label>TTS AppID（仅 Token 模式）</label><input id="cloudTtsAppId" type="text" placeholder="选填"></div>
+      <div><label>TTS Access Token（仅 Token 模式）</label><input id="cloudTtsAccessToken" type="password" placeholder="选填"></div>
+      <div><label>TTS 接口地址（留空用默认）</label><input id="cloudTtsUrl" type="text" placeholder="留空自动使用 Seed-TTS 2.0"></div>
+      <div><label>免唤醒对话策略</label>
+        <select id="wakeFreeMode">
+          <option value="visual_vad">电视前有人直说免唤醒（推荐）</option>
+          <option value="voiceprint_visual">兼容模式（电视前在场即直说）</option>
+          <option value="off">仅唤醒词「你好团团」+ 连续多轮对话</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="cloudTtsEnabled"> 启用豆包在线自然音色（断网 0 感知回落端侧 Matcha 女声）</label>
+      <label class="chk"><input type="checkbox" id="aiTtsEnabled"> 开启电视动态语音播报</label>
+      <label class="chk"><input type="checkbox" id="continuousChatEnabled"> 连续多轮对话（续听 12 秒）</label>
+      <label class="chk"><input type="checkbox" id="bargeInEnabled"> 播报实时打断</label>
+    </div>
+    <div id="cloudTtsTestResult" class="diary" style="display:none;"></div>
+
+    <div class="section-title">
+      <span>✨ Google Gemini Interactions API（活体多轮对话 · 看画夸夸 · 绘本答疑 · 模糊意图 · 晚安日记与周报）</span>
+      <button class="sm honey" onclick="testGemini()">🧪 测试 Gemini 连通性</button>
+    </div>
+    <div class="grid">
+      <div><label>Gemini API Key（x-goog-api-key）</label><input id="geminiApiKey" type="password" placeholder="粘贴 AQ.... 或 AIza... 密钥"></div>
+      <div><label>自定义反代 Base URL（留空走官方地址）</label><input id="geminiBaseUrl" type="text" placeholder="如 http://192.168.1.189:8848"></div>
+      <div><label>模型名称（Model）</label><input id="geminiModel" type="text" value="gemini-4-hydrogen"></div>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="geminiEnabled"> 启用 Gemini 主大脑（失败 3 次自动熔断 3 分钟回落离线）</label>
+      <label class="chk"><input type="checkbox" id="geminiVisionEnabled"> 🎨 多模态看画夸夸 & 📖 绘本看图答疑</label>
+      <label class="chk"><input type="checkbox" id="geminiFuzzyIntentEnabled"> 🧠 模糊口语意图兜底（严控有人在场省额度）</label>
+    </div>
+    <div id="geminiTestResult" class="diary" style="display:none;"></div>
+
+    <div class="section-title">
+      <span>🧠 备用 OpenAI 兼容大模型（可选 · Gemini 未启用或离线时接管）</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="sm sec" onclick="applyLlmPreset('zhipu')">智谱 GLM-4-Flash</button>
+        <button class="sm sec" onclick="applyLlmPreset('doubao')">火山豆包</button>
+        <button class="sm sec" onclick="applyLlmPreset('deepseek')">DeepSeek</button>
+        <button class="sm sec" onclick="applyLlmPreset('ollama')">局域网 Ollama</button>
+      </div>
+    </div>
+    <div class="grid">
+      <div><label>OpenAI 兼容 Base URL</label><input id="aiLlmBaseUrl" type="text" placeholder="点击上方一键预设或手动填写"></div>
+      <div><label>模型名称（Model / Endpoint ID）</label><input id="aiLlmModel" type="text" placeholder="glm-4-flash / deepseek-chat / qwen2.5:7b"></div>
+      <div><label>API Key（本地 Ollama 可留空）</label><input id="aiLlmApiKey" type="password" placeholder="填对应平台 API Key"></div>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="aiLlmEnabled"> 启用外部大模型自由回答「十万个为什么」</label>
+    </div>
+    <div class="row">
+      <input id="aiTestPrompt" type="text" placeholder="试问团团一句（如：为什么下雨呀 / 给圆圆讲个小恐龙故事）" style="flex:1;min-width:220px;">
+      <button onclick="saveConfig()">💾 保存全部语音与 AI 配置</button>
+      <button class="honey" onclick="testAiBrain()">测试 AI 大脑</button>
+    </div>
+    <div id="aiTestResult" class="diary" style="display:none;"></div>
+  </div>
+
+  <!-- 可折叠抽屉：高级设置、NAS 账号、墨水屏联动与运行诊断 -->
+  <details class="drawer">
+    <summary>
+      <span>⚙️ 高级设置：NAS 共享账号 · 墨水屏联动 · 成长备份 · 实时运行诊断</span>
+      <span class="tag">点击展开</span>
+    </summary>
+
+    <div class="section-title" style="border-top:none;margin-top:10px;">
+      <span>📂 NAS SMB 共享配置与本地文件直传</span>
+    </div>
+    <div class="grid">
+      <div><label>NAS IP 地址</label><input id="smbHost" type="text" placeholder="192.168.1.25"></div>
+      <div><label>共享文件夹名（Share）</label><input id="smbShare" type="text"></div>
+      <div><label>子目录路径（可选）</label><input id="smbRootPath" type="text"></div>
+      <div><label>用户名（匿名可留空）</label><input id="smbUsername" type="text"></div>
+      <div><label>密码</label><input id="smbPassword" type="password"></div>
+      <div><label>SMB 端口</label><input id="smbPort" type="number" value="445"></div>
+    </div>
+    <div class="row">
+      <button onclick="saveConfig()">保存 NAS 配置</button>
+      <button class="honey" onclick="scanNas()">测试连接并扫描 NAS</button>
+      <input type="file" id="uploadFile" accept=".pdf,.mp4,.mp3">
+      <button class="sec" onclick="uploadLocal()">本地直传到电视</button>
+    </div>
+    <div id="nasResult" class="diary" style="display:none;"></div>
+
+    <div class="section-title">
+      <span>🐾 墨水屏团团服务端联动（pet-server · 可选里程碑静默同步）</span>
+    </div>
+    <div class="grid">
+      <div><label>pet-server 地址</label><input id="petServerUrl" type="text" value="http://192.168.1.110:8780"></div>
+      <div><label>电视设备 ID</label><input id="petDeviceId" type="text" value="tv-aris780d"></div>
+      <div><label>设备令牌（可选，留空仅只读探测）</label><input id="petDeviceToken" type="password" placeholder="选填"></div>
+    </div>
+    <div class="row">
+      <button class="sec" onclick="testPetServer()">测试 pet-server 连通性</button>
+      <button class="sec" onclick="window.location='/api/export-memory'">⬇️ 导出成长备份</button>
+      <input type="file" id="importMemFile" accept=".json" style="display:none;" onchange="importMemory(this)">
+      <button class="sec" onclick="importMemFile.click()">⬆️ 恢复成长备份</button>
+    </div>
+
+    <div class="section-title">
+      <span>🩺 实时传感器监控与自我诊断日志</span>
+      <button class="sm" id="btnDiagToggle" onclick="toggleDiag()">开启实时监测</button>
+    </div>
+    <div class="stats" id="diagBox">
+      <div class="stat"><b>未开启</b>点击右上角开始实时自检</div>
+    </div>
+    <div class="row">
+      <button class="sm sec" onclick="loadTelemetrySummary()">📋 查看运行自检与异常报告</button>
+      <button class="sm sec" onclick="window.location='/api/logs-download'">⬇️ 下载完整诊断日志 (.jsonl)</button>
+    </div>
+    <div id="telemetryBox" class="diary" style="display:none;white-space:pre-wrap;font-size:13px;"></div>
+  </details>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+let lastStatusData = null;
+let lastAiData = null;
+
+function toast(msg){ const t=document.getElementById('toast'); t.innerText=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',3500); }
+function escHtml(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function escJs(s){ return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+
+function applyLlmPreset(kind){
+  const presets = {
+    zhipu: { url: ['https://open.bigmodel.cn','api','paas','v4'].join('/'), model: 'glm-4-flash', tip: '已填入智谱 GLM-4-Flash（只需粘贴 API Key 即可免费高速对话）' },
+    doubao: { url: ['https://ark.cn-beijing.volces.com','api','v3'].join('/'), model: 'doubao-1-5-lite-32k-250115', tip: '已填入火山方舟豆包接口（请填入 Ark API Key 与推理接入点/模型名）' },
+    deepseek: { url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', tip: '已填入 DeepSeek 接口（粘贴 API Key 即可生效）' },
+    ollama: { url: 'http://192.168.1.110:11434/v1', model: 'qwen2.5:7b', tip: '已填入局域网 Ollama 接口（无需 API Key）' }
+  };
+  const p = presets[kind];
+  if(!p) return;
+  aiLlmBaseUrl.value = p.url;
+  aiLlmModel.value = p.model;
+  aiLlmEnabled.checked = true;
+  toast(p.tip);
+}
+
+async function loadAll(){
+  const res = await fetch('/api/status'); const d = await res.json();
+  lastStatusData = d;
+  const c = d.config, p = d.profile, s = d.stats;
+  [
+    'smbHost','smbShare','smbRootPath','smbUsername','smbPassword','smbPort',
+    'petServerUrl','petDeviceId','petDeviceToken','sessionLimitMinutes','tooCloseShoulderThreshold',
+    'aiFocusMode','dailyPlanPace','aiLlmBaseUrl','aiLlmApiKey','aiLlmModel','wakeFreeMode','aiTtsSpeed',
+    'cloudAsrAuthMode','cloudAsrApiKey','cloudAsrAppId','cloudAsrAccessToken','cloudAsrResourceId','cloudAsrUrl',
+    'cloudTtsAuthMode','cloudTtsApiKey','cloudTtsAppId','cloudTtsAccessToken','cloudTtsResourceId','cloudTtsSpeaker','cloudTtsUrl',
+    'geminiApiKey','geminiBaseUrl','geminiModel'
+  ].forEach(k=>{ if(document.getElementById(k)) document.getElementById(k).value = c[k] ?? ''; });
+  [
+    'eyeCareEnabled','voiceAssistantEnabled','showParentSubtitle','twoPlayerSport','autoLaunchOnBoot',
+    'hideParentGuides','hideFutureLibrary','autoPlayNextEpisode','aiLlmEnabled','aiTtsEnabled',
+    'continuousChatEnabled','bargeInEnabled','cloudAsrEnabled','cloudAsrPresenceGateEnabled','cloudTtsEnabled',
+    'geminiEnabled','geminiVisionEnabled','geminiFuzzyIntentEnabled'
+  ].forEach(k=>{ if(document.getElementById(k)) document.getElementById(k).checked = !!c[k]; });
+  childName.value = p.childName; birthYear.value = p.birthYear; birthMonth.value = p.birthMonth; temperament.value = p.temperament;
+  statsBox.innerHTML = `
+    <div class="stat"><b>${s.booksCount}</b>绘本总数(有声${s.audioBooksCount})</div>
+    <div class="stat"><b>${s.booksFinished}</b>累计读完</div>
+    <div class="stat"><b>${s.gamesCompleted}</b>运动完成</div>
+    <div class="stat"><b>${s.unlockedStickers.length}/25</b>永久贴纸</div>
+    <div class="stat"><b>${s.eyeCareStars}</b>护眼星星</div>
+    <div class="stat"><b>${s.remainingMinutes}分</b>本次剩余</div>`;
+  diaryBox.innerText = s.todayDiary;
+
+  const series = d.series || [];
+  seriesGrid.innerHTML = series.map(x => `
+    <div class="series-pill ${x.hidden ? 'hidden' : ''}">
+      <div><b>${escHtml(x.displayName)}</b><small>${x.bookCount} 本 · ${x.subCount} 个分级</small></div>
+      <button class="sm ${x.hidden ? '' : 'sec'}" onclick="toggleCat('${escJs(x.name)}')">${x.hidden ? '显示' : '隐藏'}</button>
+    </div>`).join('');
+
+  const curCat = searchCat.value;
+  searchCat.innerHTML = '<option value="">全部系列</option>' + series.map(x => `<option value="${escHtml(x.name)}">${escHtml(x.displayName)} (${x.bookCount})</option>`).join('');
+  searchCat.value = curCat;
+  renderBooks(d.books || []);
+  loadAiInsights();
+  loadLearningProgress();
+  loadDrawings();
+}
+
+async function loadLearningProgress(){
+  try {
+    const r = await fetch('/api/learning-progress'); const d = await r.json();
+    if(!d.ok) return;
+    learningHighlights.innerText = `开口跟读 ${d.totalSpeakAlouds ?? 0} 次 · 数感闯关 ${d.totalMathSolved ?? 0} 关`;
+    const tracks = d.tracks || [];
+    gradedTracksGrid.innerHTML = tracks.map(t => `
+      <div class="series-pill" style="flex-direction:column;align-items:stretch;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b>${escHtml(t.trackName)}</b>
+          <span class="tag">${escHtml(t.currentLevelLabel)} ${t.readyToLevelUp ? '🎉 可升阶' : ''}</span>
+        </div>
+        <div style="height:8px;background:#EFE5D4;border-radius:999px;overflow:hidden;margin:7px 0;">
+          <div style="height:100%;width:${t.percent}%;background:#5C9E78;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <small>已读 ${t.completedCount}/${t.totalCount} 本 (${t.percent}%)</small>
+          ${t.nextBookId ? `<button class="sm" onclick="remoteLaunch('book','${escJs(t.nextBookId)}')">播下一本 ▶</button>` : ''}
+        </div>
+      </div>`).join('') || '<div class="sub">扫描 NAS 绘本后自动生成国际分级阅读攀爬路径</div>';
+
+    const themes = d.themes || [];
+    themeMasteryGrid.innerHTML = themes.map(th => `
+      <div class="series-pill" style="flex-direction:column;align-items:stretch;background:#FFFCF5;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b>${escHtml(th.themeZh)}词库</b>
+          <small>熟练 ${th.masteredCount}/${th.totalCards} · 待复习 ${th.dueCount}</small>
+        </div>
+        <div style="height:7px;background:#EFE5D4;border-radius:999px;overflow:hidden;margin-top:6px;">
+          <div style="height:100%;width:${th.masteryPercent}%;background:#5699C9;"></div>
+        </div>
+      </div>`).join('');
+  } catch(e){}
+}
+
+async function loadDrawings(){
+  try {
+    const r = await fetch('/api/drawings'); const d = await r.json();
+    const list = (d && d.drawings) ? d.drawings : [];
+    if(!list.length){
+      drawingsGrid.innerHTML = '<div class="sub">宝宝在电视「魔法画板」保存画作后，这里会立刻呈现高清原图与团团 AI 点评，可一键下载珍藏！</div>';
+      return;
+    }
+    drawingsGrid.innerHTML = list.map(item => `
+      <div class="series-pill" style="flex-direction:column;align-items:stretch;">
+        <img src="/api/drawing?name=${encodeURIComponent(item.fileName)}" style="width:100%;height:130px;object-fit:cover;border-radius:12px;border:1px solid #E7DAC8;background:#FFFDF7;" loading="lazy">
+        <b style="margin-top:6px;">${escHtml(item.title)}</b>
+        <small style="margin:4px 0 8px;">${escHtml(item.aiComment)}</small>
+        <div style="text-align:right;">
+          <a href="/api/drawing?name=${encodeURIComponent(item.fileName)}" download="${escHtml(item.fileName)}"><button class="sm sec">下载原图</button></a>
+        </div>
+      </div>`).join('');
+  } catch(e){}
+}
+
+async function extendSession(minutes){
+  const r = await fetch('/api/extend-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({minutes})});
+  const j = await r.json(); toast(j.message || '已加时'); loadAll();
+}
+
+async function loadAiInsights(){
+  try {
+    const r = await fetch('/api/ai-insights'); const d = await r.json();
+    if(!d.ok) return;
+    lastAiData = d;
+    aiAffectionBadge.innerText = `团团亲密度 ${d.affection}/100 · ${d.affectionTitle}`;
+    aiInsightBox.innerText = d.insight || '';
+    const m = d.mastery || {};
+    aiMasteryStats.innerHTML = `
+      <div class="stat"><b>${m.masteredCount ?? 0}</b>已熟练闪卡</div>
+      <div class="stat"><b>${m.learningCount ?? 0}</b>学习中词卡</div>
+      <div class="stat"><b>${m.dueTodayCount ?? 0}</b>今日到期复习</div>`;
+    renderRadarSvg(d.radar || {});
+    const plan = d.plan || {};
+    if(plan.themeTitle){
+      aiThemeBanner.style.display = 'block';
+      const streak = plan.streakDays > 0 ? ` · 🔥 连续打卡 ${plan.streakDays} 天` : '';
+      const levelUp = plan.levelUpTip ? `<div style="margin-top:6px;color:#B26A18;font-weight:700;">${escHtml(plan.levelUpTip)}</div>` : '';
+      aiThemeBanner.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div><b>${escHtml(plan.themeIcon || '✨')} 今日主题：${escHtml(plan.themeTitle)}</b> · ${escHtml(plan.timePhaseLabel || '')} · ${escHtml(plan.paceLabel || '')}${streak}<br><small style="color:#6E5A49;">🎯 ${escHtml(plan.weakDimensionHint || '')} ｜ ${escHtml(plan.themeDesc || '')}</small></div>
+        <button class="sm" style="background:#3D7B59;" onclick="remoteLaunch('guided')">▶ 电视一键领学</button>
+      </div>${levelUp}`;
+    }
+    const weekly = plan.weeklyPlan || [];
+    if(weekly.length){
+      aiWeeklyRoadmap.innerHTML = weekly.map(w => {
+        const bg = w.status === 'done' ? '#E3F5E9' : (w.isToday ? '#FFF4D2' : '#FAF6EE');
+        const bd = w.isToday ? '#E5A93B' : (w.status === 'done' ? '#5C9E78' : '#E7DAC8');
+        const stTxt = w.status === 'done' ? '✓ 已打卡' : (w.isToday ? `今日 ${w.completedSteps}/${w.targetSteps}` : (w.status === 'partial' ? `${w.completedSteps}/${w.targetSteps}` : (w.status === 'rest' ? '休息' : '预告')));
+        return `<div style="background:${bg};border:1.5px solid ${bd};border-radius:12px;padding:7px 4px;text-align:center;font-size:12px;">
+          <div style="font-weight:700;">${escHtml(w.dayLabel)} ${escHtml(w.themeIcon || '')}</div>
+          <div style="font-size:11px;color:#5A4738;margin:2px 0;">${escHtml((w.themeTitle || '').slice(0,4))}</div>
+          <div style="font-size:11px;font-weight:700;color:${w.status==='done'?'#3D7B59':'#8A6D4B'};">${stTxt}</div>
+        </div>`;
+      }).join('');
+    }
+    const lessons = plan.lessons || [];
+    aiLessonsList.innerHTML = lessons.map(l => {
+      let btn = `<button class="sm" onclick="remoteLaunch('curriculum')">电视开课 ▶</button>`;
+      if(l.type === 'BOOK_READ' && l.targetBookId) btn = `<button class="sm" onclick="remoteLaunch('book','${escJs(l.targetBookId)}')">电视播 ▶</button>`;
+      else if(l.type === 'FLASHCARD_DRILL') btn = `<button class="sm" style="background:#5699C9;" onclick="remoteLaunch('flashcards')">去闪卡 ▶</button>`;
+      else if(l.type === 'MOTION_SPORT') btn = `<button class="sm honey" onclick="remoteLaunch('${escJs(l.sportKind || 'pop')}')">去运动 ▶</button>`;
+      else if(l.type === 'LOGIC_MATH') btn = `<button class="sm" style="background:#8A63C7;" onclick="remoteLaunch('math')">去数感 ▶</button>`;
+      else if(l.type === 'MAGIC_DRAW') btn = `<button class="sm" style="background:#9A72C9;" onclick="remoteLaunch('draw')">去画画 ▶</button>`;
+      else if(l.type === 'PET_HABIT') btn = `<button class="sm sec" onclick="remoteLaunch('care')">去照顾 ▶</button>`;
+      const tipHtml = l.parentTip ? `<div style="background:#EDF7F0;color:#2E6B49;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:8px;">👴👵 ${escHtml(l.parentTip)}</div>` : '';
+      return `<div class="series-pill" style="flex-direction:column;align-items:stretch;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <b style="color:#3D7B59;">${escHtml(l.stepLabel)} · 约${l.durationMinutes || 5}分</b>
+          <span>${l.badgeTag ? `<span class="tag" style="background:#FFF2D6;color:#9B6215;margin-right:4px;">${escHtml(l.badgeTag)}</span>` : ''}${l.completedToday ? '<span class="tag">✓ 已完成</span>' : ''}</span>
+        </div>
+        <div style="font-weight:700;margin:4px 0 2px;">${escHtml(l.title)}</div>
+        <small style="margin-bottom:6px;">✨ ${escHtml(l.aiReason)}</small>
+        ${tipHtml}
+        <div style="text-align:right;">${btn}</div>
+      </div>`;
+    }).join('');
+  } catch(e){}
+}
+
+function renderRadarSvg(radar){
+  const cx=120, cy=110, R=74;
+  const dims = [
+    ['语言', radar.language ?? 30],
+    ['运动', radar.motor ?? 30],
+    ['专注', radar.focus ?? 30],
+    ['共情', radar.empathy ?? 30],
+    ['探索', radar.curiosity ?? 30]
+  ];
+  const pt = (i, ratio) => {
+    const a = -Math.PI/2 + i * 2*Math.PI/5;
+    return [cx + Math.cos(a)*R*ratio, cy + Math.sin(a)*R*ratio];
+  };
+  let html = '';
+  [0.33, 0.66, 1.0].forEach(r => {
+    const pts = dims.map((_,i)=>pt(i,r).join(',')).join(' ');
+    html += `<polygon points="${pts}" fill="none" stroke="#E7DAC8" stroke-width="1.2"/>`;
+  });
+  dims.forEach(([label, val], i) => {
+    const [x,y] = pt(i, 1.0);
+    const [lx,ly] = pt(i, 1.24);
+    html += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#E7DAC8" stroke-width="1"/>`;
+    html += `<text x="${lx}" y="${ly+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#423125">${label} ${val}</text>`;
+  });
+  const dataPts = dims.map(([,v],i)=>pt(i, Math.max(0.15, Math.min(1, v/100))).join(',')).join(' ');
+  html += `<polygon points="${dataPts}" fill="rgba(92,158,120,0.28)" stroke="#5C9E78" stroke-width="2.4"/>`;
+  dims.forEach(([,v],i)=>{
+    const [x,y] = pt(i, Math.max(0.15, Math.min(1, v/100)));
+    html += `<circle cx="${x}" cy="${y}" r="3.8" fill="#EFA94A" stroke="#fff" stroke-width="1.2"/>`;
+  });
+  radarSvg.innerHTML = html;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+function wrapCanvasText(ctx, text, x, y, maxW, lineH, maxLines){
+  const chars = Array.from(String(text || ''));
+  let line = '', row = 0;
+  for(const ch of chars){
+    const test = line + ch;
+    if(ctx.measureText(test).width > maxW && line){
+      ctx.fillText(line, x, y + row * lineH);
+      row++;
+      if(row >= maxLines) return;
+      line = ch;
+    } else {
+      line = test;
+    }
+  }
+  if(line && row < maxLines) ctx.fillText(line, x, y + row * lineH);
+}
+
+/** V22.0 一键生成微信家庭群分享周报 PNG 海报（纯浏览器端 Canvas 渲染，零云端上传） */
+function downloadWeeklyPoster(){
+  if(!lastStatusData){ toast('数据仍在加载中，请稍后再试'); return; }
+  const W = 1080, H = 1520;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+
+  // 温暖羊皮纸水彩底色
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#FFF8E8');
+  bg.addColorStop(0.55, '#FAF1DF');
+  bg.addColorStop(1, '#EEF6EF');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 柔和装饰圆斑
+  ctx.fillStyle = 'rgba(239,169,74,0.14)';
+  ctx.beginPath(); ctx.arc(930, 140, 210, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = 'rgba(92,158,120,0.13)';
+  ctx.beginPath(); ctx.arc(140, 1380, 230, 0, Math.PI*2); ctx.fill();
+
+  const p = lastStatusData.profile || {};
+  const s = lastStatusData.stats || {};
+  const ai = lastAiData || {};
+  const radar = ai.radar || {};
+  const plan = ai.plan || {};
+  const child = p.childName || '圆圆';
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  // 标题区
+  ctx.fillStyle = '#3D7B59';
+  ctx.font = 'bold 54px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText(`🐾 ${child}的团团成长周报`, 72, 128);
+  ctx.fillStyle = '#7D6B5D';
+  ctx.font = '28px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText(`${todayStr} · ${p.ageTier || '3岁启蒙期'} · 团团亲密度 ${ai.affection ?? 50}/100`, 74, 178);
+
+  // 顶部 4 格战绩卡
+  const boxes = [
+    ['累计读完', `${s.booksFinished ?? 0} 本`],
+    ['活力运动', `${s.gamesCompleted ?? 0} 次`],
+    ['永久贴纸', `${(s.unlockedStickers || []).length}/25`],
+    ['连续打卡', `${plan.streakDays ?? 1} 天`]
+  ];
+  boxes.forEach((b, idx) => {
+    const bx = 72 + idx * 238, by = 220;
+    drawRoundedRect(ctx, bx, by, 222, 138, 24);
+    ctx.fillStyle = '#FFFDF7'; ctx.fill();
+    ctx.strokeStyle = '#E7DAC8'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#3D7B59';
+    ctx.font = 'bold 46px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(b[1], bx + 111, by + 74);
+    ctx.fillStyle = '#7D6B5D';
+    ctx.font = '24px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(b[0], bx + 111, by + 116);
+  });
+  ctx.textAlign = 'left';
+
+  // 五维成长雷达卡片
+  drawRoundedRect(ctx, 72, 390, 936, 470, 30);
+  ctx.fillStyle = '#FFFDF8'; ctx.fill();
+  ctx.strokeStyle = '#E7DAC8'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#423125';
+  ctx.font = 'bold 34px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText('✨ 五维启蒙成长雷达', 108, 450);
+
+  const cx = 310, cy = 650, R = 152;
+  const dims = [
+    ['语言', radar.language ?? 30],
+    ['运动', radar.motor ?? 30],
+    ['专注', radar.focus ?? 30],
+    ['共情', radar.empathy ?? 30],
+    ['探索', radar.curiosity ?? 30]
+  ];
+  const pt = (i, r) => {
+    const a = -Math.PI/2 + i * 2*Math.PI/5;
+    return [cx + Math.cos(a)*R*r, cy + Math.sin(a)*R*r];
+  };
+  [0.33, 0.66, 1.0].forEach(r => {
+    ctx.beginPath();
+    dims.forEach((_, i) => { const [x,y]=pt(i,r); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+    ctx.closePath();
+    ctx.strokeStyle = '#E6D9C6'; ctx.lineWidth = 2; ctx.stroke();
+  });
+  dims.forEach(([label, val], i) => {
+    const [x,y] = pt(i, 1.0);
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.strokeStyle = '#E6D9C6'; ctx.stroke();
+    const [lx,ly] = pt(i, 1.24);
+    ctx.fillStyle = '#423125';
+    ctx.font = 'bold 24px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${label} ${val}`, lx, ly + 8);
+  });
+  ctx.beginPath();
+  dims.forEach(([,v], i) => {
+    const [x,y] = pt(i, Math.max(0.18, Math.min(1, v/100)));
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(92,158,120,0.32)'; ctx.fill();
+  ctx.strokeStyle = '#5C9E78'; ctx.lineWidth = 5; ctx.stroke();
+  ctx.textAlign = 'left';
+
+  // 右侧 AI 洞察摘要
+  ctx.fillStyle = '#3D7B59';
+  ctx.font = 'bold 28px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText('团团老师本周点评：', 540, 520);
+  ctx.fillStyle = '#534134';
+  ctx.font = '25px "PingFang SC","Microsoft YaHei",sans-serif';
+  wrapCanvasText(ctx, ai.insight || s.todayDiary || `${child}这周特别爱开口和听故事，进步真大！`, 540, 566, 430, 40, 6);
+
+  // 今日晚安日记卡
+  drawRoundedRect(ctx, 72, 892, 936, 260, 30);
+  ctx.fillStyle = '#EDF6F0'; ctx.fill();
+  ctx.strokeStyle = '#B8DEC7'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#2E6B49';
+  ctx.font = 'bold 32px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText('📖 今日团团陪伴日记', 108, 952);
+  ctx.fillStyle = '#423125';
+  ctx.font = '26px "PingFang SC","Microsoft YaHei",sans-serif';
+  wrapCanvasText(ctx, s.todayDiary || '今天和团团一起开心看绘本、做运动，眼睛保护得棒棒哒！', 108, 1004, 864, 42, 3);
+
+  // 下周家长陪读建议卡
+  drawRoundedRect(ctx, 72, 1184, 936, 200, 30);
+  ctx.fillStyle = '#FFF6DE'; ctx.fill();
+  ctx.strokeStyle = '#F0CF86'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#9C6214';
+  ctx.font = 'bold 32px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText('👴👵 下周客厅陪读小锦囊', 108, 1244);
+  ctx.fillStyle = '#5A4738';
+  ctx.font = '25px "PingFang SC","Microsoft YaHei",sans-serif';
+  const nextTip = plan.weakDimensionHint ? `${plan.weakDimensionHint}。饭后和睡前可打开「护眼磨耳朵熏听台」零伤眼听英文儿歌与声律启蒙～` : '每天坚持 20 分钟互动主课 + 睡前 15 分钟纯音频磨耳朵，轻松养成双语好习惯！';
+  wrapCanvasText(ctx, nextTip, 108, 1294, 864, 38, 2);
+
+  // 底部落款
+  ctx.fillStyle = '#8C7A6B';
+  ctx.font = '24px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('团团成长屏 · 家庭专属私密生成，欢迎分享给爷爷奶奶与家人', W/2, 1456);
+
+  const a = document.createElement('a');
+  a.download = `团团成长周报_${child}_${todayStr}.png`;
+  a.href = c.toDataURL('image/png');
+  a.click();
+  toast('🖼️ 本周成长周报海报已生成下载，可直接发微信家庭群！');
+}
+
+async function testAiBrain(){
+  const q = aiTestPrompt.value || '为什么天空是蓝色的？';
+  aiTestResult.style.display='block'; aiTestResult.innerText='团团正在思考中...';
+  await saveConfig();
+  const r = await fetch('/api/test-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});
+  const j = await r.json();
+  const srcMap = { gemini: 'Google Gemini', llm: '外部大模型', pet_server: '局域网 pet-server', offline_brain: '端侧离线大脑' };
+  aiTestResult.innerText = `[${srcMap[j.source] || j.source}] 团团回复：${j.reply}`;
+  toast('AI 大脑测试完成');
+}
+
+async function testGemini(){
+  geminiTestResult.style.display='block';
+  geminiTestResult.innerText='正在向 Gemini Interactions API 发起连通测试...';
+  await saveConfig();
+  const r = await fetch('/api/test-gemini',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const j = await r.json();
+  geminiTestResult.innerText = j.message || (j.ok ? '连通成功' : '连通失败');
+  toast(j.ok ? 'Gemini 连通成功' : 'Gemini 测试失败');
+}
+
+async function testCloudAsr(){
+  cloudAsrTestResult.style.display='block';
+  cloudAsrTestResult.innerText='正在向火山引擎豆包 Seed-ASR 2.0 发起握手测试...';
+  await saveConfig();
+  const r = await fetch('/api/test-cloud-asr',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const j = await r.json();
+  cloudAsrTestResult.innerText = j.message || (j.ok ? '测试成功' : '测试失败');
+  toast(j.ok ? '豆包在线识别连通成功' : '豆包在线识别测试失败');
+}
+
+async function testCloudTts(){
+  cloudTtsTestResult.style.display='block';
+  cloudTtsTestResult.innerText='正在向火山引擎豆包 Seed-TTS 2.0 合成试听并在电视音箱播报...';
+  await saveConfig();
+  const r = await fetch('/api/test-cloud-tts',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const j = await r.json();
+  cloudTtsTestResult.innerText = j.message || (j.ok ? '测试成功' : '测试失败');
+  toast(j.ok ? '豆包在线音色试听成功' : '豆包在线音色测试失败');
+}
+
+function renderBooks(list){
+  bookList.innerHTML = list.map(b => `
+    <div class="book-item">
+      <div><b>${escHtml(b.title)}</b><span class="tag">${escHtml(b.category)}</span>${b.subCategory ? `<span class="tag">${escHtml(b.subCategory)}</span>` : ''}</div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <button class="sm" onclick="remoteLaunch('book','${escJs(b.id)}')">电视播 ▶</button>
+        <button class="sm ${b.pinned ? 'honey' : 'sec'}" onclick="togglePin('${escJs(b.id)}')">${b.pinned ? '★ 已置顶' : '设为推荐'}</button>
+      </div>
+    </div>`).join('') || '<div style="padding:12px;color:#7D6B5D;">未找到匹配绘本</div>';
+}
+
+async function remoteLaunch(action, bookId){
+  const r = await fetch('/api/remote-launch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action, bookId: bookId || ''})});
+  const j = await r.json(); toast(j.message || '已发送到电视');
+}
+async function remoteCmd(cmd){
+  const r = await fetch('/api/remote-command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd})});
+  const j = await r.json(); toast(j.message || '已执行');
+}
+async function sendVoiceText(){
+  const txt = (remoteVoiceInput.value || '').trim();
+  if(!txt){ toast('请先输入要对团团说的话'); return; }
+  const r = await fetch('/api/remote-command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text: txt})});
+  const j = await r.json(); toast(j.message || '已发送');
+  remoteVoiceInput.value = '';
+}
+async function searchBooks(){
+  const q = encodeURIComponent(searchQuery.value || '');
+  const cat = encodeURIComponent(searchCat.value || '');
+  const audioOnly = searchAudioOnly && searchAudioOnly.checked ? '1' : '0';
+  const r = await fetch(`/api/books?q=${q}&category=${cat}&audioOnly=${audioOnly}`); const j = await r.json();
+  renderBooks(j.books || []);
+}
+async function togglePin(bookId){
+  const r = await fetch('/api/toggle-pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bookId})});
+  const j = await r.json(); toast(j.message || '已更新'); searchBooks();
+}
+async function toggleCat(category){
+  const r = await fetch('/api/toggle-category',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category})});
+  const j = await r.json(); toast(j.message || '已更新'); loadAll();
+}
+
+async function saveConfig(){
+  const body = {
+    smbHost: smbHost.value, smbShare: smbShare.value, smbRootPath: smbRootPath.value,
+    smbUsername: smbUsername.value, smbPassword: smbPassword.value, smbPort: Number(smbPort.value||445),
+    petServerUrl: petServerUrl.value, petDeviceId: petDeviceId.value, petDeviceToken: petDeviceToken.value,
+    sessionLimitMinutes: Number(sessionLimitMinutes.value||30),
+    tooCloseShoulderThreshold: Number(tooCloseShoulderThreshold.value||0.39),
+    eyeCareEnabled: eyeCareEnabled.checked, voiceAssistantEnabled: voiceAssistantEnabled.checked,
+    showParentSubtitle: showParentSubtitle.checked, twoPlayerSport: twoPlayerSport.checked,
+    autoLaunchOnBoot: autoLaunchOnBoot.checked, hideParentGuides: hideParentGuides.checked,
+    hideFutureLibrary: hideFutureLibrary.checked, autoPlayNextEpisode: autoPlayNextEpisode.checked,
+    aiFocusMode: aiFocusMode.value || 'balanced', dailyPlanPace: dailyPlanPace.value || 'standard',
+    aiLlmEnabled: aiLlmEnabled.checked, aiLlmBaseUrl: aiLlmBaseUrl.value,
+    aiLlmApiKey: aiLlmApiKey.value, aiLlmModel: aiLlmModel.value,
+    aiTtsEnabled: aiTtsEnabled.checked, aiTtsSpeed: Number(aiTtsSpeed.value || 0.96),
+    continuousChatEnabled: continuousChatEnabled.checked, bargeInEnabled: bargeInEnabled.checked,
+    wakeFreeMode: wakeFreeMode.value || 'visual_vad',
+    cloudAsrEnabled: cloudAsrEnabled.checked, cloudAsrPresenceGateEnabled: cloudAsrPresenceGateEnabled.checked,
+    cloudAsrAuthMode: cloudAsrAuthMode.value || 'api_key', cloudAsrApiKey: cloudAsrApiKey.value,
+    cloudAsrAppId: cloudAsrAppId.value, cloudAsrAccessToken: cloudAsrAccessToken.value,
+    cloudAsrResourceId: cloudAsrResourceId.value || 'volc.seedasr.sauc.duration', cloudAsrUrl: cloudAsrUrl.value,
+    cloudTtsEnabled: cloudTtsEnabled.checked, cloudTtsAuthMode: cloudTtsAuthMode.value || 'api_key',
+    cloudTtsApiKey: cloudTtsApiKey.value, cloudTtsAppId: cloudTtsAppId.value,
+    cloudTtsAccessToken: cloudTtsAccessToken.value, cloudTtsResourceId: cloudTtsResourceId.value || 'seed-tts-2.0',
+    cloudTtsSpeaker: cloudTtsSpeaker.value || 'zh_female_vv_uranus_bigtts', cloudTtsUrl: cloudTtsUrl.value,
+    geminiEnabled: geminiEnabled.checked, geminiApiKey: geminiApiKey.value,
+    geminiBaseUrl: geminiBaseUrl.value, geminiModel: geminiModel.value || 'gemini-4-hydrogen',
+    geminiVisionEnabled: geminiVisionEnabled.checked, geminiFuzzyIntentEnabled: geminiFuzzyIntentEnabled.checked,
+    childName: childName.value, birthYear: Number(birthYear.value||2023), birthMonth: Number(birthMonth.value||12),
+    temperament: temperament.value
+  };
+  const r = await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j = await r.json(); toast(j.message || '已保存'); loadAll();
+}
+
+async function scanNas(){
+  nasResult.style.display='block'; nasResult.innerText='正在连接 NAS 并按分级深度后台扫描绘本，请稍候...';
+  await saveConfig();
+  await fetch('/api/scan-nas',{method:'POST'});
+  const poll = setInterval(async ()=>{
+    try {
+      const r = await fetch('/api/scan-status'); const j = await r.json();
+      if(!j.scanning){
+        clearInterval(poll);
+        const msg = j.report ? j.report.message : '扫描已完成';
+        nasResult.innerText = msg; toast(msg); loadAll();
+      }
+    } catch(e){ clearInterval(poll); }
+  }, 1500);
+}
+
+let diagTimer = null;
+function toggleDiag(){
+  if(diagTimer){
+    clearInterval(diagTimer); diagTimer = null;
+    btnDiagToggle.innerText = '开启实时监测';
+    btnDiagToggle.className = 'sm';
+    return;
+  }
+  btnDiagToggle.innerText = '暂停监测';
+  btnDiagToggle.className = 'sm honey';
+  const fetchDiag = async ()=>{
+    try {
+      const r = await fetch('/api/diag'); const j = await r.json();
+      const v = j.voice || {}, h = j.hand || {};
+      diagBox.innerHTML = `
+        <div class="stat"><b>${v.peak ?? '-'}</b>麦峰值(${v.audioSource || '-'})</div>
+        <div class="stat"><b>${v.cloudAsrReady ? '豆包云ASR' : '本地兜底'}</b>${v.cloudQuotaSleeping ? '无人休眠省额度' : (v.lastWakeFreeGate || '待机')}</div>
+        <div class="stat"><b>${v.vadLoaded ? 'VAD就绪' : '-'}</b>${v.lastBargeIn || '实时打断待命'}</div>
+        <div class="stat"><b>${h.inferMs ?? '-'}ms</b>在场守护(${h.delegate || '-'})</div>
+        <div class="stat"><b>${h.poseCount ?? 0}人</b>${h.childMode ? '宝宝身高模式' : '成人/默认'}</div>`;
+    } catch(e){}
+  };
+  fetchDiag();
+  diagTimer = setInterval(fetchDiag, 1200);
+}
+
+async function loadTelemetrySummary(){
+  try {
+    const r = await fetch('/api/telemetry-summary'); const j = await r.json();
+    const an = (j.anomalies || []).map(a => `⚠️ [${a.severity}] ${a.detail}`).join('\n') || '✅ 当前未发现异常（零崩溃 / 零幽灵误触）';
+    const v = j.vision || {}, vo = j.voice || {};
+    const unm = (vo.unmatchedUtterances || []).slice(-5).map(u => u.text).join(' / ') || '无';
+    telemetryBox.style.display = 'block';
+    telemetryBox.innerText =
+      `版本 ${j.version} · 运行 ${j.uptimeSec}s · 当前页面 ${j.currentScreen} · 累计事件 ${j.totalEventsLogged}\n` +
+      `视觉：平均 ${v.avgInferMs}ms / P95 ${v.p95InferMs}ms · 过滤空沙发假骨架 ${v.ghostPosesFiltered} 次\n` +
+      `语音：KWS ${vo.kwsHits} 次 · 免唤醒放行 ${vo.wakeFreePasses} / 拦截 ${vo.wakeFreeSkips} · 自由识别 ${vo.asrFinals} 次 · 打断 ${vo.bargeIns} 次\n` +
+      `近 5 句未命中指令原话：${unm}\n` +
+      `自动异常体检：\n${an}`;
+  } catch(e){ toast('拉取自检报告失败'); }
+}
+
+async function testPetServer(){
+  const r = await fetch('/api/test-pet-server',{method:'POST'}); const j = await r.json();
+  toast(j.message);
+}
+async function uploadLocal(){
+  const f = uploadFile.files[0];
+  if(!f){ toast('请先选择 PDF / MP4 / MP3 文件'); return; }
+  const fd = new FormData(); fd.append('file', f);
+  const r = await fetch('/api/upload',{method:'POST', body: fd}); const j = await r.json();
+  toast(j.message || '上传完成'); loadAll();
+}
+async function importMemory(input){
+  const f = input.files && input.files[0];
+  if(!f) return;
+  try {
+    const text = await f.text();
+    const r = await fetch('/api/import-memory',{method:'POST',headers:{'Content-Type':'application/json'},body:text});
+    const j = await r.json();
+    toast(j.message || '恢复完成');
+    if(j.ok) loadAll();
+  } catch(e){
+    toast('读取备份文件失败');
+  } finally {
+    input.value = '';
+  }
+}
+
+loadAll();
+</script>
+</body>
+</html>

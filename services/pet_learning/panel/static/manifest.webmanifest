@@ -1,0 +1,19 @@
+{
+  "name": "团团成长控制台",
+  "short_name": "团团家长",
+  "description": "客厅电视与 5.65 寸墨水屏一体双端家长控制台",
+  "start_url": "/parent/hub",
+  "scope": "/parent/",
+  "display": "standalone",
+  "background_color": "#faf8f4",
+  "theme_color": "#e07a2e",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/parent/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

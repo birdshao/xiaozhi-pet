@@ -1,0 +1,480 @@
+[
+  {
+    "id": "cat",
+    "theme": "animals",
+    "zh": "小猫",
+    "en": "Cat",
+    "imageAsset": "cards/cat.png"
+  },
+  {
+    "id": "dog",
+    "theme": "animals",
+    "zh": "小狗",
+    "en": "Dog",
+    "imageAsset": "cards/dog.png"
+  },
+  {
+    "id": "rabbit",
+    "theme": "animals",
+    "zh": "小兔",
+    "en": "Rabbit",
+    "imageAsset": "cards/rabbit.png"
+  },
+  {
+    "id": "panda",
+    "theme": "animals",
+    "zh": "熊猫",
+    "en": "Panda",
+    "imageAsset": "cards/panda.png"
+  },
+  {
+    "id": "bear",
+    "theme": "animals",
+    "zh": "小熊",
+    "en": "Bear",
+    "imageAsset": "cards/bear.png"
+  },
+  {
+    "id": "elephant",
+    "theme": "animals",
+    "zh": "大象",
+    "en": "Elephant",
+    "imageAsset": "cards/elephant.png"
+  },
+  {
+    "id": "lion",
+    "theme": "animals",
+    "zh": "狮子",
+    "en": "Lion",
+    "imageAsset": "cards/lion.png"
+  },
+  {
+    "id": "tiger",
+    "theme": "animals",
+    "zh": "老虎",
+    "en": "Tiger",
+    "imageAsset": "cards/tiger.png"
+  },
+  {
+    "id": "monkey",
+    "theme": "animals",
+    "zh": "猴子",
+    "en": "Monkey",
+    "imageAsset": "cards/monkey.png"
+  },
+  {
+    "id": "giraffe",
+    "theme": "animals",
+    "zh": "长颈鹿",
+    "en": "Giraffe",
+    "imageAsset": "cards/giraffe.png"
+  },
+  {
+    "id": "duck",
+    "theme": "animals",
+    "zh": "鸭子",
+    "en": "Duck",
+    "imageAsset": "cards/duck.png"
+  },
+  {
+    "id": "frog",
+    "theme": "animals",
+    "zh": "青蛙",
+    "en": "Frog",
+    "imageAsset": "cards/frog.png"
+  },
+  {
+    "id": "fish",
+    "theme": "animals",
+    "zh": "小鱼",
+    "en": "Fish",
+    "imageAsset": "cards/fish.png"
+  },
+  {
+    "id": "bird",
+    "theme": "animals",
+    "zh": "小鸟",
+    "en": "Bird",
+    "imageAsset": "cards/bird.png"
+  },
+  {
+    "id": "butterfly",
+    "theme": "animals",
+    "zh": "蝴蝶",
+    "en": "Butterfly",
+    "imageAsset": "cards/butterfly.png"
+  },
+  {
+    "id": "dinosaur",
+    "theme": "animals",
+    "zh": "恐龙",
+    "en": "Dinosaur",
+    "imageAsset": "cards/dinosaur.png"
+  },
+  {
+    "id": "penguin",
+    "theme": "animals",
+    "zh": "企鹅",
+    "en": "Penguin",
+    "imageAsset": "cards/penguin.png"
+  },
+  {
+    "id": "cow",
+    "theme": "animals",
+    "zh": "奶牛",
+    "en": "Cow",
+    "imageAsset": "cards/cow.png"
+  },
+  {
+    "id": "pig",
+    "theme": "animals",
+    "zh": "小猪",
+    "en": "Pig",
+    "imageAsset": "cards/pig.png"
+  },
+  {
+    "id": "sheep",
+    "theme": "animals",
+    "zh": "绵羊",
+    "en": "Sheep",
+    "imageAsset": "cards/sheep.png"
+  },
+  {
+    "id": "turtle",
+    "theme": "animals",
+    "zh": "乌龟",
+    "en": "Turtle",
+    "imageAsset": "cards/turtle.png"
+  },
+  {
+    "id": "dolphin",
+    "theme": "animals",
+    "zh": "海豚",
+    "en": "Dolphin",
+    "imageAsset": "cards/dolphin.png"
+  },
+  {
+    "id": "fox",
+    "theme": "animals",
+    "zh": "狐狸",
+    "en": "Fox",
+    "imageAsset": "cards/fox.png"
+  },
+  {
+    "id": "koala",
+    "theme": "animals",
+    "zh": "考拉",
+    "en": "Koala",
+    "imageAsset": "cards/koala.png"
+  },
+  {
+    "id": "apple",
+    "theme": "fruits",
+    "zh": "苹果",
+    "en": "Apple",
+    "imageAsset": ""
+  },
+  {
+    "id": "banana",
+    "theme": "fruits",
+    "zh": "香蕉",
+    "en": "Banana",
+    "imageAsset": ""
+  },
+  {
+    "id": "watermelon",
+    "theme": "fruits",
+    "zh": "西瓜",
+    "en": "Watermelon",
+    "imageAsset": "cards/watermelon.png"
+  },
+  {
+    "id": "strawberry",
+    "theme": "fruits",
+    "zh": "草莓",
+    "en": "Strawberry",
+    "imageAsset": "cards/strawberry.png"
+  },
+  {
+    "id": "grape",
+    "theme": "fruits",
+    "zh": "葡萄",
+    "en": "Grape",
+    "imageAsset": ""
+  },
+  {
+    "id": "orange",
+    "theme": "fruits",
+    "zh": "橙子",
+    "en": "Orange",
+    "imageAsset": "cards/orange.png"
+  },
+  {
+    "id": "peach",
+    "theme": "fruits",
+    "zh": "桃子",
+    "en": "Peach",
+    "imageAsset": "cards/peach.png"
+  },
+  {
+    "id": "pear",
+    "theme": "fruits",
+    "zh": "梨子",
+    "en": "Pear",
+    "imageAsset": "cards/pear.png"
+  },
+  {
+    "id": "cherry",
+    "theme": "fruits",
+    "zh": "樱桃",
+    "en": "Cherry",
+    "imageAsset": "cards/cherry.png"
+  },
+  {
+    "id": "mango",
+    "theme": "fruits",
+    "zh": "芒果",
+    "en": "Mango",
+    "imageAsset": "cards/mango.png"
+  },
+  {
+    "id": "pineapple",
+    "theme": "fruits",
+    "zh": "菠萝",
+    "en": "Pineapple",
+    "imageAsset": "cards/pineapple.png"
+  },
+  {
+    "id": "carrot",
+    "theme": "fruits",
+    "zh": "胡萝卜",
+    "en": "Carrot",
+    "imageAsset": ""
+  },
+  {
+    "id": "tomato",
+    "theme": "fruits",
+    "zh": "番茄",
+    "en": "Tomato",
+    "imageAsset": "cards/tomato.png"
+  },
+  {
+    "id": "corn",
+    "theme": "fruits",
+    "zh": "玉米",
+    "en": "Corn",
+    "imageAsset": "cards/corn.png"
+  },
+  {
+    "id": "car",
+    "theme": "vehicles",
+    "zh": "小汽车",
+    "en": "Car",
+    "imageAsset": ""
+  },
+  {
+    "id": "bus",
+    "theme": "vehicles",
+    "zh": "公交车",
+    "en": "Bus",
+    "imageAsset": ""
+  },
+  {
+    "id": "train",
+    "theme": "vehicles",
+    "zh": "小火车",
+    "en": "Train",
+    "imageAsset": ""
+  },
+  {
+    "id": "airplane",
+    "theme": "vehicles",
+    "zh": "飞机",
+    "en": "Airplane",
+    "imageAsset": ""
+  },
+  {
+    "id": "bicycle",
+    "theme": "vehicles",
+    "zh": "自行车",
+    "en": "Bicycle",
+    "imageAsset": ""
+  },
+  {
+    "id": "ship",
+    "theme": "vehicles",
+    "zh": "大轮船",
+    "en": "Ship",
+    "imageAsset": "cards/ship.png"
+  },
+  {
+    "id": "fire_truck",
+    "theme": "vehicles",
+    "zh": "消防车",
+    "en": "Fire Truck",
+    "imageAsset": ""
+  },
+  {
+    "id": "police_car",
+    "theme": "vehicles",
+    "zh": "警车",
+    "en": "Police Car",
+    "imageAsset": "cards/police_car.png"
+  },
+  {
+    "id": "truck",
+    "theme": "vehicles",
+    "zh": "大卡车",
+    "en": "Truck",
+    "imageAsset": "cards/truck.png"
+  },
+  {
+    "id": "rocket",
+    "theme": "vehicles",
+    "zh": "小火箭",
+    "en": "Rocket",
+    "imageAsset": "cards/rocket.png"
+  },
+  {
+    "id": "helicopter",
+    "theme": "vehicles",
+    "zh": "直升机",
+    "en": "Helicopter",
+    "imageAsset": "cards/helicopter.png"
+  },
+  {
+    "id": "excavator",
+    "theme": "vehicles",
+    "zh": "挖掘机",
+    "en": "Excavator",
+    "imageAsset": ""
+  },
+  {
+    "id": "red",
+    "theme": "colors",
+    "zh": "红色",
+    "en": "Red",
+    "imageAsset": "",
+    "colorHex": "#FF5252"
+  },
+  {
+    "id": "yellow",
+    "theme": "colors",
+    "zh": "黄色",
+    "en": "Yellow",
+    "imageAsset": "",
+    "colorHex": "#FFB300"
+  },
+  {
+    "id": "blue",
+    "theme": "colors",
+    "zh": "蓝色",
+    "en": "Blue",
+    "imageAsset": "",
+    "colorHex": "#29B6F6"
+  },
+  {
+    "id": "green",
+    "theme": "colors",
+    "zh": "绿色",
+    "en": "Green",
+    "imageAsset": "",
+    "colorHex": "#66BB6A"
+  },
+  {
+    "id": "purple",
+    "theme": "colors",
+    "zh": "紫色",
+    "en": "Purple",
+    "imageAsset": "",
+    "colorHex": "#AB47BC"
+  },
+  {
+    "id": "orange_c",
+    "theme": "colors",
+    "zh": "橙色",
+    "en": "Orange",
+    "imageAsset": "",
+    "colorHex": "#FF7043"
+  },
+  {
+    "id": "num_1",
+    "theme": "numbers",
+    "zh": "一",
+    "en": "One",
+    "imageAsset": "",
+    "badgeText": "1"
+  },
+  {
+    "id": "num_2",
+    "theme": "numbers",
+    "zh": "二",
+    "en": "Two",
+    "imageAsset": "",
+    "badgeText": "2"
+  },
+  {
+    "id": "num_3",
+    "theme": "numbers",
+    "zh": "三",
+    "en": "Three",
+    "imageAsset": "",
+    "badgeText": "3"
+  },
+  {
+    "id": "num_4",
+    "theme": "numbers",
+    "zh": "四",
+    "en": "Four",
+    "imageAsset": "",
+    "badgeText": "4"
+  },
+  {
+    "id": "num_5",
+    "theme": "numbers",
+    "zh": "五",
+    "en": "Five",
+    "imageAsset": "",
+    "badgeText": "5"
+  },
+  {
+    "id": "num_6",
+    "theme": "numbers",
+    "zh": "六",
+    "en": "Six",
+    "imageAsset": "",
+    "badgeText": "6"
+  },
+  {
+    "id": "num_7",
+    "theme": "numbers",
+    "zh": "七",
+    "en": "Seven",
+    "imageAsset": "",
+    "badgeText": "7"
+  },
+  {
+    "id": "num_8",
+    "theme": "numbers",
+    "zh": "八",
+    "en": "Eight",
+    "imageAsset": "",
+    "badgeText": "8"
+  },
+  {
+    "id": "num_9",
+    "theme": "numbers",
+    "zh": "九",
+    "en": "Nine",
+    "imageAsset": "",
+    "badgeText": "9"
+  },
+  {
+    "id": "num_10",
+    "theme": "numbers",
+    "zh": "十",
+    "en": "Ten",
+    "imageAsset": "",
+    "badgeText": "10"
+  }
+]

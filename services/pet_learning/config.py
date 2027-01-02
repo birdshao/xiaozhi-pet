@@ -11,6 +11,8 @@ from cryptography.fernet import Fernet, MultiFernet
 
 GLM_KEY_RE = re.compile(r"[!-~]{16,256}")
 GLM_MODEL_RE = re.compile(r"[a-z0-9][a-z0-9.-]{1,47}")
+GEMINI_KEY_RE = re.compile(r"[!-~]{16,256}")
+GEMINI_MODEL_RE = re.compile(r"[a-z0-9][a-z0-9._-]{1,63}")
 
 
 def read_env(path):
@@ -50,6 +52,11 @@ class Settings:
     # S6 open chat (ADR-015): Zhipu GLM key from providers.env; empty = open chat cannot be turned on.
     glm_api_key: str = field(default="", repr=False)
     glm_model: str = "glm-4.7-flash"
+    # V26 Gemini Interactions API (primary brain, falls back to GLM when breaker trips).
+    gemini_api_key: str = field(default="", repr=False)
+    gemini_base_url: str = ""
+    gemini_model: str = "gemini-4-hydrogen"
+    gemini_vision_enabled: bool = True
     # V12 live weather (Open-Meteo, no API key): fixed parent-configured location only.
     weather_city: str = "上海"
     weather_lat: float = 31.23
@@ -86,6 +93,10 @@ class Settings:
             timezone=env.get("KID_PET_TIMEZONE", cls.timezone),
             glm_api_key=raw_glm_key,
             glm_model=raw_glm_model or cls.glm_model,
+            gemini_api_key=env.get("KID_PET_GEMINI_API_KEY", "").strip(),
+            gemini_base_url=env.get("KID_PET_GEMINI_BASE_URL", "").strip().rstrip("/"),
+            gemini_model=env.get("KID_PET_GEMINI_MODEL", "").strip() or cls.gemini_model,
+            gemini_vision_enabled=env.get("KID_PET_GEMINI_VISION_ENABLED", "1").strip() != "0",
             weather_city=(env.get("KID_PET_WEATHER_CITY", "").strip() or cls.weather_city)[:12],
             weather_lat=cls._parse_coord(env.get("KID_PET_WEATHER_LAT"), cls.weather_lat, -90.0, 90.0),
             weather_lon=cls._parse_coord(env.get("KID_PET_WEATHER_LON"), cls.weather_lon, -180.0, 180.0),
@@ -127,6 +138,23 @@ class Settings:
             raise ValueError("KID_PET_GLM_API_KEY must be 16-256 printable characters without spaces")
         if not GLM_MODEL_RE.fullmatch(self.glm_model):
             raise ValueError("KID_PET_GLM_MODEL must be a model name like glm-4.7-flash")
+        if self.gemini_api_key and not GEMINI_KEY_RE.fullmatch(self.gemini_api_key):
+            raise ValueError("KID_PET_GEMINI_API_KEY must be 16-256 printable characters without spaces")
+        if not GEMINI_MODEL_RE.fullmatch(self.gemini_model):
+            raise ValueError("KID_PET_GEMINI_MODEL must be a model name like gemini-4-hydrogen")
+        if self.gemini_base_url:
+            parsed_gem = urlsplit(self.gemini_base_url)
+            if (parsed_gem.scheme not in {"https", "http"} or not parsed_gem.hostname
+                    or parsed_gem.username or parsed_gem.password
+                    or parsed_gem.query or parsed_gem.fragment):
+                raise ValueError("KID_PET_GEMINI_BASE_URL must be an http(s) origin without query or credentials")
+            if parsed_gem.scheme == "http":
+                try:
+                    ip = ipaddress.ip_address(parsed_gem.hostname)
+                    if not (ip.is_private or ip.is_loopback):
+                        raise ValueError("plain http KID_PET_GEMINI_BASE_URL must be a private or loopback IP")
+                except ValueError:
+                    raise ValueError("plain http KID_PET_GEMINI_BASE_URL must be a private or loopback IP") from None
         try:
             ZoneInfo(self.timezone)
         except (ValueError, OSError, KeyError):
